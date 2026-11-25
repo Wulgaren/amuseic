@@ -1,0 +1,510 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import "../singletons"
+
+Item {
+    id: root
+    anchors.fill: parent
+    z: Theme.zContextualMenus
+    visible: isOpen
+
+    property bool isOpen: false
+    property bool isAuthenticated: false
+    property var targetItem: ({})
+    property var userPlaylists: []
+    property var pinsList: []
+    property real anchorX: 0
+    property real anchorY: 0
+    property int highlightedIndex: -1
+    property bool subMenuOpen: false
+
+    signal actionTriggered(string actionId, var item, var extra)
+    signal closed()
+
+    readonly property bool isPinned: {
+        const id = targetItem.id || ""
+        if (!id) return false
+        for (let i = 0; i < pinsList.length; i++) {
+            if (pinsList[i].id === id) return true
+        }
+        return false
+    }
+
+    readonly property var menuItems: buildMenuItems()
+
+    function openAt(itemPayload, gx, gy) {
+        targetItem = itemPayload || ({})
+        const mapped = root.mapFromGlobal(gx, gy)
+        anchorX = mapped.x
+        anchorY = mapped.y
+        highlightedIndex = 0
+        subMenuOpen = false
+        isOpen = true
+        menuFocusScope.forceActiveFocus()
+    }
+
+    function close() {
+        if (!isOpen) return
+        isOpen = false
+        subMenuOpen = false
+        highlightedIndex = -1
+        closed()
+    }
+
+    function buildMenuItems() {
+        const it = targetItem || ({})
+        const kind = (it.kind || "").toLowerCase()
+        const isPinContext = !!it.is_pin_context
+        const inLib = !!it.in_library || kind.indexOf("library-") === 0
+        const isFav = !!it.is_favorited
+        const isArtist = kind === "artists" || kind === "library-artists"
+        const isStation = kind === "stations"
+        const isTrack = kind === "songs" || kind === "library-songs" || kind === "music-videos" || kind === "library-music-videos"
+        const isContainer = kind === "albums" || kind === "library-albums" || kind === "playlists" || kind === "library-playlists"
+        const list = []
+
+        if (isContainer || isArtist || isStation) {
+            list.push({ id: "play_item", label: Strings.t("ASE.Web.Music.Play"), icon: "qrc:/icons/play.svg" })
+            if (!isStation) {
+                list.push({ id: "shuffle_item", label: Strings.t("FUSE.Shuffle"), icon: "qrc:/icons/shuffle.svg" })
+            }
+        }
+        if (!isArtist) {
+            list.push({ id: "play_next", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayNext"), icon: "qrc:/icons/play-next.svg" })
+            list.push({ id: "play_later", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayLast"), icon: "qrc:/icons/play-later.svg" })
+        }
+        if (isTrack || isArtist) {
+            list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/radio.svg" })
+        }
+        list.push({ id: "sep1", separator: true })
+
+        if (!isArtist && !isStation) {
+            if (inLib) {
+                list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
+            } else {
+                list.push({ id: "add_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.AddToLibrary"), icon: "qrc:/icons/add-to-library.svg" })
+            }
+
+            if (isTrack && (it.playlist_id || "").startsWith("p.")) {
+                list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
+            }
+
+            list.push({
+                id: "add_playlist",
+                label: Strings.t("ASE.Web.Music.ContextualMenu.AddToPlaylist"),
+                icon: "qrc:/icons/add-to-playlist.svg",
+                hasSubMenu: true
+            })
+
+            list.push({ id: "sep2", separator: true })
+        }
+
+        list.push({
+            id: isFav ? "unfavorite" : "favorite",
+            label: isFav ? Strings.t("ASE.Web.Music.Shared.ContextualMenu.Unfavorite") : Strings.t("ASE.Web.Music.Shared.ContextualMenu.Favorite"),
+            icon: isFav ? "qrc:/icons/unfavorite.svg" : "qrc:/icons/favorite.svg"
+        })
+        if (!isStation) {
+            list.push({
+                id: "suggest_less",
+                label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.SuggestLess"),
+                icon: "qrc:/icons/suggest-less.svg"
+            })
+            list.push({
+                id: "undo_suggest_less",
+                label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.UndoSuggestLess"),
+                icon: "qrc:/icons/suggest-less.svg"
+            })
+        }
+
+        if (!isStation) {
+            list.push({
+                id: root.isPinned ? "unpin" : "pin",
+                label: pinLabelForKind(kind, root.isPinned),
+                icon: "qrc:/icons/pin.svg"
+            })
+        }
+        if (isPinContext) {
+            list.push({ id: "move_pin_top", label: Strings.t("Amuseic.ContextMenu.MoveToTop"), icon: "qrc:/icons/chevron.svg" })
+        }
+
+        list.push({ id: "sep3", separator: true })
+
+        if (isTrack) {
+            list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/more.svg" })
+        }
+        if (!isArtist && (it.album_id || "").length > 0) {
+            list.push({ id: "go_album", label: Strings.t("ASE.Web.Music.ContextualMenu.ShowAlbum"), icon: "qrc:/icons/library-albums.svg" })
+        }
+        if (!isArtist && (it.artist_id || "").length > 0) {
+            list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/library-artists.svg" })
+        }
+
+        list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/share.svg" })
+        list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/link.svg" })
+        list.push({ id: "copy_embed", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyEmbedCode.Label"), icon: "qrc:/icons/link.svg" })
+        return list
+    }
+
+    function pinLabelForKind(kind, pinned) {
+        const k = kind.toLowerCase()
+        if (k.indexOf("album") !== -1) {
+            return Strings.t(pinned ? "ASE.Web.Music.Pins.ContextMenu.Unpin.album" : "ASE.Web.Music.Pins.ContextMenu.Pin.album")
+        }
+        if (k.indexOf("playlist") !== -1) {
+            return Strings.t(pinned ? "ASE.Web.Music.Pins.ContextMenu.Unpin.playlist" : "ASE.Web.Music.Pins.ContextMenu.Pin.playlist")
+        }
+        if (k.indexOf("artist") !== -1) {
+            return Strings.t(pinned ? "ASE.Web.Music.Pins.ContextMenu.Unpin.artist" : "ASE.Web.Music.Pins.ContextMenu.Pin.artist")
+        }
+        if (k.indexOf("video") !== -1) {
+            return Strings.t(pinned ? "ASE.Web.Music.Pins.ContextMenu.Unpin.musicVideo" : "ASE.Web.Music.Pins.ContextMenu.Pin.musicVideo")
+        }
+        return Strings.t(pinned ? "ASE.Web.Music.Pins.ContextMenu.Unpin.song" : "ASE.Web.Music.Pins.ContextMenu.Pin.song")
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        onClicked: root.close()
+    }
+    WheelHandler {
+        acceptedDevices: PointerDevice.AllDevices
+        onWheel: (wheel) => { wheel.accepted = true }
+    }
+
+    FocusScope {
+        id: menuFocusScope
+        anchors.fill: parent
+
+        Keys.onEscapePressed: {
+            if (root.subMenuOpen) {
+                root.subMenuOpen = false
+            } else {
+                root.close()
+            }
+        }
+        Keys.onDownPressed: {
+            for (let i = root.highlightedIndex + 1; i < root.menuItems.length; i++) {
+                if (!root.menuItems[i].separator) {
+                    root.highlightedIndex = i
+                    return
+                }
+            }
+        }
+        Keys.onUpPressed: {
+            for (let i = root.highlightedIndex - 1; i >= 0; i--) {
+                if (!root.menuItems[i].separator) {
+                    root.highlightedIndex = i
+                    return
+                }
+            }
+        }
+        Keys.onRightPressed: {
+            if (root.highlightedIndex >= 0 && root.menuItems[root.highlightedIndex] && root.menuItems[root.highlightedIndex].hasSubMenu) {
+                root.subMenuOpen = true
+            }
+        }
+        Keys.onLeftPressed: {
+            root.subMenuOpen = false
+        }
+        Keys.onReturnPressed: activateCurrent()
+        Keys.onEnterPressed: activateCurrent()
+
+        function activateCurrent() {
+            if (root.highlightedIndex < 0 || root.highlightedIndex >= root.menuItems.length) return
+            const entry = root.menuItems[root.highlightedIndex]
+            if (entry.separator) return
+            if (entry.hasSubMenu) {
+                root.subMenuOpen = true
+                return
+            }
+            root.actionTriggered(entry.id, root.targetItem, null)
+            root.close()
+        }
+
+        Rectangle {
+            id: menuCard
+            width: 224
+            height: menuCol.implicitHeight + 12
+            x: Math.max(12, Math.min(root.anchorX, root.width - width - 12))
+            y: Math.max(12, Math.min(root.anchorY, root.height - height - 12))
+            radius: 10
+            color: Theme.isDark ? "#eb28282a" : "#f2f8f8fa"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+            opacity: root.visible ? 1.0 : 0.0
+            scale: root.visible ? 1.0 : 0.96
+            transformOrigin: Item.TopLeft
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.reducedMotion ? 0 : Theme.animBottomSheetMs
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.bezierStandardDecelerate
+                }
+            }
+            Behavior on scale {
+                enabled: !Theme.reducedMotion
+                NumberAnimation {
+                    duration: Theme.animBottomSheetMs
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.bezierEmphasizedDecelerate
+                }
+            }
+
+            layer.enabled: !Theme.increasedContrast
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "#44000000"
+                shadowBlur: 0.85
+                shadowVerticalOffset: 8
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+            }
+
+            ColumnLayout {
+                id: menuCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 6
+                spacing: 2
+
+                Repeater {
+                    model: root.menuItems
+                    delegate: Item {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: modelData.separator ? 9 : 30
+
+                        Rectangle {
+                            visible: !!modelData.separator
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            height: 1
+                            color: Theme.navigationBorderColor
+                        }
+
+                        Rectangle {
+                            visible: !modelData.separator
+                            anchors.fill: parent
+                            radius: 6
+                            color: (rowMouse.containsMouse || root.highlightedIndex === index)
+                                ? Theme.systemQuinary
+                                : "transparent"
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 10
+
+                                SvgIcon {
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: modelData.icon || ""
+                                    iconColor: Theme.systemPrimary
+                                    visible: (modelData.icon || "").length > 0
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.label || ""
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    color: Theme.systemPrimary
+                                }
+
+                                SvgIcon {
+                                    visible: !!modelData.hasSubMenu
+                                    width: 9
+                                    height: 9
+                                    iconWidth: 9
+                                    iconHeight: 6
+                                    rotation: -90
+                                    source: "qrc:/icons/chevron.svg"
+                                    iconColor: Theme.systemSecondary
+                                }
+                            }
+
+                            MouseArea {
+                                id: rowMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onEntered: {
+                                    root.highlightedIndex = index
+                                    root.subMenuOpen = !!modelData.hasSubMenu
+                                }
+                                onClicked: {
+                                    if (modelData.hasSubMenu) {
+                                        root.subMenuOpen = !root.subMenuOpen
+                                    } else {
+                                        root.actionTriggered(modelData.id, root.targetItem, null)
+                                        root.close()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.subMenuOpen
+            width: 210
+            height: Math.min(280, subCol.implicitHeight + 12)
+            x: (menuCard.x + menuCard.width + width + 10 <= root.width)
+                ? (menuCard.x + menuCard.width + 4)
+                : Math.max(12, menuCard.x - width - 4)
+            y: Math.max(12, Math.min(menuCard.y + 88, root.height - height - 12))
+            radius: 10
+            color: Theme.isDark ? "#eb28282a" : "#f2f8f8fa"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+            }
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 6
+                contentHeight: subCol.implicitHeight
+                clip: true
+
+                ColumnLayout {
+                    id: subCol
+                    width: parent.width
+                    spacing: 2
+
+                    Rectangle {
+                        visible: root.isAuthenticated
+                        Layout.fillWidth: true
+                        height: 30
+                        radius: 6
+                        color: newPlMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            SvgIcon {
+                                width: 14
+                                height: 14
+                                iconWidth: 14
+                                iconHeight: 14
+                                source: "qrc:/icons/add-to-playlist.svg"
+                                iconColor: Theme.systemRed
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: Strings.t("ASE.Web.Music.ContextualMenu.NewPlaylist")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                font.weight: Font.Medium
+                                color: Theme.systemRed
+                            }
+                        }
+
+                        MouseArea {
+                            id: newPlMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                root.actionTriggered("new_playlist", root.targetItem, null)
+                                root.close()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.isAuthenticated && root.userPlaylists.length > 0
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 8
+                        Layout.rightMargin: 8
+                        height: 1
+                        color: Theme.navigationBorderColor
+                    }
+
+                    Text {
+                        visible: !root.isAuthenticated || root.userPlaylists.length === 0
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        text: root.isAuthenticated
+                            ? "No library playlists yet"
+                            : "Sign in to add to playlists"
+                        wrapMode: Text.WordWrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        color: Theme.systemSecondary
+                    }
+
+                    Repeater {
+                        model: root.isAuthenticated ? root.userPlaylists : []
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            height: 30
+                            radius: 6
+                            color: plMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
+
+                                SvgIcon {
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: "qrc:/icons/library-all-playlists.svg"
+                                    iconColor: Theme.systemBlue
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.title || Strings.t("ASE.Web.Music.IXDisplayableKind.playlist.one")
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    color: Theme.systemPrimary
+                                }
+                            }
+
+                            MouseArea {
+                                id: plMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    root.actionTriggered("add_to_playlist", root.targetItem, modelData)
+                                    root.close()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

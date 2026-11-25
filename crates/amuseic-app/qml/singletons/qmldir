@@ -1,0 +1,4 @@
+singleton Theme 1.0 Theme.qml
+singleton Typography 1.0 Typography.qml
+singleton Strings 1.0 Strings.qml
+singleton Router 1.0 Router.qml

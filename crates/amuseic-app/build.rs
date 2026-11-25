@@ -1,0 +1,292 @@
+use cxx_qt_build::{CxxQtBuilder, QmlModule};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn qmake_query(var: &str) -> Option<String> {
+    let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".to_string());
+    let out = Command::new(qmake).args(["-query", var]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if val.is_empty() { None } else { Some(val) }
+}
+
+fn find_qt_tool(tool: &str, env_override: &str) -> PathBuf {
+    if let Ok(p) = std::env::var(env_override) {
+        return PathBuf::from(p);
+    }
+    for key in ["QT_HOST_BINS", "QT_HOST_LIBEXECS"] {
+        if let Some(dir) = qmake_query(key) {
+            let candidate = Path::new(&dir).join(tool);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+        if let Ok(dir) = std::env::var(key) {
+            let candidate = Path::new(&dir).join(tool);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    if let Ok(qt_dir) = std::env::var("QT_DIR") {
+        for sub in [
+            format!("bin/{tool}"),
+            format!("libexec/{tool}"),
+            format!("share/qt/libexec/{tool}"),
+        ] {
+            let candidate = Path::new(&qt_dir).join(sub);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(tool)
+}
+
+fn find_qsb() -> PathBuf {
+    find_qt_tool("qsb", "QSB_PATH")
+}
+
+fn compile_shaders(manifest_dir: &Path, out_dir: &Path) -> Vec<(String, PathBuf)> {
+    let shaders_src_dir = manifest_dir.join("shaders");
+    let shaders_out_dir = out_dir.join("shaders");
+    std::fs::create_dir_all(&shaders_out_dir).expect("create OUT_DIR/shaders");
+    println!("cargo::rerun-if-changed={}", shaders_src_dir.display());
+
+    let shader_files = [
+        "mesh_fullscreen.vert",
+        "mesh_rotate.vert",
+        "mesh_rotate.frag",
+        "mesh_blur.frag",
+        "mesh_pinch.vert",
+        "mesh_pinch.frag",
+        "plus_lighter.frag",
+        "rounded_mask.frag",
+    ];
+
+    let qsb = find_qsb();
+    let mut compiled = Vec::with_capacity(shader_files.len());
+
+    for name in shader_files {
+        let src = shaders_src_dir.join(name);
+        println!("cargo::rerun-if-changed={}", src.display());
+        let qsb_name = format!("{name}.qsb");
+        let dst = shaders_out_dir.join(&qsb_name);
+
+        let status = Command::new(&qsb)
+            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
+            .arg(&dst)
+            .arg(&src)
+            .status()
+            .unwrap_or_else(|e| {
+                panic!(
+                    "Failed to invoke Qt Shader Baker (`{}`) for {}: {e}. \
+                     Install Qt 6.7+ Shader Tools or set QSB_PATH.",
+                    qsb.display(),
+                    src.display()
+                )
+            });
+
+        assert!(
+            status.success(),
+            "qsb failed with exit code {:?} while compiling {}",
+            status.code(),
+            src.display()
+        );
+        compiled.push((qsb_name, dst));
+    }
+
+    compiled
+}
+
+fn main() {
+    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let workspace_dir = manifest_dir.parent().unwrap().parent().unwrap();
+    let icons_dir = workspace_dir.join("assets").join("icons");
+    let qmldir_path = manifest_dir.join("qml").join("singletons").join("qmldir");
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let qrc_path = out_dir.join("amuseic_resources.qrc");
+    println!("cargo::rerun-if-changed={}", icons_dir.display());
+
+    let compiled_shaders = compile_shaders(&manifest_dir, &out_dir);
+
+    let mut qrc = String::from("<RCC>\n    <qresource prefix=\"/qt/qml/com/amuseic/app\">\n");
+    qrc.push_str(&format!(
+        "        <file alias=\"qml/singletons/qmldir\">{}</file>\n",
+        qmldir_path.display()
+    ));
+    qrc.push_str("    </qresource>\n    <qresource prefix=\"/shaders\">\n");
+    for (qsb_name, qsb_path) in &compiled_shaders {
+        qrc.push_str(&format!(
+            "        <file alias=\"{qsb_name}\">{}</file>\n",
+            qsb_path.display()
+        ));
+    }
+    qrc.push_str("    </qresource>\n    <qresource prefix=\"/icons\">\n");
+
+    let processed_icons_dir = out_dir.join("processed_icons");
+    std::fs::create_dir_all(&processed_icons_dir).expect("create processed_icons dir");
+
+    if icons_dir.exists() {
+        let mut entries: Vec<_> = std::fs::read_dir(&icons_dir)
+            .expect("assets/icons directory must exist")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "svg"))
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let p = entry.path();
+            let name = p.file_name().unwrap().to_string_lossy();
+            let mut svg = std::fs::read_to_string(&p).expect("read svg");
+            if !svg.contains("fill=\"#") && !svg.contains("fill=\"none\"") {
+                svg = svg.replacen("<svg ", "<svg fill=\"#ffffff\" ", 1);
+            }
+            let dest = processed_icons_dir.join(name.as_ref());
+            std::fs::write(&dest, svg).expect("write processed svg");
+            qrc.push_str(&format!(
+                "        <file alias=\"{name}\">{}</file>\n",
+                dest.display()
+            ));
+        }
+    }
+    let macos_icon_svg = workspace_dir
+        .join("bundle")
+        .join("macos")
+        .join("app-icon.svg");
+    println!("cargo::rerun-if-changed={}", macos_icon_svg.display());
+    if macos_icon_svg.exists() {
+        qrc.push_str(&format!(
+            "        <file alias=\"app-icon-macos.svg\">{}</file>\n",
+            macos_icon_svg.display()
+        ));
+    }
+    qrc.push_str("    </qresource>\n</RCC>\n");
+    std::fs::write(&qrc_path, qrc).expect("write generated qrc");
+
+    let mut builder = CxxQtBuilder::new_qml_module(
+        QmlModule::new("com.amuseic.app")
+            .version(1, 0)
+            .depend("com.amuseic.lyrics")
+            .qml_file("qml/Main.qml")
+            .qml_file("qml/singletons/Theme.qml")
+            .qml_file("qml/singletons/Typography.qml")
+            .qml_file("qml/singletons/Strings.qml")
+            .qml_file("qml/singletons/Router.qml")
+            .qml_file("qml/components/SvgIcon.qml")
+            .qml_file("qml/components/MarqueeText.qml")
+            .qml_file("qml/components/ArtworkImage.qml")
+            .qml_file("qml/components/LockupCard.qml")
+            .qml_file("qml/components/ShelfGrid.qml")
+            .qml_file("qml/components/PowerSwooshShelf.qml")
+            .qml_file("qml/components/CircleLockupShelf.qml")
+            .qml_file("qml/components/TwoRowLockupShelf.qml")
+            .qml_file("qml/components/TopSearchLockupShelf.qml")
+            .qml_file("qml/components/HeroShelf.qml")
+            .qml_file("qml/components/SongGridShelf.qml")
+            .qml_file("qml/components/MoreToExploreShelf.qml")
+            .qml_file("qml/components/TrackRow.qml")
+            .qml_file("qml/components/ContextMenu.qml")
+            .qml_file("qml/components/YouLyDynamicBkg.qml")
+            .qml_file("qml/pages/HomePage.qml")
+            .qml_file("qml/pages/LibraryPage.qml")
+            .qml_file("qml/pages/CatalogPage.qml")
+            .qml_file("qml/pages/SearchPage.qml")
+            .qml_file("qml/pages/DetailPage.qml")
+            .qml_file("qml/overlays/AuthOAuthModal.qml")
+            .qml_file("qml/overlays/LocaleSwitcherModal.qml")
+            .qml_file("qml/overlays/SettingsModal.qml")
+            .qml_file("qml/overlays/FullscreenPlayer.qml")
+            .qml_file("qml/overlays/MiniPlayerWindow.qml")
+            .qml_file("qml/overlays/VideoPlayer.qml")
+            .qml_file("qml/chrome/NavigationSidebar.qml")
+            .qml_file("qml/chrome/TopMobileHeader.qml")
+            .qml_file("qml/chrome/LcdDisplay.qml")
+            .qml_file("qml/chrome/VolumeControl.qml")
+            .qml_file("qml/chrome/Footer.qml")
+            .qml_file("qml/chrome/PlayerBar.qml")
+            .qml_file("qml/chrome/UpNextDrawer.qml")
+            .qml_file("qml/chrome/LyricsDrawer.qml"),
+    )
+    .qrc(&qrc_path)
+    .qt_module("Gui")
+    .qt_module("Network")
+    .qt_module("Multimedia")
+    .qt_module("Quick")
+    .qt_module("QuickControls2")
+    .qt_module("Svg")
+    .files(["src/bridge.rs"]);
+
+    println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");
+    println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
+    println!("cargo::rerun-if-changed=src/macos_window.h");
+    println!("cargo::rerun-if-changed=src/macos_window.mm");
+
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let info_plist_path = workspace_dir
+        .join("bundle")
+        .join("macos")
+        .join("Info.plist");
+    println!("cargo::rerun-if-changed={}", info_plist_path.display());
+
+    if target_os == "macos" {
+        println!("cargo::rustc-link-lib=framework=Cocoa");
+        if info_plist_path.exists() {
+            println!(
+                "cargo::rustc-link-arg=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+                info_plist_path.display()
+            );
+        }
+    }
+
+    let moc = find_qt_tool("moc", "MOC_PATH");
+    let moc_out = out_dir.join("moc_youly_rhi_bkg.cpp");
+    let moc_status = Command::new(&moc)
+        .arg(manifest_dir.join("src/youly_rhi_bkg.h"))
+        .arg("-o")
+        .arg(&moc_out)
+        .status()
+        .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
+    assert!(moc_status.success(), "moc failed on src/youly_rhi_bkg.h");
+
+    let mut private_includes = Vec::new();
+    if let Some(qt_ver) = qmake_query("QT_VERSION") {
+        if let Some(libs_dir) = qmake_query("QT_INSTALL_LIBS") {
+            let fw_priv = PathBuf::from(libs_dir)
+                .join("QtGui.framework")
+                .join("Headers")
+                .join(&qt_ver)
+                .join("QtGui");
+            if fw_priv.exists() {
+                private_includes.push(fw_priv);
+            }
+        }
+        if let Some(hdrs_dir) = qmake_query("QT_INSTALL_HEADERS") {
+            let inc_priv = PathBuf::from(hdrs_dir)
+                .join("QtGui")
+                .join(&qt_ver)
+                .join("QtGui");
+            if inc_priv.exists() {
+                private_includes.push(inc_priv);
+            }
+        }
+    }
+
+    builder = unsafe {
+        builder.cc_builder(move |cc| {
+            cc.cpp(true)
+                .flag_if_supported("-std=c++17")
+                .file("src/youly_rhi_bkg.cpp")
+                .file(&moc_out)
+                .include("src")
+                .includes(&private_includes);
+            if target_os == "macos" {
+                cc.file("src/macos_window.mm");
+            }
+        })
+    };
+
+    builder.build();
+}

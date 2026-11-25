@@ -1,0 +1,737 @@
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    Home,
+    New,
+    Grouping {
+        id: String,
+    },
+    Curator {
+        id: String,
+    },
+    Room {
+        id: String,
+    },
+    MultiRoom {
+        id: String,
+    },
+    RecommendationSeeAll {
+        id: String,
+    },
+    ArtistSeeAll {
+        id: String,
+        section: String,
+    },
+    Radio,
+    LiveRadioSchedule {
+        id: String,
+    },
+    Album {
+        id: String,
+    },
+    Playlist {
+        id: String,
+    },
+    Artist {
+        id: String,
+    },
+    MusicVideo {
+        id: String,
+    },
+    Song {
+        id: String,
+    },
+    Charts {
+        kind: Option<String>,
+        genre_id: Option<String>,
+    },
+    Profile {
+        handle: String,
+    },
+    Credits {
+        id: String,
+    },
+    LyricsSnippet {
+        id: String,
+        ts: u64,
+        te: u64,
+        tk: String,
+        lang: Option<String>,
+    },
+    Concerts,
+    Replay,
+    SearchLanding,
+    SearchResults {
+        term: String,
+        scope: Option<String>,
+    },
+    LibrarySongs,
+    LibraryMusicVideos,
+    LibraryAlbums,
+    LibraryAlbum {
+        id: String,
+    },
+    LibraryArtist {
+        id: String,
+    },
+    LibraryAllPlaylists,
+    LibraryPlaylist {
+        id: String,
+    },
+    LibraryPlaylistFolder {
+        id: String,
+    },
+    LibraryMadeForYou {
+        sort: Option<String>,
+    },
+    LibraryMix {
+        id: String,
+    },
+    LibraryRecentlyAdded,
+    JoinSharePlay {
+        p: String,
+        v: Option<String>,
+        h: Option<String>,
+        l: Option<String>,
+    },
+    TransferMusic,
+    TransferMusicAuthCallback,
+    DeepLink {
+        app: Option<String>,
+        p: Option<String>,
+    },
+    Ipod,
+    ExternalRedirect {
+        path: String,
+    },
+    NotFound {
+        path: String,
+    },
+}
+
+impl Route {
+    pub fn parse(input: &str) -> Self {
+        let trimmed = input.trim();
+        let (raw_path, raw_query) = match trimmed.split_once('?') {
+            Some((p, q)) => (p, Some(q)),
+            None => (trimmed, None),
+        };
+        let query = parse_query(raw_query.unwrap_or(""));
+        let path = strip_storefront_prefix(raw_path);
+
+        for ext in [
+            "book/",
+            "account/",
+            "mac-app/",
+            "story/",
+            "podcast/",
+            "developer/",
+        ] {
+            if path == ext.trim_end_matches('/') || path.starts_with(ext) {
+                return Self::ExternalRedirect {
+                    path: format!("/{path}"),
+                };
+            }
+        }
+
+        let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+        match segs.as_slice() {
+            []
+            | ["home"]
+            | ["listen-now"]
+            | ["listennow"]
+            | ["for-you"]
+            | ["foryou"]
+            | ["for_you"] => Self::Home,
+            ["new"] | ["browse"] => Self::New,
+            ["charts"] | ["top-charts"] | ["new", "top-charts"] | ["browse", "top-charts"] => {
+                Self::Charts {
+                    kind: None,
+                    genre_id: query.get("genreId").cloned(),
+                }
+            }
+            ["charts", kind]
+            | ["top-charts", kind]
+            | ["new", "top-charts", kind]
+            | ["browse", "top-charts", kind] => Self::Charts {
+                kind: Some((*kind).to_owned()),
+                genre_id: query.get("genreId").cloned(),
+            },
+            ["charts", kind, genre_id]
+            | ["top-charts", kind, genre_id]
+            | ["new", "top-charts", kind, genre_id]
+            | ["browse", "top-charts", kind, genre_id] => Self::Charts {
+                kind: Some((*kind).to_owned()),
+                genre_id: Some((*genre_id).to_owned()),
+            },
+            ["WebObjects", "MZStore.woa", "wa", "viewTop"] => Self::Charts {
+                kind: None,
+                genre_id: query.get("genreId").cloned(),
+            },
+            ["WebObjects", "MZStore.woa", "wa", "viewGrouping"]
+            | ["WebObjects", "MZStore.woa", "wa", "viewFeature"] => {
+                match query
+                    .get("fcId")
+                    .or_else(|| query.get("id"))
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(id) => Self::Grouping { id: id.clone() },
+                    None => Self::New,
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewRoom"] => {
+                match query
+                    .get("fcId")
+                    .or_else(|| query.get("id"))
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(id) => Self::Room { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewMultiRoom"] => {
+                match query
+                    .get("fcId")
+                    .or_else(|| query.get("id"))
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(id) => Self::MultiRoom { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewAlbum"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => Self::Album { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewArtist"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => Self::Artist { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewArtistSeeAll"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => match query.get("section").filter(|s| !s.is_empty()) {
+                        Some(section) => Self::ArtistSeeAll {
+                            id: id.clone(),
+                            section: section.clone(),
+                        },
+                        None => Self::Artist { id: id.clone() },
+                    },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewPlaylist"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => Self::Playlist { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStore.woa", "wa", "viewMusicVideo"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => Self::MusicVideo { id: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["WebObjects", "MZStoreElements2.woa", "wa", "socialProfile"] => {
+                match query.get("id").filter(|s| !s.is_empty()) {
+                    Some(id) => Self::Profile { handle: id.clone() },
+                    None => Self::NotFound {
+                        path: trimmed.to_owned(),
+                    },
+                }
+            }
+            ["collection", ..] if query.get("fcId").is_some_and(|s| !s.is_empty()) => Self::Room {
+                id: query.get("fcId").cloned().unwrap_or_default(),
+            },
+            ["grouping", id]
+            | ["grouping", _, id]
+            | ["groupings", id]
+            | ["groupings", _, id]
+            | ["genre", id]
+            | ["genre", _, id]
+            | ["genres", id]
+            | ["genres", _, id] => Self::Grouping {
+                id: (*id).to_owned(),
+            },
+            ["curator", id]
+            | ["curator", _, id]
+            | ["curators", id]
+            | ["curators", _, id]
+            | ["apple-curator", id]
+            | ["apple-curator", _, id]
+            | ["apple-curators", id]
+            | ["apple-curators", _, id]
+            | ["label", id]
+            | ["label", _, id]
+            | ["labels", id]
+            | ["labels", _, id]
+            | ["show", id]
+            | ["show", _, id]
+            | ["shows", id]
+            | ["shows", _, id] => Self::Curator {
+                id: (*id).to_owned(),
+            },
+            ["room", id] | ["room", _, id] | ["rooms", id] | ["rooms", _, id] => Self::Room {
+                id: (*id).to_owned(),
+            },
+            ["multi-room", id]
+            | ["multi-room", _, id]
+            | ["multi-rooms", id]
+            | ["multi-rooms", _, id] => Self::MultiRoom {
+                id: (*id).to_owned(),
+            },
+            ["recommendations", id, "see-all"] => Self::RecommendationSeeAll {
+                id: (*id).to_owned(),
+            },
+            ["artist", id, "see-all", section]
+            | ["artist", _, id, "see-all", section]
+            | ["artists", id, "see-all", section] => Self::ArtistSeeAll {
+                id: (*id).to_owned(),
+                section: (*section).to_owned(),
+            },
+            ["radio"] => Self::Radio,
+            ["radio", id]
+            | ["station", id]
+            | ["station", _, id]
+            | ["stations", id]
+            | ["stations", _, id]
+            | ["genre-stations", id]
+            | ["personal-station", id]
+            | ["personal-station", _, id]
+            | ["personal-stations", id]
+            | ["personal-stations", _, id] => Self::LiveRadioSchedule {
+                id: (*id).to_owned(),
+            },
+            ["WebObjects", "MZStore.woa", "wa", "viewRadioStation"] => match query.get("id") {
+                Some(id) if !id.is_empty() => Self::LiveRadioSchedule { id: id.clone() },
+                _ => Self::Radio,
+            },
+            ["album", id] | ["album", _, id] | ["albums", id] | ["albums", _, id] => Self::Album {
+                id: (*id).to_owned(),
+            },
+            ["playlist", id] | ["playlist", _, id] | ["playlists", id] | ["playlists", _, id] => {
+                Self::Playlist {
+                    id: (*id).to_owned(),
+                }
+            }
+            ["personal-mix", id] | ["personal-mix", _, id] => Self::LibraryMix {
+                id: (*id).to_owned(),
+            },
+            ["credits", id]
+            | ["song", _, id, "credits"]
+            | ["song", id, "credits"]
+            | ["songs", _, id, "credits"]
+            | ["songs", id, "credits"] => Self::Credits {
+                id: (*id).to_owned(),
+            },
+            ["song", id] | ["song", _, id] | ["songs", id] | ["songs", _, id] => Self::Song {
+                id: (*id).to_owned(),
+            },
+            ["artist", id]
+            | ["artist", _, id]
+            | ["artist", _, id, _]
+            | ["artists", id]
+            | ["artists", _, id]
+            | ["artists", _, id, _] => Self::Artist {
+                id: (*id).to_owned(),
+            },
+            ["music-video", id]
+            | ["music-video", _, id]
+            | ["music-videos", id]
+            | ["music-videos", _, id]
+            | ["music-movie", id]
+            | ["music-movie", _, id]
+            | ["music-movies", id]
+            | ["music-movies", _, id] => Self::MusicVideo {
+                id: (*id).to_owned(),
+            },
+            ["profile", handle] | ["profiles", handle] => Self::Profile {
+                handle: (*handle).to_owned(),
+            },
+            ["lyrics", id] => Self::LyricsSnippet {
+                id: (*id).to_owned(),
+                ts: query.get("ts").and_then(|v| v.parse().ok()).unwrap_or(0),
+                te: query.get("te").and_then(|v| v.parse().ok()).unwrap_or(0),
+                tk: query.get("tk").cloned().unwrap_or_default(),
+                lang: query.get("l").cloned(),
+            },
+            ["concerts"] | ["concerts", _] | ["concerts", "artist", _] => Self::Concerts,
+            ["replay"] | ["replay", "all-time-insights"] => Self::Replay,
+            ["search"] => match query.get("term").filter(|t| !t.is_empty()) {
+                Some(term) => Self::SearchResults {
+                    term: term.clone(),
+                    scope: query.get("scope").filter(|s| !s.is_empty()).cloned(),
+                },
+                None => Self::SearchLanding,
+            },
+            ["library", "songs"] => Self::LibrarySongs,
+            ["library", "music-videos"] => Self::LibraryMusicVideos,
+            ["library", "albums"] => Self::LibraryAlbums,
+            ["library", "albums", id] => Self::LibraryAlbum {
+                id: (*id).to_owned(),
+            },
+            ["library", "artists"] | ["library", "artist", "all"] => Self::LibraryArtist {
+                id: "all".to_owned(),
+            },
+            ["library", "artist", id] | ["library", "artists", id] => Self::LibraryArtist {
+                id: (*id).to_owned(),
+            },
+            ["library", "all-playlists"] => Self::LibraryAllPlaylists,
+            ["library", "playlist", id] => Self::LibraryPlaylist {
+                id: (*id).to_owned(),
+            },
+            ["library", "playlist-folder", id] => Self::LibraryPlaylistFolder {
+                id: (*id).to_owned(),
+            },
+            ["library", "made-for-you"] => Self::LibraryMadeForYou {
+                sort: query.get("sort").cloned(),
+            },
+            ["library-mix", "favorite-songs", id] => Self::LibraryMix {
+                id: (*id).to_owned(),
+            },
+            ["library", "recently-added"] => Self::LibraryRecentlyAdded,
+            ["join"] => match query.get("p") {
+                Some(p) if !p.is_empty() => Self::JoinSharePlay {
+                    p: p.clone(),
+                    v: query.get("v").cloned(),
+                    h: query.get("h").cloned(),
+                    l: query.get("l").cloned(),
+                },
+                _ => Self::NotFound {
+                    path: trimmed.to_owned(),
+                },
+            },
+            ["transfer-music"] => Self::TransferMusic,
+            ["transfer-music", "auth-callback"] => Self::TransferMusicAuthCallback,
+            ["deeplink"] => Self::DeepLink {
+                app: query.get("app").cloned(),
+                p: query.get("p").cloned(),
+            },
+            ["ipod"] => Self::Ipod,
+            _ => Self::NotFound {
+                path: trimmed.to_owned(),
+            },
+        }
+    }
+
+    pub fn canonical_path(&self) -> String {
+        match self {
+            Self::Home => "/home".into(),
+            Self::New => "/new".into(),
+            Self::Grouping { id } => format!("/grouping/{id}"),
+            Self::Curator { id } => format!("/curator/{id}"),
+            Self::Room { id } => format!("/room/{id}"),
+            Self::MultiRoom { id } => format!("/multi-room/{id}"),
+            Self::RecommendationSeeAll { id } => format!("/recommendations/{id}/see-all"),
+            Self::ArtistSeeAll { id, section } => format!("/artist/{id}/see-all/{section}"),
+            Self::Radio => "/radio".into(),
+            Self::LiveRadioSchedule { id } => format!("/radio/{id}"),
+            Self::Album { id } => format!("/album/{id}"),
+            Self::Playlist { id } => format!("/playlist/{id}"),
+            Self::Artist { id } => format!("/artist/{id}"),
+            Self::MusicVideo { id } => format!("/music-video/{id}"),
+            Self::Song { id } => format!("/song/{id}"),
+            Self::Charts {
+                kind: Some(k),
+                genre_id: Some(g),
+            } => format!("/charts/{k}/{g}"),
+            Self::Charts {
+                kind: Some(k),
+                genre_id: None,
+            } => format!("/charts/{k}"),
+            Self::Charts { kind: None, .. } => "/charts".into(),
+            Self::Profile { handle } => format!("/profile/{handle}"),
+            Self::Credits { id } => format!("/credits/{id}"),
+            Self::LyricsSnippet { id, .. } => format!("/lyrics/{id}"),
+            Self::Concerts => "/concerts".into(),
+            Self::Replay => "/replay".into(),
+            Self::SearchLanding => "/search".into(),
+            Self::SearchResults {
+                term,
+                scope: Some(scope),
+            } => {
+                format!(
+                    "/search?term={}&scope={}",
+                    percent_encode_component(term),
+                    percent_encode_component(scope)
+                )
+            }
+            Self::SearchResults { term, scope: None } => {
+                format!("/search?term={}", percent_encode_component(term))
+            }
+            Self::LibrarySongs => "/library/songs".into(),
+            Self::LibraryMusicVideos => "/library/music-videos".into(),
+            Self::LibraryAlbums => "/library/albums".into(),
+            Self::LibraryAlbum { id } => format!("/library/albums/{id}"),
+            Self::LibraryArtist { id } => format!("/library/artist/{id}"),
+            Self::LibraryAllPlaylists => "/library/all-playlists/".into(),
+            Self::LibraryPlaylist { id } => format!("/library/playlist/{id}"),
+            Self::LibraryPlaylistFolder { id } => format!("/library/playlist-folder/{id}"),
+            Self::LibraryMadeForYou { sort: Some(s) } => format!("/library/made-for-you?sort={s}"),
+            Self::LibraryMadeForYou { sort: None } => "/library/made-for-you".into(),
+            Self::LibraryMix { id } => format!("/library-mix/favorite-songs/{id}"),
+            Self::LibraryRecentlyAdded => "/library/recently-added".into(),
+            Self::JoinSharePlay { p, .. } => format!("/join?p={p}"),
+            Self::TransferMusic => "/transfer-music".into(),
+            Self::TransferMusicAuthCallback => "/transfer-music/auth-callback".into(),
+            Self::DeepLink { .. } => "/deeplink".into(),
+            Self::Ipod => "/ipod".into(),
+            Self::ExternalRedirect { path } | Self::NotFound { path } => path.clone(),
+        }
+    }
+}
+
+fn strip_storefront_prefix(path: &str) -> &str {
+    let trimmed = path.trim_start_matches('/');
+    if let Some((first, rest)) = trimmed.split_once('/') {
+        if first.len() == 2 && first.chars().all(|c| c.is_ascii_lowercase()) {
+            return rest;
+        }
+    } else if trimmed.len() == 2 && trimmed.chars().all(|c| c.is_ascii_lowercase()) {
+        return "";
+    }
+    trimmed
+}
+
+fn percent_decode_form(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_owned())
+}
+
+fn percent_encode_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for &b in raw.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn parse_query(q: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for pair in q.split('&').filter(|p| !p.is_empty()) {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        map.insert(percent_decode_form(k), percent_decode_form(v));
+    }
+    map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_storefront_prefixed_and_direct_routes() {
+        assert_eq!(Route::parse("/id/home"), Route::Home);
+        assert_eq!(Route::parse("/us/browse"), Route::New);
+        assert_eq!(Route::parse("/new"), Route::New);
+        assert_eq!(Route::parse("/radio"), Route::Radio);
+        assert_eq!(
+            Route::parse("/radio/ra.978194965"),
+            Route::LiveRadioSchedule {
+                id: "ra.978194965".into()
+            }
+        );
+    }
+
+    #[test]
+    fn distinguishes_search_landing_vs_results() {
+        assert_eq!(Route::parse("/search"), Route::SearchLanding);
+        assert_eq!(Route::parse("/search?term="), Route::SearchLanding);
+        assert_eq!(
+            Route::parse("/search?term=daft+punk"),
+            Route::SearchResults {
+                term: "daft punk".into(),
+                scope: None,
+            }
+        );
+        assert_eq!(
+            Route::parse("/search?term=taylor%20swift"),
+            Route::SearchResults {
+                term: "taylor swift".into(),
+                scope: None,
+            }
+        );
+        assert_eq!(
+            Route::parse("/search?term=daft+punk&scope=library"),
+            Route::SearchResults {
+                term: "daft punk".into(),
+                scope: Some("library".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn parses_library_and_special_routes() {
+        assert_eq!(
+            Route::parse("/library/all-playlists/"),
+            Route::LibraryAllPlaylists
+        );
+        assert_eq!(
+            Route::parse("/library/playlist/p.12345"),
+            Route::LibraryPlaylist {
+                id: "p.12345".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/join?p=abc&v=1"),
+            Route::JoinSharePlay {
+                p: "abc".into(),
+                v: Some("1".into()),
+                h: None,
+                l: None,
+            }
+        );
+        assert!(matches!(
+            Route::parse("/account/billing"),
+            Route::ExternalRedirect { .. }
+        ));
+    }
+
+    #[test]
+    fn parses_slugged_catalog_urls() {
+        assert_eq!(
+            Route::parse("/us/album/gta/6812476961"),
+            Route::Album {
+                id: "6812476961".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/us/artist/gracie-abrams/1450554836"),
+            Route::Artist {
+                id: "1450554836".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb"),
+            Route::Playlist {
+                id: "pl.f4d106fed2bd41149aaacabb233eb5eb".into()
+            }
+        );
+    }
+
+    #[test]
+    fn search_canonical_path_percent_encodes_for_round_trip() {
+        let r = Route::SearchResults {
+            term: "AC/DC & Friends=1".into(),
+            scope: Some("library".into()),
+        };
+        let path = r.canonical_path();
+        assert!(
+            !path.contains(" & "),
+            "term must be percent-encoded: {path}"
+        );
+        assert_eq!(Route::parse(&path), r);
+    }
+
+    #[test]
+    fn parses_plural_amp_types_and_legacy_mzstore_routes() {
+        assert_eq!(
+            Route::parse("/apple-curators/976439548"),
+            Route::Curator {
+                id: "976439548".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/us/curators/apple-music-pop/12345"),
+            Route::Curator { id: "12345".into() }
+        );
+        assert_eq!(
+            Route::parse("/groupings/42"),
+            Route::Grouping { id: "42".into() }
+        );
+        assert_eq!(Route::parse("/rooms/99"), Route::Room { id: "99".into() });
+        assert_eq!(
+            Route::parse("/multi-rooms/101"),
+            Route::MultiRoom { id: "101".into() }
+        );
+        assert_eq!(
+            Route::parse("/stations/ra.978194965"),
+            Route::LiveRadioSchedule {
+                id: "ra.978194965".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/albums/123"),
+            Route::Album { id: "123".into() }
+        );
+        assert_eq!(
+            Route::parse("/playlists/pl.u-123"),
+            Route::Playlist {
+                id: "pl.u-123".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/artists/456"),
+            Route::Artist { id: "456".into() }
+        );
+        assert_eq!(
+            Route::parse("/songs/789/credits"),
+            Route::Credits { id: "789".into() }
+        );
+        assert_eq!(
+            Route::parse("/us/WebObjects/MZStore.woa/wa/viewRoom?fcId=room123"),
+            Route::Room {
+                id: "room123".into()
+            }
+        );
+        assert_eq!(
+            Route::parse("/us/WebObjects/MZStore.woa/wa/viewAlbum?id=999"),
+            Route::Album { id: "999".into() }
+        );
+        assert_eq!(
+            Route::parse("/us/collection/featured?fcId=col42"),
+            Route::Room { id: "col42".into() }
+        );
+        assert_eq!(Route::parse("/replay/all-time-insights"), Route::Replay);
+    }
+}

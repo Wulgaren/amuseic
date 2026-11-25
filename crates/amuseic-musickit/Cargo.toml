@@ -1,0 +1,21 @@
+[package]
+name = "amuseic-musickit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+amuseic-api = { path = "../amuseic-api" }
+amuseic-core = { path = "../amuseic-core" }
+amuseic-playback = { path = "../amuseic-playback" }
+base64.workspace = true
+futures.workspace = true
+keyring.workspace = true
+reqwest.workspace = true
+ring = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true

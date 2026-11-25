@@ -1,0 +1,1914 @@
+use crate::instance::{
+    MusicKitEvent, MusicKitInstance, PlaybackStates, PlayerRepeatMode, PlayerShuffleMode,
+};
+use crate::media_item::{MediaItem, MediaItemState};
+use crate::queue::{AdvanceOutcome, QueueManager};
+use crate::resolver::{MKPlayableAssetResolver, ResolverOptions};
+use amuseic_api::activity::{
+    PlayActivityClient, PlayActivityEndReasonType, PlayActivityEventType, PlayActivityRecord,
+    PlayModePayload,
+};
+use amuseic_api::client::AmpClient;
+use amuseic_api::endpoints;
+use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
+use amuseic_core::models::TrackItem;
+use amuseic_playback::{
+    AudioFormat, AudioQuality, BackendState, CrossfadeConfig, CrossfadeMode, LoadSource,
+    MediaMetadata, OsMediaCommand, OsMediaControls, PlaybackBackend, PlaybackEvent, TimedMetadata,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use tokio::sync::{Notify, RwLock, broadcast, mpsc};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PlaybackSnapshot {
+    pub playback_state: i32,
+    pub is_playing: bool,
+    pub is_loading: bool,
+    pub has_track: bool,
+    pub is_preview: bool,
+    pub audio_badge: String,
+    #[serde(default)]
+    pub audio_detail: String,
+    #[serde(default)]
+    pub audio_quality: String,
+    pub track_id: String,
+    pub track_kind: String,
+    pub track_title: String,
+    pub track_subtitle: String,
+    pub track_artist: String,
+    pub track_album: String,
+    pub track_artwork_url: String,
+    pub track_artist_id: String,
+    pub track_album_id: String,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub progress: f64,
+    pub is_shuffled: bool,
+    pub repeat_mode: i32,
+    pub autoplay_enabled: bool,
+    pub volume: f64,
+    pub is_muted: bool,
+    pub current_index: i32,
+    pub queue: Vec<MediaItem>,
+    pub history: Vec<MediaItem>,
+    pub status_notice: String,
+    pub is_video: bool,
+    pub video_url: String,
+    pub video_subtitles_json: String,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PositionTick {
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub progress: f64,
+}
+
+struct ControllerInner {
+    state: PlaybackStates,
+    queue: QueueManager,
+    volume: f32,
+    muted: bool,
+    saved_volume: f32,
+    is_preview: bool,
+    audio_format: AudioFormat,
+    audio_quality: AudioQuality,
+    position_ms: u64,
+    duration_ms: u64,
+    active_play_started_ms: Option<u64>,
+    locale_sf: String,
+    locale_lang: String,
+    status_notice: String,
+    is_video: bool,
+    loading_video: bool,
+    video_url: String,
+    video_subtitles_json: String,
+    video_server: Option<amuseic_playback::LocalHlsServerHandle>,
+    crossfade_config: CrossfadeConfig,
+    prefetched_for_seq: Option<u64>,
+    timed_metadata: Option<TimedMetadata>,
+}
+
+pub struct MusicKitController {
+    instance: Arc<MusicKitInstance>,
+    client: Arc<AmpClient>,
+    backend: Arc<dyn PlaybackBackend>,
+    resolver: MKPlayableAssetResolver,
+    activity: PlayActivityClient,
+    media_controls: Arc<OsMediaControls>,
+    inner: Arc<RwLock<ControllerInner>>,
+    snapshot_tx: broadcast::Sender<PlaybackSnapshot>,
+    position_tx: broadcast::Sender<PositionTick>,
+    play_seq: AtomicU64,
+    autoplay_notify: Arc<Notify>,
+    autoplay_inflight: AtomicBool,
+    listening_history_enabled: AtomicBool,
+    sound_check_enabled: AtomicBool,
+}
+
+impl MusicKitController {
+    pub fn new(
+        instance: Arc<MusicKitInstance>,
+        client: Arc<AmpClient>,
+        backend: Arc<dyn PlaybackBackend>,
+        activity: PlayActivityClient,
+    ) -> Arc<Self> {
+        let (cmd_tx, mut cmd_rx) = mpsc::channel(256);
+        let media_controls = Arc::new(OsMediaControls::new(cmd_tx));
+        let (snapshot_tx, _) = broadcast::channel(128);
+        let (position_tx, _) = broadcast::channel(256);
+
+        let inner = Arc::new(RwLock::new(ControllerInner {
+            state: PlaybackStates::None,
+            queue: QueueManager {
+                autoplay_enabled: instance.config.autoplay_enabled,
+                ..Default::default()
+            },
+            volume: 0.8,
+            muted: false,
+            saved_volume: 0.8,
+            is_preview: false,
+            audio_format: AudioFormat::Unknown,
+            audio_quality: AudioQuality::Aac,
+            position_ms: 0,
+            duration_ms: 0,
+            active_play_started_ms: None,
+            locale_sf: instance.config.storefront.clone(),
+            locale_lang: "en-GB".into(),
+            status_notice: String::new(),
+            is_video: false,
+            loading_video: false,
+            video_url: String::new(),
+            video_subtitles_json: String::new(),
+            video_server: None,
+            crossfade_config: CrossfadeConfig::default(),
+            prefetched_for_seq: None,
+            timed_metadata: None,
+        }));
+
+        let ctrl = Arc::new(Self {
+            instance,
+            client,
+            backend,
+            resolver: MKPlayableAssetResolver,
+            activity,
+            media_controls,
+            inner,
+            snapshot_tx,
+            position_tx,
+            play_seq: AtomicU64::new(0),
+            autoplay_notify: Arc::new(Notify::new()),
+            autoplay_inflight: AtomicBool::new(false),
+            listening_history_enabled: AtomicBool::new(true),
+            sound_check_enabled: AtomicBool::new(false),
+        });
+
+        let ctrl_ap = Arc::clone(&ctrl);
+        tokio::spawn(async move {
+            loop {
+                ctrl_ap.autoplay_notify.notified().await;
+                ctrl_ap.maybe_populate_autoplay_ahead().await;
+            }
+        });
+
+        let ctrl_be = Arc::clone(&ctrl);
+        let mut rx = ctrl.backend.subscribe();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(ev) => ctrl_be.handle_backend_event(ev).await,
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+
+        let ctrl_os = Arc::clone(&ctrl);
+        tokio::spawn(async move {
+            while let Some(cmd) = cmd_rx.recv().await {
+                match cmd {
+                    OsMediaCommand::Play => {
+                        let _ = ctrl_os.play().await;
+                    }
+                    OsMediaCommand::Pause => {
+                        let _ = ctrl_os.pause().await;
+                    }
+                    OsMediaCommand::Toggle => {
+                        let _ = ctrl_os.toggle_play().await;
+                    }
+                    OsMediaCommand::Next => {
+                        let _ = ctrl_os.next().await;
+                    }
+                    OsMediaCommand::Previous => {
+                        let _ = ctrl_os.previous().await;
+                    }
+                    OsMediaCommand::Stop => {
+                        let _ = ctrl_os.stop().await;
+                    }
+                    OsMediaCommand::SetPositionMs(ms) => {
+                        let _ = ctrl_os.seek_ms(ms).await;
+                    }
+                    OsMediaCommand::SeekOffsetMs(delta) => {
+                        let cur = ctrl_os.snapshot().await.position_ms as i64;
+                        let _ = ctrl_os.seek_ms((cur + delta).max(0) as u64).await;
+                    }
+                }
+            }
+        });
+
+        ctrl
+    }
+
+    pub fn subscribe_snapshots(&self) -> broadcast::Receiver<PlaybackSnapshot> {
+        self.snapshot_tx.subscribe()
+    }
+
+    pub fn subscribe_position_ticks(&self) -> broadcast::Receiver<PositionTick> {
+        self.position_tx.subscribe()
+    }
+
+    pub async fn set_locale(&self, storefront: &str, lang: &str) {
+        let mut g = self.inner.write().await;
+        g.locale_sf = storefront.to_ascii_lowercase();
+        g.locale_lang = lang.to_owned();
+    }
+
+    pub async fn snapshot(&self) -> PlaybackSnapshot {
+        let g = self.inner.read().await;
+        self.build_snapshot(&g)
+    }
+
+    fn build_snapshot(&self, g: &ControllerInner) -> PlaybackSnapshot {
+        let cur = g.queue.current_item();
+        let dur = if g.duration_ms > 0 {
+            g.duration_ms
+        } else {
+            cur.map(|c| c.duration_ms).unwrap_or(0)
+        };
+        let progress = if dur > 0 {
+            (g.position_ms as f64 / dur as f64).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let is_live_station = cur
+            .map(|c| c.is_live || c.kind == "stations")
+            .unwrap_or(false);
+        let live_tm = if is_live_station {
+            g.timed_metadata.as_ref()
+        } else {
+            None
+        };
+        let eff_title = live_tm
+            .filter(|tm| !tm.title.is_empty())
+            .map(|tm| tm.title.clone())
+            .unwrap_or_else(|| cur.map(|c| c.title.clone()).unwrap_or_default());
+        let eff_artist = live_tm
+            .filter(|tm| !tm.artist.is_empty())
+            .map(|tm| tm.artist.clone())
+            .unwrap_or_else(|| cur.map(|c| c.artist_name.clone()).unwrap_or_default());
+        let eff_album = live_tm
+            .filter(|tm| !tm.album.is_empty())
+            .map(|tm| tm.album.clone())
+            .unwrap_or_else(|| cur.map(|c| c.album_name.clone()).unwrap_or_default());
+        let eff_artwork = live_tm
+            .filter(|tm| !tm.artwork_url.is_empty())
+            .map(|tm| {
+                format_artwork_url(
+                    &tm.artwork_url,
+                    500,
+                    500,
+                    None,
+                    None,
+                    ArtworkFormat::Jpeg,
+                    2.0,
+                )
+            })
+            .unwrap_or_else(|| {
+                cur.map(|c| c.artwork_url_for(500, 500, 2.0))
+                    .unwrap_or_default()
+            });
+        let subtitle = if !eff_album.is_empty() && !eff_artist.is_empty() {
+            format!("{eff_artist} · {eff_album}")
+        } else if !eff_artist.is_empty() {
+            eff_artist.clone()
+        } else {
+            eff_album.clone()
+        };
+
+        let sr_hz = self.backend.sample_rate_hz();
+        let format_khz = if sr_hz > 0 {
+            if sr_hz % 1000 == 0 {
+                format!("{} kHz", sr_hz / 1000)
+            } else {
+                format!("{:.1} kHz", (sr_hz as f64) / 1000.0)
+            }
+        } else {
+            String::new()
+        };
+        let audio_badge = if g.is_preview {
+            "PREVIEW".into()
+        } else if g.audio_format == AudioFormat::Alac && sr_hz > 48_000 {
+            "Hi-Res Lossless".into()
+        } else {
+            g.audio_format.badge_label().to_owned()
+        };
+        let audio_detail = if g.is_preview {
+            "Preview AAC".into()
+        } else {
+            match g.audio_format {
+                AudioFormat::Alac => {
+                    if format_khz.is_empty() {
+                        "ALAC".into()
+                    } else {
+                        format!("{format_khz} ALAC")
+                    }
+                }
+                AudioFormat::Flac => {
+                    if format_khz.is_empty() {
+                        "FLAC".into()
+                    } else {
+                        format!("{format_khz} FLAC")
+                    }
+                }
+                AudioFormat::Atmos => "Dolby Atmos".into(),
+                AudioFormat::Ec3 => {
+                    if format_khz.is_empty() {
+                        "Dolby Digital Plus".into()
+                    } else {
+                        format!("{format_khz} E-AC-3")
+                    }
+                }
+                AudioFormat::Ac3 => "Dolby Digital (AC-3)".into(),
+                AudioFormat::Aac | AudioFormat::HeAac => "256 kbps AAC".into(),
+                AudioFormat::Mp3 => "MP3".into(),
+                AudioFormat::Pcm => "PCM".into(),
+                AudioFormat::Unknown => String::new(),
+            }
+        };
+
+        PlaybackSnapshot {
+            playback_state: g.state as i32,
+            is_playing: g.state == PlaybackStates::Playing,
+            is_loading: matches!(g.state, PlaybackStates::Loading | PlaybackStates::Waiting),
+            has_track: cur.is_some(),
+            is_preview: g.is_preview,
+            audio_badge,
+            audio_detail,
+            audio_quality: g.audio_quality.as_str_key().to_owned(),
+            track_id: cur.map(|c| c.id.clone()).unwrap_or_default(),
+            track_kind: cur.map(|c| c.kind.clone()).unwrap_or_default(),
+            track_title: eff_title,
+            track_subtitle: subtitle,
+            track_artist: eff_artist,
+            track_album: eff_album,
+            track_artwork_url: eff_artwork,
+            track_artist_id: cur.map(|c| c.artist_id.clone()).unwrap_or_default(),
+            track_album_id: cur.map(|c| c.album_id.clone()).unwrap_or_default(),
+            position_ms: g.position_ms,
+            duration_ms: dur,
+            progress,
+            is_shuffled: g.queue.shuffle_mode == PlayerShuffleMode::On,
+            repeat_mode: match g.queue.repeat_mode {
+                PlayerRepeatMode::Off | PlayerRepeatMode::Unknown => 0,
+                PlayerRepeatMode::One => 1,
+                PlayerRepeatMode::All => 2,
+            },
+            autoplay_enabled: g.queue.autoplay_enabled,
+            volume: f64::from(g.volume),
+            is_muted: g.muted,
+            current_index: g.queue.current_index.map(|i| i as i32).unwrap_or(-1),
+            queue: g.queue.items.clone(),
+            history: g.queue.history.clone(),
+            status_notice: g.status_notice.clone(),
+            is_video: g.is_video,
+            video_url: g.video_url.clone(),
+            video_subtitles_json: g.video_subtitles_json.clone(),
+        }
+    }
+
+    async fn emit_snapshot(&self) {
+        let snap = self.snapshot().await;
+        let _ = self.snapshot_tx.send(snap);
+    }
+
+    pub async fn set_audio_quality(&self, quality: AudioQuality) {
+        {
+            let mut g = self.inner.write().await;
+            g.audio_quality = quality;
+        }
+        self.emit_snapshot().await;
+    }
+
+    pub async fn audio_quality(&self) -> AudioQuality {
+        self.inner.read().await.audio_quality
+    }
+
+    async fn handle_backend_event(self: &Arc<Self>, ev: PlaybackEvent) {
+        match ev {
+            PlaybackEvent::PositionUpdated {
+                position_ms,
+                duration_ms,
+            } => {
+                let mut g = self.inner.write().await;
+                g.position_ms = position_ms;
+                if duration_ms > 0 {
+                    g.duration_ms = duration_ms;
+                }
+                let dur = g.duration_ms;
+                let playing = g.state == PlaybackStates::Playing;
+                let has = g.queue.current_item().is_some();
+                drop(g);
+                let progress = if dur > 0 {
+                    (position_ms as f64 / dur as f64).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                self.media_controls
+                    .update_playback(playing, has, position_ms);
+                self.instance.emit(MusicKitEvent::PlaybackTimeDidChange {
+                    position_ms,
+                    duration_ms: dur,
+                });
+                let _ = self.position_tx.send(PositionTick {
+                    position_ms,
+                    duration_ms: dur,
+                    progress,
+                });
+                if dur > 0 {
+                    let rem = dur.saturating_sub(position_ms);
+                    if rem <= 25_000 || (dur < 50_000 && position_ms >= dur / 2) {
+                        self.maybe_prefetch_next(dur).await;
+                    }
+                }
+            }
+            PlaybackEvent::NextTrackStarted {
+                format,
+                duration_ms,
+            } => {
+                self.send_play_end_async(PlayActivityEndReasonType::NaturalEndOfTrack)
+                    .await;
+                let _ = self.play_seq.fetch_add(1, Ordering::SeqCst);
+                let (cur_idx, cur_item, meta_opt) = {
+                    let mut g = self.inner.write().await;
+                    let _ = g.queue.advance_on_end();
+                    g.position_ms = 0;
+                    g.timed_metadata = None;
+                    g.duration_ms = duration_ms;
+                    g.audio_format = format;
+                    g.state = PlaybackStates::Playing;
+                    g.prefetched_for_seq = None;
+                    if let Some(c) = g.queue.current_item_mut() {
+                        c.transition_state(MediaItemState::Playing);
+                        if duration_ms > 0 {
+                            c.duration_ms = duration_ms;
+                        }
+                    }
+                    let idx = g.queue.current_index;
+                    let item = g.queue.current_item().cloned();
+                    let is_prev = g.is_preview;
+                    let meta = item.as_ref().map(|m| MediaMetadata {
+                        title: m.title.clone(),
+                        artist: m.artist_name.clone(),
+                        album: m.album_name.clone(),
+                        artwork_url: m.artwork_url_for(300, 300, 2.0),
+                        duration_ms: if duration_ms > 0 {
+                            duration_ms
+                        } else {
+                            m.duration_ms
+                        },
+                        is_preview: is_prev,
+                        audio_format: format,
+                    });
+                    (idx, item, meta)
+                };
+                self.instance
+                    .emit(MusicKitEvent::QueuePositionDidChange { position: cur_idx });
+                self.instance
+                    .emit(MusicKitEvent::NowPlayingItemDidChange { item: cur_item });
+                if let Some(ref m) = meta_opt {
+                    self.media_controls.update_metadata(m);
+                }
+                self.media_controls.update_playback(true, true, 0);
+                self.send_play_start_async().await;
+                self.emit_snapshot().await;
+                self.autoplay_notify.notify_one();
+            }
+            PlaybackEvent::FormatDetected(fmt) => {
+                let mut g = self.inner.write().await;
+                g.audio_format = fmt;
+                drop(g);
+                self.emit_snapshot().await;
+            }
+            PlaybackEvent::TimedMetadataChanged(tm) => {
+                let meta_opt = {
+                    let mut g = self.inner.write().await;
+                    let is_live = g
+                        .queue
+                        .current_item()
+                        .map(|c| c.is_live || c.kind == "stations")
+                        .unwrap_or(false);
+                    if !is_live {
+                        return;
+                    }
+                    g.timed_metadata = Some(tm.clone());
+                    let is_prev = g.is_preview;
+                    let fmt = g.audio_format;
+                    g.queue.current_item().map(|c| MediaMetadata {
+                        title: if !tm.title.is_empty() {
+                            tm.title.clone()
+                        } else {
+                            c.title.clone()
+                        },
+                        artist: if !tm.artist.is_empty() {
+                            tm.artist.clone()
+                        } else {
+                            c.artist_name.clone()
+                        },
+                        album: if !tm.album.is_empty() {
+                            tm.album.clone()
+                        } else {
+                            c.album_name.clone()
+                        },
+                        artwork_url: if !tm.artwork_url.is_empty() {
+                            format_artwork_url(
+                                &tm.artwork_url,
+                                300,
+                                300,
+                                None,
+                                None,
+                                ArtworkFormat::Jpeg,
+                                2.0,
+                            )
+                        } else {
+                            c.artwork_url_for(300, 300, 2.0)
+                        },
+                        duration_ms: 0,
+                        is_preview: is_prev,
+                        audio_format: fmt,
+                    })
+                };
+                if let Some(ref m) = meta_opt {
+                    self.media_controls.update_metadata(m);
+                }
+                self.emit_snapshot().await;
+            }
+            PlaybackEvent::StateChanged(bs) => {
+                {
+                    let g = self.inner.read().await;
+                    if g.is_video || g.loading_video {
+                        return;
+                    }
+                }
+                let mapped = match bs {
+                    BackendState::Idle => PlaybackStates::None,
+                    BackendState::Loading => PlaybackStates::Loading,
+                    BackendState::Ready => PlaybackStates::Paused,
+                    BackendState::Playing => PlaybackStates::Playing,
+                    BackendState::Paused => PlaybackStates::Paused,
+                    BackendState::Stopped => PlaybackStates::Stopped,
+                    BackendState::Ended => PlaybackStates::Ended,
+                    BackendState::Error => PlaybackStates::Stopped,
+                };
+                let (old, pos, has) = {
+                    let mut g = self.inner.write().await;
+                    let old = g.state;
+                    g.state = mapped;
+                    if let Some(cur) = g.queue.current_item_mut() {
+                        cur.transition_state(match bs {
+                            BackendState::Loading => MediaItemState::Loading,
+                            BackendState::Ready => MediaItemState::Ready,
+                            BackendState::Playing => MediaItemState::Playing,
+                            BackendState::Ended => MediaItemState::Ended,
+                            BackendState::Error => MediaItemState::Error,
+                            _ => MediaItemState::Ready,
+                        });
+                    }
+                    (old, g.position_ms, g.queue.current_item().is_some())
+                };
+                if old != mapped {
+                    self.instance.emit(MusicKitEvent::PlaybackStateDidChange {
+                        state: mapped,
+                        old_state: old,
+                    });
+                }
+                self.media_controls
+                    .update_playback(mapped == PlaybackStates::Playing, has, pos);
+                self.emit_snapshot().await;
+            }
+            PlaybackEvent::TrackEnded => {
+                let cur_state = self.inner.read().await.state;
+                if matches!(cur_state, PlaybackStates::Loading | PlaybackStates::Stopped) {
+                    return;
+                }
+                self.send_play_end_async(PlayActivityEndReasonType::NaturalEndOfTrack)
+                    .await;
+                let outcome = {
+                    let mut g = self.inner.write().await;
+                    g.queue.advance_on_end()
+                };
+                match outcome {
+                    AdvanceOutcome::RepeatCurrent => {
+                        let _ = self.seek_ms(0).await;
+                        let _ = self.play().await;
+                    }
+                    AdvanceOutcome::MoveTo(_) => {
+                        let _ = self.start_current_item().await;
+                    }
+                    AdvanceOutcome::NeedAutoplay => {
+                        if self.populate_autoplay_tracks().await {
+                            let next_outcome = {
+                                let mut g = self.inner.write().await;
+                                g.queue.next()
+                            };
+                            if let AdvanceOutcome::MoveTo(_) = next_outcome {
+                                let _ = self.start_current_item().await;
+                                return;
+                            }
+                        }
+                        self.set_stopped_ended().await;
+                    }
+                    AdvanceOutcome::QueueEnded => {
+                        self.set_stopped_ended().await;
+                    }
+                }
+            }
+            PlaybackEvent::Error(msg) => {
+                self.instance.emit(MusicKitEvent::PlaybackError(msg));
+            }
+        }
+    }
+
+    async fn set_stopped_ended(&self) {
+        {
+            let mut g = self.inner.write().await;
+            g.state = PlaybackStates::Completed;
+            g.position_ms = g.duration_ms;
+        }
+        self.media_controls.update_playback(false, true, 0);
+        self.emit_snapshot().await;
+    }
+
+    pub async fn play_tracks(
+        &self,
+        tracks: Vec<TrackItem>,
+        start_index: usize,
+        shuffled: bool,
+        container_id: Option<String>,
+    ) -> Result<(), String> {
+        let items: Vec<MediaItem> = tracks
+            .iter()
+            .map(|t| MediaItem::from_track_item(t, container_id.clone()))
+            .collect();
+        self.play_media_items(items, start_index, shuffled, container_id)
+            .await
+    }
+
+    pub async fn play_media_items(
+        &self,
+        items: Vec<MediaItem>,
+        start_index: usize,
+        shuffled: bool,
+        container_id: Option<String>,
+    ) -> Result<(), String> {
+        if items.is_empty() {
+            return Err("No playable tracks in selection".into());
+        }
+        self.send_play_end_async(PlayActivityEndReasonType::ManuallySelectedDifferentItem)
+            .await;
+
+        let shuffle_mode = if shuffled {
+            PlayerShuffleMode::On
+        } else {
+            PlayerShuffleMode::Off
+        };
+        let station_seed_id = container_id
+            .as_ref()
+            .filter(|cid| cid.starts_with("ra."))
+            .cloned();
+        let queue_len = {
+            let mut g = self.inner.write().await;
+            g.queue
+                .replace_queue(items, start_index, Some(shuffle_mode), None, container_id);
+            if let Some(sid) = station_seed_id {
+                g.queue.continuous_station_id = Some(sid);
+            }
+            g.queue.items.len()
+        };
+        self.instance
+            .emit(MusicKitEvent::QueueItemsDidChange { len: queue_len });
+        self.start_current_item().await
+    }
+
+    pub async fn play_container(&self, kind: &str, id: &str, shuffled: bool) -> Result<(), String> {
+        let (sf, lang) = {
+            let g = self.inner.read().await;
+            (g.locale_sf.clone(), g.locale_lang.clone())
+        };
+        let tracks = endpoints::fetch_container_tracks(&self.client, &sf, &lang, kind, id)
+            .await
+            .map_err(|e| e.to_string())?;
+        self.play_tracks(tracks, 0, shuffled, Some(id.to_owned()))
+            .await
+    }
+
+    pub async fn play_next_tracks(&self, tracks: Vec<TrackItem>, clear: bool) {
+        let items: Vec<MediaItem> = tracks
+            .iter()
+            .map(|t| MediaItem::from_track_item(t, None))
+            .collect();
+        let was_empty = {
+            let mut g = self.inner.write().await;
+            let empty = g.queue.items.is_empty();
+            g.queue.play_next(items, clear);
+            empty
+        };
+        let len = self.inner.read().await.queue.items.len();
+        self.instance
+            .emit(MusicKitEvent::QueueItemsDidChange { len });
+        self.emit_snapshot().await;
+        if was_empty || clear {
+            let _ = self.start_current_item().await;
+        }
+    }
+
+    pub async fn play_later_tracks(&self, tracks: Vec<TrackItem>) {
+        let items: Vec<MediaItem> = tracks
+            .iter()
+            .map(|t| MediaItem::from_track_item(t, None))
+            .collect();
+        let was_empty = {
+            let mut g = self.inner.write().await;
+            let empty = g.queue.items.is_empty();
+            g.queue.play_later(items);
+            empty
+        };
+        let len = self.inner.read().await.queue.items.len();
+        self.instance
+            .emit(MusicKitEvent::QueueItemsDidChange { len });
+        self.emit_snapshot().await;
+        if was_empty {
+            let _ = self.start_current_item().await;
+        }
+    }
+
+    pub async fn set_crossfade_config(&self, config: CrossfadeConfig) {
+        {
+            let mut g = self.inner.write().await;
+            g.crossfade_config = config;
+            g.prefetched_for_seq = None;
+        }
+        self.backend.set_crossfade_config(config);
+        self.backend.clear_next().await;
+    }
+
+    pub fn set_eq_config(&self, config: amuseic_playback::MuseicEqConfig) {
+        self.backend.set_eq_config(config);
+    }
+
+    pub fn set_sound_check_enabled(&self, enabled: bool) {
+        self.sound_check_enabled.store(enabled, Ordering::SeqCst);
+        self.backend.set_sound_check(enabled);
+    }
+
+    async fn maybe_prefetch_next(self: &Arc<Self>, current_dur_ms: u64) {
+        let cur_seq = self.play_seq.load(Ordering::SeqCst);
+        let (
+            next_item_opt,
+            cur_id,
+            cur_album_id,
+            cur_album_name,
+            sf,
+            lang,
+            audio_quality,
+            cf_cfg,
+            is_video,
+        ) = {
+            let mut g = self.inner.write().await;
+            if g.prefetched_for_seq == Some(cur_seq) {
+                return;
+            }
+            if g.is_video || g.loading_video {
+                return;
+            }
+            let next_item = g.queue.peek_next_item().cloned();
+            let (cur_id, cur_alb_id, cur_alb_name) = g
+                .queue
+                .current_item()
+                .map(|m| (m.id.clone(), m.album_id.clone(), m.album_name.clone()))
+                .unwrap_or_default();
+            g.prefetched_for_seq = Some(cur_seq);
+            (
+                next_item,
+                cur_id,
+                cur_alb_id,
+                cur_alb_name,
+                g.locale_sf.clone(),
+                g.locale_lang.clone(),
+                g.audio_quality,
+                g.crossfade_config,
+                g.is_video,
+            )
+        };
+        if is_video {
+            return;
+        }
+        let Some(mut next_item) = next_item_opt else {
+            return;
+        };
+        if next_item.kind.contains("video") {
+            return;
+        }
+        if !cf_cfg.gapless && cf_cfg.mode == CrossfadeMode::Off {
+            return;
+        }
+
+        let ctrl = Arc::clone(self);
+        tokio::spawn(async move {
+            let is_auth = ctrl
+                .instance
+                .storekit
+                .authorization_status()
+                .await
+                .is_authorized();
+            let has_sub = if !is_auth {
+                false
+            } else {
+                ctrl.instance
+                    .storekit
+                    .has_music_subscription()
+                    .await
+                    .unwrap_or(true)
+            };
+            let drm_ready = ctrl.backend.has_drm_cdm();
+            let opts = ResolverOptions::new_preview_or_stream(has_sub, drm_ready)
+                .with_audio_quality(audio_quality);
+            let Ok(resolved) = ctrl
+                .resolver
+                .resolve_asset(
+                    &mut next_item,
+                    &opts,
+                    &ctrl.client,
+                    &ctrl.instance.storekit,
+                    &lang,
+                )
+                .await
+            else {
+                return;
+            };
+            if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
+                return;
+            }
+
+            let same_album = (!cur_album_id.is_empty() && cur_album_id == next_item.album_id)
+                || (!cur_album_name.is_empty()
+                    && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
+
+            let mut next_loudness_db: Option<f64> = None;
+            let crossfade_ms = match cf_cfg.mode {
+                CrossfadeMode::Off => 0,
+                CrossfadeMode::Manual => cf_cfg.manual_duration_ms.clamp(1000, 12000),
+                CrossfadeMode::Automatic => {
+                    if same_album {
+                        0
+                    } else if !cur_id.is_empty() {
+                        let next_id = next_item.id.clone();
+                        let (cur_res, next_res) = tokio::join!(
+                            endpoints::fetch_song_audio_analysis(&ctrl.client, &sf, &lang, &cur_id),
+                            endpoints::fetch_song_audio_analysis(
+                                &ctrl.client,
+                                &sf,
+                                &lang,
+                                &next_id
+                            ),
+                        );
+                        if let Ok(ref na) = next_res {
+                            next_loudness_db = na.loudness_db;
+                        }
+                        match cur_res {
+                            Ok(cur_analysis) => cur_analysis.compute_automatic_crossfade_ms(
+                                current_dur_ms,
+                                next_res.as_ref().ok(),
+                            ),
+                            Err(_) => 2500,
+                        }
+                    } else {
+                        2500
+                    }
+                }
+            };
+            if next_loudness_db.is_none()
+                && ctrl.sound_check_enabled.load(Ordering::Relaxed)
+                && !next_item.id.is_empty()
+            {
+                if let Ok(na) =
+                    endpoints::fetch_song_audio_analysis(&ctrl.client, &sf, &lang, &next_item.id)
+                        .await
+                {
+                    next_loudness_db = na.loudness_db;
+                }
+            }
+
+            if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
+                return;
+            }
+
+            let meta = MediaMetadata {
+                title: next_item.title.clone(),
+                artist: next_item.artist_name.clone(),
+                album: next_item.album_name.clone(),
+                artwork_url: next_item.artwork_url_for(300, 300, 2.0),
+                duration_ms: next_item.duration_ms,
+                is_preview: resolved.is_preview,
+                audio_format: resolved.audio_format,
+            };
+            let eff_adam_id = resolved
+                .resolved_adam_id
+                .clone()
+                .or_else(|| (!next_item.id.is_empty()).then(|| next_item.id.clone()));
+            let eff_is_library = if resolved.resolved_adam_id.is_some() {
+                resolved.resolved_is_library
+            } else {
+                next_item.is_library_item()
+            };
+            let src = LoadSource {
+                url: resolved.url,
+                metadata: meta,
+                audio_quality,
+                bearer_token: ctrl.client.developer_token(false).await.ok(),
+                user_token: ctrl.instance.storekit.user_token().await,
+                key_server_url: resolved.key_server_url,
+                widevine_cert_url: resolved.widevine_cert_url,
+                fairplay_cert_url: resolved.fairplay_cert_url,
+                adam_id: eff_adam_id,
+                catalog_id: next_item.play_params.catalog_id.clone(),
+                is_library: eff_is_library,
+                loudness_db: next_loudness_db,
+            };
+            let _ = ctrl.backend.prepare_next(src, crossfade_ms).await;
+        });
+    }
+
+    async fn start_current_item(&self) -> Result<(), String> {
+        let my_seq = self.play_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+        let _ = self.backend.stop().await;
+        let (mut item, lang, cur_idx) = {
+            let mut g = self.inner.write().await;
+            g.position_ms = 0;
+            g.timed_metadata = None;
+            g.state = PlaybackStates::Loading;
+            g.status_notice.clear();
+            g.is_video = false;
+            g.loading_video = false;
+            g.video_url.clear();
+            g.video_subtitles_json.clear();
+            g.video_server = None;
+            if let Some(c) = g.queue.current_item_mut() {
+                c.transition_state(MediaItemState::Loading);
+                g.duration_ms = c.duration_ms;
+            }
+            (
+                g.queue.current_item().cloned(),
+                g.locale_lang.clone(),
+                g.queue.current_index,
+            )
+        };
+
+        let Some(ref mut media_item) = item else {
+            return Err("Queue is empty".into());
+        };
+
+        self.instance
+            .emit(MusicKitEvent::QueuePositionDidChange { position: cur_idx });
+        self.instance.emit(MusicKitEvent::NowPlayingItemDidChange {
+            item: Some(media_item.clone()),
+        });
+        self.emit_snapshot().await;
+
+        let dev_tok = self.client.developer_token(false).await.ok();
+        if let Some(ref dev) = dev_tok {
+            if self.instance.storekit.developer_token().await.is_empty() {
+                self.instance
+                    .storekit
+                    .set_developer_token(dev.as_str())
+                    .await;
+            }
+        }
+        let is_auth = self
+            .instance
+            .storekit
+            .authorization_status()
+            .await
+            .is_authorized();
+        let has_sub = if !is_auth {
+            false
+        } else {
+            match self.instance.storekit.has_music_subscription().await {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!(
+                        "[amuseic-drm] subscription lookup error ({err}); probing /v1/play/assets anyway"
+                    );
+                    true
+                }
+            }
+        };
+        let drm_ready = self.backend.has_drm_cdm();
+        let audio_quality = { self.inner.read().await.audio_quality };
+        let opts = ResolverOptions::new_preview_or_stream(has_sub, drm_ready)
+            .with_audio_quality(audio_quality);
+        let resolved = self
+            .resolver
+            .resolve_asset(
+                media_item,
+                &opts,
+                &self.client,
+                &self.instance.storekit,
+                &lang,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        if self.play_seq.load(Ordering::SeqCst) != my_seq {
+            return Ok(());
+        }
+        if resolved.is_preview {
+            eprintln!(
+                "[amuseic-drm] resolver selected preview for {} (id={} kind={} sub={} drm={}): reason={:?}",
+                media_item.title,
+                media_item.id,
+                media_item.kind,
+                has_sub,
+                drm_ready,
+                resolved.fallback_reason
+            );
+        }
+
+        let meta = MediaMetadata {
+            title: media_item.title.clone(),
+            artist: media_item.artist_name.clone(),
+            album: media_item.album_name.clone(),
+            artwork_url: media_item.artwork_url_for(300, 300, 2.0),
+            duration_ms: media_item.duration_ms,
+            is_preview: resolved.is_preview,
+            audio_format: resolved.audio_format,
+        };
+        self.media_controls.update_metadata(&meta);
+
+        let user_tok = self.instance.storekit.user_token().await;
+
+        let mut notice = resolved.fallback_reason.clone().unwrap_or_default();
+        let mut loaded_is_preview = resolved.is_preview;
+        let eff_adam_id = resolved
+            .resolved_adam_id
+            .clone()
+            .or_else(|| (!media_item.id.is_empty()).then(|| media_item.id.clone()));
+        let eff_is_library = if resolved.resolved_adam_id.is_some() {
+            resolved.resolved_is_library
+        } else {
+            media_item.is_library_item()
+        };
+        let is_video_item = matches!(
+            media_item.kind.as_str(),
+            "music-videos" | "library-music-videos" | "uploaded-videos"
+        );
+
+        let load_source = LoadSource {
+            url: resolved.url.clone(),
+            metadata: meta.clone(),
+            audio_quality,
+            bearer_token: dev_tok.clone(),
+            user_token: user_tok.clone(),
+            key_server_url: resolved.key_server_url.clone(),
+            widevine_cert_url: resolved.widevine_cert_url.clone(),
+            fairplay_cert_url: resolved.fairplay_cert_url.clone(),
+            adam_id: eff_adam_id,
+            catalog_id: media_item.play_params.catalog_id.clone(),
+            is_library: eff_is_library,
+            loudness_db: None,
+        };
+
+        if is_video_item {
+            {
+                let mut g = self.inner.write().await;
+                g.loading_video = true;
+            }
+            let _ = self.backend.stop().await;
+            let video_res = self.backend.prepare_video(load_source).await;
+            if self.play_seq.load(Ordering::SeqCst) != my_seq
+                || video_res
+                    .as_ref()
+                    .is_err_and(|e| e.to_string().contains("preempted"))
+            {
+                return Ok(());
+            }
+            let vid = match video_res {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!("[amuseic-drm] {} video load error: {err}", media_item.title);
+                    if let Some(prev_url) = resolved.fallback_preview_url {
+                        notice = format!("DRM fallback to preview: {err}");
+                        loaded_is_preview = true;
+                        let prev_res = self
+                            .backend
+                            .prepare_video(LoadSource {
+                                url: prev_url,
+                                metadata: meta,
+                                bearer_token: dev_tok,
+                                user_token: user_tok,
+                                ..Default::default()
+                            })
+                            .await;
+                        if self.play_seq.load(Ordering::SeqCst) != my_seq {
+                            return Ok(());
+                        }
+                        prev_res.map_err(|e| {
+                            eprintln!(
+                                "[amuseic-drm] {} video preview error: {e}",
+                                media_item.title
+                            );
+                            e.to_string()
+                        })?
+                    } else {
+                        let mut g = self.inner.write().await;
+                        g.loading_video = false;
+                        g.state = PlaybackStates::Stopped;
+                        if let Some(c) = g.queue.current_item_mut() {
+                            c.transition_state(MediaItemState::Error);
+                        }
+                        drop(g);
+                        self.emit_snapshot().await;
+                        return Err(err.to_string());
+                    }
+                }
+            };
+            let subs_json = serde_json::to_string(&vid.subtitles).unwrap_or_else(|_| "[]".into());
+            {
+                let mut g = self.inner.write().await;
+                g.loading_video = false;
+                g.is_video = true;
+                g.video_url = vid.play_url;
+                g.video_subtitles_json = subs_json;
+                g.video_server = vid.server;
+                g.is_preview = loaded_is_preview;
+                g.audio_format = resolved.audio_format;
+                g.active_play_started_ms = Some(0);
+                g.state = PlaybackStates::Playing;
+                if drm_ready && is_auth && !notice.is_empty() {
+                    g.status_notice = notice;
+                }
+                if let Some(c) = g.queue.current_item_mut() {
+                    c.transition_state(MediaItemState::Playing);
+                }
+            }
+            self.media_controls.update_playback(true, true, 0);
+            self.send_play_start_async().await;
+            self.emit_snapshot().await;
+            return Ok(());
+        }
+
+        let load_res = self.backend.load(load_source).await;
+        if self.play_seq.load(Ordering::SeqCst) != my_seq
+            || load_res
+                .as_ref()
+                .is_err_and(|e| e.to_string().contains("preempted"))
+        {
+            return Ok(());
+        }
+
+        if let Err(err) = load_res {
+            eprintln!("[amuseic-drm] {} audio load error: {err}", media_item.title);
+            if let Some(prev_url) = resolved.fallback_preview_url {
+                let err_msg = format!("DRM fallback to preview: {err}");
+                eprintln!("[amuseic-drm] {}: {err_msg}", media_item.title);
+                notice = err_msg;
+                loaded_is_preview = true;
+                self.backend
+                    .load(LoadSource {
+                        url: prev_url,
+                        metadata: meta,
+                        bearer_token: dev_tok,
+                        user_token: user_tok,
+                        ..Default::default()
+                    })
+                    .await
+                    .map_err(|e| {
+                        eprintln!(
+                            "[amuseic-drm] {} audio preview error: {e}",
+                            media_item.title
+                        );
+                        e.to_string()
+                    })?;
+                if self.play_seq.load(Ordering::SeqCst) != my_seq {
+                    return Ok(());
+                }
+            } else {
+                let mut g = self.inner.write().await;
+                g.state = PlaybackStates::Stopped;
+                if let Some(c) = g.queue.current_item_mut() {
+                    c.transition_state(MediaItemState::Error);
+                }
+                drop(g);
+                self.emit_snapshot().await;
+                return Err(err.to_string());
+            }
+        }
+
+        let be_dur = self.backend.duration_ms();
+        {
+            let mut g = self.inner.write().await;
+            g.is_preview = loaded_is_preview;
+            g.audio_format = self.backend.current_format();
+            if be_dur > 0 {
+                g.duration_ms = be_dur;
+            }
+            g.active_play_started_ms = Some(0);
+            if drm_ready && is_auth && !notice.is_empty() {
+                g.status_notice = notice;
+            }
+            if let Some(c) = g.queue.current_item_mut() {
+                c.transition_state(MediaItemState::Playing);
+            }
+        }
+
+        self.backend.play().await.map_err(|e| e.to_string())?;
+        if self.sound_check_enabled.load(Ordering::Relaxed) && !media_item.id.is_empty() {
+            let client = self.client.clone();
+            let backend = Arc::clone(&self.backend);
+            let inner = Arc::clone(&self.inner);
+            let song_id = media_item.id.clone();
+            let (sf, lang) = {
+                let g = self.inner.read().await;
+                (g.locale_sf.clone(), g.locale_lang.clone())
+            };
+            tokio::spawn(async move {
+                if let Ok(analysis) =
+                    endpoints::fetch_song_audio_analysis(&client, &sf, &lang, &song_id).await
+                {
+                    if let Some(loudness_db) = analysis.loudness_db {
+                        let still_current = inner
+                            .read()
+                            .await
+                            .queue
+                            .current_item()
+                            .is_some_and(|c| c.id == song_id);
+                        if still_current {
+                            backend.set_current_loudness_db(Some(loudness_db));
+                        }
+                    }
+                }
+            });
+        }
+        {
+            let mut g = self.inner.write().await;
+            g.state = PlaybackStates::Playing;
+        }
+        self.media_controls.update_playback(true, true, 0);
+        self.send_play_start_async().await;
+        self.emit_snapshot().await;
+        self.autoplay_notify.notify_one();
+        Ok(())
+    }
+
+    pub async fn play(&self) -> Result<(), String> {
+        if self.inner.read().await.queue.current_item().is_none() {
+            return Ok(());
+        }
+        let state = self.inner.read().await.state;
+        if matches!(
+            state,
+            PlaybackStates::Ended
+                | PlaybackStates::Completed
+                | PlaybackStates::Stopped
+                | PlaybackStates::None
+        ) {
+            return self.start_current_item().await;
+        }
+        self.backend.play().await.map_err(|e| e.to_string())?;
+        let needs_play_start = state != PlaybackStates::Playing;
+        let pos = {
+            let mut g = self.inner.write().await;
+            g.state = PlaybackStates::Playing;
+            let pos = g.position_ms;
+            if g.active_play_started_ms.is_none() {
+                g.active_play_started_ms = Some(pos);
+            }
+            if let Some(c) = g.queue.current_item_mut() {
+                c.transition_state(MediaItemState::Playing);
+            }
+            pos
+        };
+        self.media_controls.update_playback(true, true, pos);
+        if needs_play_start {
+            self.send_play_start_async().await;
+        }
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn pause(&self) -> Result<(), String> {
+        self.backend.pause().await.map_err(|e| e.to_string())?;
+        let (pos, has) = {
+            let mut g = self.inner.write().await;
+            g.state = PlaybackStates::Paused;
+            if let Some(c) = g.queue.current_item_mut() {
+                c.transition_state(MediaItemState::Ready);
+            }
+            (g.position_ms, g.queue.current_item().is_some())
+        };
+        self.media_controls.update_playback(false, has, pos);
+        self.send_play_end_async(PlayActivityEndReasonType::Paused)
+            .await;
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn close_video(&self) {
+        self.send_play_end_async(PlayActivityEndReasonType::Stopped)
+            .await;
+        {
+            let mut g = self.inner.write().await;
+            g.is_video = false;
+            g.loading_video = false;
+            g.video_url.clear();
+            g.video_subtitles_json.clear();
+            g.video_server = None;
+            g.state = PlaybackStates::Paused;
+            if let Some(c) = g.queue.current_item_mut() {
+                c.transition_state(MediaItemState::Ready);
+            }
+        }
+        self.emit_snapshot().await;
+    }
+
+    pub async fn report_video_ended(&self) {
+        self.send_play_end_async(PlayActivityEndReasonType::NaturalEndOfTrack)
+            .await;
+        let outcome = {
+            let mut g = self.inner.write().await;
+            g.is_video = false;
+            g.loading_video = false;
+            g.video_url.clear();
+            g.video_subtitles_json.clear();
+            g.video_server = None;
+            g.queue.advance_on_end()
+        };
+        match outcome {
+            AdvanceOutcome::RepeatCurrent => {
+                let _ = self.start_current_item().await;
+            }
+            AdvanceOutcome::MoveTo(_) => {
+                let _ = self.start_current_item().await;
+            }
+            AdvanceOutcome::NeedAutoplay => {
+                if self.populate_autoplay_tracks().await {
+                    let next_outcome = {
+                        let mut g = self.inner.write().await;
+                        g.queue.next()
+                    };
+                    if let AdvanceOutcome::MoveTo(_) = next_outcome {
+                        let _ = self.start_current_item().await;
+                        return;
+                    }
+                }
+                self.inner.write().await.state = PlaybackStates::Ended;
+                self.emit_snapshot().await;
+            }
+            _ => {
+                self.inner.write().await.state = PlaybackStates::Ended;
+                self.emit_snapshot().await;
+            }
+        }
+    }
+
+    pub async fn stop(&self) -> Result<(), String> {
+        self.send_play_end_async(PlayActivityEndReasonType::Stopped)
+            .await;
+        self.backend.stop().await.map_err(|e| e.to_string())?;
+        {
+            let mut g = self.inner.write().await;
+            g.state = PlaybackStates::Stopped;
+            g.position_ms = 0;
+            g.timed_metadata = None;
+            g.is_video = false;
+            g.loading_video = false;
+            g.video_url.clear();
+            g.video_subtitles_json.clear();
+            g.video_server = None;
+        }
+        self.media_controls.update_playback(false, false, 0);
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn toggle_play(&self) -> Result<(), String> {
+        let is_playing = self.inner.read().await.state == PlaybackStates::Playing;
+        if is_playing {
+            self.pause().await
+        } else {
+            self.play().await
+        }
+    }
+
+    pub async fn next(&self) -> Result<(), String> {
+        self.send_play_end_async(PlayActivityEndReasonType::TrackSkipped)
+            .await;
+        let outcome = {
+            let mut g = self.inner.write().await;
+            g.queue.next()
+        };
+        match outcome {
+            AdvanceOutcome::MoveTo(_) => self.start_current_item().await,
+            AdvanceOutcome::NeedAutoplay => {
+                if self.populate_autoplay_tracks().await {
+                    let next_out = self.inner.write().await.queue.next();
+                    if let AdvanceOutcome::MoveTo(_) = next_out {
+                        return self.start_current_item().await;
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn previous(&self) -> Result<(), String> {
+        let pos = self.inner.read().await.position_ms;
+        if pos > 3000 {
+            return self.seek_ms(0).await;
+        }
+        self.send_play_end_async(PlayActivityEndReasonType::TrackSkipped)
+            .await;
+        let prev_idx = {
+            let mut g = self.inner.write().await;
+            g.queue.previous()
+        };
+        if prev_idx.is_some() {
+            self.start_current_item().await
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn seek_ms(&self, position_ms: u64) -> Result<(), String> {
+        let (clamped_ms, had_active) = {
+            let g = self.inner.read().await;
+            let d = g.duration_ms;
+            let clamped = if d > 0 {
+                position_ms.min(d)
+            } else {
+                position_ms
+            };
+            (clamped, g.active_play_started_ms.is_some())
+        };
+        if had_active {
+            self.send_play_end_async(PlayActivityEndReasonType::ScrubBegin)
+                .await;
+        }
+        self.backend
+            .seek(clamped_ms)
+            .await
+            .map_err(|e| e.to_string())?;
+        let (dur, progress, is_playing) = {
+            let mut g = self.inner.write().await;
+            g.position_ms = clamped_ms;
+            let is_playing = g.state == PlaybackStates::Playing;
+            if is_playing {
+                g.active_play_started_ms = Some(clamped_ms);
+            }
+            let d = g.duration_ms;
+            let p = if d > 0 {
+                (clamped_ms as f64 / d as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (d, p, is_playing)
+        };
+        if is_playing && had_active {
+            self.send_play_start_async().await;
+        }
+        let _ = self.position_tx.send(PositionTick {
+            position_ms: clamped_ms,
+            duration_ms: dur,
+            progress,
+        });
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn set_volume(&self, volume: f32) -> Result<(), String> {
+        let clamped = volume.clamp(0.0, 1.0);
+        {
+            let mut g = self.inner.write().await;
+            g.volume = clamped;
+            if clamped > 0.0 {
+                g.muted = false;
+                g.saved_volume = clamped;
+            }
+        }
+        let eff = if self.inner.read().await.muted {
+            0.0
+        } else {
+            clamped
+        };
+        self.backend
+            .set_volume(eff)
+            .await
+            .map_err(|e| e.to_string())?;
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn toggle_mute(&self) -> Result<(), String> {
+        let effective = {
+            let mut g = self.inner.write().await;
+            g.muted = !g.muted;
+            if g.muted {
+                if g.volume > 0.0 {
+                    g.saved_volume = g.volume;
+                }
+                0.0
+            } else {
+                let restore = if g.saved_volume > 0.0 {
+                    g.saved_volume
+                } else {
+                    0.8
+                };
+                g.volume = restore;
+                restore
+            }
+        };
+        self.backend
+            .set_volume(effective)
+            .await
+            .map_err(|e| e.to_string())?;
+        self.emit_snapshot().await;
+        Ok(())
+    }
+
+    pub async fn toggle_shuffle(&self) {
+        let mode = {
+            let mut g = self.inner.write().await;
+            let next = if g.queue.shuffle_mode == PlayerShuffleMode::On {
+                PlayerShuffleMode::Off
+            } else {
+                PlayerShuffleMode::On
+            };
+            g.queue.set_shuffle_mode(next);
+            next
+        };
+        self.instance
+            .emit(MusicKitEvent::ShuffleModeDidChange(mode));
+        self.emit_snapshot().await;
+    }
+
+    pub async fn cycle_repeat(&self) {
+        let mode = {
+            let mut g = self.inner.write().await;
+            let next = match g.queue.repeat_mode {
+                PlayerRepeatMode::Off | PlayerRepeatMode::Unknown => PlayerRepeatMode::All,
+                PlayerRepeatMode::All => PlayerRepeatMode::One,
+                PlayerRepeatMode::One => PlayerRepeatMode::Off,
+            };
+            g.queue.set_repeat_mode(next);
+            next
+        };
+        self.instance.emit(MusicKitEvent::RepeatModeDidChange(mode));
+        self.emit_snapshot().await;
+    }
+
+    pub async fn toggle_autoplay(&self) {
+        let enabled = {
+            let mut g = self.inner.write().await;
+            g.queue.autoplay_enabled = !g.queue.autoplay_enabled;
+            g.queue.autoplay_enabled
+        };
+        self.instance
+            .emit(MusicKitEvent::AutoplayModeDidChange(enabled));
+        self.emit_snapshot().await;
+        if enabled {
+            self.autoplay_notify.notify_one();
+        }
+    }
+
+    pub async fn play_queue_index(&self, index: usize) -> Result<(), String> {
+        let valid = {
+            let mut g = self.inner.write().await;
+            if index < g.queue.items.len() {
+                g.queue.record_current_in_history();
+                g.queue.current_index = Some(index);
+                true
+            } else {
+                false
+            }
+        };
+        if valid {
+            self.start_current_item().await
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn move_queue_item(&self, from: usize, to: usize) {
+        let moved = self.inner.write().await.queue.move_item(from, to);
+        if moved {
+            let len = self.inner.read().await.queue.items.len();
+            self.instance
+                .emit(MusicKitEvent::QueueItemsDidChange { len });
+            self.emit_snapshot().await;
+        }
+    }
+
+    pub async fn remove_queue_item(&self, index: usize) {
+        let (removed, was_current) = {
+            let mut g = self.inner.write().await;
+            let is_cur = g.queue.current_index == Some(index);
+            let ok = g.queue.remove_item(index);
+            (ok, is_cur)
+        };
+        if removed {
+            let len = self.inner.read().await.queue.items.len();
+            self.instance
+                .emit(MusicKitEvent::QueueItemsDidChange { len });
+            if was_current && len > 0 {
+                let _ = self.start_current_item().await;
+            } else {
+                self.emit_snapshot().await;
+            }
+        }
+    }
+
+    pub async fn clear_upcoming_queue(&self) {
+        self.inner.write().await.queue.clear_upcoming();
+        let len = self.inner.read().await.queue.items.len();
+        self.instance
+            .emit(MusicKitEvent::QueueItemsDidChange { len });
+        self.emit_snapshot().await;
+    }
+
+    async fn maybe_populate_autoplay_ahead(&self) {
+        let should_populate = {
+            let g = self.inner.read().await;
+            if !g.queue.autoplay_enabled
+                || matches!(
+                    g.queue.repeat_mode,
+                    PlayerRepeatMode::One | PlayerRepeatMode::All
+                )
+            {
+                false
+            } else if let (Some(idx), Some(cur)) = (g.queue.current_index, g.queue.current_item()) {
+                !(cur.is_live || cur.kind == "stations") && idx + 1 >= g.queue.items.len()
+            } else {
+                false
+            }
+        };
+        if should_populate {
+            let _ = self.populate_autoplay_tracks().await;
+        }
+    }
+
+    async fn populate_autoplay_tracks(&self) -> bool {
+        if self
+            .autoplay_inflight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return false;
+        }
+        let res = self.populate_autoplay_tracks_inner().await;
+        self.autoplay_inflight.store(false, Ordering::SeqCst);
+        res
+    }
+
+    async fn populate_autoplay_tracks_inner(&self) -> bool {
+        let (station_id, seeds, lang, authed) = {
+            let g = self.inner.read().await;
+            (
+                g.queue.continuous_station_id.clone(),
+                g.queue.seedable_autoplay_items(),
+                g.locale_lang.clone(),
+                self.client.has_user_token().await,
+            )
+        };
+        if !authed || seeds.is_empty() {
+            return false;
+        }
+        if let Some(sid) = station_id {
+            match endpoints::fetch_station_next_tracks(&self.client, &lang, &sid).await {
+                Ok(tracks) if !tracks.is_empty() => {
+                    let items: Vec<MediaItem> = tracks
+                        .iter()
+                        .map(|t| MediaItem::from_track_item(t, None))
+                        .collect();
+                    self.inner
+                        .write()
+                        .await
+                        .queue
+                        .append_autoplay_tracks(items, Some(sid));
+                    let len = self.inner.read().await.queue.items.len();
+                    self.instance
+                        .emit(MusicKitEvent::QueueItemsDidChange { len });
+                    self.emit_snapshot().await;
+                    return true;
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::warn!("fetch_station_next_tracks({sid}) failed: {err}");
+                }
+            }
+        }
+        match endpoints::create_continuous_station(&self.client, &lang, &seeds).await {
+            Ok((new_sid, mut tracks)) => {
+                if tracks.is_empty() {
+                    if let Some(ref st_id) = new_sid {
+                        match endpoints::fetch_station_next_tracks(&self.client, &lang, st_id).await
+                        {
+                            Ok(next_tracks) => tracks = next_tracks,
+                            Err(err) => {
+                                tracing::warn!(
+                                    "autoplay fallback fetch_station_next_tracks({st_id}) failed: {err}"
+                                );
+                            }
+                        }
+                    }
+                }
+                if !tracks.is_empty() {
+                    let items: Vec<MediaItem> = tracks
+                        .iter()
+                        .map(|t| MediaItem::from_track_item(t, None))
+                        .collect();
+                    self.inner
+                        .write()
+                        .await
+                        .queue
+                        .append_autoplay_tracks(items, new_sid);
+                    let len = self.inner.read().await.queue.items.len();
+                    self.instance
+                        .emit(MusicKitEvent::QueueItemsDidChange { len });
+                    self.emit_snapshot().await;
+                    return true;
+                }
+                tracing::warn!(
+                    "create_continuous_station returned 0 tracks for {} seeds",
+                    seeds.len()
+                );
+            }
+            Err(err) => {
+                tracing::warn!("create_continuous_station failed: {err}");
+            }
+        }
+        false
+    }
+
+    pub fn set_listening_history_enabled(&self, enabled: bool) {
+        self.listening_history_enabled
+            .store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn listening_history_enabled(&self) -> bool {
+        self.listening_history_enabled.load(Ordering::Relaxed)
+    }
+
+    pub async fn send_lyric_display(
+        &self,
+        lyric_id: &str,
+        lyric_language: &str,
+        display_type: &str,
+        display_translation: bool,
+        display_transliteration: bool,
+        lyric_duration_ms: u64,
+    ) {
+        if !self.listening_history_enabled.load(Ordering::Relaxed) {
+            return;
+        }
+        let dev = self.client.developer_token(false).await.unwrap_or_default();
+        let ut = self
+            .instance
+            .storekit
+            .user_token()
+            .await
+            .unwrap_or_default();
+        if dev.is_empty() || ut.is_empty() {
+            return;
+        }
+        let (sf, item_kind, media_dur) = {
+            let g = self.inner.read().await;
+            let (kind, dur) = g
+                .queue
+                .current_item()
+                .map(|it| (it.kind.clone(), g.duration_ms.max(it.duration_ms)))
+                .unwrap_or_else(|| ("song".into(), lyric_duration_ms));
+            (g.locale_sf.clone(), kind, dur)
+        };
+        let record = PlayActivityRecord::new_lyric_display(
+            lyric_id,
+            &item_kind,
+            media_dur,
+            lyric_duration_ms,
+            lyric_language,
+            display_type,
+            display_translation,
+            display_transliteration,
+            &sf,
+            &dev,
+            &ut,
+        );
+        let activity = self.activity.clone();
+        tokio::spawn(async move {
+            if let Err(err) = activity.send(record).await {
+                tracing::debug!("LYRIC_DISPLAY telemetry skipped: {err}");
+            }
+        });
+    }
+
+    async fn send_play_start_async(&self) {
+        self.spawn_activity(PlayActivityEventType::PlayStart, None)
+            .await;
+    }
+
+    async fn send_play_end_async(&self, reason: PlayActivityEndReasonType) {
+        let has_active = self.inner.read().await.active_play_started_ms.is_some();
+        if has_active {
+            self.spawn_activity(PlayActivityEventType::PlayEnd, Some(reason))
+                .await;
+        }
+    }
+
+    async fn spawn_activity(
+        &self,
+        event_type: PlayActivityEventType,
+        end_reason: Option<PlayActivityEndReasonType>,
+    ) {
+        if !self.listening_history_enabled.load(Ordering::Relaxed) {
+            return;
+        }
+        let dev = self.client.developer_token(false).await.unwrap_or_default();
+        let ut = self
+            .instance
+            .storekit
+            .user_token()
+            .await
+            .unwrap_or_default();
+        if dev.is_empty() || ut.is_empty() {
+            return;
+        }
+
+        let record = {
+            let mut g = self.inner.write().await;
+            let Some(item) = g.queue.current_item().cloned() else {
+                return;
+            };
+            let start_pos = g.active_play_started_ms.unwrap_or(0);
+            let end_pos = g.position_ms;
+            if event_type == PlayActivityEventType::PlayEnd {
+                g.active_play_started_ms = None;
+            }
+            let mode = PlayModePayload {
+                auto_play_mode: if g.queue.autoplay_enabled { 2 } else { 1 },
+                repeat_play_mode: g.queue.repeat_mode as i32,
+                shuffle_play_mode: g.queue.shuffle_mode as i32,
+            };
+            let container_id = item
+                .container_id
+                .as_deref()
+                .or(g.queue.context_container_id.as_deref());
+            PlayActivityRecord::new(
+                event_type,
+                &item.id,
+                &item.kind,
+                g.duration_ms.max(item.duration_ms),
+                start_pos,
+                end_pos,
+                end_reason,
+                &g.locale_sf,
+                &dev,
+                &ut,
+                "now_playing",
+                mode,
+            )
+            .with_catalog_id(item.play_params.catalog_id.as_deref())
+            .with_container_id(container_id)
+        };
+
+        let activity = self.activity.clone();
+        let client = Arc::clone(&self.client);
+        tokio::spawn(async move {
+            match activity.send(record).await {
+                Ok(()) => {
+                    client
+                        .invalidate_cache_containing("/v1/me/recommendations")
+                        .await;
+                    client
+                        .invalidate_cache_containing("/v1/me/recent/played")
+                        .await;
+                    client
+                        .invalidate_cache_containing("/v1/me/history")
+                        .await;
+                }
+                Err(err) => {
+                    tracing::warn!("PlayActivity telemetry failed: {err}");
+                }
+            }
+        });
+    }
+}

@@ -1,0 +1,41 @@
+[package]
+name = "amuseic-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Amuseic — Native Rust + Qt6 Apple Music Desktop Client"
+authors = ["Amuseic Contributors"]
+keywords = ["apple-music", "music", "qt6", "qml", "lyrics"]
+categories = ["multimedia::audio"]
+
+[[bin]]
+name = "Amuseic"
+path = "src/main.rs"
+
+[package.metadata.bundle]
+name = "Amuseic"
+identifier = "com.amuseic.app"
+icon = ["../../assets/icons/app-icon.svg"]
+version = "0.1.0"
+copyright = "Copyright © 2026 Amuseic. Licensed under Apache-2.0."
+category = "public.app-category.music"
+short_description = "Native Apple Music Desktop Client"
+osx_minimum_system_version = "13.0" 
+
+[dependencies]
+amuseic-core = { path = "../amuseic-core" }
+amuseic-api = { path = "../amuseic-api" }
+amuseic-musickit = { path = "../amuseic-musickit" }
+amuseic-lyrics = { path = "../amuseic-lyrics", features = ["qt"] }
+amuseic-playback = { path = "../amuseic-playback" }
+cxx.workspace = true
+cxx-qt.workspace = true
+cxx-qt-lib.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+cxx-qt-build.workspace = true

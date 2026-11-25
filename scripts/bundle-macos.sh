@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Builds a properly signed macOS Amuseic.app bundle with Info.plist and AppIcon.icns
+# so macOS displays the Amuseic name & icon in Dock, Cmd+Tab, and Keychain dialogs.
+
+PROFILE="${1:-release}"
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+APP_NAME="Amuseic"
+BUNDLE_ID="com.amuseic.app"
+APP_BUNDLE="${ROOT_DIR}/target/${APP_NAME}.app"
+CONTENTS="${APP_BUNDLE}/Contents"
+
+echo "==> Building amuseic-app (${PROFILE})..."
+if [[ "${PROFILE}" == "release" ]]; then
+    cargo build --release -p amuseic-app
+    BIN_PATH="${ROOT_DIR}/target/release/Amuseic"
+else
+    cargo build -p amuseic-app
+    BIN_PATH="${ROOT_DIR}/target/debug/Amuseic"
+fi
+
+echo "==> Assembling ${APP_BUNDLE}..."
+rm -rf "${APP_BUNDLE}"
+mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
+cp "${BIN_PATH}" "${CONTENTS}/MacOS/Amuseic"
+cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
+
+# Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg
+ICON_BUNDLE="${ROOT_DIR}/bundle/macos/Amuseic.icon"
+SVG_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"
+
+if [[ -d "${ICON_BUNDLE}" ]] && xcrun --find actool >/dev/null 2>&1; then
+    echo "==> Compiling Amuseic.icon with actool..."
+    xcrun actool "${ICON_BUNDLE}" \
+        --compile "${CONTENTS}/Resources" \
+        --output-format human-readable-text \
+        --notices --warnings \
+        --app-icon Amuseic \
+        --include-all-app-icons \
+        --minimum-deployment-target 13.0 \
+        --platform macosx \
+        --output-partial-info-plist "$(mktemp -d)/assetcatalog_generated_info.plist" >/dev/null
+fi
+
+if [[ ! -f "${CONTENTS}/Resources/AppIcon.icns" ]]; then
+    ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
+    mkdir -p "${ICONSET_DIR}"
+    BASE_PNG="$(mktemp -d)/icon_1024.png"
+
+    if command -v rsvg-convert >/dev/null 2>&1; then
+        rsvg-convert -w 1024 -h 1024 "${SVG_SRC}" -o "${BASE_PNG}"
+    elif command -v qlmanage >/dev/null 2>&1; then
+        QL_TMP="$(mktemp -d)"
+        qlmanage -t -s 1024 -o "${QL_TMP}" "${SVG_SRC}" >/dev/null 2>&1 || true
+        if [[ -f "${QL_TMP}/app-icon.svg.png" ]]; then
+            cp "${QL_TMP}/app-icon.svg.png" "${BASE_PNG}"
+        fi
+    fi
+
+    if [[ -f "${BASE_PNG}" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+        for sz in 16 32 128 256 512; do
+            sips -z "${sz}" "${sz}" "${BASE_PNG}" --out "${ICONSET_DIR}/icon_${sz}x${sz}.png" >/dev/null
+            dbl=$((sz * 2))
+            sips -z "${dbl}" "${dbl}" "${BASE_PNG}" --out "${ICONSET_DIR}/icon_${sz}x${sz}@2x.png" >/dev/null
+        done
+        iconutil -c icns "${ICONSET_DIR}" -o "${CONTENTS}/Resources/AppIcon.icns"
+        echo "==> Generated AppIcon.icns"
+    else
+        echo "Warning: Could not rasterize app-icon.svg into AppIcon.icns (install librsvg or run on macOS)."
+    fi
+fi
+
+if command -v codesign >/dev/null 2>&1; then
+    echo "==> Applying ad-hoc codesign (${BUNDLE_ID})..."
+    codesign --force --deep --sign - --identifier "${BUNDLE_ID}" "${APP_BUNDLE}"
+fi
+
+echo "==> Done! Launch with: open \"${APP_BUNDLE}\""

@@ -1,0 +1,411 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../singletons"
+import "../components"
+
+Item {
+    id: root
+    anchors.fill: parent
+    z: Theme.zModal
+    visible: isOpen
+
+    property bool isOpen: false
+    property bool busy: false
+    property string errorText: ""
+    property string currentStorefront: "us"
+    property bool showManualFallback: false
+    property bool wvdLoaded: false
+    property string wvdInfo: ""
+
+    signal closeRequested()
+    signal oauthRequested()
+    signal manualImportRequested(string token, string storefront)
+    signal importWvdRequested(string path)
+    signal clearWvdRequested()
+
+    function open() {
+        errorText = ""
+        isOpen = true
+        modalScope.forceActiveFocus()
+    }
+
+    function close() {
+        isOpen = false
+        closeRequested()
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.modalScrimColor
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onClicked: if (!root.busy) root.close()
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.AllDevices
+            onWheel: (wheel) => { wheel.accepted = true }
+        }
+    }
+
+    FocusScope {
+        id: modalScope
+        anchors.fill: parent
+        Keys.onEscapePressed: if (!root.busy) root.close()
+
+        Rectangle {
+            id: dialogBox
+            anchors.centerIn: parent
+            width: Math.min(460, parent.width - 40)
+            height: contentCol.implicitHeight + 48
+            radius: 14
+            color: Theme.pageBg
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.margins: 16
+                width: 28
+                height: 28
+                radius: 14
+                color: closeMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    iconWidth: 12
+                    iconHeight: 12
+                    source: "qrc:/icons/close.svg"
+                    iconColor: Theme.systemSecondary
+                }
+
+                MouseArea {
+                    id: closeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !root.busy
+                    onClicked: root.close()
+                }
+            }
+
+            ColumnLayout {
+                id: contentCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 28
+                anchors.topMargin: 36
+                spacing: 14
+
+                SvgIcon {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 36
+                    height: 36
+                    iconWidth: 36
+                    iconHeight: 36
+                    source: "qrc:/icons/apple-mark.svg"
+                    iconColor: Theme.systemRed
+                }
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Strings.t("ASE.Web.Platform.Shared.AX.SignIn")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title1Size
+                    font.weight: Font.Bold
+                    color: Theme.systemPrimary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: Strings.t("Amuseic.Auth.Description")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.bodySize
+                    color: Theme.systemSecondary
+                }
+
+                Rectangle {
+                    visible: root.errorText.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: errTxt.implicitHeight + 16
+                    radius: 8
+                    color: "#1aff3b30"
+                    border.width: 1
+                    border.color: Theme.destructiveColor
+
+                    Text {
+                        id: errTxt
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        wrapMode: Text.WordWrap
+                        text: root.errorText
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        color: Theme.systemRed
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    radius: 10
+                    color: root.busy
+                        ? Theme.systemTertiary
+                        : (oauthMouse.containsMouse ? Qt.darker(Theme.systemRed, 1.08) : Theme.systemRed)
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        BusyIndicator {
+                            running: root.busy
+                            visible: root.busy
+                            implicitWidth: 16
+                            implicitHeight: 16
+                        }
+
+                        Text {
+                            text: root.busy
+                                ? Strings.t("Amuseic.Auth.Waiting")
+                                : Strings.t("Amuseic.Auth.Continue")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodyReducedSize
+                            font.weight: Font.DemiBold
+                            color: "#ffffff"
+                        }
+                    }
+
+                    MouseArea {
+                        id: oauthMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !root.busy
+                        onClicked: root.oauthRequested()
+                    }
+                }
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: root.showManualFallback
+                        ? Strings.t("Amuseic.Auth.HideManual")
+                        : Strings.t("Amuseic.Auth.ShowManual")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.weight: Font.Medium
+                    color: Theme.systemBlue
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.showManualFallback = !root.showManualFallback
+                    }
+                }
+
+                ColumnLayout {
+                    visible: root.showManualFallback
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: Strings.t("Amuseic.Auth.TokenLabel")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption2Size
+                        font.weight: Font.DemiBold
+                        color: Theme.systemSecondary
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        radius: 8
+                        color: Theme.shelfBg
+                        border.width: 1
+                        border.color: tokenInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                        TextInput {
+                            id: tokenInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            color: Theme.systemPrimary
+                            clip: true
+                            selectByMouse: true
+                            echoMode: TextInput.Password
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: Strings.t("Amuseic.Auth.TokenPlaceholder")
+                                font: tokenInput.font
+                                color: Theme.systemTertiary
+                                visible: tokenInput.text.length === 0
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.preferredWidth: 92
+                            Layout.preferredHeight: 34
+                            radius: 8
+                            color: Theme.shelfBg
+                            border.width: 1
+                            border.color: sfInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                            TextInput {
+                                id: sfInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.currentStorefront
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                color: Theme.systemPrimary
+                                maximumLength: 2
+                                selectByMouse: true
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: 8
+                            color: importMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Strings.t("Amuseic.Auth.ImportToken")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                font.weight: Font.DemiBold
+                                color: Theme.systemPrimary
+                            }
+
+                            MouseArea {
+                                id: importMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !root.busy
+                                onClicked: root.manualImportRequested(tokenInput.text, sfInput.text)
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.topMargin: 6
+                        text: root.wvdLoaded
+                            ? Strings.t("Amuseic.Auth.WidevineLoaded", { info: root.wvdInfo })
+                            : Strings.t("Amuseic.Auth.WidevineLabel")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption2Size
+                        font.weight: Font.DemiBold
+                        color: root.wvdLoaded ? Theme.systemBlue : Theme.systemSecondary
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: 8
+                            color: Theme.shelfBg
+                            border.width: 1
+                            border.color: wvdInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                            TextInput {
+                                id: wvdInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                color: Theme.systemPrimary
+                                clip: true
+                                selectByMouse: true
+
+                                Text {
+                                    anchors.fill: parent
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: Strings.t("Amuseic.Auth.WidevinePlaceholder")
+                                    font: wvdInput.font
+                                    color: Theme.systemTertiary
+                                    visible: wvdInput.text.length === 0
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 84
+                            Layout.preferredHeight: 34
+                            radius: 8
+                            color: loadWvdMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Strings.t("Amuseic.Auth.LoadWvd")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                font.weight: Font.DemiBold
+                                color: Theme.systemPrimary
+                            }
+
+                            MouseArea {
+                                id: loadWvdMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: root.importWvdRequested(wvdInput.text)
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.wvdLoaded
+                            Layout.preferredWidth: 56
+                            Layout.preferredHeight: 34
+                            radius: 8
+                            color: clearWvdMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Strings.t("ASE.Web.Music.UpNext.Clear")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                font.weight: Font.Medium
+                                color: Theme.systemRed
+                            }
+
+                            MouseArea {
+                                id: clearWvdMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: root.clearWvdRequested()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

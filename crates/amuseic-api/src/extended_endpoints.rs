@@ -1,0 +1,1070 @@
+use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
+use crate::query::AmpQuery;
+use serde_json::{Value, json};
+
+
+pub async fn fetch_charts(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    genre: Option<&str>,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("limit", "50")
+        .param("include", "tracks")
+        .param(
+            "fields[albums]",
+            "artistName,artistUrl,artwork,contentRating,editorialArtwork,name,playParams,releaseDate,url,trackCount",
+        )
+        .param(
+            "fields[playlists]",
+            "artistName,artistUrl,artwork,contentRating,editorialArtwork,name,playParams,releaseDate,url,curatorName",
+        )
+        .param("include[songs]", "artists")
+        .param("relate[songs]", "albums")
+        .param("include[albums]", "artists")
+        .param("include[music-videos]", "artists")
+        .param("fields[artists]", "name")
+        .param("omit[resource]", "autos")
+        .add_to_set("with", &["cityCharts", "dailyGlobalTopCharts"])
+        .add_to_set("types", &["albums", "songs", "music-videos", "playlists"])
+        .add_to_set("extend", &["artistUrl"]);
+    let g = genre.filter(|s| !s.is_empty()).unwrap_or("34");
+    q = q.param("genre", g);
+    client
+        .get_json(&format!("/v1/catalog/{sf}/charts"), &q)
+        .await
+}
+
+pub async fn fetch_genres(client: &AmpClient, sf: &str, lang: &str) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("ids[l]", lang)
+        .param("ids[platform]", "mac");
+    client
+        .get_json(&format!("/v1/catalog/{sf}/genres"), &q)
+        .await
+}
+
+pub async fn fetch_room(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("omit[resource:artists]", "autos")
+        .param("relate[songs]", "albums")
+        .param("include[albums]", "artists,composers")
+        .param("include[songs]", "artists,composers")
+        .param("fields[albums]", "artistName,artistUrl,artwork,contentRating,editorialArtwork,editorialNotes,name,playParams,releaseDate,url,trackCount")
+        .param("extend[albums]", "artistUrl")
+        .set_art_url(&["c", "f"])
+        .add_to_set("extend", &["offers", "seoTitle", "seoDescription"]);
+    client
+        .get_edge_json(&format!("/v1/editorial/{sf}/rooms/{id}"), &q)
+        .await
+}
+
+pub async fn fetch_multiroom(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .add_to_set(
+            "extend",
+            &[
+                "editorialArtwork",
+                "uber",
+                "lockupStyle",
+                "seoTitle",
+                "seoDescription",
+            ],
+        )
+        .set_art_url(&["c", "f"]);
+    client
+        .get_edge_json(&format!("/v1/editorial/{sf}/multirooms/{id}"), &q)
+        .await
+}
+
+pub async fn fetch_multiplex(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .get_edge_json(&format!("/v1/editorial/{sf}/multiplex/{id}"), &q)
+        .await
+}
+
+pub async fn fetch_artist_view(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    artist_id: &str,
+    section_id: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("include[songs]", "artists,composers")
+        .param("include[albums]", "artists,composers")
+        .param("include[music-videos]", "artists,composers")
+        .param("limit", limit.max(1).to_string())
+        .param("offset", offset.to_string())
+        .add_to_set("with", &["attributes"]);
+    client
+        .get_json(
+            &format!("/v1/catalog/{sf}/artists/{artist_id}/view/{section_id}"),
+            &q,
+        )
+        .await
+}
+
+pub async fn fetch_catalog_playlist_tracks(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    playlist_id: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("include[songs]", "artists,composers")
+        .param("fields[artists]", "name,url")
+        .param("fields[library-songs]", "id,artwork,url")
+        .param("omit[resource]", "autos")
+        .param("offset", offset.to_string())
+        .param("limit", limit.max(1).to_string());
+    client
+        .get_json(
+            &format!("/v1/catalog/{sf}/playlists/{playlist_id}/tracks"),
+            &q,
+        )
+        .await
+}
+
+pub async fn fetch_tv_seasons(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    ids: &[&str],
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("ids", ids.join(","))
+        .param("include", "episodes")
+        .add_to_set("extend", &["credits", "editorialArtwork"]);
+    client
+        .get_json(&format!("/v1/catalog/{sf}/tv-seasons"), &q)
+        .await
+}
+
+pub async fn fetch_contents(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+    by_post_filter: bool,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang).param("include", "artists,curator");
+    if by_post_filter {
+        q = q.param("filter[post]", id);
+    } else {
+        q = q.param("ids", id);
+    }
+    client
+        .get_json(&format!("/v1/catalog/{sf}/contents"), &q)
+        .await
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ConcertsHubOptions<'a> {
+    pub geo_hash: Option<&'a str>,
+    pub date_filter: Option<&'a str>,
+    pub genre_ids: &'a [&'a str],
+}
+
+pub async fn fetch_concerts_hub(
+    client: &AmpClient,
+    lang: &str,
+    hub_id: &str,
+    containers: &[&str],
+) -> Result<Value, ApiError> {
+    fetch_concerts_hub_with_options(
+        client,
+        lang,
+        hub_id,
+        containers,
+        ConcertsHubOptions::default(),
+    )
+    .await
+}
+
+pub async fn fetch_concerts_hub_with_options(
+    client: &AmpClient,
+    lang: &str,
+    hub_id: &str,
+    containers: &[&str],
+    opts: ConcertsHubOptions<'_>,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("include[concerts]", "venues,artists")
+        .param("omit[resource]", "autos")
+        .param("art[artists:url]", "c")
+        .param("limit[concerts-this-week]", "12")
+        .param("limit[concerts-next-week]", "12")
+        .add_to_set("extend", &["editorialArtwork", "hero"]);
+    if !containers.is_empty() {
+        q = q.param("containers", containers.join(","));
+    }
+    if let Some(gh) = opts.geo_hash.filter(|s| !s.is_empty()) {
+        q = q.param("geoHashLocation", gh);
+    }
+    if let Some(df) = opts.date_filter.filter(|s| !s.is_empty()) {
+        q = q.param("filter[date]", df);
+    }
+    if !opts.genre_ids.is_empty() {
+        q = q.param("filter[genre]", opts.genre_ids.join(","));
+    }
+    let body = client
+        .get_json(&format!("/v1/concerts/{hub_id}/hub"), &q)
+        .await?;
+    let is_empty = body
+        .get("data")
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty);
+    if is_empty && hub_id != "global" {
+        if let Ok(global_body) = client.get_json("/v1/concerts/global/hub", &q).await {
+            return Ok(global_body);
+        }
+    }
+    Ok(body)
+}
+
+pub async fn submit_concern(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    concern_payload: Value,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .post_json(
+            &format!("/v1/catalog/{sf}/concerns"),
+            &q,
+            Some(concern_payload),
+        )
+        .await
+}
+
+pub async fn fetch_storefronts(client: &AmpClient, lang: &str) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    client.get_json("/v1/storefronts", &q).await
+}
+
+pub async fn fetch_next_cursor(
+    client: &AmpClient,
+    host: AmpHost,
+    next_href: &str,
+    lang: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    match host {
+        AmpHost::Default => client.get_json(next_href, &q).await,
+        AmpHost::Edge => client.get_edge_json(next_href, &q).await,
+    }
+}
+
+
+pub async fn fetch_me_storefront(client: &AmpClient, lang: &str) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    client.get_json("/v1/me/storefront", &q).await
+}
+
+pub async fn fetch_recommendations_see_all(
+    client: &AmpClient,
+    lang: &str,
+    recommendation_id: &str,
+    tz_offset: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .with_timezone(tz_offset)
+        .param("action", "refresh")
+        .param("name", "listen-now")
+        .param("extend", "artistUrl")
+        .param("include[personal-recommendation]", "contents")
+        .param("include[library-playlists]", "catalog")
+        .param("limit[contents]", "100")
+        .param("omit[resource]", "autos")
+        .add_to_set("with", &["library", "social", "friendsMix"])
+        .add_to_set(
+            "types",
+            &[
+                "artists",
+                "albums",
+                "concerts",
+                "editorial-items",
+                "library-albums",
+                "library-playlists",
+                "music-movies",
+                "playlists",
+                "stations",
+                "uploaded-audios",
+            ],
+        );
+    client
+        .get_json(
+            &format!("/v1/me/recommendations/{recommendation_id}/view/see-all"),
+            &q,
+        )
+        .await
+}
+
+pub async fn fetch_playlist_suggested_songs(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    save: bool,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("omit[resource]", "autos")
+        .param("contexts", "playlist-suggested-songs")
+        .param("include[songs]", "artists")
+        .add_to_set("types", &["songs"])
+        .param("limit", "20")
+        .param("meta", "source")
+        .param(
+            "fields[songs]",
+            "artwork,name,url,artistName,albumName,previews",
+        );
+    if save {
+        q = q.param("action", "save");
+    }
+    let body = json!({
+        "targetContent": {
+            "id": playlist_id,
+            "type": "library-playlists"
+        }
+    });
+    client
+        .post_json("/v1/me/recommendations/suggested", &q, Some(body))
+        .await
+}
+
+pub async fn fetch_recent_radio_stations(
+    client: &AmpClient,
+    lang: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("limit", "30")
+        .param("include[stations]", "radio-show")
+        .param("omit[resource]", "autos");
+    client
+        .get_json_no_cache("/v1/me/recent/radio-stations", &q)
+        .await
+}
+
+pub async fn fetch_taste_preferences(client: &AmpClient, lang: &str) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client.get_json("/v1/me/taste/taste-preferences", &q).await
+}
+
+pub async fn submit_taste_preferences(
+    client: &AmpClient,
+    lang: &str,
+    bubbles: Value,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .post_json(
+            "/v1/me/taste/taste-preferences",
+            &q,
+            Some(json!({ "data": bubbles })),
+        )
+        .await
+}
+
+pub async fn update_notification_settings(
+    client: &AmpClient,
+    lang: &str,
+    artists_and_shows: bool,
+    friends: bool,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    let body = json!({
+        "attributes": {
+            "notificationSettings": {
+                "push": {
+                    "notifications.music.account.artistsAndShows": artists_and_shows,
+                    "notifications.music.account.friends": friends
+                }
+            }
+        }
+    });
+    client.patch_json("/v1/me/account", &q, Some(body)).await?;
+    Ok(())
+}
+
+pub async fn update_library_playlist(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    name: Option<&str>,
+    description: Option<&str>,
+    is_public: Option<bool>,
+) -> Result<Value, ApiError> {
+    let mut attrs = serde_json::Map::new();
+    if let Some(n) = name {
+        attrs.insert("name".into(), Value::String(n.to_owned()));
+    }
+    if let Some(d) = description {
+        attrs.insert("description".into(), Value::String(d.to_owned()));
+    }
+    if let Some(p) = is_public {
+        attrs.insert("isPublic".into(), Value::Bool(p));
+    }
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .patch_json(
+            &format!("/v1/me/library/playlists/{playlist_id}"),
+            &q,
+            Some(json!({ "attributes": attrs })),
+        )
+        .await
+}
+
+pub async fn reorder_library_playlist_tracks(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    tracks: &[(&str, &str)],
+) -> Result<Value, ApiError> {
+    let data: Vec<Value> = tracks
+        .iter()
+        .map(|(id, kind)| json!({ "id": id, "type": kind }))
+        .collect();
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .put_json(
+            &format!("/v1/me/library/playlists/{playlist_id}/tracks"),
+            &q,
+            Some(json!({ "data": data })),
+        )
+        .await
+}
+
+pub async fn remove_library_playlist_tracks(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    library_song_ids: &[&str],
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .param("ids[library-songs]", library_song_ids.join(","))
+        .param("mode", "all");
+    client
+        .delete_json(
+            &format!("/v1/me/library/playlists/{playlist_id}/tracks"),
+            &q,
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn resolve_library_playlist_catalog(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .post_json(
+            &format!("/v1/me/library/playlists/{playlist_id}/catalog"),
+            &q,
+            None,
+        )
+        .await
+}
+
+pub async fn move_library_playlist_to_folder(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    folder_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    let body = json!({
+        "data": [{ "id": folder_id, "type": "library-playlist-folders" }]
+    });
+    client
+        .put_json(
+            &format!("/v1/me/library/playlists/{playlist_id}/parent"),
+            &q,
+            Some(body),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn fetch_library_import_progress(
+    client: &AmpClient,
+    lang: &str,
+    session_id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .get_json(
+            &format!("/v1/me/library/import/jobs/{session_id}/progress"),
+            &q,
+        )
+        .await
+}
+
+
+pub async fn fetch_me_social_profile(
+    client: &AmpClient,
+    lang: &str,
+    include_shareable: bool,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang);
+    if include_shareable {
+        q = q
+            .param("include", "shareable-playlists")
+            .add_to_set("extend", &["hideListeningTo"]);
+    } else {
+        q = q
+            .param(
+                "include",
+                "followers,followees,pending-followers,shared-playlists,listening-to",
+            )
+            .add_to_set("extend", &["pendingFollowersCount", "followState"]);
+    }
+    client.get_json_no_cache("/v1/me/social/profile", &q).await
+}
+
+pub async fn update_me_social_profile(
+    client: &AmpClient,
+    lang: &str,
+    attributes: Value,
+    allow_non_subscribers: bool,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang).without_format_map();
+    if allow_non_subscribers {
+        q = q.param("with", "nonSubscribers");
+    }
+    client
+        .patch_json(
+            "/v1/me/social/profile",
+            &q,
+            Some(json!({ "attributes": attributes })),
+        )
+        .await
+}
+
+pub async fn fetch_social_profiles(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    ids: &[&str],
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("ids", ids.join(","))
+        .param(
+            "include",
+            "followers,followees,shared-playlists,listening-to",
+        )
+        .add_to_set("extend", &["followState"])
+        .set_art_url(&["c", "f"]);
+    client
+        .get_json(&format!("/v1/social/{sf}/social-profiles"), &q)
+        .await
+}
+
+pub async fn resolve_social_handle(
+    client: &AmpClient,
+    lang: &str,
+    handle: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("filter[handle]", handle)
+        .add_to_set("extend", &["followState"]);
+    client.get_json("/v1/social/us/social-profiles", &q).await
+}
+
+pub async fn fetch_suggested_handles(client: &AmpClient, lang: &str) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang);
+    client.get_json("/v1/me/social/suggested-handles", &q).await
+}
+
+pub async fn follow_social_profiles(
+    client: &AmpClient,
+    lang: &str,
+    profile_ids: &[&str],
+) -> Result<(), ApiError> {
+    let data: Vec<Value> = profile_ids
+        .iter()
+        .map(|id| json!({ "id": id, "type": "social-profiles" }))
+        .collect();
+    let q = AmpQuery::new(lang);
+    client
+        .post_json(
+            "/v1/me/social/profile/followees",
+            &q,
+            Some(json!({ "data": data })),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn unfollow_social_profile(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/me/social/profile/followees",
+            &q,
+            json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn accept_follow_request(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .post_json(
+            "/v1/me/social/profile/followers",
+            &q,
+            Some(json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] })),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn remove_follower(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/me/social/profile/followers",
+            &q,
+            json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn cancel_follow_request(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/me/social/profile/pending-followees",
+            &q,
+            json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn reject_follow_request(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/me/social/profile/pending-followers",
+            &q,
+            json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn block_social_profile(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .post_json(
+            "/v1/me/social/profile/blocked-profiles",
+            &q,
+            Some(json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] })),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn unblock_social_profile(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/me/social/profile/blocked-profiles",
+            &q,
+            json!({ "data": [{ "id": profile_id, "type": "social-profiles" }] }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn update_shared_playlists(
+    client: &AmpClient,
+    lang: &str,
+    playlist_ids: &[&str],
+) -> Result<(), ApiError> {
+    let data: Vec<Value> = playlist_ids
+        .iter()
+        .map(|id| json!({ "id": id, "type": "library-playlists" }))
+        .collect();
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .put_json(
+            "/v1/me/social/profile/shared-playlists",
+            &q,
+            Some(json!({ "data": data })),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn fetch_social_badging_map(
+    client: &AmpClient,
+    should_ignore_cache: bool,
+) -> Result<AmpResponse, ApiError> {
+    let q = AmpQuery::new("en-GB")
+        .without_language()
+        .param("omit[resource]", "autos");
+    if should_ignore_cache {
+        client
+            .get_json_with_meta_no_cache(AmpHost::Default, "/v1/social/badging-map", &q)
+            .await
+    } else {
+        client
+            .get_json_with_meta(AmpHost::Default, "/v1/social/badging-map", &q)
+            .await
+    }
+}
+
+pub async fn remove_recommended_friend(
+    client: &AmpClient,
+    lang: &str,
+    profile_id: &str,
+) -> Result<(), ApiError> {
+    let q = AmpQuery::new(lang);
+    client
+        .delete_json_with_body(
+            "/v1/social/recommended-friends",
+            &q,
+            json!({ "ids": { "socialProfiles": [profile_id] } }),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn fetch_social_onboarding_upsell(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .get_json(&format!("/v1/social/{sf}/onboarding-upsell"), &q)
+        .await
+}
+
+pub async fn fetch_social_search(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    term: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("term", term)
+        .param("limit", "21")
+        .add_to_set("with", &["serverBubbles", "lyrics"])
+        .param("art[social-profiles:url]", "c")
+        .add_to_set("types", &["playlists", "social-profiles"]);
+    client
+        .get_json(&format!("/v1/social/{sf}/search"), &q)
+        .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn fetch_charts_defaults_to_genre_34() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let req_c = req_line.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        let _ = fetch_charts(&client, "us", "en-us", None).await.unwrap();
+
+        let line = req_line.lock().unwrap().clone();
+        assert!(
+            line.contains("genre=34"),
+            "expected genre=34 default in request: {line}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_concerts_hub_sends_section_limits() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let req_c = req_line.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        let _ = fetch_concerts_hub(&client, "en-us", "default", &[])
+            .await
+            .unwrap();
+
+        let line = req_line.lock().unwrap().clone();
+        assert!(
+            line.contains("limit%5Bconcerts-this-week%5D=12")
+                && line.contains("limit%5Bconcerts-next-week%5D=12"),
+            "expected concerts section limits in request: {line}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_recent_radio_stations_and_me_social_profile_bypass_cache() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let radio_hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let profile_hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let rh = radio_hits.clone();
+        let ph = profile_hits.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let rh = rh.clone();
+                let ph = ph.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first = req.lines().next().unwrap_or("");
+                    if first.contains("/v1/me/recent/radio-stations") {
+                        rh.fetch_add(1, Ordering::SeqCst);
+                    } else if first.contains("/v1/me/social/profile") {
+                        ph.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nCache-Control: max-age=60\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                        .await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        client.set_user_token(Some("user-tok".into())).await;
+
+        let _ = fetch_recent_radio_stations(&client, "en-us").await.unwrap();
+        let _ = fetch_recent_radio_stations(&client, "en-us").await.unwrap();
+        assert_eq!(
+            radio_hits.load(Ordering::SeqCst),
+            2,
+            "fetch_recent_radio_stations must bypass cache"
+        );
+
+        let _ = fetch_me_social_profile(&client, "en-us", false)
+            .await
+            .unwrap();
+        let _ = fetch_me_social_profile(&client, "en-us", false)
+            .await
+            .unwrap();
+        assert_eq!(
+            profile_hits.load(Ordering::SeqCst),
+            2,
+            "fetch_me_social_profile must bypass cache"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_social_badging_map_supports_should_ignore_cache() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits_c = hits.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let hits_c = hits_c.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    hits_c.fetch_add(1, Ordering::SeqCst);
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nCache-Control: max-age=60\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                        .await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        client.set_user_token(Some("user-tok".into())).await;
+
+        let _ = fetch_social_badging_map(&client, false).await.unwrap();
+        let _ = fetch_social_badging_map(&client, false).await.unwrap();
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "should_ignore_cache=false uses cache"
+        );
+
+        let _ = fetch_social_badging_map(&client, true).await.unwrap();
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            2,
+            "should_ignore_cache=true must bypass cache"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_room_sends_art_url_cf_and_extend_offers() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let req_c = req_line.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        let _ = fetch_room(&client, "us", "en-us", "ra.1").await.unwrap();
+
+        let line = req_line.lock().unwrap().clone();
+        assert!(
+            line.contains("art%5Burl%5D=c%2Cf"),
+            "expected art[url]=c,f in request: {line}"
+        );
+        assert!(
+            line.contains("offers"),
+            "expected extend=...,offers in request: {line}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_playlist_suggested_songs_sends_omit_include_and_fields() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let req_c = req_line.clone();
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        client.set_user_token(Some("user-tok".into())).await;
+        let _ = fetch_playlist_suggested_songs(&client, "en-us", "p.123", false)
+            .await
+            .unwrap();
+
+        let line = req_line.lock().unwrap().clone();
+        assert!(
+            line.contains("omit%5Bresource%5D=autos"),
+            "expected omit[resource]=autos in request: {line}"
+        );
+        assert!(
+            line.contains("include%5Bsongs%5D=artists"),
+            "expected include[songs]=artists in request: {line}"
+        );
+        assert!(
+            line.contains(
+                "fields%5Bsongs%5D=artwork%2Cname%2Curl%2CartistName%2CalbumName%2Cpreviews"
+            ),
+            "expected fields[songs] in request: {line}"
+        );
+    }
+}

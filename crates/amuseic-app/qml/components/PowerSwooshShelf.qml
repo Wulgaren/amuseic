@@ -1,0 +1,621 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import "../singletons"
+
+ColumnLayout {
+    id: root
+    property string title: ""
+    property var items: []
+    property int gutter: 40
+    property bool showChevron: false
+    property string seeAllRoute: ""
+    signal itemActivated(string routePath)
+    signal playRequested(var payload)
+    signal contextMenuRequested(var payload, real gx, real gy)
+    signal seeAllRequested(var shelfPayload)
+
+    spacing: 10
+
+    function chinBgColor(rawHex) {
+        if (!rawHex || rawHex.length === 0) return "#2c2c2e"
+        const c = Qt.color(rawHex)
+        const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        if (lum > 0.42) return Qt.darker(c, 2.2)
+        if (lum > 0.25) return Qt.darker(c, 1.55)
+        return Qt.darker(c, 1.15)
+    }
+
+    function resolvedGradColor(rawHex, fallbackHex) {
+        const src = (rawHex && rawHex.length > 0) ? rawHex : ((fallbackHex && fallbackHex.length > 0) ? fallbackHex : "#000000")
+        const c = Qt.color(src)
+        const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? Qt.darker(c, 2.0) : c
+    }
+
+    function resolvedTextColor(rawHex) {
+        if (!rawHex || rawHex.length === 0) return "#ffffff"
+        return Qt.color(rawHex)
+    }
+
+    Item {
+        visible: root.title.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.preferredHeight: swooshHdrInner.implicitHeight
+
+        RowLayout {
+            id: swooshHdrInner
+            spacing: 5
+
+            Text {
+                text: root.title
+                font.family: Typography.fontFamily
+                font.pixelSize: 17
+                font.weight: Font.Bold
+                font.underline: root.showChevron && swooshHeaderMouse.containsMouse
+                color: Theme.systemPrimary
+                elide: Text.ElideRight
+            }
+
+            SvgIcon {
+                visible: root.showChevron
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
+                iconWidth: 12
+                iconHeight: 7
+                rotation: -90
+                source: "qrc:/icons/chevron.svg"
+                iconColor: swooshHeaderMouse.containsMouse ? Theme.systemPrimary : Theme.systemSecondary
+            }
+        }
+
+        MouseArea {
+            id: swooshHeaderMouse
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: swooshHdrInner.implicitWidth
+            enabled: root.showChevron && (root.items.length > 0 || root.seeAllRoute.length > 0)
+            hoverEnabled: true
+            onClicked: root.seeAllRequested({
+                title: root.title,
+                kind: "lockup",
+                items: root.items,
+                tracks: [],
+                see_all_route: root.seeAllRoute
+            })
+        }
+    }
+
+    Item {
+        id: listContainer
+        Layout.fillWidth: true
+        readonly property int computedCardWidth: Math.max(
+            216,
+            Math.floor((width - root.gutter * 2 - 60) / 4.18)
+        )
+        Layout.preferredHeight: Math.round(computedCardWidth * 4 / 3) + 12
+
+        NumberAnimation {
+            id: swooshScrollAnim
+            target: swooshList
+            property: "contentX"
+            duration: 260
+            easing.type: Easing.OutCubic
+        }
+
+        function scrollBy(delta) {
+            const maxX = Math.max(0, swooshList.contentWidth - swooshList.width)
+            swooshScrollAnim.stop()
+            swooshScrollAnim.to = Math.max(0, Math.min(maxX, swooshList.contentX + delta))
+            swooshScrollAnim.start()
+        }
+
+        ListView {
+            id: swooshList
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.sidebarBlurBleed ? -Theme.dockedLeftInset : 0
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.sidebarBlurBleed ? -Theme.dockedRightInset : 0
+            orientation: ListView.Horizontal
+            spacing: 20
+            leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
+            rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
+            clip: true
+            model: root.items
+
+            delegate: Item {
+                id: cardRoot
+                required property var modelData
+                readonly property int cardW: listContainer.computedCardWidth
+                readonly property int cardH: Math.round(cardW * 4 / 3)
+                readonly property int chinH: Math.max(68, cardH - cardW)
+                readonly property bool isTall: (modelData.aspect_ratio || "") === "tall" && (modelData.hero_artwork_url || "").length > 0
+                readonly property bool hideTitle: !!(modelData.hide_title === true)
+                readonly property string eyebrowText: modelData.eyebrow || ""
+                readonly property color gradColor: root.resolvedGradColor(modelData.gradient_color || "", modelData.bg_color || "")
+                readonly property color txtColor: root.resolvedTextColor(modelData.text_color || "")
+                readonly property bool showGrad: modelData.show_legibility_gradient !== false
+                readonly property bool isHovered: cardMouse.containsMouse || playBtnMouse.containsMouse || moreBtnMouse.containsMouse
+
+                width: cardW
+                height: cardH + 8
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: 6
+                    y: 4
+                    height: cardRoot.cardH
+                    radius: 10
+                    color: "transparent"
+                    layer.enabled: !Theme.increasedContrast
+                    layer.effect: MultiEffect {
+                        shadowEnabled: true
+                        shadowColor: "#38000000"
+                        shadowBlur: 0.75
+                        shadowVerticalOffset: 6
+                    }
+                }
+
+                Item {
+                    id: posterCard
+                    anchors.top: parent.top
+                    width: cardRoot.cardW
+                    height: cardRoot.cardH
+
+                    Rectangle {
+                        id: cardMask
+                        anchors.fill: parent
+                        radius: 10
+                        visible: false
+                        layer.enabled: true
+                    }
+
+                    Item {
+                        id: tallContent
+                        anchors.fill: parent
+                        visible: cardRoot.isTall
+                        layer.enabled: cardRoot.isTall
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: cardMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 0.5
+                        }
+
+                        ArtworkImage {
+                            id: tallArt
+                            anchors.fill: parent
+                            cornerRadius: 0
+                            sourceUrl: cardRoot.isTall ? (cardRoot.modelData.hero_artwork_url || "") : ""
+                            videoUrl: cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
+                        }
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: Math.max(132, Math.round(cardRoot.cardH * 0.44))
+                            visible: cardRoot.showGrad
+                            gradient: Gradient {
+                                GradientStop { position: 0.00; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.0) }
+                                GradientStop { position: 0.42; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.34) }
+                                GradientStop { position: 1.00; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.72) }
+                            }
+                        }
+
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.bottomMargin: 15
+                            spacing: 2
+
+                            Text {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignLeft
+                                text: cardRoot.eyebrowText
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: Qt.rgba(cardRoot.txtColor.r, cardRoot.txtColor.g, cardRoot.txtColor.b, 0.84)
+                                visible: text.length > 0
+                            }
+
+                            RowLayout {
+                                width: parent.width
+                                spacing: 4
+                                visible: !cardRoot.hideTitle && (cardRoot.modelData.title || "").length > 0
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: cardRoot.modelData.title || ""
+                                    maximumLineCount: 2
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    color: cardRoot.txtColor
+                                }
+
+                                Rectangle {
+                                    visible: !!cardRoot.modelData.is_explicit
+                                    Layout.preferredWidth: 13
+                                    Layout.preferredHeight: 13
+                                    Layout.alignment: Qt.AlignVCenter
+                                    radius: 2
+                                    color: Qt.rgba(cardRoot.txtColor.r, cardRoot.txtColor.g, cardRoot.txtColor.b, 0.7)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "E"
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                        color: "#000000"
+                                    }
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignLeft
+                                text: cardRoot.modelData.subtitle || ""
+                                maximumLineCount: 2
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                color: Qt.rgba(cardRoot.txtColor.r, cardRoot.txtColor.g, cardRoot.txtColor.b, 0.88)
+                                visible: text.length > 0
+                            }
+                        }
+                    }
+
+                    Item {
+                        id: chinContent
+                        anchors.fill: parent
+                        visible: !cardRoot.isTall
+                        layer.enabled: !cardRoot.isTall
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: cardMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 0.5
+                        }
+
+                        Item {
+                            id: chinSquareArt
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: cardRoot.cardW
+
+                            ArtworkImage {
+                                anchors.fill: parent
+                                cornerRadius: 0
+                                sourceUrl: !cardRoot.isTall ? (cardRoot.modelData.artwork_url || "") : ""
+                                videoUrl: !cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
+                            }
+                        }
+
+                        Item {
+                            id: chinBar
+                            anchors.top: chinSquareArt.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            clip: true
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: root.chinBgColor(cardRoot.modelData.bg_color || "")
+                            }
+
+                            ShaderEffectSource {
+                                id: chinReflectionSource
+                                anchors.fill: parent
+                                sourceItem: chinSquareArt
+                                live: !cardRoot.isTall && cardRoot.visible
+                                visible: false
+                                sourceRect: Qt.rect(
+                                    0,
+                                    Math.max(0, cardRoot.cardW - cardRoot.chinH),
+                                    cardRoot.cardW,
+                                    Math.min(cardRoot.cardW, cardRoot.chinH)
+                                )
+                            }
+
+                            Item {
+                                anchors.fill: parent
+                                visible: !cardRoot.isTall && !Theme.increasedContrast
+                                transform: Scale {
+                                    origin.y: chinBar.height / 2
+                                    yScale: -1
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: parent
+                                    source: chinReflectionSource
+                                    autoPaddingEnabled: false
+                                    blurEnabled: true
+                                    blur: 1.0
+                                    blurMax: 64
+                                    saturation: 1.4
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: root.chinBgColor(cardRoot.modelData.bg_color || "")
+                                opacity: 0.62
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "#14ffffff" }
+                                    GradientStop { position: 1.0; color: "#38000000" }
+                                }
+                            }
+
+                            Column {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 16
+                                anchors.rightMargin: 16
+                                spacing: 1
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: cardRoot.eyebrowText
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: "#d9ffffff"
+                                    visible: text.length > 0
+                                }
+
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 4
+                                    visible: !cardRoot.hideTitle && (cardRoot.modelData.title || "").length > 0
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignLeft
+                                        text: cardRoot.modelData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                        color: "#ffffff"
+                                    }
+
+                                    Rectangle {
+                                        visible: !!cardRoot.modelData.is_explicit
+                                        Layout.preferredWidth: 13
+                                        Layout.preferredHeight: 13
+                                        Layout.alignment: Qt.AlignVCenter
+                                        radius: 2
+                                        color: "#b3ffffff"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "E"
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: "#000000"
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: cardRoot.modelData.subtitle || ""
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 12
+                                    color: "#d8ffffff"
+                                    visible: text.length > 0
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: cardMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) {
+                                const pt = cardMouse.mapToGlobal(mouse.x, mouse.y)
+                                root.contextMenuRequested(cardRoot.modelData, pt.x, pt.y)
+                                return
+                            }
+                            if (cardRoot.modelData.route_path) {
+                                root.itemActivated(cardRoot.modelData.route_path)
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 10
+                        color: "#3333334d"
+                        opacity: cardRoot.isHovered ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.rightMargin: 10
+                        anchors.bottomMargin: Math.max(76, cardRoot.chinH + 10)
+                        width: 34
+                        height: 34
+                        radius: 17
+                        color: playBtnMouse.containsMouse ? Theme.systemRed : "#b81c1c1e"
+                        border.width: 1
+                        border.color: "#28ffffff"
+                        opacity: cardRoot.isHovered ? 1.0 : 0.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: 1
+                            width: 14
+                            height: 14
+                            iconWidth: 14
+                            iconHeight: 14
+                            source: "qrc:/icons/play.svg"
+                            iconColor: "#ffffff"
+                        }
+
+                        MouseArea {
+                            id: playBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.playRequested(cardRoot.modelData)
+                        }
+                    }
+
+                    Rectangle {
+                        id: moreBtn
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        width: 30
+                        height: 30
+                        radius: 15
+                        color: moreBtnMouse.containsMouse ? Theme.systemRed : "#b81c1c1e"
+                        border.width: 1
+                        border.color: "#28ffffff"
+                        opacity: cardRoot.isHovered ? 1.0 : 0.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 16
+                            height: 16
+                            iconWidth: 16
+                            iconHeight: 16
+                            source: "qrc:/icons/more.svg"
+                            iconColor: "#ffffff"
+                        }
+
+                        MouseArea {
+                            id: moreBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                const pt = moreBtn.mapToGlobal(moreBtn.width / 2, moreBtn.height)
+                                root.contextMenuRequested(cardRoot.modelData, pt.x, pt.y)
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 10
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.glassMaterialInnerStroke
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.leftMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28
+            height: 48
+            radius: 14
+            color: leftPaddleMouse.containsMouse ? Theme.playerBackground : Theme.glassMaterialBackground
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+            opacity: (swooshHover.hovered && !swooshList.atXBeginning) ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+            SvgIcon {
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                iconWidth: 14
+                iconHeight: 8
+                rotation: 90
+                source: "qrc:/icons/chevron.svg"
+                iconColor: Theme.systemPrimary
+            }
+
+            MouseArea {
+                id: leftPaddleMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: listContainer.scrollBy(-Math.max(460, swooshList.width * 0.72))
+            }
+        }
+
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28
+            height: 48
+            radius: 14
+            color: rightPaddleMouse.containsMouse ? Theme.playerBackground : Theme.glassMaterialBackground
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+            opacity: (swooshHover.hovered && !swooshList.atXEnd) ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+            SvgIcon {
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                iconWidth: 14
+                iconHeight: 8
+                rotation: -90
+                source: "qrc:/icons/chevron.svg"
+                iconColor: Theme.systemPrimary
+            }
+
+            MouseArea {
+                id: rightPaddleMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: listContainer.scrollBy(Math.max(460, swooshList.width * 0.72))
+            }
+        }
+
+        HoverHandler {
+            id: swooshHover
+            acceptedDevices: PointerDevice.AllDevices
+        }
+    }
+}

@@ -1,0 +1,1778 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Effects
+import "../singletons"
+import "../components"
+
+Item {
+    id: root
+    anchors.fill: parent
+    z: Theme.zModal
+    visible: opacity > 0.01
+    opacity: isOpen ? 1.0 : 0.0
+
+    property bool isOpen: false
+    property Item backdropSource: null
+    property string currentStorefront: "us"
+    property string currentLanguage: "en-GB"
+    property bool isAuthenticated: false
+    property string userDisplayName: ""
+    property bool drmLoaded: false
+    property string audioQuality: "aac"
+    property bool singAvailable: false
+    property bool singDownloading: false
+    property real singDownloadProgress: 0.0
+    property string singStatus: Strings.t("Amuseic.Settings.Audio.SingDefaultStatus")
+    property string singBackend: "onnx_gpu"
+    property string activeSection: "general"
+    property string cacheFeedback: ""
+
+    signal closeRequested()
+    signal openLocaleRequested()
+    signal openAccountRequested()
+    signal audioQualitySelected(string quality)
+    signal enableSingRequested()
+    signal disableSingRequested(bool deleteCache)
+    signal singBackendSelected(string backend)
+    signal clearCacheRequested()
+
+    readonly property color sheetBg: Theme.isDark ? "#e6242428" : "#f2f5f5f7"
+    readonly property color railBg: Theme.isDark ? "#eb1d1d21" : "#f2ececf0"
+    readonly property color groupBg: Theme.isDark ? "#0dffffff" : "#ffffff"
+    readonly property color groupBorder: Theme.isDark ? "#16ffffff" : "#12000000"
+    readonly property color rowDivider: Theme.isDark ? "#12ffffff" : "#0e000000"
+
+    function open(section) {
+        if (section && section.length > 0) activeSection = section
+        isOpen = true
+    }
+
+    function close() {
+        isOpen = false
+        closeRequested()
+    }
+
+    Behavior on opacity {
+        NumberAnimation { duration: Theme.reducedMotion ? 0 : 150; easing.type: Easing.OutQuad }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.isDark ? "#88000000" : "#44000000"
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onClicked: root.close()
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.AllDevices
+            onWheel: (wheel) => { wheel.accepted = true }
+        }
+    }
+
+    Item {
+        id: sheet
+        anchors.centerIn: parent
+        width: Math.min(680, parent.width - 40)
+        height: Math.min(520, parent.height - 64)
+        scale: root.isOpen ? 1.0 : 0.97
+
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+        }
+
+        Rectangle {
+            id: sheetMask
+            anchors.fill: parent
+            radius: 12
+            visible: false
+            layer.enabled: true
+        }
+
+        ShaderEffectSource {
+            id: sheetBackdropCapture
+            anchors.fill: parent
+            sourceItem: root.backdropSource
+            visible: false
+            live: root.visible
+            sourceRect: {
+                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
+                const bw = root.backdropSource.width
+                const bh = root.backdropSource.height
+                if (bw <= 0 || bh <= 0) return Qt.rect(0, 0, 1, 1)
+                const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
+                return Qt.rect(
+                    Math.max(0, Math.min(bw - 1, sheet.x)),
+                    Math.max(0, Math.min(bh - 1, sheet.y - srcOffsetY)),
+                    Math.max(1, sheet.width),
+                    Math.max(1, sheet.height)
+                )
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: "transparent"
+            layer.enabled: !Theme.increasedContrast
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "#66000000"
+                shadowBlur: 0.9
+                shadowVerticalOffset: 14
+            }
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            visible: !Theme.increasedContrast && root.backdropSource !== null
+            source: sheetBackdropCapture
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: 0.95
+            blurMax: 64
+            saturation: 1.15
+            maskEnabled: true
+            maskSource: sheetMask
+        }
+
+        Item {
+            anchors.fill: parent
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: sheetMask
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.preferredWidth: sheet.width < 520 ? 144 : 176
+                    Layout.fillHeight: true
+                    color: root.railBg
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 14
+                        anchors.bottomMargin: 12
+                        spacing: 2
+
+                        Text {
+                            text: Strings.t("ASE.Web.Platform.Shared.AccountMenu.Settings")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: Theme.systemTertiary
+                            Layout.leftMargin: 8
+                            Layout.bottomMargin: 6
+                        }
+
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.General"); sectionId: "general"; iconSource: "qrc:/icons/settings.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Playback"); sectionId: "audio"; iconSource: "qrc:/icons/play.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Equalizer"); sectionId: "eq"; iconSource: "qrc:/icons/volume.svg" }
+                        NavTab { label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header"); sectionId: "lyrics"; iconSource: "qrc:/icons/lyrics.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Appearance"); sectionId: "appearance"; iconSource: "qrc:/icons/app-icon.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Advanced"); sectionId: "advanced"; iconSource: "qrc:/icons/folder.svg" }
+
+                        Item { Layout.fillHeight: true }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 26
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Strings.t("Amuseic.Settings.ResetToDefaults")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                color: resetMouse.containsMouse ? Theme.systemPrimary : Theme.systemTertiary
+                            }
+
+                            MouseArea {
+                                id: resetMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Theme.resetDefaults()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        width: 1
+                        color: root.rowDivider
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: root.sheetBg
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 20
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: {
+                                    if (root.activeSection === "audio") return Strings.t("Amuseic.Settings.Nav.Playback")
+                                    if (root.activeSection === "eq") return Strings.t("Amuseic.Settings.Nav.Equalizer")
+                                    if (root.activeSection === "appearance") return Strings.t("Amuseic.Settings.Nav.Appearance")
+                                    if (root.activeSection === "glass") return Strings.t("Amuseic.Settings.Nav.Glass")
+                                    if (root.activeSection === "lyrics") return Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
+                                    if (root.activeSection === "advanced") return Strings.t("Amuseic.Settings.Nav.Advanced")
+                                    return Strings.t("Amuseic.Settings.Nav.General")
+                                }
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                color: Theme.systemPrimary
+                            }
+
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: closeMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 10
+                                    height: 10
+                                    iconWidth: 10
+                                    iconHeight: 10
+                                    source: "qrc:/icons/close.svg"
+                                    iconColor: Theme.systemSecondary
+                                }
+
+                                MouseArea {
+                                    id: closeMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.close()
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 1
+                                color: root.rowDivider
+                            }
+                        }
+
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: width
+                            contentHeight: bodyCol.implicitHeight + 36
+                            clip: true
+
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            ColumnLayout {
+                                id: bodyCol
+                                x: 20
+                                y: 16
+                                width: parent.width - 40
+                                spacing: 14
+
+                                ColumnLayout {
+                                    visible: root.activeSection === "appearance"
+                                    Layout.fillWidth: true
+                                    spacing: 14
+
+                                    InsetGroup {
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Nav.Appearance")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 186
+                                                Layout.preferredHeight: 26
+                                                radius: 7
+                                                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Auto"); value: "auto" }
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Light"); value: "light" }
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Dark"); value: "dark" }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep {}
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Appearance.AccentColor")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            RowLayout {
+                                                spacing: 8
+                                                SwatchDot { preset: "blue"; dotColor: "#0a84ff" }
+                                                SwatchDot { preset: "pink"; dotColor: "#fa233b" }
+                                                SwatchDot { preset: "purple"; dotColor: "#af52de" }
+                                                SwatchDot { preset: "orange"; dotColor: "#ff9500" }
+                                                SwatchDot { preset: "green"; dotColor: "#34c759" }
+                                                SwatchDot { preset: "teal"; dotColor: "#30b0c7" }
+                                            }
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.AmbientTint")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.AmbientTintDesc")
+                                            checked: Theme.ambientPageTint
+                                            onToggled: (v) => Theme.ambientPageTint = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.IncreaseContrast")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.IncreaseContrastDesc")
+                                            checked: Theme.increasedContrast
+                                            onToggled: (v) => Theme.increasedContrast = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.ReduceMotionDesc")
+                                            checked: Theme.reducedMotion
+                                            onToggled: (v) => Theme.reducedMotion = v
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: root.activeSection === "lyrics"
+                                    Layout.fillWidth: true
+                                    spacing: 14
+
+                                    InsetGroup {
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.SidebarFontSize")
+                                            valueText: Theme.lyricsFontSize + " px"
+                                            from: 18
+                                            to: 36
+                                            stepSize: 1
+                                            value: Theme.lyricsFontSize
+                                            onMovedValue: (v) => Theme.lyricsFontSize = Math.round(v)
+                                        }
+                                        RowSep {}
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.FullscreenFontSize")
+                                            valueText: Theme.fullscreenLyricsFontSize + " px"
+                                            from: 28
+                                            to: 56
+                                            stepSize: 1
+                                            value: Theme.fullscreenLyricsFontSize
+                                            onMovedValue: (v) => Theme.fullscreenLyricsFontSize = Math.round(v)
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.BlurInactive")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.BlurInactiveDesc")
+                                            checked: Theme.lyricsBlurInactive
+                                            onToggled: (v) => Theme.lyricsBlurInactive = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.RelaxedScroll")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.RelaxedScrollDesc")
+                                            checked: Theme.lyricsRelaxScroll
+                                            onToggled: (v) => Theme.lyricsRelaxScroll = v
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerText")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 13
+                                                    color: Theme.systemPrimary
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerTextDesc")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.systemSecondary
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 196
+                                                Layout.preferredHeight: 26
+                                                radius: 7
+                                                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    Repeater {
+                                                        model: [
+                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Original"), value: "lyrics" },
+                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Romanization"), value: "romanization" }
+                                                        ]
+                                                        Rectangle {
+                                                            required property var modelData
+                                                            readonly property bool selected: Theme.lyricsLargerTextMode === modelData.value
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            radius: 5
+                                                            color: selected ? (Theme.isDark ? "#40ffffff" : "#ffffff") : "transparent"
+
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: modelData.label
+                                                                font.family: Typography.fontFamily
+                                                                font.pixelSize: 11
+                                                                font.weight: selected ? Font.DemiBold : Font.Normal
+                                                                color: Theme.systemPrimary
+                                                            }
+
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: Theme.lyricsLargerTextMode = modelData.value
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep {}
+
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanization")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanizationDesc")
+                                            checked: Theme.lyricsOfflineRomanization
+                                            onToggled: (v) => Theme.lyricsOfflineRomanization = v
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.ExternalLyrics")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.ExternalLyricsDesc")
+                                            checked: Theme.lyricsExternalEnabled
+                                            onToggled: (v) => Theme.lyricsExternalEnabled = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.PreferExternal")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.PreferExternalDesc")
+                                            checked: Theme.lyricsPreferExternal
+                                            onToggled: (v) => Theme.lyricsPreferExternal = v
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: root.activeSection === "audio"
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SectionTitle") }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.EnableLossless")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.EnableLosslessDesc")
+                                            checked: root.audioQuality === "lossless" || root.audioQuality === "hires_lossless"
+                                            onToggled: (v) => root.audioQualitySelected(v ? "lossless" : "aac")
+                                        }
+
+                                        RowSep {
+                                            visible: root.audioQuality === "lossless" || root.audioQuality === "hires_lossless"
+                                        }
+
+                                        PopupSelectRow {
+                                            visible: root.audioQuality === "lossless" || root.audioQuality === "hires_lossless"
+                                            title: Strings.t("Amuseic.Settings.Audio.StreamingQuality")
+                                            currentValue: root.audioQuality
+                                            options: [
+                                                { value: "lossless", label: Strings.t("Amuseic.Settings.Audio.LosslessLabel") },
+                                                { value: "hires_lossless", label: Strings.t("Amuseic.Settings.Audio.HiResLabel") }
+                                            ]
+                                            onOptionSelected: (val) => root.audioQualitySelected(val)
+                                        }
+
+                                        RowSep {}
+
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.DolbyAtmos")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.DolbyAtmosDesc")
+                                            checked: root.audioQuality === "atmos"
+                                            onToggled: (v) => root.audioQualitySelected(v ? "atmos" : "aac")
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SingMode"); topGap: 8 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.EnableSingMode")
+                                            subtitle: root.singDownloading
+                                                ? root.singStatus
+                                                : Strings.t("Amuseic.Settings.Audio.SingModeDesc", { status: root.singStatus })
+                                            checked: root.singAvailable || root.singDownloading
+                                            enabled: !root.singDownloading
+                                            opacity: root.singDownloading ? 0.6 : 1.0
+                                            onToggled: (v) => {
+                                                if (v) root.enableSingRequested()
+                                                else root.disableSingRequested(false)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: root.singDownloading
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.bottomMargin: 10
+                                            height: 4
+                                            radius: 2
+                                            color: Theme.isDark ? "#22ffffff" : "#18000000"
+
+                                            Rectangle {
+                                                width: parent.width * Math.max(0.02, Math.min(1.0, root.singDownloadProgress))
+                                                height: parent.height
+                                                radius: 2
+                                                color: Theme.systemRed
+                                            }
+                                        }
+
+                                        RowSep {}
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 8
+                                            enabled: !root.singDownloading
+                                            opacity: root.singDownloading ? 0.6 : 1.0
+
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Audio.ComputeBackend")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                Repeater {
+                                                    model: [
+                                                        { id: "onnx_gpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxGpu") },
+                                                        { id: "onnx_cpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxCpu") },
+                                                        { id: "ane", label: Strings.t("Amuseic.Settings.Audio.BackendAne") }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        readonly property bool selected: root.singBackend === modelData.id
+                                                        Layout.fillWidth: true
+                                                        height: 28
+                                                        radius: 6
+                                                        color: selected
+                                                            ? Theme.accentColor
+                                                            : (Theme.isDark ? "#18ffffff" : "#10000000")
+                                                        border.width: 1
+                                                        border.color: selected ? "transparent" : root.groupBorder
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData.label
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: 11
+                                                            font.weight: selected ? Font.DemiBold : Font.Normal
+                                                            color: selected ? "#ffffff" : Theme.systemPrimary
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: root.singBackendSelected(modelData.id)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: root.singAvailable && !root.singDownloading
+                                            Layout.fillWidth: true
+                                            height: 36
+                                            color: "transparent"
+
+                                            RowSep { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right }
+
+                                            Text {
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: 14
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: Strings.t("Amuseic.Settings.Audio.RemoveCachedModel")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 12
+                                                color: Theme.systemRed
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.disableSingRequested(true)
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.audioQuality === "aac"
+                                            ? Strings.t("Amuseic.Settings.Audio.FootnoteAac")
+                                            : (root.audioQuality === "atmos"
+                                                ? Strings.t("Amuseic.Settings.Audio.FootnoteAtmos")
+                                                : Strings.t("Amuseic.Settings.Audio.FootnoteLossless"))
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 11
+                                        color: Theme.systemTertiary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 6
+                                        Layout.rightMargin: 6
+                                    }
+
+                                    Text {
+                                        text: Strings.t("Amuseic.Settings.Audio.TransitionsSection")
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: Theme.systemTertiary
+                                        Layout.topMargin: 8
+                                        Layout.leftMargin: 6
+                                    }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.SoundCheck")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.SoundCheckDesc")
+                                            checked: Theme.soundCheck
+                                            onToggled: (v) => Theme.soundCheck = v
+                                        }
+
+                                        RowSep {}
+
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.Gapless")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.GaplessDesc")
+                                            checked: Theme.gaplessPlayback
+                                            onToggled: (v) => Theme.gaplessPlayback = v
+                                        }
+
+                                        RowSep {}
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 16
+                                            Layout.rightMargin: 16
+                                            Layout.topMargin: 12
+                                            Layout.bottomMargin: 12
+                                            spacing: 10
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Audio.Crossfade")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemPrimary
+                                                }
+
+                                                Text {
+                                                    text: Theme.crossfadeMode === "automatic"
+                                                        ? Strings.t("Amuseic.Settings.Audio.CrossfadeAutoDesc")
+                                                        : (Theme.crossfadeMode === "manual"
+                                                            ? Strings.t("Amuseic.Settings.Audio.CrossfadeManualDesc")
+                                                            : Strings.t("Amuseic.Settings.Audio.CrossfadeOffDesc"))
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.systemSecondary
+                                                    wrapMode: Text.WordWrap
+                                                    Layout.fillWidth: true
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+
+                                                Repeater {
+                                                    model: [
+                                                        { id: "off", label: Strings.t("ASE.Web.IPod.Settings.Value.Off") },
+                                                        { id: "automatic", label: Strings.t("Amuseic.Settings.Audio.CrossfadeAutomatic") },
+                                                        { id: "manual", label: Strings.t("Amuseic.Settings.Audio.CrossfadeManual") }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        readonly property bool selected: Theme.crossfadeMode === modelData.id
+                                                        Layout.fillWidth: true
+                                                        height: 32
+                                                        radius: 8
+                                                        color: selected
+                                                            ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.18)
+                                                            : (cfMouse.containsMouse ? Theme.systemQuinary : "transparent")
+                                                        border.width: 1
+                                                        border.color: selected ? Theme.accentColor : Theme.navigationBorderColor
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData.label
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: 12
+                                                            font.weight: selected ? Font.DemiBold : Font.Normal
+                                                            color: selected ? Theme.accentColor : Theme.systemPrimary
+                                                        }
+
+                                                        MouseArea {
+                                                            id: cfMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: Theme.crossfadeMode = modelData.id
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.crossfadeMode === "manual" }
+
+                                        InlineSliderRow {
+                                            visible: Theme.crossfadeMode === "manual"
+                                            title: Strings.t("Amuseic.Settings.Audio.CrossfadeDuration")
+                                            value: Theme.crossfadeDurationSec
+                                            from: 1
+                                            to: 12
+                                            stepSize: 1
+                                            valueText: Theme.crossfadeDurationSec + "s"
+                                            onMovedValue: (v) => Theme.crossfadeDurationSec = Math.round(v)
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    id: eqSection
+                                    visible: root.activeSection === "eq"
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    readonly property var eqPresets: [
+                                        { name: "Flat",           bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+                                        { name: "Acoustic",       bands: [4.5, 4.5, 3.5, 1.0, 2.0, 2.0, 3.5, 4.0, 3.5, 2.0] },
+                                        { name: "Bass Booster",   bands: [6.0, 5.0, 4.0, 2.5, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+                                        { name: "Bass Reducer",   bands: [-6.0, -5.0, -4.0, -2.5, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+                                        { name: "Classical",      bands: [4.5, 3.5, 2.5, 2.0, -1.5, -1.5, 0.0, 2.0, 3.5, 4.0] },
+                                        { name: "Dance",          bands: [4.0, 6.5, 5.0, 0.0, 2.0, 3.5, 5.0, 4.5, 3.5, 0.0] },
+                                        { name: "Deep",           bands: [5.0, 4.0, 2.0, 1.0, 2.5, 2.0, 1.5, -2.0, -3.5, -4.5] },
+                                        { name: "Electronic",     bands: [4.5, 4.0, 1.5, 0.0, -2.0, 2.0, 1.0, 1.5, 4.0, 5.0] },
+                                        { name: "Hip-Hop",        bands: [5.0, 4.5, 1.5, 3.0, -1.0, -1.0, 1.5, -1.0, 2.0, 3.0] },
+                                        { name: "Jazz",           bands: [4.0, 3.0, 1.5, 2.0, -1.5, -1.5, 0.0, 1.5, 3.0, 4.0] },
+                                        { name: "Latin",          bands: [4.5, 3.0, 0.0, 0.0, -1.5, -1.5, -1.5, 0.0, 3.0, 4.5] },
+                                        { name: "Loudness",       bands: [6.0, 4.0, 0.0, 0.0, -2.0, 0.0, -1.0, -5.0, 5.0, 1.0] },
+                                        { name: "Lounge",         bands: [-3.0, -1.5, -0.5, 1.5, 4.0, 2.5, 0.0, -1.5, 2.0, 1.0] },
+                                        { name: "Piano",          bands: [3.0, 2.0, 0.0, 2.5, 3.0, 1.5, 3.5, 4.5, 3.0, 3.5] },
+                                        { name: "Pop",            bands: [-1.5, -1.0, 0.0, 2.0, 4.5, 4.5, 2.0, 0.0, -1.0, -1.5] },
+                                        { name: "R&B",            bands: [3.0, 6.5, 5.5, 1.5, -2.0, -1.5, 2.5, 3.0, 2.5, 3.5] },
+                                        { name: "Rock",           bands: [5.0, 4.0, 3.0, 1.5, -0.5, -1.0, 0.5, 2.5, 3.5, 4.5] },
+                                        { name: "Small Speakers", bands: [5.5, 4.5, 3.5, 2.5, 1.5, 0.0, -1.0, -2.0, -3.0, -4.0] },
+                                        { name: "Spoken Word",    bands: [-3.5, -2.5, 0.0, 1.0, 4.0, 5.0, 4.5, 2.0, 0.0, -2.5] },
+                                        { name: "Treble Booster", bands: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.5, 4.0, 5.0, 6.0] },
+                                        { name: "Vocal Booster",  bands: [-1.5, -2.5, -2.5, 1.0, 4.0, 4.5, 4.0, 2.5, 0.0, -1.5] }
+                                    ]
+                                    readonly property var bandLabels: ["32", "64", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"]
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Enable")
+                                            subtitle: Strings.t("Amuseic.Settings.Eq.EnableDesc")
+                                            checked: Theme.eqEnabled
+                                            onToggled: (v) => Theme.eqEnabled = v
+                                        }
+                                    }
+
+                                    Text {
+                                        text: Strings.t("Amuseic.Settings.Eq.Presets")
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: Theme.systemTertiary
+                                        Layout.leftMargin: 6
+                                    }
+
+                                    InsetGroup {
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            Layout.margins: 12
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: eqSection.eqPresets
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    readonly property bool selected: Theme.eqPreset === modelData.name
+                                                    width: presetTxt.implicitWidth + 18
+                                                    height: 26
+                                                    radius: 13
+                                                    color: selected
+                                                        ? Theme.accentColor
+                                                        : (pMouse.containsMouse ? Theme.systemQuinary : (Theme.isDark ? "#1affffff" : "#0c000000"))
+
+                                                    Text {
+                                                        id: presetTxt
+                                                        anchors.centerIn: parent
+                                                        text: modelData.name
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 11
+                                                        font.weight: selected ? Font.DemiBold : Font.Normal
+                                                        color: selected ? "#ffffff" : Theme.systemPrimary
+                                                    }
+
+                                                    MouseArea {
+                                                        id: pMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            Theme.eqPreset = modelData.name
+                                                            Theme.eqBands = modelData.bands.slice()
+                                                            if (!Theme.eqEnabled) Theme.eqEnabled = true
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 6
+                                        Layout.rightMargin: 6
+
+                                        Text {
+                                            text: Strings.t("Amuseic.Settings.Eq.GraphicEq")
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                            color: Theme.systemTertiary
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Text {
+                                            text: Theme.eqPreset === "Custom" ? Strings.t("Amuseic.Settings.Eq.Custom") : Theme.eqPreset
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            color: Theme.accentColor
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.margins: 14
+                                            Layout.preferredHeight: 158
+                                            spacing: 4
+                                            opacity: Theme.eqEnabled ? 1.0 : 0.45
+
+                                            Repeater {
+                                                model: 10
+                                                delegate: ColumnLayout {
+                                                    required property int index
+                                                    readonly property real bandVal: (Theme.eqBands && Theme.eqBands.length === 10) ? Theme.eqBands[index] : 0
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    spacing: 4
+
+                                                    Text {
+                                                        Layout.alignment: Qt.AlignHCenter
+                                                        text: (bandVal > 0 ? "+" : "") + bandVal.toFixed(1)
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 9
+                                                        font.features: ({ "tnum": 1 })
+                                                        color: Theme.systemSecondary
+                                                    }
+
+                                                    Item {
+                                                        id: eqTrack
+                                                        Layout.fillWidth: true
+                                                        Layout.fillHeight: true
+
+                                                        Rectangle {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            width: 14
+                                                            height: 1
+                                                            color: Theme.navigationBorderColor
+                                                        }
+
+                                                        Rectangle {
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            anchors.top: parent.top
+                                                            anchors.bottom: parent.bottom
+                                                            anchors.topMargin: 6
+                                                            anchors.bottomMargin: 6
+                                                            width: 4
+                                                            radius: 2
+                                                            color: Theme.systemQuinary
+
+                                                            Rectangle {
+                                                                readonly property real norm: (bandVal + 12.0) / 24.0
+                                                                readonly property real midY: parent.height * 0.5
+                                                                readonly property real targetY: parent.height * (1.0 - norm)
+                                                                width: parent.width
+                                                                y: Math.min(midY, targetY)
+                                                                height: Math.abs(targetY - midY)
+                                                                radius: 2
+                                                                color: Theme.accentColor
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            readonly property real norm: (bandVal + 12.0) / 24.0
+                                                            width: 14
+                                                            height: 14
+                                                            radius: 7
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            y: 6 + (parent.height - 12 - height) * (1.0 - norm)
+                                                            color: "#ffffff"
+                                                            border.width: 1
+                                                            border.color: Theme.isDark ? "#44ffffff" : "#33000000"
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            function updateFromY(my) {
+                                                                const usable = Math.max(1, height - 12)
+                                                                const frac = 1.0 - Math.max(0.0, Math.min(1.0, (my - 6) / usable))
+                                                                const db = Math.round((frac * 24.0 - 12.0) * 2.0) / 2.0
+                                                                const copy = Theme.eqBands.slice()
+                                                                copy[index] = db
+                                                                Theme.eqPreset = "Custom"
+                                                                Theme.eqBands = copy
+                                                                if (!Theme.eqEnabled) Theme.eqEnabled = true
+                                                            }
+                                                            onPressed: (m) => updateFromY(m.y)
+                                                            onPositionChanged: (m) => { if (pressed) updateFromY(m.y) }
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        Layout.alignment: Qt.AlignHCenter
+                                                        text: eqSection.bandLabels[index]
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 10
+                                                        font.weight: Font.Medium
+                                                        color: Theme.systemTertiary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: Strings.t("Amuseic.Settings.Eq.Enhancements")
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: Theme.systemTertiary
+                                        Layout.leftMargin: 6
+                                    }
+
+                                    InsetGroup {
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Preamp")
+                                            value: Theme.eqPreampDb
+                                            from: -12
+                                            to: 6
+                                            stepSize: 0.5
+                                            valueText: (Theme.eqPreampDb > 0 ? "+" : "") + Theme.eqPreampDb.toFixed(1) + " dB"
+                                            onMovedValue: (v) => { Theme.eqPreampDb = Math.round(v * 2) / 2; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Spatializer")
+                                            value: Theme.eqSpatializer
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqSpatializer * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqSpatializer = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.BassBoost")
+                                            value: Theme.eqBassBoost
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqBassBoost * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqBassBoost = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Clarity")
+                                            value: Theme.eqClarity
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqClarity * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqClarity = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.ResetFlat")
+                                            buttonText: Strings.t("Reset")
+                                            onTriggered: {
+                                                Theme.eqPreset = "Flat"
+                                                Theme.eqBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                                                Theme.eqPreampDb = 0.0
+                                                Theme.eqSpatializer = 0.0
+                                                Theme.eqBassBoost = 0.0
+                                                Theme.eqClarity = 0.0
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: root.activeSection === "general"
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.AccountAndRegion") }
+
+                                    InsetGroup {
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.General.StorefrontAndRegion")
+                                            subtitle: root.currentStorefront.toUpperCase() + " · " + root.currentLanguage
+                                            buttonText: Strings.t("Amuseic.Settings.General.Change")
+                                            onTriggered: {
+                                                root.close()
+                                                root.openLocaleRequested()
+                                            }
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.General.Language")
+                                            currentValue: Theme.appLanguage
+                                            options: Strings.availableLanguages()
+                                            onOptionSelected: (val) => Theme.appLanguage = val
+                                        }
+                                        RowSep {}
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.General.AppleAccountAndDrm")
+                                            subtitle: root.isAuthenticated
+                                                ? ((root.userDisplayName.length > 0 ? root.userDisplayName : Strings.t("Amuseic.Settings.General.SignedIn")) + (root.drmLoaded ? (" · " + Strings.t("Amuseic.Settings.General.WidevineReady")) : ""))
+                                                : Strings.t("Amuseic.Settings.General.NotSignedIn")
+                                            buttonText: Strings.t("Amuseic.Settings.General.Manage")
+                                            onTriggered: {
+                                                root.close()
+                                                root.openAccountRequested()
+                                            }
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.LibraryAndHistory"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.General.UseListeningHistory")
+                                            subtitle: Strings.t("Amuseic.Settings.General.UseListeningHistoryDesc")
+                                            checked: Theme.useListeningHistory
+                                            onToggled: (v) => Theme.useListeningHistory = v
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.WindowAndAccessibility"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.General.MiniPlayerOnTop")
+                                            checked: Theme.miniPlayerOnTop
+                                            onToggled: (v) => Theme.miniPlayerOnTop = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.General.AnimatedArt")
+                                            subtitle: Strings.t("Amuseic.Settings.General.AnimatedArtDesc")
+                                            checked: Theme.animatedArt
+                                            onToggled: (v) => Theme.animatedArt = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
+                                            subtitle: Strings.t("Amuseic.Settings.General.ReduceMotionDesc")
+                                            checked: Theme.reducedMotion
+                                            onToggled: (v) => Theme.reducedMotion = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.IncreaseContrast")
+                                            subtitle: Strings.t("Amuseic.Settings.General.IncreaseContrastDesc")
+                                            checked: Theme.increasedContrast
+                                            onToggled: (v) => Theme.increasedContrast = v
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.KeyboardShortcuts"); topGap: 6 }
+
+                                    InsetGroup {
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutPlayPause"); keys: "Space" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutLyrics"); keys: "L" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutQueue"); keys: "Q" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutFullscreen"); keys: "F" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.Settings"); keys: "⌘ ," }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: root.activeSection === "advanced"
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Advanced.StorageAndCache") }
+
+                                    InsetGroup {
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.ResetArtworkCache")
+                                            subtitle: root.cacheFeedback.length > 0
+                                                ? root.cacheFeedback
+                                                : Strings.t("Amuseic.Settings.Advanced.ResetArtworkCacheDesc")
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.ResetCache")
+                                            onTriggered: {
+                                                root.clearCacheRequested()
+                                                root.cacheFeedback = Strings.t("Amuseic.Settings.Advanced.ArtworkCacheCleared")
+                                            }
+                                        }
+                                        RowSep { visible: root.singAvailable }
+                                        ButtonRow {
+                                            visible: root.singAvailable
+                                            title: Strings.t("Amuseic.Settings.Advanced.SingModelCache")
+                                            subtitle: Strings.t("Amuseic.Settings.Advanced.SingModelCacheDesc")
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.RemoveCache")
+                                            onTriggered: root.disableSingRequested(true)
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Reset"); topGap: 6 }
+
+                                    InsetGroup {
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.ResetAllPreferences")
+                                            subtitle: Strings.t("Amuseic.Settings.Advanced.ResetAllPreferencesDesc")
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.ResetDefaults")
+                                            onTriggered: Theme.resetDefaults()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.isDark ? "#26ffffff" : "#1f000000"
+        }
+    }
+
+
+    component InsetGroup: Rectangle {
+        default property alias groupContent: innerCol.data
+        Layout.fillWidth: true
+        implicitHeight: innerCol.implicitHeight
+        radius: 10
+        color: root.groupBg
+        border.width: 1
+        border.color: root.groupBorder
+
+        ColumnLayout {
+            id: innerCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            spacing: 0
+        }
+    }
+
+    component RowSep: Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.preferredHeight: 1
+        color: root.rowDivider
+    }
+
+    component SectionTitle: Text {
+        property real topGap: 0
+        font.family: Typography.fontFamily
+        font.pixelSize: 12
+        font.weight: Font.DemiBold
+        color: Theme.systemSecondary
+        Layout.leftMargin: 4
+        Layout.topMargin: topGap
+    }
+
+    component NavTab: Rectangle {
+        property string label: ""
+        property string sectionId: ""
+        property string iconSource: ""
+        readonly property bool selected: root.activeSection === sectionId
+        Layout.fillWidth: true
+        Layout.preferredHeight: 30
+        radius: 6
+        color: selected
+            ? (Theme.isDark ? "#24ffffff" : "#14000000")
+            : (tabM.containsMouse ? (Theme.isDark ? "#10ffffff" : "#08000000") : "transparent")
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 8
+            spacing: 8
+
+            SvgIcon {
+                visible: iconSource.length > 0
+                width: 15
+                height: 15
+                iconWidth: 15
+                iconHeight: 15
+                source: iconSource
+                iconColor: selected ? Theme.accentColor : Theme.systemSecondary
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: label
+                font.family: Typography.fontFamily
+                font.pixelSize: 13
+                font.weight: selected ? Font.DemiBold : Font.Normal
+                color: selected ? Theme.systemPrimary : Theme.systemSecondary
+                elide: Text.ElideRight
+            }
+        }
+
+        MouseArea {
+            id: tabM
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.activeSection = sectionId
+        }
+    }
+
+    component PopupSelectRow: RowLayout {
+        id: popRow
+        property string title: ""
+        property string subtitle: ""
+        property string currentValue: ""
+        property var options: []
+        signal optionSelected(string value)
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 9
+        Layout.bottomMargin: 9
+        spacing: 12
+
+        readonly property string currentLabel: {
+            for (let i = 0; i < options.length; i++) {
+                if (options[i].value === currentValue) return options[i].label
+            }
+            return options.length > 0 ? options[0].label : ""
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                Layout.fillWidth: true
+                text: popRow.title
+                font.family: Typography.fontFamily
+                font.pixelSize: 13
+                color: Theme.systemPrimary
+            }
+
+            Text {
+                visible: popRow.subtitle.length > 0
+                Layout.fillWidth: true
+                text: popRow.subtitle
+                wrapMode: Text.WordWrap
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: Theme.systemTertiary
+            }
+        }
+
+        Rectangle {
+            id: popBtn
+            Layout.preferredWidth: popLbl.implicitWidth + 30
+            Layout.preferredHeight: 26
+            radius: 6
+            color: popM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+            border.width: 1
+            border.color: root.groupBorder
+
+            Text {
+                id: popLbl
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                text: popRow.currentLabel
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                color: Theme.systemPrimary
+            }
+
+            Text {
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: "⌄"
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: Theme.systemSecondary
+            }
+
+            MouseArea {
+                id: popM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: popMenu.open()
+            }
+
+            Menu {
+                id: popMenu
+                y: popBtn.height + 4
+                height: Math.min(implicitHeight, 320)
+
+                Repeater {
+                    model: popRow.options
+                    MenuItem {
+                        required property var modelData
+                        text: modelData.label
+                        onTriggered: popRow.optionSelected(modelData.value)
+                    }
+                }
+            }
+        }
+    }
+
+    component SegmentBtn: Rectangle {
+        property string label: ""
+        property string value: ""
+        readonly property bool selected: Theme.colorMode === value
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        radius: 5
+        color: selected ? (Theme.isDark ? "#3c3c42" : "#ffffff") : "transparent"
+        border.width: selected ? 1 : 0
+        border.color: Theme.isDark ? "#22ffffff" : "#14000000"
+
+        Text {
+            anchors.centerIn: parent
+            text: label
+            font.family: Typography.fontFamily
+            font.pixelSize: 12
+            font.weight: selected ? Font.DemiBold : Font.Normal
+            color: selected ? Theme.systemPrimary : Theme.systemSecondary
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Theme.colorMode = value
+        }
+    }
+
+    component SwatchDot: Item {
+        property string preset: ""
+        property color dotColor: "#0a84ff"
+        readonly property bool selected: Theme.accentPreset === preset
+        Layout.preferredWidth: 20
+        Layout.preferredHeight: 20
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 20
+            height: 20
+            radius: 10
+            color: "transparent"
+            border.width: selected ? 2 : 0
+            border.color: dotColor
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: selected ? 14 : 16
+            height: selected ? 14 : 16
+            radius: 8
+            color: dotColor
+            border.width: 1
+            border.color: "#22000000"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Theme.accentPreset = preset
+        }
+    }
+
+    component SwitchRow: RowLayout {
+        property string title: ""
+        property string subtitle: ""
+        property bool checked: false
+        signal toggled(bool value)
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 10
+        Layout.bottomMargin: 10
+        spacing: 12
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                Layout.fillWidth: true
+                text: title
+                font.family: Typography.fontFamily
+                font.pixelSize: 13
+                color: Theme.systemPrimary
+            }
+
+            Text {
+                visible: subtitle.length > 0
+                Layout.fillWidth: true
+                text: subtitle
+                wrapMode: Text.WordWrap
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: Theme.systemTertiary
+            }
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 20
+            radius: 10
+            color: checked ? Theme.accentColor : (Theme.isDark ? "#2dffffff" : "#24000000")
+            Behavior on color { ColorAnimation { duration: 130 } }
+
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 8
+                y: 2
+                x: checked ? 16 : 2
+                color: "#ffffff"
+                Behavior on x {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: toggled(!checked)
+            }
+        }
+    }
+
+    component InlineSliderRow: RowLayout {
+        id: sRow
+        property string title: ""
+        property string valueText: ""
+        property real from: 0
+        property real to: 1
+        property real stepSize: 0.05
+        property real value: 0.5
+        signal movedValue(real val)
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 8
+        Layout.bottomMargin: 8
+        spacing: 12
+
+        Text {
+            Layout.fillWidth: true
+            text: sRow.title
+            font.family: Typography.fontFamily
+            font.pixelSize: 13
+            color: Theme.systemPrimary
+        }
+
+        Item {
+            id: ctrl
+            Layout.preferredWidth: 136
+            Layout.preferredHeight: 20
+            readonly property real frac: (sRow.to > sRow.from)
+                ? Math.max(0.0, Math.min(1.0, (sRow.value - sRow.from) / (sRow.to - sRow.from)))
+                : 0.0
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 3
+                radius: 2
+                color: Theme.isDark ? "#28ffffff" : "#20000000"
+
+                Rectangle {
+                    width: ctrl.frac * parent.width
+                    height: parent.height
+                    radius: 2
+                    color: Theme.accentColor
+                }
+            }
+
+            Rectangle {
+                x: ctrl.frac * (parent.width - width)
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14
+                height: 14
+                radius: 7
+                color: "#ffffff"
+                border.width: 1
+                border.color: "#33000000"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                function updateFromX(mx) {
+                    const f = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))
+                    let raw = sRow.from + f * (sRow.to - sRow.from)
+                    if (sRow.stepSize > 0) {
+                        raw = Math.round(raw / sRow.stepSize) * sRow.stepSize
+                    }
+                    sRow.movedValue(Math.max(sRow.from, Math.min(sRow.to, raw)))
+                }
+                onPressed: (mouse) => updateFromX(mouse.x)
+                onPositionChanged: (mouse) => { if (pressed) updateFromX(mouse.x) }
+            }
+        }
+
+        Text {
+            Layout.preferredWidth: 44
+            horizontalAlignment: Text.AlignRight
+            text: sRow.valueText
+            font.family: Typography.fontFamily
+            font.pixelSize: 12
+            color: Theme.systemSecondary
+        }
+    }
+
+    component ButtonRow: RowLayout {
+        property string title: ""
+        property string subtitle: ""
+        property string buttonText: Strings.t("Amuseic.Settings.Button.Open")
+        signal triggered()
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 10
+        Layout.bottomMargin: 10
+        spacing: 12
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Text {
+                text: title
+                font.family: Typography.fontFamily
+                font.pixelSize: 13
+                color: Theme.systemPrimary
+            }
+            Text {
+                text: subtitle
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: Theme.systemTertiary
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+        }
+
+        Rectangle {
+            Layout.preferredWidth: btnLbl.implicitWidth + 20
+            Layout.preferredHeight: 26
+            radius: 6
+            color: actM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+            border.width: 1
+            border.color: root.groupBorder
+
+            Text {
+                id: btnLbl
+                anchors.centerIn: parent
+                text: buttonText
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: Theme.systemPrimary
+            }
+
+            MouseArea {
+                id: actM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: triggered()
+            }
+        }
+    }
+
+    component ShortcutRow: RowLayout {
+        property string label: ""
+        property string keys: ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 8
+        Layout.bottomMargin: 8
+
+        Text {
+            Layout.fillWidth: true
+            text: label
+            font.family: Typography.fontFamily
+            font.pixelSize: 13
+            color: Theme.systemPrimary
+        }
+
+        Rectangle {
+            Layout.preferredWidth: Math.max(26, keyTxt.implicitWidth + 14)
+            Layout.preferredHeight: 22
+            radius: 5
+            color: Theme.isDark ? "#18ffffff" : "#0e000000"
+            border.width: 1
+            border.color: root.groupBorder
+
+            Text {
+                id: keyTxt
+                anchors.centerIn: parent
+                text: keys
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: Theme.systemSecondary
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Amuseic
+GenericName=Music Player
+Comment=Native Apple Music Desktop Client
+Exec=Amuseic %U
+Icon=com.amuseic.app
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+StartupWMClass=com.amuseic.app
+Keywords=Music;Apple Music;Audio;Streaming;Lyrics;

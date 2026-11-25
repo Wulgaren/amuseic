@@ -1,0 +1,275 @@
+use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::pin::Pin;
+use thiserror::Error;
+use tokio::sync::broadcast;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackendState {
+    Idle,
+    Loading,
+    Ready,
+    Playing,
+    Paused,
+    Stopped,
+    Ended,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AudioQuality {
+    Auto,
+    #[default]
+    Aac,
+    Lossless,
+    HiResLossless,
+    DolbyAtmos,
+}
+
+impl AudioQuality {
+    pub fn from_str_key(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "aac" | "high_quality" | "hq" => Self::Aac,
+            "lossless" | "alac" => Self::Lossless,
+            "hires" | "hi-res" | "hi_res_lossless" | "hires_lossless" => Self::HiResLossless,
+            "atmos" | "dolby_atmos" | "eac3" | "dolby" => Self::DolbyAtmos,
+            _ => Self::Auto,
+        }
+    }
+
+    pub fn as_str_key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Aac => "aac",
+            Self::Lossless => "lossless",
+            Self::HiResLossless => "hires_lossless",
+            Self::DolbyAtmos => "atmos",
+        }
+    }
+
+    pub fn requests_enhanced_hls(self) -> bool {
+        !matches!(self, Self::Aac)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AudioFormat {
+    #[default]
+    Unknown,
+    Aac,
+    HeAac,
+    Mp3,
+    Alac,
+    Flac,
+    Ac3,
+    Ec3,
+    Atmos,
+    Pcm,
+}
+
+impl AudioFormat {
+    pub fn from_codec_tag(tag: &str, channel_tag: Option<&str>) -> Self {
+        let t = tag.trim().to_ascii_lowercase();
+        let ch = channel_tag.unwrap_or("").trim();
+        if t.is_empty() {
+            return Self::Unknown;
+        }
+        if t == "ec-3" || t == "mp4a.a6" || t.starts_with("ec-3") {
+            let is_atmos = ch.ends_with("/JOC")
+                && ch
+                    .strip_suffix("/JOC")
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            return if is_atmos { Self::Atmos } else { Self::Ec3 };
+        }
+        if t == "ac-3" || t == "mp4a.a5" {
+            return Self::Ac3;
+        }
+        if t == "alac" {
+            return Self::Alac;
+        }
+        if t == "flac" {
+            return Self::Flac;
+        }
+        if t == "mp4a.40.34" || t == "mp3" {
+            return Self::Mp3;
+        }
+        if t == "mp4a.40.5" || t == "mp4a.40.29" {
+            return Self::HeAac;
+        }
+        if t.starts_with("mp4a.40.") || t == "aac" {
+            return Self::Aac;
+        }
+        if t == "pcm" || t == "wav" {
+            return Self::Pcm;
+        }
+        Self::Unknown
+    }
+
+    pub fn badge_label(self) -> &'static str {
+        match self {
+            Self::Alac | Self::Flac => "Lossless",
+            Self::Atmos => "Dolby Atmos",
+            Self::Ac3 | Self::Ec3 => "Dolby Audio",
+            Self::Aac | Self::HeAac | Self::Mp3 | Self::Pcm | Self::Unknown => "",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MediaMetadata {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub artwork_url: String,
+    pub duration_ms: u64,
+    pub is_preview: bool,
+    pub audio_format: AudioFormat,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimedMetadata {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub artwork_url: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LoadSource {
+    pub url: String,
+    pub metadata: MediaMetadata,
+    pub audio_quality: AudioQuality,
+    pub bearer_token: Option<String>,
+    pub user_token: Option<String>,
+    pub key_server_url: Option<String>,
+    pub widevine_cert_url: Option<String>,
+    pub fairplay_cert_url: Option<String>,
+    pub adam_id: Option<String>,
+    pub catalog_id: Option<String>,
+    pub is_library: bool,
+    pub loudness_db: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CrossfadeMode {
+    Off,
+    #[default]
+    Automatic,
+    Manual,
+}
+
+impl CrossfadeMode {
+    pub fn from_str_key(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "off" | "none" | "disabled" => Self::Off,
+            "manual" => Self::Manual,
+            _ => Self::Automatic,
+        }
+    }
+
+    pub fn as_str_key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Automatic => "automatic",
+            Self::Manual => "manual",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrossfadeConfig {
+    pub mode: CrossfadeMode,
+    pub manual_duration_ms: u64,
+    pub gapless: bool,
+}
+
+impl Default for CrossfadeConfig {
+    fn default() -> Self {
+        Self {
+            mode: CrossfadeMode::Automatic,
+            manual_duration_ms: 5000,
+            gapless: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum PlaybackEvent {
+    StateChanged(BackendState),
+    PositionUpdated {
+        position_ms: u64,
+        duration_ms: u64,
+    },
+    TrackEnded,
+    NextTrackStarted {
+        format: AudioFormat,
+        duration_ms: u64,
+    },
+    FormatDetected(AudioFormat),
+    TimedMetadataChanged(TimedMetadata),
+    Error(String),
+}
+
+#[derive(Debug, Error)]
+pub enum PlaybackError {
+    #[error("no audio source provided")]
+    MissingSource,
+    #[error("DRM license decryption is required for this stream: {0}")]
+    DrmRequired(String),
+    #[error("HLS playlist parse error: {0}")]
+    HlsParse(String),
+    #[error("HTTP/IO error fetching stream: {0}")]
+    Io(String),
+    #[error("audio decode error: {0}")]
+    Decode(String),
+    #[error("audio output error: {0}")]
+    AudioDevice(String),
+}
+
+pub trait PlaybackBackend: Send + Sync {
+    fn load(&self, source: LoadSource) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn play(&self) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn pause(&self) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn stop(&self) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn seek(&self, position_ms: u64) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn set_volume(&self, volume: f32) -> BoxFuture<'_, Result<(), PlaybackError>>;
+    fn state(&self) -> BackendState;
+    fn position_ms(&self) -> u64;
+    fn duration_ms(&self) -> u64;
+    fn current_format(&self) -> AudioFormat;
+    fn sample_rate_hz(&self) -> u32 {
+        0
+    }
+    fn has_drm_cdm(&self) -> bool {
+        false
+    }
+    fn prepare_video(
+        &self,
+        source: LoadSource,
+    ) -> BoxFuture<'_, Result<crate::hls::ResolvedVideoPlayback, PlaybackError>> {
+        Box::pin(async move {
+            Ok(crate::hls::ResolvedVideoPlayback {
+                play_url: source.url,
+                subtitles: Vec::new(),
+                server: None,
+            })
+        })
+    }
+    fn subscribe(&self) -> broadcast::Receiver<PlaybackEvent>;
+    fn prepare_next(
+        &self,
+        _source: LoadSource,
+        _crossfade_ms: u64,
+    ) -> BoxFuture<'_, Result<(), PlaybackError>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn clear_next(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+    fn set_crossfade_config(&self, _config: CrossfadeConfig) {}
+    fn set_eq_config(&self, _config: crate::eq::MuseicEqConfig) {}
+    fn set_sound_check(&self, _enabled: bool) {}
+    fn set_current_loudness_db(&self, _loudness_db: Option<f64>) {}
+}

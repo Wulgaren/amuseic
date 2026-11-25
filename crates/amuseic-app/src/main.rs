@@ -1,0 +1,82 @@
+mod bridge;
+mod external_lyrics;
+mod youly_bkg_ffi;
+
+unsafe extern "C" {
+    fn youly_register_rhi_qml_types();
+    fn amuseic_install_image_disk_cache(qml_engine: *mut std::ffi::c_void);
+}
+
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
+
+fn parse_sing_model_arg() -> Option<std::path::PathBuf> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(val) = arg.strip_prefix("--sing-model=") {
+            if !val.trim().is_empty() {
+                return Some(std::path::PathBuf::from(val));
+            }
+        } else if arg == "--sing-model" {
+            if let Some(val) = args.next() {
+                if !val.trim().is_empty() {
+                    return Some(std::path::PathBuf::from(val));
+                }
+            }
+        }
+    }
+    std::env::var("AMUSEIC_SING_MODEL")
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--compile-sing-model" {
+            if let Some(p) = args.next() {
+                let eng = amuseic_playback::SingModeEngine::new();
+                match eng.load_model(std::path::Path::new(&p)) {
+                    Ok(()) => {
+                        eng.unload_model();
+                        std::process::exit(0);
+                    }
+                    Err(err) => {
+                        eprintln!("[amuseic-sing] compile-sing-model failed: {err}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+            std::process::exit(2);
+        }
+    }
+
+    if let Some(model_path) = parse_sing_model_arg() {
+        bridge::init_sing_model(&model_path);
+    }
+
+    let mut app = QGuiApplication::new();
+    let mut engine = QQmlApplicationEngine::new();
+
+    amuseic_lyrics::init_qt_module();
+
+    unsafe {
+        youly_register_rhi_qml_types();
+    }
+
+    if let Some(mut engine) = engine.as_mut() {
+        unsafe {
+            let ptr = std::pin::Pin::get_unchecked_mut(engine.as_mut())
+                as *mut QQmlApplicationEngine as *mut std::ffi::c_void;
+            amuseic_install_image_disk_cache(ptr);
+        }
+        engine.load(&QUrl::from(&QString::from(
+            "qrc:/qt/qml/com/amuseic/app/qml/Main.qml",
+        )));
+    }
+
+    if let Some(app) = app.as_mut() {
+        app.exec();
+    }
+}

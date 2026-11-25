@@ -1,0 +1,527 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import "../singletons"
+import "../components"
+
+Item {
+    id: root
+    property bool darkSurface: Theme.isDark
+    property string title: ""
+    property string subtitle: ""
+    property string artistName: ""
+    property string albumName: ""
+    property string artistId: ""
+    property string albumId: ""
+    property string artworkUrl: ""
+    property string audioBadge: ""
+    property int positionMs: 0
+    property int durationMs: 0
+    property real progress: 0.0
+    property bool hasTrack: false
+    property bool isLoading: false
+    property bool isFavorited: false
+
+    signal seekRequested(real fraction)
+    signal contextMenuRequested(real gx, real gy)
+    signal expandRequested()
+    signal favoriteRequested()
+    signal artistClicked(string artistId, string artistName)
+    signal albumClicked(string albumId, string albumName)
+
+    readonly property color fgPrimary: darkSurface ? "#f2ffffff" : "#e8141417"
+    readonly property color fgSecondary: darkSurface ? "#b3ffffff" : "#8f141417"
+    readonly property color fgTertiary: darkSurface ? "#78ffffff" : "#66141417"
+    readonly property color fgQuaternary: darkSurface ? "#26ffffff" : "#1a000000"
+    readonly property color fgQuinary: darkSurface ? "#14ffffff" : "#0e000000"
+
+    property bool isScrubbing: false
+    property real scrubFraction: 0.0
+
+    readonly property real displayedFraction: isScrubbing ? scrubFraction : Math.max(0.0, Math.min(1.0, progress))
+    readonly property int displayedPosMs: isScrubbing ? Math.round(durationMs * scrubFraction) : positionMs
+
+    function formatTime(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000))
+        const m = Math.floor(total / 60)
+        const s = total % 60
+        return m + ":" + (s < 10 ? "0" : "") + s
+    }
+
+    implicitHeight: Theme.lcdHeight
+
+    SvgIcon {
+        anchors.centerIn: parent
+        visible: !root.hasTrack
+        width: 20
+        height: 24
+        iconWidth: 20
+        iconHeight: 24
+        source: "qrc:/icons/apple-mark.svg"
+        iconColor: root.fgTertiary
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
+        visible: root.hasTrack
+        spacing: 10
+
+        Item {
+            Layout.preferredWidth: 42
+            Layout.preferredHeight: 42
+            Layout.alignment: Qt.AlignVCenter
+            scale: lcdExpandMouse.pressed ? 0.93 : 1.0
+            Behavior on scale {
+                enabled: !Theme.reducedMotion
+                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+            }
+
+            ArtworkImage {
+                anchors.fill: parent
+                cornerRadius: Theme.radiusSm
+                sourceUrl: root.artworkUrl
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radiusSm
+                opacity: lcdExpandMouse.containsMouse ? 1.0 : 0.0
+                visible: opacity > 0.01
+                color: "#66000000"
+                Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    iconWidth: 16
+                    iconHeight: 16
+                    source: "qrc:/icons/expand.svg"
+                    iconColor: "#ffffff"
+                }
+            }
+
+            MouseArea {
+                id: lcdExpandMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.expandRequested()
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 80
+            Layout.alignment: Qt.AlignVCenter
+            clip: true
+            spacing: 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 14
+                spacing: 5
+
+                Item { Layout.fillWidth: true }
+
+                MarqueeText {
+                    Layout.maximumWidth: 220
+                    text: root.title
+                    textColor: root.fgPrimary
+                    fontSize: 13
+                    fontWeight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                Rectangle {
+                    visible: root.audioBadge.length > 0
+                    readonly property bool isLosslessBadge: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+                    Layout.preferredWidth: badgeRow.implicitWidth + 8
+                    Layout.preferredHeight: 13
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 3
+                    color: root.audioBadge === "PREVIEW" ? Theme.accentColor : root.fgQuaternary
+
+                    RowLayout {
+                        id: badgeRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        SvgIcon {
+                            visible: parent.parent.isLosslessBadge
+                            Layout.preferredWidth: 11
+                            Layout.preferredHeight: 7
+                            iconWidth: 11
+                            iconHeight: 7
+                            source: "qrc:/icons/lossless.svg"
+                            iconColor: root.fgSecondary
+                        }
+
+                        Text {
+                            id: badgeLbl
+                            text: root.audioBadge
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            color: root.audioBadge === "PREVIEW" ? "#ffffff" : root.fgSecondary
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Item {
+                id: lcdSubClip
+                Layout.fillWidth: true
+                Layout.preferredHeight: 14
+                visible: root.artistName.length > 0 || root.albumName.length > 0 || root.subtitle.length > 0
+                readonly property real gapPx: 36
+                readonly property bool overflows: lcdSubCopy1.implicitWidth > width + 2
+                readonly property bool scrolling: overflows && lcdSubTrack.x < -1
+                property bool subHovered: false
+
+                Item {
+                    id: lcdSubViewport
+                    anchors.fill: parent
+                    clip: true
+                    layer.enabled: lcdSubClip.overflows
+                    layer.smooth: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: lcdSubFadeMask
+                        maskThresholdMin: 0.0
+                        maskSpreadAtMin: 1.0
+                    }
+
+                    Row {
+                        id: lcdSubTrack
+                        x: lcdSubClip.overflows ? 0 : Math.max(0, (lcdSubViewport.width - lcdSubCopy1.implicitWidth) / 2)
+                        y: (lcdSubViewport.height - lcdSubCopy1.implicitHeight) / 2
+                        spacing: lcdSubClip.gapPx
+
+                        Row {
+                            id: lcdSubCopy1
+                            spacing: 4
+
+                            Text {
+                                visible: root.artistName.length > 0
+                                text: root.artistName
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                font.underline: lcdArtistM1.containsMouse
+                                color: lcdArtistM1.containsMouse ? root.fgPrimary : root.fgSecondary
+
+                                MouseArea {
+                                    id: lcdArtistM1
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: lcdSubClip.subHovered = containsMouse || lcdAlbumM1.containsMouse || lcdArtistM2.containsMouse || lcdAlbumM2.containsMouse
+                                    onClicked: root.artistClicked(root.artistId, root.artistName)
+                                }
+                            }
+
+                            Text {
+                                visible: root.artistName.length > 0 && root.albumName.length > 0
+                                text: "—"
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 10
+                                color: root.fgTertiary
+                            }
+
+                            Text {
+                                visible: root.albumName.length > 0
+                                text: root.albumName
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                font.underline: lcdAlbumM1.containsMouse
+                                color: lcdAlbumM1.containsMouse ? root.fgPrimary : root.fgSecondary
+
+                                MouseArea {
+                                    id: lcdAlbumM1
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: lcdSubClip.subHovered = containsMouse || lcdArtistM1.containsMouse || lcdArtistM2.containsMouse || lcdAlbumM2.containsMouse
+                                    onClicked: root.albumClicked(root.albumId, root.albumName)
+                                }
+                            }
+
+                            Text {
+                                visible: root.artistName.length === 0 && root.albumName.length === 0 && root.subtitle.length > 0
+                                text: root.subtitle
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                color: root.fgSecondary
+                            }
+                        }
+
+                        Row {
+                            visible: lcdSubClip.overflows
+                            spacing: 4
+
+                            Text {
+                                visible: root.artistName.length > 0
+                                text: root.artistName
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                font.underline: lcdArtistM2.containsMouse
+                                color: lcdArtistM2.containsMouse ? root.fgPrimary : root.fgSecondary
+
+                                MouseArea {
+                                    id: lcdArtistM2
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: lcdSubClip.subHovered = containsMouse || lcdArtistM1.containsMouse || lcdAlbumM1.containsMouse || lcdAlbumM2.containsMouse
+                                    onClicked: root.artistClicked(root.artistId, root.artistName)
+                                }
+                            }
+
+                            Text {
+                                visible: root.artistName.length > 0 && root.albumName.length > 0
+                                text: "—"
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 10
+                                color: root.fgTertiary
+                            }
+
+                            Text {
+                                visible: root.albumName.length > 0
+                                text: root.albumName
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                font.underline: lcdAlbumM2.containsMouse
+                                color: lcdAlbumM2.containsMouse ? root.fgPrimary : root.fgSecondary
+
+                                MouseArea {
+                                    id: lcdAlbumM2
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: lcdSubClip.subHovered = containsMouse || lcdArtistM1.containsMouse || lcdAlbumM1.containsMouse || lcdArtistM2.containsMouse
+                                    onClicked: root.albumClicked(root.albumId, root.albumName)
+                                }
+                            }
+
+                            Text {
+                                visible: root.artistName.length === 0 && root.albumName.length === 0 && root.subtitle.length > 0
+                                text: root.subtitle
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 11
+                                color: root.fgSecondary
+                            }
+                        }
+
+                        SequentialAnimation on x {
+                            running: root.visible && lcdSubClip.overflows && !Theme.reducedMotion && !lcdSubClip.subHovered
+                            loops: Animation.Infinite
+                            PauseAnimation { duration: 1500 }
+                            NumberAnimation {
+                                from: 0
+                                to: -(lcdSubCopy1.implicitWidth + lcdSubClip.gapPx)
+                                duration: Math.max(2500, Math.round((lcdSubCopy1.implicitWidth + lcdSubClip.gapPx) * 28))
+                                easing.type: Easing.Linear
+                            }
+                            PropertyAction { value: 0 }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: lcdSubFadeMask
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: lcdSubClip.overflows
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.00; color: lcdSubClip.scrolling ? "#00ffffff" : "#ffffffff" }
+                        GradientStop { position: 0.08; color: "#ffffffff" }
+                        GradientStop { position: 0.92; color: "#ffffffff" }
+                        GradientStop { position: 1.00; color: "#00ffffff" }
+                    }
+                }
+
+                onOverflowsChanged: if (!overflows) lcdSubTrack.x = 0
+                Connections {
+                    target: root
+                    function onArtistNameChanged() { lcdSubTrack.x = 0 }
+                    function onAlbumNameChanged() { lcdSubTrack.x = 0 }
+                    function onSubtitleChanged() { lcdSubTrack.x = 0 }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 12
+                spacing: 6
+
+                Text {
+                    Layout.preferredWidth: 28
+                    horizontalAlignment: Text.AlignRight
+                    text: root.durationMs > 0 ? root.formatTime(root.displayedPosMs) : Strings.t("ASE.Web.Music.MediaComponents.Common.Badge.Live")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 9
+                    color: root.fgTertiary
+                }
+
+                Item {
+                    id: scrubTrackContainer
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 12
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: (root.durationMs > 0 && (scrubMouse.containsMouse || root.isScrubbing)) ? 5 : 3
+                        radius: height / 2
+                        color: root.fgQuaternary
+                        Behavior on height {
+                            enabled: !Theme.reducedMotion
+                            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                        }
+
+                        Rectangle {
+                            width: root.durationMs > 0 ? (parent.width * root.displayedFraction) : parent.width
+                            height: parent.height
+                            radius: height / 2
+                            color: (scrubMouse.containsMouse || root.isScrubbing) ? Theme.accentColor : root.fgSecondary
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 10
+                        height: 10
+                        radius: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(0, Math.min(parent.width - width, parent.width * root.displayedFraction - width / 2))
+                        color: "#ffffff"
+                        border.width: 1
+                        border.color: root.darkSurface ? "#33ffffff" : "#22000000"
+                        scale: (root.durationMs > 0 && (scrubMouse.containsMouse || root.isScrubbing)) ? 1.0 : 0.0
+                        opacity: scale
+                        visible: scale > 0.05
+                        Behavior on scale {
+                            enabled: !Theme.reducedMotion
+                            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                        }
+                    }
+
+                    MouseArea {
+                        id: scrubMouse
+                        anchors.fill: parent
+                        enabled: root.durationMs > 0
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onPressed: (mouse) => {
+                            root.isScrubbing = true
+                            root.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
+                        }
+                        onPositionChanged: (mouse) => {
+                            if (root.isScrubbing) {
+                                root.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
+                            }
+                        }
+                        onReleased: (mouse) => {
+                            const f = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
+                            root.scrubFraction = f
+                            root.isScrubbing = false
+                            root.seekRequested(f)
+                        }
+                        onCanceled: root.isScrubbing = false
+                    }
+                }
+
+                Text {
+                    Layout.preferredWidth: 32
+                    horizontalAlignment: Text.AlignLeft
+                    text: root.durationMs > 0
+                        ? ("-" + root.formatTime(Math.max(0, root.durationMs - root.displayedPosMs)))
+                        : ""
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 9
+                    color: root.fgTertiary
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.preferredWidth: 64
+            Layout.preferredHeight: 42
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 2
+
+            Rectangle {
+                id: lcdFavBtn
+                width: 30
+                height: 30
+                radius: Theme.radiusSm + 2
+                color: lcdFavMouse.pressed ? root.fgQuaternary : (lcdFavMouse.containsMouse ? root.fgQuinary : "transparent")
+                scale: lcdFavMouse.pressed ? 0.9 : 1.0
+                Behavior on scale {
+                    enabled: !Theme.reducedMotion
+                    SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                }
+                Behavior on color { ColorAnimation { duration: 100 } }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    iconWidth: 16
+                    iconHeight: 16
+                    source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    iconColor: root.isFavorited ? Theme.favoriteColor : (lcdFavMouse.containsMouse ? root.fgPrimary : root.fgSecondary)
+                }
+
+                MouseArea {
+                    id: lcdFavMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.favoriteRequested()
+                }
+            }
+
+            Rectangle {
+                id: lcdMoreBtn
+                width: 30
+                height: 30
+                radius: Theme.radiusSm + 2
+                color: lcdMoreMouse.pressed ? root.fgQuaternary : (lcdMoreMouse.containsMouse ? root.fgQuinary : "transparent")
+                scale: lcdMoreMouse.pressed ? 0.9 : 1.0
+                Behavior on scale {
+                    enabled: !Theme.reducedMotion
+                    SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                }
+                Behavior on color { ColorAnimation { duration: 100 } }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    iconWidth: 16
+                    iconHeight: 16
+                    source: "qrc:/icons/more.svg"
+                    iconColor: lcdMoreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                }
+
+                MouseArea {
+                    id: lcdMoreMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const pt = lcdMoreBtn.mapToGlobal(lcdMoreBtn.width / 2, 0)
+                        root.contextMenuRequested(pt.x, pt.y)
+                    }
+                }
+            }
+        }
+    }
+}

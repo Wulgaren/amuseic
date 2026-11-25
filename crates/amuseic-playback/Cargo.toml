@@ -1,0 +1,38 @@
+[package]
+name = "amuseic-playback"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aes = "0.8"
+base64.workspace = true
+cbc = "0.1"
+cpal = "0.18.2"
+ctr = "0.9"
+futures.workspace = true
+half = "2"
+ort = { version = "2.0.0-rc.15", features = ["half"] }
+reqwest.workspace = true
+rustfft = "6"
+serde.workspace = true
+serde_json.workspace = true
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+symphonia = { version = "0.5.5", features = ["aac", "alac", "flac", "isomp4", "mp3", "pcm", "wav", "opt-simd"] }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+widevine = "0.1.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["half", "coreml"] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["half", "directml"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino"] }

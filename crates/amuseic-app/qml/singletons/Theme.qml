@@ -1,0 +1,436 @@
+pragma Singleton
+import QtQuick
+
+QtObject {
+    id: theme
+
+    property string colorMode: "auto"
+    property string accentPreset: "blue"
+    property bool increasedContrast: false
+    property bool fullScreenModalOpen: false
+    property bool reducedMotion: false
+    property bool animatedArt: true
+    property bool miniPlayerOnTop: false
+    property bool useListeningHistory: true
+    property bool ambientPageTint: true
+
+    property bool sidebarBlurBleed: true
+    property real glassTintOpacity: 0.42
+    property real glassBlurStrength: 0.90
+    property real glassSaturation: 1.85
+    property int rightPanelWidth: 320
+
+    property int lyricsFontSize: 28
+    property int fullscreenLyricsFontSize: 40
+    property bool lyricsBlurInactive: true
+    property bool lyricsRelaxScroll: false
+    property string lyricsLargerTextMode: "lyrics"
+    property bool lyricsOfflineRomanization: false
+    property bool lyricsExternalEnabled: true
+    property bool lyricsPreferExternal: false
+    property string lyricsPreferredProvider: "auto"
+    property string lyricsCustomKpoeUrl: ""
+
+    property bool gaplessPlayback: true
+    property bool soundCheck: false
+    property string crossfadeMode: "automatic"
+    property int crossfadeDurationSec: 5
+
+    property bool eqEnabled: false
+    property string eqPreset: "Flat"
+    property var eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    property real eqPreampDb: 0.0
+    property real eqSpatializer: 0.0
+    property real eqBassBoost: 0.0
+    property real eqClarity: 0.0
+    property string audioQuality: "aac"
+    property bool singFeatureEnabled: false
+    property string singBackend: "onnx_gpu"
+    property string appLanguage: "auto"
+    property string authStorefront: ""
+
+    function eqConfigJson() {
+        return JSON.stringify({
+            enabled: eqEnabled,
+            preset: eqPreset,
+            bands_db: eqBands,
+            preamp_db: eqPreampDb,
+            spatializer: eqSpatializer,
+            bass_boost: eqBassBoost,
+            clarity: eqClarity
+        })
+    }
+
+    property real dockedLeftInset: 0
+    property real dockedRightInset: 0
+
+    property var _appBridge: null
+    property bool _loadingSettings: false
+    property bool _savePending: false
+
+    function loadFromBridge(appBridge) {
+        _appBridge = appBridge
+        if (!appBridge || typeof appBridge.load_settings_json !== "function") return
+        const raw = appBridge.load_settings_json()
+        if (!raw || raw.length === 0) return
+        _loadingSettings = true
+        try {
+            const s = JSON.parse(raw)
+            if (typeof s.colorMode === "string") colorMode = s.colorMode
+            if (typeof s.accentPreset === "string") accentPreset = s.accentPreset
+            if (typeof s.increasedContrast === "boolean") increasedContrast = s.increasedContrast
+            if (typeof s.reducedMotion === "boolean") reducedMotion = s.reducedMotion
+            if (typeof s.animatedArt === "boolean") animatedArt = s.animatedArt
+            if (typeof s.miniPlayerOnTop === "boolean") miniPlayerOnTop = s.miniPlayerOnTop
+            if (typeof s.useListeningHistory === "boolean") useListeningHistory = s.useListeningHistory
+            if (typeof s.ambientPageTint === "boolean") ambientPageTint = s.ambientPageTint
+            if (typeof s.sidebarBlurBleed === "boolean") sidebarBlurBleed = s.sidebarBlurBleed
+            if (typeof s.glassTintOpacity === "number") glassTintOpacity = Math.max(0.15, Math.min(0.85, s.glassTintOpacity))
+            if (typeof s.glassBlurStrength === "number") glassBlurStrength = Math.max(0.20, Math.min(1.0, s.glassBlurStrength))
+            if (typeof s.glassSaturation === "number") glassSaturation = Math.max(0.60, Math.min(2.4, s.glassSaturation))
+            if (typeof s.rightPanelWidth === "number") rightPanelWidth = Math.max(280, Math.min(440, Math.round(s.rightPanelWidth)))
+            if (typeof s.lyricsFontSize === "number") lyricsFontSize = Math.max(18, Math.min(36, Math.round(s.lyricsFontSize)))
+            if (typeof s.fullscreenLyricsFontSize === "number") fullscreenLyricsFontSize = Math.max(28, Math.min(56, Math.round(s.fullscreenLyricsFontSize)))
+            if (typeof s.lyricsBlurInactive === "boolean") lyricsBlurInactive = s.lyricsBlurInactive
+            if (typeof s.lyricsRelaxScroll === "boolean") lyricsRelaxScroll = s.lyricsRelaxScroll
+            if (s.lyricsLargerTextMode === "lyrics" || s.lyricsLargerTextMode === "romanization") lyricsLargerTextMode = s.lyricsLargerTextMode
+            if (typeof s.lyricsOfflineRomanization === "boolean") lyricsOfflineRomanization = s.lyricsOfflineRomanization
+            if (typeof s.lyricsExternalEnabled === "boolean") lyricsExternalEnabled = s.lyricsExternalEnabled
+            if (typeof s.lyricsPreferExternal === "boolean") lyricsPreferExternal = s.lyricsPreferExternal
+            if (typeof s.lyricsPreferredProvider === "string") lyricsPreferredProvider = s.lyricsPreferredProvider
+            if (typeof s.lyricsCustomKpoeUrl === "string") lyricsCustomKpoeUrl = s.lyricsCustomKpoeUrl
+            if (typeof s.gaplessPlayback === "boolean") gaplessPlayback = s.gaplessPlayback
+            if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
+            if (typeof s.crossfadeMode === "string") crossfadeMode = s.crossfadeMode
+            if (typeof s.crossfadeDurationSec === "number") crossfadeDurationSec = Math.max(1, Math.min(12, Math.round(s.crossfadeDurationSec)))
+            if (typeof s.eqEnabled === "boolean") eqEnabled = s.eqEnabled
+            if (typeof s.eqPreset === "string") eqPreset = s.eqPreset
+            if (Array.isArray(s.eqBands) && s.eqBands.length === 10) eqBands = s.eqBands.map(v => Math.max(-12, Math.min(12, Number(v) || 0)))
+            if (typeof s.eqPreampDb === "number") eqPreampDb = Math.max(-12, Math.min(6, s.eqPreampDb))
+            if (typeof s.eqSpatializer === "number") eqSpatializer = Math.max(0, Math.min(1, s.eqSpatializer))
+            if (typeof s.eqBassBoost === "number") eqBassBoost = Math.max(0, Math.min(1, s.eqBassBoost))
+            if (typeof s.eqClarity === "number") eqClarity = Math.max(0, Math.min(1, s.eqClarity))
+            if (typeof s.audioQuality === "string") audioQuality = s.audioQuality
+            if (typeof s.singFeatureEnabled === "boolean") singFeatureEnabled = s.singFeatureEnabled
+            if (typeof s.singBackend === "string") singBackend = s.singBackend
+            if (typeof s.appLanguage === "string") appLanguage = s.appLanguage
+            if (typeof s.authStorefront === "string") authStorefront = s.authStorefront
+        } catch (e) {
+            console.warn("Failed to parse saved settings:", e)
+        }
+        _loadingSettings = false
+    }
+
+    function saveSettings() {
+        if (_loadingSettings || !_appBridge || typeof _appBridge.save_settings_json !== "function") return
+        if (!_savePending) {
+            _savePending = true
+            Qt.callLater(_flushSaveSettings)
+        }
+    }
+
+    function _flushSaveSettings() {
+        _savePending = false
+        if (_loadingSettings || !_appBridge || typeof _appBridge.save_settings_json !== "function") return
+        const payload = {
+            colorMode: colorMode,
+            accentPreset: accentPreset,
+            increasedContrast: increasedContrast,
+            reducedMotion: reducedMotion,
+            animatedArt: animatedArt,
+            miniPlayerOnTop: miniPlayerOnTop,
+            useListeningHistory: useListeningHistory,
+            ambientPageTint: ambientPageTint,
+            sidebarBlurBleed: sidebarBlurBleed,
+            glassTintOpacity: glassTintOpacity,
+            glassBlurStrength: glassBlurStrength,
+            glassSaturation: glassSaturation,
+            rightPanelWidth: rightPanelWidth,
+            lyricsFontSize: lyricsFontSize,
+            fullscreenLyricsFontSize: fullscreenLyricsFontSize,
+            lyricsBlurInactive: lyricsBlurInactive,
+            lyricsRelaxScroll: lyricsRelaxScroll,
+            lyricsLargerTextMode: lyricsLargerTextMode,
+            lyricsOfflineRomanization: lyricsOfflineRomanization,
+            lyricsExternalEnabled: lyricsExternalEnabled,
+            lyricsPreferExternal: lyricsPreferExternal,
+            lyricsPreferredProvider: lyricsPreferredProvider,
+            lyricsCustomKpoeUrl: lyricsCustomKpoeUrl,
+            gaplessPlayback: gaplessPlayback,
+            soundCheck: soundCheck,
+            crossfadeMode: crossfadeMode,
+            crossfadeDurationSec: crossfadeDurationSec,
+            eqEnabled: eqEnabled,
+            eqPreset: eqPreset,
+            eqBands: eqBands,
+            eqPreampDb: eqPreampDb,
+            eqSpatializer: eqSpatializer,
+            eqBassBoost: eqBassBoost,
+            eqClarity: eqClarity,
+            audioQuality: audioQuality,
+            singFeatureEnabled: singFeatureEnabled,
+            singBackend: singBackend,
+            appLanguage: appLanguage,
+            authStorefront: authStorefront
+        }
+        _appBridge.save_settings_json(JSON.stringify(payload))
+    }
+
+    function resetDefaults() {
+        _loadingSettings = true
+        colorMode = "auto"
+        accentPreset = "blue"
+        increasedContrast = false
+        reducedMotion = false
+        animatedArt = true
+        miniPlayerOnTop = false
+        useListeningHistory = true
+        ambientPageTint = true
+        sidebarBlurBleed = true
+        glassTintOpacity = 0.42
+        glassBlurStrength = 0.90
+        glassSaturation = 1.85
+        rightPanelWidth = 320
+        lyricsFontSize = 28
+        fullscreenLyricsFontSize = 40
+        lyricsBlurInactive = true
+        lyricsRelaxScroll = false
+        lyricsLargerTextMode = "lyrics"
+        lyricsOfflineRomanization = false
+        lyricsExternalEnabled = true
+        lyricsPreferExternal = false
+        lyricsPreferredProvider = "auto"
+        lyricsCustomKpoeUrl = ""
+        gaplessPlayback = true
+        soundCheck = false
+        crossfadeMode = "automatic"
+        crossfadeDurationSec = 5
+        eqEnabled = false
+        eqPreset = "Flat"
+        eqBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        eqPreampDb = 0.0
+        eqSpatializer = 0.0
+        eqBassBoost = 0.0
+        eqClarity = 0.0
+        appLanguage = "auto"
+        authStorefront = ""
+        _loadingSettings = false
+        saveSettings()
+    }
+
+    onColorModeChanged: saveSettings()
+    onAccentPresetChanged: saveSettings()
+    onIncreasedContrastChanged: saveSettings()
+    onReducedMotionChanged: saveSettings()
+    onAnimatedArtChanged: saveSettings()
+    onMiniPlayerOnTopChanged: saveSettings()
+    onUseListeningHistoryChanged: saveSettings()
+    onAmbientPageTintChanged: saveSettings()
+    onSidebarBlurBleedChanged: saveSettings()
+    onGlassTintOpacityChanged: saveSettings()
+    onGlassBlurStrengthChanged: saveSettings()
+    onGlassSaturationChanged: saveSettings()
+    onRightPanelWidthChanged: saveSettings()
+    onLyricsFontSizeChanged: saveSettings()
+    onFullscreenLyricsFontSizeChanged: saveSettings()
+    onLyricsBlurInactiveChanged: saveSettings()
+    onLyricsRelaxScrollChanged: saveSettings()
+    onGaplessPlaybackChanged: saveSettings()
+    onSoundCheckChanged: saveSettings()
+    onCrossfadeModeChanged: saveSettings()
+    onCrossfadeDurationSecChanged: saveSettings()
+    onEqEnabledChanged: saveSettings()
+    onEqPresetChanged: saveSettings()
+    onEqBandsChanged: saveSettings()
+    onEqPreampDbChanged: saveSettings()
+    onEqSpatializerChanged: saveSettings()
+    onEqBassBoostChanged: saveSettings()
+    onEqClarityChanged: saveSettings()
+    onAudioQualityChanged: saveSettings()
+    onAppLanguageChanged: saveSettings()
+    onAuthStorefrontChanged: saveSettings()
+    onSingFeatureEnabledChanged: saveSettings()
+    onSingBackendChanged: saveSettings()
+
+    readonly property bool systemIsDark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
+    readonly property bool isDark: colorMode === "dark" ? true : (colorMode === "light" ? false : systemIsDark)
+
+    readonly property color pageBg: isDark ? "#17171a" : "#f9f9fb"
+    readonly property color shelfBg: isDark ? "#0dffffff" : "#0a000000"
+    readonly property color sidebarSurface: increasedContrast
+        ? (isDark ? "#202024" : "#f0f0f3")
+        : (isDark ? "#1d1d21" : "#f2f2f5")
+    readonly property color navSidebarBg: sidebarSurface
+    readonly property color navSidebarSelectedState: increasedContrast
+        ? (isDark ? "#1fffffff" : "#1817171a")
+        : (isDark ? "#16ffffff" : "#0f17171a")
+    readonly property color navigationBorderColor: isDark ? "#17ffffff" : "#12000000"
+    readonly property color mobileNavigationBg: isDark ? "#f21d1d21" : "#f2f2f5"
+
+    readonly property color playerBackground: increasedContrast
+        ? (isDark ? "#242428" : "#f4f4f6")
+        : (isDark ? "#e6222226" : "#e6ffffff")
+    readonly property color glassMaterialBackground: increasedContrast
+        ? (isDark ? "#121215" : "#f0f0f3")
+        : (isDark ? "#cc202024" : "#d9ffffff")
+    readonly property color glassMaterialInnerStroke: increasedContrast
+        ? (isDark ? "#e7e7e7" : "#17171a")
+        : (isDark ? "#26ffffff" : "#1a000000")
+    readonly property color glassMaterialShadowColor: isDark ? "#4d000000" : "#1f000000"
+
+    readonly property color systemPrimary: increasedContrast
+        ? (isDark ? "#ffffff" : "#000000")
+        : (isDark ? "#f2ffffff" : "#e8141417")
+    readonly property color systemSecondary: increasedContrast
+        ? (isDark ? "#ccffffff" : "#cc000000")
+        : (isDark ? "#a8ffffff" : "#99141417")
+    readonly property color systemTertiary: increasedContrast
+        ? (isDark ? "#99ffffff" : "#99000000")
+        : (isDark ? "#78ffffff" : "#78141417")
+    readonly property color systemQuaternary: increasedContrast
+        ? (isDark ? "#4dffffff" : "#4d000000")
+        : (isDark ? "#1cffffff" : "#17000000")
+    readonly property color systemQuinary: increasedContrast
+        ? (isDark ? "#22ffffff" : "#1f000000")
+        : (isDark ? "#10ffffff" : "#0c000000")
+
+    readonly property color accentColor: {
+        if (accentPreset === "pink") {
+            return increasedContrast ? (isDark ? "#ff5c72" : "#d60024") : (isDark ? "#fa2d48" : "#fa233b")
+        }
+        if (accentPreset === "purple") {
+            return increasedContrast ? (isDark ? "#da8fff" : "#8944ab") : (isDark ? "#bf5af2" : "#af52de")
+        }
+        if (accentPreset === "orange") {
+            return increasedContrast ? (isDark ? "#ffb340" : "#c93400") : (isDark ? "#ff9f0a" : "#ff9500")
+        }
+        if (accentPreset === "green") {
+            return increasedContrast ? (isDark ? "#30db5b" : "#248a3d") : (isDark ? "#30d158" : "#34c759")
+        }
+        if (accentPreset === "teal") {
+            return increasedContrast ? (isDark ? "#70d7ff" : "#0071a4") : (isDark ? "#40c8e0" : "#30b0c7")
+        }
+        return increasedContrast
+            ? (isDark ? "#409cff" : "#0040dd")
+            : (isDark ? "#0a84ff" : "#007aff")
+    }
+    readonly property color systemBlue: accentColor
+    readonly property color keyAccentColor: accentColor
+    readonly property color systemRed: accentColor
+    readonly property color favoriteColor: increasedContrast
+        ? (isDark ? "#ffe033" : "#ca8a04")
+        : (isDark ? "#ffd60a" : "#eab308")
+    readonly property color destructiveColor: increasedContrast
+        ? (isDark ? "#ff6961" : "#d70015")
+        : (isDark ? "#ff453a" : "#ff3b30")
+
+    readonly property color tracklistHoverColor: increasedContrast
+        ? (isDark ? "#1fffffff" : "#18000000")
+        : (isDark ? "#12ffffff" : "#0d000000")
+    readonly property color playerMissingArtworkBg: isDark ? "#28282d" : "#e6e6eb"
+    readonly property color playerMissingArtworkIcon: isDark ? "#4a4a52" : "#b8b8c2"
+    readonly property color modalScrimColor: "#7a000000"
+
+    readonly property int zDefault: 1
+    readonly property int zBubbles: 50
+    readonly property int zGpu: 1001
+    readonly property int zPlayerBar: 9900
+    readonly property int zWebChrome: 9901
+    readonly property int zContextualMenus: 9951
+    readonly property int zModal: 10001
+
+    readonly property int playerBarHeight: 64
+    readonly property int chromePlayerHeight: 64
+    readonly property int chromePlayerMaxWidth: 780
+    readonly property int mobileHeaderHeight: 56
+    readonly property int lcdHeight: 50
+    readonly property int volumeWidth: 112
+    readonly property int radiusSm: 6
+    readonly property int radiusMd: 10
+    readonly property int radiusLg: 14
+    readonly property int artworkRadius: 8
+    readonly property int navItemHeight: 36
+    readonly property int navItemHeightMobile: 48
+
+    readonly property real springFast: 5.2
+    readonly property real dampingFast: 0.36
+    readonly property real springSnappy: 4.0
+    readonly property real dampingSnappy: 0.34
+    readonly property real springGentle: 2.8
+    readonly property real dampingGentle: 0.38
+
+    readonly property int animBottomSheetMs: 150
+    readonly property int animFadeMs: 200
+    readonly property int animSlideMs: 250
+    readonly property int animSideSheetMs: 275
+    readonly property var bezierEmphasized: [0.05, 0.0, 0.133333, 0.06, 0.166666, 0.4, 0.208333, 0.82, 0.25, 1.0, 1.0, 1.0]
+    readonly property var bezierEmphasizedDecelerate: [0.1, 0.7, 0.1, 1.0, 1.0, 1.0]
+    readonly property var bezierEmphasizedAccelerate: [0.3, 0.0, 0.8, 0.2, 1.0, 1.0]
+    readonly property var bezierStandard: [0.2, 0.0, 0.0, 1.0, 1.0, 1.0]
+    readonly property var bezierStandardDecelerate: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    readonly property var bezierLegacy: [0.4, 0.0, 0.2, 1.0, 1.0, 1.0]
+
+    function isXSmall(w) { return w < 484 }
+    function isSmall(w) { return w >= 1000 && w < 1260 }
+    function isMedium(w) { return w >= 1260 && w < 1580 }
+    function isLarge(w) { return w >= 1580 && w < 1940 }
+    function isXLarge(w) { return w >= 1940 }
+
+    function sidebarWidthFor(w) {
+        if (w < 484) return 0
+        if (w < 767.32) return Math.max(180, Math.round(w * 0.33))
+        return 264
+    }
+
+    function bodyGutterFor(w) {
+        return w >= 1000 ? 40 : 24
+    }
+
+    function sidebarGlassTint(hasAmbient, ambientDark) {
+        const a = increasedContrast ? Math.min(0.92, glassTintOpacity + 0.35) : glassTintOpacity
+        if (hasAmbient) {
+            return ambientDark ? Qt.rgba(0.094, 0.094, 0.110, a) : Qt.rgba(1.0, 1.0, 1.0, Math.max(0.18, a - 0.06))
+        }
+        return isDark ? Qt.rgba(0.114, 0.114, 0.129, a) : Qt.rgba(0.957, 0.957, 0.969, a)
+    }
+
+    function _srgbToLinear(u) {
+        return u <= 0.04045 ? (u / 12.92) : Math.pow((u + 0.055) / 1.055, 2.4)
+    }
+
+    function _cieLabLightness(c) {
+        const rl = _srgbToLinear(c.r)
+        const gl = _srgbToLinear(c.g)
+        const bl = _srgbToLinear(c.b)
+        const y = 0.2126390059 * rl + 0.7151686788 * gl + 0.0721923154 * bl
+        const fy = y > (216.0 / 24389.0) ? Math.cbrt(y) : ((24389.0 / 27.0) * y + 16.0) / 116.0
+        return (116.0 * fy - 16.0) / 100.0
+    }
+
+    function adaptedPageBg(rawBg) {
+        if (!rawBg || rawBg.length === 0) return Theme.pageBg
+        const c = Qt.color(rawBg)
+        const labL = _cieLabLightness(c)
+        if (labL > 0.50) {
+            const shift = Math.min(1.0, labL * 0.65)
+            return Qt.rgba(
+                Math.max(0.0, c.r - shift),
+                Math.max(0.0, c.g - shift),
+                Math.max(0.0, c.b - shift),
+                1.0
+            )
+        }
+        if (Theme.isDark && labL > 0.32) {
+            const scale = 0.26 / labL
+            return Qt.rgba(c.r * scale, c.g * scale, c.b * scale, 1.0)
+        }
+        return c
+    }
+
+    function adaptedIsDark(rawBg, rawIsDark) {
+        if (!rawBg || rawBg.length === 0) return Theme.isDark
+        const c = adaptedPageBg(rawBg)
+        const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+        return lum < 0.45
+    }
+}

@@ -1,0 +1,1426 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import "../singletons"
+import "../components"
+
+ColumnLayout {
+    id: root
+    property string routeKind: "album"
+    property string title: ""
+    property string subtitle: ""
+    property string artistId: ""
+    property string artworkUrl: ""
+    property string heroArtworkUrl: ""
+    property string logoArtworkUrl: ""
+    property string videoUrl: ""
+    property string videoUrlMobile: ""
+    property string bgColor: ""
+    property string keyColor: ""
+    property bool isDarkAmbient: false
+    property string editorialNotes: ""
+    property string genre: ""
+    property string releaseDate: ""
+    property string copyright: ""
+    property string resourceId: ""
+    property string resourceKind: ""
+    property string catalogId: ""
+    property string shareUrl: ""
+    property bool inLibrary: false
+    property bool isFavorited: false
+    property var shelves: []
+    property var tracks: []
+    property int gutter: 40
+    property int heroHeight: 480
+    property bool externalHeroBackdrop: false
+    property string activeTrackId: ""
+    property bool isPlaying: false
+    property bool isArtist: routeKind === "artist"
+    readonly property bool isPlaylist: routeKind === "playlist"
+    readonly property bool isStation: routeKind === "station"
+    readonly property bool isMusicVideo: routeKind === "music-video"
+    readonly property bool isCurator: routeKind === "curator"
+    readonly property bool isProfile: routeKind === "profile"
+    readonly property bool isLyricsSnippet: routeKind === "lyrics-snippet"
+    readonly property bool isCredits: routeKind === "credits"
+    readonly property bool hasArtistHeroVisual: root.heroArtworkUrl.length > 0 || root.videoUrl.length > 0
+    readonly property bool hasAmbientBg: root.bgColor.length > 0
+    readonly property color adaptedBg: Theme.adaptedPageBg(root.bgColor)
+    readonly property bool effectiveDark: root.hasAmbientBg ? root.isDarkAmbient : Theme.isDark
+    readonly property color fgPrimary: root.hasAmbientBg ? (root.isDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
+    readonly property color fgSecondary: root.hasAmbientBg ? (root.isDarkAmbient ? "#a3ffffff" : "#8f000000") : Theme.systemSecondary
+    readonly property color subtleBg: root.effectiveDark ? "#1affffff" : "#0d000000"
+    readonly property color subtleHoverBg: root.effectiveDark ? "#33ffffff" : "#1a000000"
+    signal itemActivated(string routePath)
+    signal contextMenuRequested(var payload, real gx, real gy)
+    signal playRequested(var payload, bool shuffled)
+    signal playTrackListRequested(var tracks, int startIndex)
+    signal toggleFavoriteRequested(var payload)
+    signal addToLibraryRequested(var payload)
+    signal removeFromLibraryRequested(var payload)
+    signal seeAllRequested(var shelfPayload)
+    signal artistBioRequested(string title, string notes, string artworkUrl)
+    signal artistClicked(string artistId, string artistName)
+    signal albumClicked(string albumId, string albumName)
+    signal followProfileRequested(string profileId, bool follow)
+
+    function headerPayload() {
+        const effKind = root.resourceKind.length > 0
+            ? root.resourceKind
+            : (root.isArtist ? "artists" : (root.isStation ? "stations" : (root.isPlaylist ? "playlists" : "albums")))
+        let routePath = "/" + root.routeKind + "/" + root.resourceId
+        if (effKind === "library-albums") routePath = "/library/albums/" + root.resourceId
+        else if (effKind === "library-playlists") routePath = "/library/playlist/" + root.resourceId
+        else if (effKind === "library-artists") routePath = "/library/artist/" + root.resourceId
+        return {
+            id: root.resourceId,
+            kind: effKind,
+            title: root.title,
+            subtitle: root.subtitle,
+            share_url: root.shareUrl,
+            route_path: routePath,
+            in_library: root.inLibrary,
+            is_favorited: root.isFavorited
+        }
+    }
+
+    readonly property var latestReleaseShelf: {
+        for (let i = 0; i < shelves.length; i++) {
+            if ((shelves[i].kind || "") === "latest_release") return shelves[i]
+        }
+        return null
+    }
+    readonly property var topSongsShelf: {
+        for (let i = 0; i < shelves.length; i++) {
+            if ((shelves[i].kind || "") === "song_grid") return shelves[i]
+        }
+        return null
+    }
+    readonly property var remainingShelves: {
+        const out = []
+        for (let i = 0; i < shelves.length; i++) {
+            const k = shelves[i].kind || ""
+            if (k === "latest_release" || k === "credit_category") continue
+            if (isArtist && k === "song_grid") continue
+            if (isCredits && k === "circle_lockup") continue
+            out.push(shelves[i])
+        }
+        return out
+    }
+
+    readonly property string durationSummary: {
+        if (!tracks || tracks.length === 0) return ""
+        let totalMs = 0
+        for (let i = 0; i < tracks.length; i++) {
+            totalMs += (tracks[i].duration_ms || 0)
+        }
+        const mins = Math.round(totalMs / 60000)
+        const hrs = Math.floor(mins / 60)
+        const remMins = mins % 60
+        const hrsStr = Strings.plural("Amuseic.Detail.Duration.Hour", hrs, { hours: String(hrs) })
+        const minsStr = Strings.plural("Amuseic.Detail.Duration.Minute", remMins, { mins: String(remMins) })
+        const durStr = hrs > 0
+            ? (hrsStr + " " + minsStr)
+            : Strings.plural("Amuseic.Detail.Duration.Minute", mins, { mins: String(mins) })
+        return Strings.plural("Amuseic.Detail.Duration.Song", tracks.length) + ", " + durStr
+    }
+
+    spacing: 24
+
+    Item {
+        visible: root.isArtist
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.hasArtistHeroVisual ? root.heroHeight : 206
+        clip: true
+
+        ArtworkImage {
+            anchors.fill: parent
+            visible: !root.externalHeroBackdrop && root.hasArtistHeroVisual
+            cornerRadius: 0
+            verticalAlign: 0.0
+            videoCover: true
+            sourceUrl: root.heroArtworkUrl
+            videoUrl: root.videoUrl
+            videoUrlMobile: root.videoUrlMobile
+        }
+
+        Image {
+            id: noArtAmbientSource
+            anchors.fill: parent
+            visible: false
+            source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+        MultiEffect {
+            anchors.fill: parent
+            visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && noArtAmbientSource.status === Image.Ready
+            source: noArtAmbientSource
+            blurEnabled: true
+            blur: 1.0
+            blurMax: 64
+            saturation: 1.15
+            opacity: root.effectiveDark ? 0.48 : 0.28
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: !root.externalHeroBackdrop
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.0
+                    color: root.hasArtistHeroVisual ? "#18000000" : "transparent"
+                }
+                GradientStop {
+                    position: 0.62
+                    color: root.hasArtistHeroVisual
+                        ? Qt.rgba(root.adaptedBg.r, root.adaptedBg.g, root.adaptedBg.b, 0.42)
+                        : "transparent"
+                }
+                GradientStop {
+                    position: 1.0
+                    color: Qt.rgba(root.adaptedBg.r, root.adaptedBg.g, root.adaptedBg.b, 1.0)
+                }
+            }
+        }
+
+        Rectangle {
+            id: artistTopMoreBtn
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 14
+            anchors.rightMargin: root.gutter
+            width: 34
+            height: 30
+            radius: 15
+            color: artistTopMoreMouse.containsMouse
+                ? (root.effectiveDark ? "#44ffffff" : "#26000000")
+                : (root.effectiveDark ? "#26ffffff" : "#14000000")
+            border.width: 1
+            border.color: root.effectiveDark ? "#24ffffff" : "#18000000"
+
+            SvgIcon {
+                anchors.centerIn: parent
+                width: 15
+                height: 15
+                iconWidth: 15
+                iconHeight: 15
+                source: "qrc:/icons/more.svg"
+                iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
+            }
+
+            MouseArea {
+                id: artistTopMoreMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: {
+                    const pt = artistTopMoreBtn.mapToGlobal(artistTopMoreBtn.width / 2, artistTopMoreBtn.height)
+                    root.contextMenuRequested(root.headerPayload(), pt.x, pt.y)
+                }
+            }
+        }
+
+        ColumnLayout {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 22
+            spacing: 14
+
+            Image {
+                id: artistLogoImg
+                visible: root.logoArtworkUrl.length > 0 && status === Image.Ready
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: Math.min(340, root.width - root.gutter * 2)
+                Layout.preferredHeight: 74
+                source: root.logoArtworkUrl
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+            }
+
+            Text {
+                visible: root.logoArtworkUrl.length === 0 || artistLogoImg.status !== Image.Ready
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: root.width - root.gutter * 2
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: root.title
+                font.family: Typography.fontFamily
+                font.pixelSize: 42
+                font.weight: Font.Bold
+                color: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 16
+
+                Rectangle {
+                    visible: root.editorialNotes.length > 0 && !root.isCredits
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: artistInfoMouse.containsMouse
+                        ? (root.hasArtistHeroVisual || root.effectiveDark ? "#4dffffff" : "#22000000")
+                        : (root.hasArtistHeroVisual || root.effectiveDark ? "#26ffffff" : "#12000000")
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 17
+                        height: 17
+                        iconWidth: 17
+                        iconHeight: 17
+                        source: "qrc:/icons/info.svg"
+                        iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: artistInfoMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.artistBioRequested(root.title, root.editorialNotes, root.heroArtworkUrl || root.artworkUrl)
+                    }
+                }
+
+                Rectangle {
+                    id: artistPlayBtn
+                    width: 56
+                    height: 56
+                    radius: 28
+                    readonly property bool hasKeyColor: root.keyColor.length > 0
+                    readonly property color basePlayBg: hasKeyColor
+                        ? Qt.color(root.keyColor)
+                        : (root.hasArtistHeroVisual || root.effectiveDark ? "#ebffffff" : "#1f1f1f")
+                    readonly property bool lightPlayBg: (0.2126 * basePlayBg.r + 0.7152 * basePlayBg.g + 0.0722 * basePlayBg.b) > 0.52
+                    color: artistPlayMouse.containsMouse
+                        ? (hasKeyColor ? Qt.lighter(basePlayBg, 1.1) : (root.hasArtistHeroVisual || root.effectiveDark ? "#ffffff" : "#333333"))
+                        : basePlayBg
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: 2
+                        width: 20
+                        height: 20
+                        iconWidth: 20
+                        iconHeight: 20
+                        source: "qrc:/icons/play.svg"
+                        iconColor: artistPlayBtn.lightPlayBg ? "#1f1f1f" : "#ffffff"
+                    }
+
+                    MouseArea {
+                        id: artistPlayMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.playRequested(root.headerPayload(), false)
+                    }
+                }
+
+                Rectangle {
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: root.isFavorited
+                        ? (artistFavMouse.containsMouse ? "#42fa233b" : "#2bfa233b")
+                        : (artistFavMouse.containsMouse
+                            ? (root.hasArtistHeroVisual || root.effectiveDark ? "#4dffffff" : "#22000000")
+                            : (root.hasArtistHeroVisual || root.effectiveDark ? "#26ffffff" : "#12000000"))
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        iconColor: root.isFavorited ? Theme.favoriteColor : (root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary)
+                    }
+
+                    MouseArea {
+                        id: artistFavMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.toggleFavoriteRequested(root.headerPayload())
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        visible: !root.isArtist && !(root.isCurator && root.subtitle === "Genre")
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 28
+
+        Item {
+            Layout.preferredWidth: root.isMusicVideo ? 320 : 240
+            Layout.preferredHeight: root.isMusicVideo ? 180 : 240
+
+            ArtworkImage {
+                anchors.fill: parent
+                cornerRadius: root.isProfile ? 120 : 10
+                circular: root.isProfile
+                verticalAlign: root.isMusicVideo ? 0.5 : 0.0
+                sourceUrl: root.artworkUrl
+                videoUrl: root.videoUrl
+            }
+
+            Rectangle {
+                visible: root.isMusicVideo
+                anchors.centerIn: parent
+                width: 48
+                height: 48
+                radius: 24
+                color: mvPosterMouse.containsMouse ? Theme.systemRed : "#99000000"
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: 2
+                    width: 18
+                    height: 18
+                    iconWidth: 18
+                    iconHeight: 18
+                    source: "qrc:/icons/play.svg"
+                    iconColor: "#ffffff"
+                }
+
+                MouseArea {
+                    id: mvPosterMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: root.playRequested(root.headerPayload(), false)
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 6
+
+            Text {
+                Layout.fillWidth: true
+                text: root.title
+                wrapMode: Text.WordWrap
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.title1Size
+                font.weight: Font.Bold
+                color: root.fgPrimary
+            }
+
+            Text {
+                Layout.fillWidth: true
+                readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
+                text: root.subtitle
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.title2Size
+                font.underline: isArtistLink && detailSubArtistMouse.containsMouse
+                color: (root.isPlaylist || root.isStation || root.isCurator || root.isProfile) ? root.fgSecondary : Theme.systemRed
+
+                MouseArea {
+                    id: detailSubArtistMouse
+                    anchors.fill: parent
+                    enabled: parent.isArtistLink
+                    hoverEnabled: enabled
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: root.artistClicked(root.artistId, root.subtitle)
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: root.genre.length > 0 || root.releaseDate.length > 0
+                text: root.isPlaylist
+                    ? (root.releaseDate.length > 0 ? Strings.t("Amuseic.Detail.UpdatedDate", { date: root.releaseDate.slice(0, 10) }) : "")
+                    : [root.genre.toUpperCase(), root.releaseDate.slice(0, 4)].filter(s => s.length > 0).join(" · ")
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.calloutSize
+                font.weight: Font.DemiBold
+                color: root.fgSecondary
+            }
+
+            Text {
+                id: notesText
+                Layout.fillWidth: true
+                Layout.maximumWidth: 640
+                Layout.topMargin: 4
+                visible: root.editorialNotes.length > 0
+                text: root.editorialNotes
+                wrapMode: Text.WordWrap
+                maximumLineCount: (root.isLyricsSnippet || root.isCredits || notesExpanded) ? 100 : 3
+                elide: Text.ElideRight
+                font.family: Typography.fontFamily
+                font.pixelSize: root.isLyricsSnippet ? Typography.title3Size : Typography.bodySize
+                font.weight: root.isLyricsSnippet ? Font.Medium : Font.Normal
+                color: root.isLyricsSnippet ? root.fgPrimary : root.fgSecondary
+                property bool notesExpanded: false
+            }
+
+            Text {
+                visible: notesText.truncated || notesText.notesExpanded
+                text: notesText.notesExpanded ? Strings.t("Amuseic.Detail.TruncateLess") : Strings.t("ASE.Web.Music.Shared.Truncate.More")
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.caption2Size
+                font.weight: Font.Bold
+                color: root.fgPrimary
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: notesText.notesExpanded = !notesText.notesExpanded
+                }
+            }
+
+            RowLayout {
+                Layout.topMargin: 12
+                spacing: 12
+
+                Rectangle {
+                    visible: !root.isProfile && !root.isCurator && !root.isLyricsSnippet
+                    width: 130
+                    height: 36
+                    radius: 18
+                    color: detailPlayMouse.containsMouse
+                        ? (root.effectiveDark ? "#e6ffffff" : "#333333")
+                        : (root.effectiveDark ? "#ffffff" : "#1f1f1f")
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        SvgIcon {
+                            width: 12
+                            height: 12
+                            iconWidth: 12
+                            iconHeight: 12
+                            source: "qrc:/icons/play.svg"
+                            iconColor: root.effectiveDark ? "#000000" : "#ffffff"
+                        }
+
+                        Text {
+                            text: Strings.t("ASE.Web.Music.Play")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title3Size
+                            font.weight: Font.DemiBold
+                            color: root.effectiveDark ? "#000000" : "#ffffff"
+                        }
+                    }
+
+                    MouseArea {
+                        id: detailPlayMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.playRequested(root.headerPayload(), false)
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isProfile
+                    width: 130
+                    height: 36
+                    radius: 18
+                    color: detailFollowMouse.containsMouse ? Theme.systemRed : (root.isFavorited ? root.subtleBg : Theme.systemRed)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.isFavorited ? Strings.t("FUSE.Social.Following") : Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: root.isFavorited ? root.fgPrimary : "#ffffff"
+                    }
+
+                    MouseArea {
+                        id: detailFollowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.isFavorited = !root.isFavorited
+                            root.followProfileRequested(root.resourceId, root.isFavorited)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits
+                    width: 130
+                    height: 36
+                    radius: 18
+                    color: detailShuffleMouse.containsMouse
+                        ? root.subtleHoverBg
+                        : root.subtleBg
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        SvgIcon {
+                            width: 14
+                            height: 14
+                            iconWidth: 14
+                            iconHeight: 14
+                            source: "qrc:/icons/shuffle.svg"
+                            iconColor: root.fgPrimary
+                        }
+
+                        Text {
+                            text: Strings.t("ASE.Web.Music.Shuffle")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title3Size
+                            font.weight: Font.DemiBold
+                            color: root.fgPrimary
+                        }
+                    }
+
+                    MouseArea {
+                        id: detailShuffleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.playRequested(root.headerPayload(), true)
+                    }
+                }
+
+                Rectangle {
+                    visible: !root.resourceKind.startsWith("library-") && !root.isStation
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: root.inLibrary
+                        ? (detailAddMouse.containsMouse ? (root.isDarkAmbient ? "#38ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#26ffffff" : Theme.systemQuinary))
+                        : (detailAddMouse.containsMouse ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary))
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: root.inLibrary ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                        iconColor: root.inLibrary ? Theme.systemRed : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailAddMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (root.inLibrary) {
+                                root.removeFromLibraryRequested(root.headerPayload())
+                            } else {
+                                root.addToLibraryRequested(root.headerPayload())
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: root.isFavorited
+                        ? (detailFavMouse.containsMouse ? "#38fa233b" : "#24fa233b")
+                        : (detailFavMouse.containsMouse ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary))
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        iconColor: root.isFavorited ? Theme.favoriteColor : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailFavMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.toggleFavoriteRequested(root.headerPayload())
+                    }
+                }
+
+                Rectangle {
+                    id: detailHeaderMoreBtn
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: detailMoreMouse.containsMouse
+                        ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary)
+                        : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary)
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: "qrc:/icons/more.svg"
+                        iconColor: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailMoreMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            const pt = detailHeaderMoreBtn.mapToGlobal(detailHeaderMoreBtn.width / 2, detailHeaderMoreBtn.height)
+                            root.contextMenuRequested(root.headerPayload(), pt.x, pt.y)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        id: artistFeatured
+        visible: root.isArtist && (root.latestReleaseShelf !== null || root.topSongsShelf !== null)
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 20
+
+        ColumnLayout {
+            id: latestReleaseCol
+            visible: root.latestReleaseShelf !== null
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+            spacing: 10
+            readonly property var firstItem: (root.latestReleaseShelf && root.latestReleaseShelf.items && root.latestReleaseShelf.items.length > 0)
+                ? root.latestReleaseShelf.items[0] : ({})
+
+            Text {
+                text: (root.latestReleaseShelf && root.latestReleaseShelf.title) ? root.latestReleaseShelf.title : Strings.t("Amuseic.Detail.LatestRelease")
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.title2Size
+                font.weight: Font.Bold
+                color: root.fgPrimary
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 130
+                radius: 8
+                color: latestMouse.containsMouse ? (root.effectiveDark ? "#12ffffff" : "#0c000000") : "transparent"
+
+                RowLayout {
+                    id: latestReleaseRow
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    spacing: 14
+
+                    Item {
+                        width: 122
+                        height: 122
+
+                        ArtworkImage {
+                            anchors.fill: parent
+                            cornerRadius: 8
+                            sourceUrl: latestReleaseCol.firstItem.artwork_url || ""
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 8
+                            visible: latestMouse.containsMouse
+                            color: "#44000000"
+
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                width: 22
+                                height: 22
+                                iconWidth: 22
+                                iconHeight: 22
+                                source: "qrc:/icons/play.svg"
+                                iconColor: "#ffffff"
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 3
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: (latestReleaseCol.firstItem.eyebrow || "").length > 0
+                            text: latestReleaseCol.firstItem.eyebrow || ""
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            color: root.fgSecondary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: latestReleaseCol.firstItem.title || ""
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            font.weight: Font.DemiBold
+                            color: root.fgPrimary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: latestReleaseCol.firstItem.description || latestReleaseCol.firstItem.subtitle || ""
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            color: root.fgSecondary
+                        }
+
+                        Rectangle {
+                            Layout.topMargin: 6
+                            width: 30
+                            height: 30
+                            radius: 15
+                            color: latestAddMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                width: 14
+                                height: 14
+                                iconWidth: 14
+                                iconHeight: 14
+                                source: latestReleaseCol.firstItem.in_library ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                                iconColor: latestReleaseCol.firstItem.in_library ? Theme.systemRed : root.fgPrimary
+                            }
+
+                            MouseArea {
+                                id: latestAddMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    if (latestReleaseCol.firstItem.in_library) {
+                                        root.removeFromLibraryRequested(latestReleaseCol.firstItem)
+                                    } else {
+                                        root.addToLibraryRequested(latestReleaseCol.firstItem)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: latestMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (mouse) => {
+                        if (mouse.button === Qt.RightButton) {
+                            const pt = latestMouse.mapToGlobal(mouse.x, mouse.y)
+                            root.contextMenuRequested(latestReleaseCol.firstItem, pt.x, pt.y)
+                            return
+                        }
+                        const rp = latestReleaseCol.firstItem.route_path || ""
+                        if (rp.length > 0) root.itemActivated(rp)
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            visible: root.topSongsShelf !== null
+            Layout.fillWidth: true
+            Layout.preferredWidth: 2
+            Layout.alignment: Qt.AlignTop
+            spacing: 6
+
+            Item {
+                implicitWidth: topSongsRow.implicitWidth
+                implicitHeight: topSongsRow.implicitHeight
+
+                RowLayout {
+                    id: topSongsRow
+                    spacing: 6
+
+                    Text {
+                        text: Strings.t("Amuseic.Detail.TopSongs")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title2Size
+                        font.weight: Font.Bold
+                        font.underline: topSongsHeaderMouse.containsMouse
+                        color: root.fgPrimary
+                    }
+
+                    SvgIcon {
+                        width: 10
+                        height: 10
+                        iconWidth: 12
+                        iconHeight: 7
+                        rotation: -90
+                        source: "qrc:/icons/chevron.svg"
+                        iconColor: topSongsHeaderMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                    }
+                }
+
+                MouseArea {
+                    id: topSongsHeaderMouse
+                    anchors.fill: parent
+                    enabled: root.topSongsShelf !== null && (root.topSongsShelf.tracks || []).length > 0
+                    hoverEnabled: true
+                    onClicked: root.seeAllRequested({
+                        title: Strings.t("Amuseic.Detail.TopSongs"),
+                        kind: "song_grid",
+                        items: [],
+                        tracks: root.topSongsShelf ? (root.topSongsShelf.tracks || []) : [],
+                        see_all_route: root.topSongsShelf ? (root.topSongsShelf.see_all_route || "") : ""
+                    })
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                rows: 3
+                flow: GridLayout.TopToBottom
+                columnSpacing: 20
+                rowSpacing: 0
+
+                Repeater {
+                    model: root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : []
+                    delegate: TrackRow {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        trackData: modelData
+                        rowIndex: index
+                        showNumber: false
+                        showArtwork: true
+                        hasAmbientBg: root.hasAmbientBg
+                        isDarkAmbient: root.effectiveDark
+                        activeTrackId: root.activeTrackId
+                        isPlaying: root.isPlaying
+                        onPlayRequested: (td, idx) => root.playTrackListRequested(root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : [td], idx)
+                        onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                        onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                        onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
+                    }
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        visible: root.tracks.length > 0 && !root.isMusicVideo
+        spacing: 2
+
+        RowLayout {
+            visible: root.isPlaylist
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 12
+            Layout.bottomMargin: 6
+            spacing: 12
+
+            Item { width: 38; height: 18 }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 3
+                text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                color: root.fgSecondary
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 2
+                text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                color: root.fgSecondary
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 2
+                text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                color: root.fgSecondary
+            }
+
+            Text {
+                width: 44
+                horizontalAlignment: Text.AlignRight
+                text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                color: root.fgSecondary
+            }
+
+            Item { width: 24; height: 18 }
+        }
+
+        Repeater {
+            model: root.tracks
+            delegate: TrackRow {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                trackData: modelData
+                rowIndex: index
+                isPlaylist: root.isPlaylist
+                hasAmbientBg: root.hasAmbientBg
+                isDarkAmbient: root.effectiveDark
+                showNumber: !root.isPlaylist
+                showArtwork: root.isPlaylist || root.isArtist
+                activeTrackId: root.activeTrackId
+                isPlaying: root.isPlaying
+                onPlayRequested: (td, idx) => root.playTrackListRequested(root.tracks, idx)
+                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
+            }
+        }
+    }
+
+    Item {
+        visible: root.resourceKind === "library-albums" && root.catalogId.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: -10
+        implicitHeight: showCompleteAlbumTxt.implicitHeight + 8
+
+        Text {
+            id: showCompleteAlbumTxt
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: Strings.t("ASE.Web.Music.Library.Album.ShowCompleteAlbum")
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.bodySize
+            font.weight: Font.Medium
+            font.underline: showCompleteAlbumMouse.containsMouse
+            color: Theme.systemRed
+        }
+
+        MouseArea {
+            id: showCompleteAlbumMouse
+            width: showCompleteAlbumTxt.implicitWidth
+            height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.itemActivated("/album/" + root.catalogId)
+        }
+    }
+
+    ColumnLayout {
+        visible: root.durationSummary.length > 0 || root.copyright.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 4
+
+        Text {
+            visible: root.durationSummary.length > 0
+            text: [root.releaseDate.slice(0, 10), root.durationSummary].filter(s => s.length > 0).join("\n")
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.calloutSize
+            color: root.fgSecondary
+        }
+
+        Text {
+            visible: root.copyright.length > 0
+            Layout.fillWidth: true
+            text: root.copyright
+            wrapMode: Text.WordWrap
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.calloutSize
+            color: root.fgSecondary
+        }
+    }
+
+    ColumnLayout {
+        id: creditsSectionCol
+        visible: root.isCredits
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: 12
+        spacing: 0
+
+        readonly property var creditCategoryShelves: {
+            if (!root.isCredits || !Array.isArray(root.shelves)) return []
+            return root.shelves.filter(s => (s.kind || "") === "credit_category" && Array.isArray(s.items) && s.items.length > 0)
+        }
+
+        readonly property var parsedCreditSections: {
+            if (!root.isCredits || !root.editorialNotes) return []
+            const catTitles = new Set(creditCategoryShelves.map(s => s.title))
+            const blocks = root.editorialNotes.split(/\n\s*\n/)
+            const out = []
+            for (let i = 0; i < blocks.length; ++i) {
+                const lines = blocks[i].split("\n").map(s => s.trim()).filter(s => s.length > 0)
+                if (lines.length >= 2 && !catTitles.has(lines[0])) {
+                    out.push({ label: lines[0], value: lines.slice(1).join("\n") })
+                }
+            }
+            return out
+        }
+
+        readonly property var performingArtistItems: {
+            if (!root.isCredits || !Array.isArray(root.shelves)) return []
+            for (let i = 0; i < root.shelves.length; ++i) {
+                if (root.shelves[i].title === "Performing Artists" && Array.isArray(root.shelves[i].items)) {
+                    return root.shelves[i].items
+                }
+            }
+            return []
+        }
+
+        Repeater {
+            model: creditsSectionCol.creditCategoryShelves
+
+            ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: root.effectiveDark ? "#1fffffff" : "#1a000000"
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 22
+                    Layout.bottomMargin: 26
+                    spacing: 24
+
+                    Text {
+                        Layout.preferredWidth: root.width < 720 ? 140 : 240
+                        Layout.alignment: Qt.AlignTop
+                        text: modelData.title || ""
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: root.fgSecondary
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Grid {
+                        id: catArtistGrid
+                        Layout.fillWidth: true
+                        columns: Math.max(1, Math.min(3, Math.floor(width / 220)))
+                        columnSpacing: 20
+                        rowSpacing: 18
+
+                        Repeater {
+                            model: modelData.items || []
+
+                            RowLayout {
+                                required property var modelData
+                                width: Math.floor((catArtistGrid.width - (catArtistGrid.columns - 1) * 20) / catArtistGrid.columns)
+                                spacing: 12
+
+                                ArtworkImage {
+                                    Layout.preferredWidth: 44
+                                    Layout.preferredHeight: 44
+                                    circular: true
+                                    cornerRadius: 22
+                                    sourceUrl: modelData.artwork_url || ""
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.title || ""
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: root.fgPrimary
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: (modelData.subtitle || "").length > 0
+                                        text: modelData.subtitle || ""
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 12
+                                        color: root.fgSecondary
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+
+                                TapHandler {
+                                    onTapped: if (modelData.route_path) root.itemActivated(modelData.route_path)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Repeater {
+            model: creditsSectionCol.parsedCreditSections
+
+            ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: root.effectiveDark ? "#1fffffff" : "#1a000000"
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 22
+                    Layout.bottomMargin: 26
+                    spacing: 24
+
+                    Text {
+                        Layout.preferredWidth: root.width < 720 ? 140 : 240
+                        Layout.alignment: Qt.AlignTop
+                        text: modelData.label
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: root.fgSecondary
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: (modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0)
+                            ? artistsCreditGrid.implicitHeight
+                            : plainCreditVal.implicitHeight
+
+                        Grid {
+                            id: artistsCreditGrid
+                            visible: modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0
+                            width: parent.width
+                            columns: Math.max(1, Math.min(3, Math.floor(width / 220)))
+                            columnSpacing: 20
+                            rowSpacing: 18
+
+                            Repeater {
+                                model: creditsSectionCol.performingArtistItems
+
+                                RowLayout {
+                                    required property var modelData
+                                    width: Math.floor((artistsCreditGrid.width - (artistsCreditGrid.columns - 1) * 20) / artistsCreditGrid.columns)
+                                    spacing: 12
+
+                                    ArtworkImage {
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
+                                        circular: true
+                                        cornerRadius: 22
+                                        sourceUrl: modelData.artwork_url || ""
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.title || ""
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 14
+                                            font.weight: Font.Medium
+                                            color: root.fgPrimary
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (modelData.subtitle && modelData.subtitle.length > 0) ? modelData.subtitle : Strings.t("Amuseic.Detail.Vocals")
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 12
+                                            color: root.fgSecondary
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+
+                                    TapHandler {
+                                        onTapped: if (modelData.route_path) root.itemActivated(modelData.route_path)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            id: plainCreditVal
+                            visible: !(modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0)
+                            width: parent.width
+                            text: modelData.value
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 15
+                            font.weight: Font.Medium
+                            color: root.fgPrimary
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+    Repeater {
+        model: root.remainingShelves
+        delegate: Loader {
+            required property var modelData
+            Layout.fillWidth: true
+            sourceComponent: {
+                const k = modelData.kind || "lockup"
+                if (k === "hero") return detailHeroComp
+                if (k === "song_grid") return artistSongGridComp
+                if (k === "circle_lockup") return detailCircleComp
+                if (k === "two_row_lockup") return detailTwoRowComp
+                if (k === "link_list") return detailLinkListComp
+                if (k === "brick") return detailBrickComp
+                return artistLockupComp
+            }
+
+            Component {
+                id: detailHeroComp
+                HeroShelf {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    onItemActivated: (path) => root.itemActivated(path)
+                    onPlayRequested: (payload) => root.playRequested(payload, false)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                }
+            }
+
+            Component {
+                id: detailCircleComp
+                CircleLockupShelf {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    seeAllRoute: modelData.see_all_route || ""
+                    onItemActivated: (path) => root.itemActivated(path)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
+                }
+            }
+
+            Component {
+                id: detailTwoRowComp
+                TwoRowLockupShelf {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    seeAllRoute: modelData.see_all_route || ""
+                    onItemActivated: (path) => root.itemActivated(path)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
+                }
+            }
+
+            Component {
+                id: detailLinkListComp
+                MoreToExploreShelf {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    onItemActivated: (path) => root.itemActivated(path)
+                }
+            }
+
+            Component {
+                id: detailBrickComp
+                ShelfGrid {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    wideCards: true
+                    showChevron: false
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.effectiveDark
+                    onItemActivated: (path) => root.itemActivated(path)
+                    onPlayRequested: (payload) => root.playRequested(payload, false)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                }
+            }
+
+            Component {
+                id: artistSongGridComp
+                SongGridShelf {
+                    title: modelData.title || ""
+                    tracks: modelData.tracks || []
+                    gutter: root.gutter
+                    seeAllRoute: modelData.see_all_route || ""
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.effectiveDark
+                    onPlayTrackListRequested: (tracks, startIndex) => root.playTrackListRequested(tracks, startIndex)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
+                }
+            }
+
+            Component {
+                id: artistLockupComp
+                ShelfGrid {
+                    title: modelData.title || ""
+                    items: modelData.items || []
+                    gutter: root.gutter
+                    showChevron: !(modelData.hide_chevron === true)
+                    seeAllRoute: modelData.see_all_route || ""
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.effectiveDark
+                    onItemActivated: (path) => root.itemActivated(path)
+                    onPlayRequested: (payload) => root.playRequested(payload, false)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
+                }
+            }
+        }
+    }
+
+    Item {
+        visible: root.resourceKind === "library-artists" && root.catalogId.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        implicitHeight: showCompleteArtistTxt.implicitHeight + 8
+
+        Text {
+            id: showCompleteArtistTxt
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: Strings.t("Amuseic.Detail.ShowCompleteArtist")
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.bodySize
+            font.weight: Font.Medium
+            font.underline: showCompleteArtistMouse.containsMouse
+            color: Theme.systemRed
+        }
+
+        MouseArea {
+            id: showCompleteArtistMouse
+            width: showCompleteArtistTxt.implicitWidth
+            height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.itemActivated("/artist/" + root.catalogId)
+        }
+    }
+}
