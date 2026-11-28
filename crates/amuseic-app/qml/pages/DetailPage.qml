@@ -933,69 +933,74 @@ ColumnLayout {
         visible: root.tracks.length > 0 && !root.isMusicVideo
         spacing: 2
 
-        RowLayout {
+        Item {
             id: detailPlaylistHeader
             visible: root.isPlaylist
             Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 12
-            Layout.bottomMargin: 6
-            spacing: 12
+            Layout.preferredHeight: 24
+            Layout.bottomMargin: 4
 
-            readonly property real flexW: Math.max(120, width - (12 + 40 + 44 + 26 + 26 + 7 * 12))
+            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 44 + 26 + 26 + 7 * 12))
             readonly property real titleW: Math.floor(flexW * 0.44)
             readonly property real artistW: Math.floor(flexW * 0.28)
             readonly property real albumW: Math.max(0, flexW - titleW - artistW)
 
-            Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
-            Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 12
+                spacing: 12
 
-            Text {
-                Layout.preferredWidth: detailPlaylistHeader.titleW
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: detailPlaylistHeader.titleW
-                elide: Text.ElideRight
-                text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
-                font.family: Typography.fontFamily
-                font.pixelSize: 12
-                color: root.fgSecondary
+                Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
+                Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
+
+                Text {
+                    Layout.preferredWidth: detailPlaylistHeader.titleW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.titleW
+                    elide: Text.ElideRight
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    color: root.fgSecondary
+                }
+
+                Text {
+                    Layout.preferredWidth: detailPlaylistHeader.artistW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.artistW
+                    elide: Text.ElideRight
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    color: root.fgSecondary
+                }
+
+                Text {
+                    Layout.preferredWidth: detailPlaylistHeader.albumW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.albumW
+                    elide: Text.ElideRight
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    color: root.fgSecondary
+                }
+
+                Text {
+                    Layout.preferredWidth: 44
+                    Layout.minimumWidth: 44
+                    Layout.maximumWidth: 44
+                    horizontalAlignment: Text.AlignRight
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    color: root.fgSecondary
+                }
+
+                Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
+                Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
             }
-
-            Text {
-                Layout.preferredWidth: detailPlaylistHeader.artistW
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: detailPlaylistHeader.artistW
-                elide: Text.ElideRight
-                text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
-                font.family: Typography.fontFamily
-                font.pixelSize: 12
-                color: root.fgSecondary
-            }
-
-            Text {
-                Layout.preferredWidth: detailPlaylistHeader.albumW
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: detailPlaylistHeader.albumW
-                elide: Text.ElideRight
-                text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
-                font.family: Typography.fontFamily
-                font.pixelSize: 12
-                color: root.fgSecondary
-            }
-
-            Text {
-                Layout.preferredWidth: 44
-                Layout.minimumWidth: 44
-                Layout.maximumWidth: 44
-                horizontalAlignment: Text.AlignRight
-                text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
-                font.family: Typography.fontFamily
-                font.pixelSize: 12
-                color: root.fgSecondary
-            }
-
-            Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
-            Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
         }
 
         Repeater {

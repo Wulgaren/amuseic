@@ -24,7 +24,7 @@ Rectangle {
     readonly property string trackCatalogIdVal: (trackData && (trackData.catalog_id || "")) || ""
     readonly property bool isCurrentTrack: activeTrackId.length > 0 && (trackIdVal === activeTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === activeTrackId))
     readonly property bool isHighlightedTrack: highlightedTrackId.length > 0 && (trackIdVal === highlightedTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === highlightedTrackId))
-    readonly property bool showPointerDot: isHighlightedTrack || (isPlaylist && isCurrentTrack)
+    readonly property bool showPointerDot: isHighlightedTrack
 
     readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || subArtistMouse.containsMouse || colArtistMouse.containsMouse || colAlbumMouse.containsMouse
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark
@@ -63,10 +63,10 @@ Rectangle {
     implicitHeight: isPlaylist ? 56 : 48
     height: implicitHeight
     radius: 6
-    color: root.rowHovered ? rowHover : ((root.isCurrentTrack || root.isHighlightedTrack) ? rowHighlight : "transparent")
+    color: root.rowHovered ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent")
 
     Rectangle {
-        visible: root.rowIndex > 0 && !root.rowHovered && !root.isCurrentTrack && !root.isHighlightedTrack
+        visible: root.rowIndex > 0 && !root.rowHovered && !root.isCurrentTrack
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -111,7 +111,7 @@ Rectangle {
                 width: 6
                 height: 6
                 radius: 3
-                color: Theme.systemRed
+                color: root.effDark ? "#ffffff" : root.fgPrimary
             }
         }
 
@@ -130,7 +130,7 @@ Rectangle {
                 text: String(root.trackData.track_number || (root.rowIndex + 1))
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.calloutSize
-                color: root.isHighlightedTrack ? Theme.systemRed : root.fgSecondary
+                color: root.fgSecondary
             }
 
             SvgIcon {
@@ -199,8 +199,8 @@ Rectangle {
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
-                    font.weight: (root.isCurrentTrack || root.isHighlightedTrack) ? Font.DemiBold : Font.Medium
-                    color: (root.isCurrentTrack || root.isHighlightedTrack) ? Theme.systemRed : root.fgPrimary
+                    font.weight: root.isCurrentTrack ? Font.DemiBold : Font.Medium
+                    color: root.isCurrentTrack ? Theme.systemRed : root.fgPrimary
                 }
 
                 Rectangle {
