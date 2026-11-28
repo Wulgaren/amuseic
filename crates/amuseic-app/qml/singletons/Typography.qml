@@ -2,7 +2,7 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string fontFamily: Qt.platform.os === "osx" ? ".AppleSystemUIFont" : "SF Pro"
+    readonly property string fontFamily: Qt.application.font.family
 
     readonly property int largeTitleSize: 30
     readonly property real largeTitleLineHeight: 1.2

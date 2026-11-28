@@ -30,7 +30,7 @@ Item {
     property bool replaceWithRomanization: false
     property bool rtlSubrowsEnabled: true
     readonly property bool _debugDeactivate: bridge.is_debug_deactivate()
-    property string fontFamily: Qt.platform.os === "osx" ? ".AppleSystemUIFont" : "SF Pro"
+    property string fontFamily: Qt.application.font.family
     property real fontSizePx: baseFontSize
     property real scrollPaddingTopPx: Math.round(height * (fullscreenMode ? 0.36 : 0.25))
     property real blurAmountEm: 0.07

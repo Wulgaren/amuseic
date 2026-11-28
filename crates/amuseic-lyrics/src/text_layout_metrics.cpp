@@ -7,7 +7,7 @@
 #include <cmath>
 
 static QFont makeYouLyFont(const QString &fontFamily, double fontSizePx, int fontWeight) {
-    QFont f(fontFamily.isEmpty() ? QStringLiteral("SF Pro Display") : fontFamily);
+    QFont f = fontFamily.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::GeneralFont) : QFont(fontFamily);
     f.setPixelSize(std::max(1, static_cast<int>(std::lround(fontSizePx))));
     f.setWeight(static_cast<QFont::Weight>(std::clamp(fontWeight, 100, 900)));
     f.setHintingPreference(QFont::PreferNoHinting);
