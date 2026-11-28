@@ -31,6 +31,8 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property int gutter: 40
+    property real scrollY: 0
+    property real viewportHeight: 0
     property int heroHeight: 480
     property bool externalHeroBackdrop: false
     property string activeTrackId: ""
@@ -981,24 +983,41 @@ ColumnLayout {
 
         Repeater {
             model: root.tracks
-            delegate: TrackRow {
+            delegate: Item {
+                id: detailTrackSlot
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                trackData: modelData
-                rowIndex: index
-                isPlaylist: root.isPlaylist
-                hasAmbientBg: root.hasAmbientBg
-                isDarkAmbient: root.effectiveDark
-                showNumber: !root.isPlaylist
-                showArtwork: root.isPlaylist || root.isArtist
-                activeTrackId: root.activeTrackId
-                isPlaying: root.isPlaying
-                onPlayRequested: (td, idx) => root.playTrackListRequested(root.tracks, idx)
-                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
+                Layout.preferredHeight: Math.max(44, detailTrackItem.implicitHeight)
+                readonly property bool inRenderWindow: {
+                    if (root.viewportHeight <= 0 || height <= 0) return true
+                    const baseY = parent ? parent.y : 0
+                    const top = baseY + y
+                    const bot = top + height
+                    const pad = Math.max(360, root.viewportHeight * 0.5)
+                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
+                }
+
+                TrackRow {
+                    id: detailTrackItem
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    visible: detailTrackSlot.inRenderWindow
+                    trackData: detailTrackSlot.modelData
+                    rowIndex: detailTrackSlot.index
+                    isPlaylist: root.isPlaylist
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.effectiveDark
+                    showNumber: !root.isPlaylist
+                    showArtwork: root.isPlaylist || root.isArtist
+                    activeTrackId: root.activeTrackId
+                    isPlaying: root.isPlaying
+                    onPlayRequested: (td, idx) => root.playTrackListRequested(root.tracks, idx)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                    onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
+                }
             }
         }
     }
@@ -1298,10 +1317,25 @@ ColumnLayout {
 
     Repeater {
         model: root.remainingShelves
-        delegate: Loader {
+        delegate: Item {
+            id: detailShelfSlot
             required property var modelData
             Layout.fillWidth: true
-            sourceComponent: {
+            Layout.preferredHeight: detailShelfLoader.item ? Math.max(1, detailShelfLoader.item.implicitHeight) : 260
+            readonly property bool inRenderWindow: {
+                if (root.viewportHeight <= 0 || height <= 0) return true
+                const top = y
+                const bot = top + height
+                const pad = Math.max(360, root.viewportHeight * 0.5)
+                return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
+            }
+
+            Loader {
+                id: detailShelfLoader
+                anchors.left: parent.left
+                anchors.right: parent.right
+                visible: detailShelfSlot.inRenderWindow
+                sourceComponent: {
                 const k = modelData.kind || "lockup"
                 if (k === "hero") return detailHeroComp
                 if (k === "song_grid") return artistSongGridComp
@@ -1406,6 +1440,7 @@ ColumnLayout {
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                     onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
                 }
+            }
             }
         }
     }

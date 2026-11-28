@@ -12,6 +12,8 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property int gutter: 40
+    property real scrollY: 0
+    property real viewportHeight: 0
 
     signal itemActivated(string routePath)
     signal signInRequested()
@@ -152,19 +154,36 @@ ColumnLayout {
 
             Repeater {
                 model: root.primaryItems
-                delegate: LockupCard {
+                delegate: Item {
+                    id: cardSlot
                     required property var modelData
-                    itemData: modelData
-                    cardWidth: libraryGrid.computedCardWidth
-                    onActivated: (path) => root.itemActivated(path)
-                    onPlayRequested: (payload) => root.playRequested(payload)
-                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    width: libraryGrid.computedCardWidth
+                    height: Math.max(1, cardDelegate.implicitHeight)
+                    readonly property bool inRenderWindow: {
+                        if (root.viewportHeight <= 0 || height <= 0) return true
+                        const baseY = libraryGrid.parent ? libraryGrid.parent.y : 0
+                        const top = baseY + y
+                        const bot = top + height
+                        const pad = Math.max(360, root.viewportHeight * 0.5)
+                        return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
+                    }
+
+                    LockupCard {
+                        id: cardDelegate
+                        visible: cardSlot.inRenderWindow
+                        itemData: cardSlot.modelData
+                        cardWidth: libraryGrid.computedCardWidth
+                        onActivated: (path) => root.itemActivated(path)
+                        onPlayRequested: (payload) => root.playRequested(payload)
+                        onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    }
                 }
             }
         }
     }
 
     ColumnLayout {
+        id: libraryTracksCol
         visible: root.tracks.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
@@ -173,20 +192,36 @@ ColumnLayout {
 
         Repeater {
             model: root.tracks
-            delegate: TrackRow {
+            delegate: Item {
+                id: trackSlot
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                trackData: modelData
-                rowIndex: index
-                isPlaylist: true
-                showNumber: false
-                showArtwork: true
-                onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.tracks, rowIndex)
-                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
-                onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                Layout.preferredHeight: Math.max(44, trackItem.implicitHeight)
+                readonly property bool inRenderWindow: {
+                    if (root.viewportHeight <= 0 || height <= 0) return true
+                    const top = libraryTracksCol.y + y
+                    const bot = top + height
+                    const pad = Math.max(360, root.viewportHeight * 0.5)
+                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
+                }
+
+                TrackRow {
+                    id: trackItem
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    visible: trackSlot.inRenderWindow
+                    trackData: trackSlot.modelData
+                    rowIndex: trackSlot.index
+                    isPlaylist: true
+                    showNumber: false
+                    showArtwork: true
+                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.tracks, rowIndex)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                    onAlbumClicked: (albid, albname) => root.albumClicked(albid, albname)
+                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                }
             }
         }
     }

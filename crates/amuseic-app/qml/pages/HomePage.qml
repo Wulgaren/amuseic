@@ -12,6 +12,8 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property int gutter: 40
+    property real scrollY: 0
+    property real viewportHeight: 0
 
     signal itemActivated(string routePath)
     signal signInRequested()
@@ -173,11 +175,15 @@ ColumnLayout {
     }
 
     CatalogPage {
+        id: homeCatalog
         Layout.fillWidth: true
         visible: root.shelves.length > 0 || root.tracks.length > 0
         shelves: root.shelves
         tracks: root.tracks
         gutter: root.gutter
+        scrollY: root.scrollY
+        viewportHeight: root.viewportHeight
+        yOffset: homeCatalog.y
         onItemActivated: (path) => root.itemActivated(path)
         onPlayRequested: (payload) => root.playRequested(payload)
         onPlayTrackListRequested: (tracks, startIndex) => root.playTrackListRequested(tracks, startIndex)

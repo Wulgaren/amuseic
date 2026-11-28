@@ -8,6 +8,9 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property int gutter: 25
+    property real scrollY: 0
+    property real viewportHeight: 0
+    property real yOffset: 0
     signal itemActivated(string routePath)
     signal playRequested(var payload)
     signal playTrackListRequested(var tracks, int startIndex)
@@ -18,10 +21,25 @@ ColumnLayout {
 
     Repeater {
         model: root.shelves
-        delegate: Loader {
+        delegate: Item {
+            id: shelfSlot
             required property var modelData
             Layout.fillWidth: true
-            sourceComponent: {
+            Layout.preferredHeight: shelfLoader.item ? Math.max(1, shelfLoader.item.implicitHeight) : 260
+            readonly property bool inRenderWindow: {
+                if (root.viewportHeight <= 0 || height <= 0) return true
+                const top = root.yOffset + y
+                const bot = top + height
+                const pad = Math.max(360, root.viewportHeight * 0.5)
+                return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
+            }
+
+            Loader {
+                id: shelfLoader
+                anchors.left: parent.left
+                anchors.right: parent.right
+                visible: shelfSlot.inRenderWindow
+                sourceComponent: {
                 const k = modelData.kind || "lockup"
                 if (k === "hero") return heroComp
                 if (k === "powerswoosh") return powerswooshComp
@@ -193,6 +211,7 @@ ColumnLayout {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -1436,6 +1436,8 @@ ApplicationWindow {
                         shelves: visible ? root.parsedShelves : []
                         tracks: visible ? root.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
+                        scrollY: pageFlickable.contentY
+                        viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSignInRequested: authModal.open()
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)
@@ -1451,6 +1453,8 @@ ApplicationWindow {
                         shelves: visible ? root.parsedShelves : []
                         tracks: visible ? root.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
+                        scrollY: pageFlickable.contentY
+                        viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)
                         onPlayTrackListRequested: (tracks, startIndex) => playerBridge.play_tracks_json(JSON.stringify(tracks), startIndex, false, "")
@@ -1466,8 +1470,8 @@ ApplicationWindow {
                         loading: pageModel.loading
                         isAuthenticated: authBridge.is_authenticated
                         hasActiveQuery: Router.currentPath.startsWith("/search?term=")
-                        shelves: !pageModel.loading ? root.parsedShelves : []
-                        tracks: !pageModel.loading ? root.parsedTracks : []
+                        shelves: (visible && !pageModel.loading) ? root.parsedShelves : []
+                        tracks: (visible && !pageModel.loading) ? root.parsedTracks : []
                         suggestions: root.parsedSuggestions
                         gutter: Theme.bodyGutterFor(root.width)
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
@@ -1553,6 +1557,8 @@ ApplicationWindow {
                         isPlaying: playerBridge.is_playing
                         isArtist: pageModel.route_kind === "artist"
                         gutter: Theme.bodyGutterFor(root.width)
+                        scrollY: pageFlickable.contentY
+                        viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                         onPlayRequested: (payload, shuffled) => {
@@ -1595,6 +1601,8 @@ ApplicationWindow {
                         shelves: visible ? root.parsedShelves : []
                         tracks: visible ? root.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
+                        scrollY: pageFlickable.contentY
+                        viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSignInRequested: authModal.open()
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)
