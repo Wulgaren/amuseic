@@ -1206,18 +1206,15 @@ public:
 
         m_srcRhiTex = nullptr;
         m_srcTexSize = QSize();
+        m_srcDynTex = nullptr;
         if (provider) {
             if (QSGTexture *sgTex = provider->texture()) {
-                QRhiTexture *tex = sgTex->rhiTexture();
-                if (!tex) {
-                    if (auto *dynTex = qobject_cast<QSGDynamicTexture *>(sgTex)) {
-                        dynTex->updateTexture();
-                        tex = sgTex->rhiTexture();
+                m_srcDynTex = qobject_cast<QSGDynamicTexture *>(sgTex);
+                if (QRhiTexture *tex = sgTex->rhiTexture()) {
+                    if (!sgTex->textureSize().isEmpty()) {
+                        m_srcRhiTex = tex;
+                        m_srcTexSize = sgTex->textureSize();
                     }
-                }
-                if (tex && !sgTex->textureSize().isEmpty()) {
-                    m_srcRhiTex = tex;
-                    m_srcTexSize = sgTex->textureSize();
                 }
             }
         }
@@ -1228,6 +1225,18 @@ public:
         if (!m_rhi || !outRt || !m_downPipeline || !m_upPipeline) {
             return;
         }
+        if (m_srcDynTex) {
+            if (m_srcDynTex->updateTexture()) {
+                ++m_srcGeneration;
+            }
+            if (QRhiTexture *tex = m_srcDynTex->rhiTexture()) {
+                if (!m_srcDynTex->textureSize().isEmpty()) {
+                    m_srcRhiTex = tex;
+                    m_srcTexSize = m_srcDynTex->textureSize();
+                }
+            }
+        }
+
         const QSize outSize = outRt->pixelSize();
         if (outSize.isEmpty() || !m_srcRhiTex) {
             if (!m_hasValidFrame) {
@@ -1348,6 +1357,7 @@ private:
             QObject::disconnect(m_providerConn);
         }
         m_connectedProvider = nullptr;
+        m_srcDynTex = nullptr;
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         for (int i = 0; i < kMaxLevels; ++i) {
@@ -1552,6 +1562,7 @@ private:
 
     QPointer<QSGTextureProvider> m_connectedProvider;
     QMetaObject::Connection m_providerConn;
+    QPointer<QSGDynamicTexture> m_srcDynTex;
     QRhiTexture *m_srcRhiTex = nullptr;
     QRhiTexture *m_boundSrcTex = nullptr;
     QSize m_srcTexSize;
