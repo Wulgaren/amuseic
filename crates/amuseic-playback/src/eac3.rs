@@ -375,9 +375,9 @@ impl Eac3Decoder {
                 "missing AC-3/E-AC-3 syncword 0x0B77".into(),
             ));
         }
-        let bsid = (frame[5] >> 3) & 0x1F;
         #[cfg(target_os = "macos")]
         {
+            let bsid = (frame[5] >> 3) & 0x1F;
             let is_eac3 = bsid > 10;
             let fscod = (frame[4] >> 6) & 0x03;
             let sample_rate = if is_eac3 && fscod == 3 {

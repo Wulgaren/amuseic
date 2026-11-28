@@ -249,7 +249,7 @@ async fn controller_plays_emits_activity_and_manages_playback() {
                             .unwrap_or(0);
                         if body.len() >= cl {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
-                                if let Some(et) = v.get("event_type").and_then(|x| x.as_u64()) {
+                                if let Some(et) = v.pointer("/data/0/event-type").and_then(|x| x.as_u64()) {
                                     ev_clone.lock().unwrap().push(et as u8);
                                     hc_clone.fetch_add(1, Ordering::SeqCst);
                                 }
@@ -374,7 +374,7 @@ async fn controller_resume_from_paused_emits_play_start_and_subsequent_play_end(
                             .unwrap_or(0);
                         if body.len() >= cl {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
-                                if let Some(et) = v.get("event_type").and_then(|x| x.as_u64()) {
+                                if let Some(et) = v.pointer("/data/0/event-type").and_then(|x| x.as_u64()) {
                                     ev_clone.lock().unwrap().push(et as u8);
                                 }
                             }
@@ -514,7 +514,7 @@ async fn play_media_items_emits_manually_selected_end_reason_5() {
                             .unwrap_or(0);
                         if body.len() >= cl {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
-                                if v.get("event_type").and_then(|x| x.as_u64()) == Some(0) {
+                                if v.pointer("/data/0/event-type").and_then(|x| x.as_u64()) == Some(0) {
                                     if let Some(er) = v
                                         .pointer("/data/0/end-reason-type")
                                         .and_then(|x| x.as_u64())
@@ -659,7 +659,7 @@ async fn seek_ms_emits_scrub_begin_and_updates_start_position() {
                             .unwrap_or(0);
                         if body.len() >= cl {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
-                                if let Some(et) = v.get("event_type").and_then(|x| x.as_u64()) {
+                                if let Some(et) = v.pointer("/data/0/event-type").and_then(|x| x.as_u64()) {
                                     let er = v
                                         .pointer("/data/0/end-reason-type")
                                         .and_then(|x| x.as_u64());
