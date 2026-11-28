@@ -448,13 +448,37 @@ void amuseic_configure_macos_windows() {
         if (!nsWin) {
             continue;
         }
-        const bool isMiniPlayer = (win->title() == QStringLiteral("Amuseic MiniPlayer"))
-            || ((win->flags() & Qt::WindowStaysOnTopHint) && (win->flags() & Qt::FramelessWindowHint));
-        if (isMiniPlayer) {
+        const bool isAudioMiniPlayer = (win->title() == QStringLiteral("Amuseic MiniPlayer"));
+        const bool isFloatingFrameless = !isAudioMiniPlayer
+            && (win->flags() & Qt::WindowStaysOnTopHint)
+            && (win->flags() & Qt::FramelessWindowHint);
+        if (isAudioMiniPlayer) {
             amuseic_apply_miniplayer_vibrancy(nsWin, view);
             continue;
         }
+        if (isFloatingFrameless) {
+            nsWin.opaque = NO;
+            nsWin.backgroundColor = [NSColor clearColor];
+            nsWin.hasShadow = YES;
+            nsWin.level = NSFloatingWindowLevel;
+            nsWin.movableByWindowBackground = NO;
+            nsWin.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllSpaces
+                                      | NSWindowCollectionBehaviorFullScreenAuxiliary;
+            view.wantsLayer = YES;
+            if (view.layer) {
+                view.layer.opaque = NO;
+                view.layer.backgroundColor = [[NSColor clearColor] CGColor];
+                view.layer.cornerRadius = 16.0;
+                view.layer.masksToBounds = YES;
+            }
+            continue;
+        }
 
+        nsWin.opaque = YES;
+        nsWin.level = NSNormalWindowLevel;
+        if (view.layer) {
+            view.layer.cornerRadius = 0.0;
+        }
         nsWin.styleMask |= NSWindowStyleMaskFullSizeContentView;
         nsWin.titlebarAppearsTransparent = YES;
         nsWin.titleVisibility = NSWindowTitleHidden;

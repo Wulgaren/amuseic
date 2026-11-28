@@ -2173,6 +2173,7 @@ ApplicationWindow {
         VideoPlayer {
             id: videoPlayer
             playerBridge: playerBridge
+            appBridge: bridge
         }
 
         Binding {
