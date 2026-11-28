@@ -1,0 +1,159 @@
+name: Setup Build Environment
+description: Install OS dependencies, Rust toolchain, Cargo cache, and optional Qt 6 environment
+
+inputs:
+  qt:
+    description: Whether to install Qt and GUI/multimedia system dependencies
+    required: false
+    default: 'true'
+  qt-version:
+    description: Qt version to install on Linux and Windows via aqtinstall
+    required: false
+    default: '6.12.0'
+  cache-prefix:
+    description: Prefix for Cargo cache key
+    required: false
+    default: 'ci'
+  cache-read-only:
+    description: Avoid saving new Cargo or Qt caches (for pull requests)
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Install Linux dependencies (minimal)
+      if: runner.os == 'Linux' && inputs.qt != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          pkg-config \
+          libasound2-dev \
+          libdbus-1-dev \
+          libsecret-1-dev
+
+    - name: Install Linux dependencies (desktop)
+      if: runner.os == 'Linux' && inputs.qt == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential \
+          pkg-config \
+          libasound2-dev \
+          libdbus-1-dev \
+          libsecret-1-dev \
+          libgtk-3-dev \
+          libwebkit2gtk-4.1-dev \
+          libgl1-mesa-dev \
+          libxkbcommon-dev \
+          libvulkan-dev \
+          libxcb-cursor0 \
+          libxcb-xinerama0
+
+    - name: Setup MSVC environment
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Cache Cargo artifacts
+      uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.cache-prefix }}-${{ runner.os }}-${{ runner.arch }}-qt-${{ inputs.qt == 'true' && inputs.qt-version || 'none' }}
+        save-if: ${{ inputs.cache-read-only != 'true' }}
+
+    - name: Install Qt (macOS Homebrew)
+      if: inputs.qt == 'true' && runner.os == 'macOS'
+      shell: bash
+      run: |
+        brew update
+        brew install qt
+        QT_DIR="$(brew --prefix qt)"
+        echo "Using Qt at: ${QT_DIR}"
+        "${QT_DIR}/bin/qmake6" --version
+        echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
+        echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
+        echo "QMAKE=${QT_DIR}/bin/qmake6" >> "${GITHUB_ENV}"
+        echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
+        echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
+
+    - name: Resolve aqtinstall target
+      if: inputs.qt == 'true' && runner.os != 'macOS'
+      id: qt-target
+      shell: bash
+      run: |
+        if [[ "${{ runner.os }}" == "Linux" ]]; then
+          echo "host=linux" >> "${GITHUB_OUTPUT}"
+          echo "arch=linux_gcc_64" >> "${GITHUB_OUTPUT}"
+        elif [[ "${{ runner.os }}" == "Windows" ]]; then
+          echo "host=windows" >> "${GITHUB_OUTPUT}"
+          echo "arch=win64_msvc2022_64" >> "${GITHUB_OUTPUT}"
+        else
+          echo "Unsupported OS: ${{ runner.os }}" >&2
+          exit 1
+        fi
+
+    - name: Cache Qt ${{ inputs.qt-version }}
+      if: inputs.qt == 'true' && runner.os != 'macOS'
+      id: cache-qt
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/Qt
+        key: qt-${{ runner.os }}-${{ steps.qt-target.outputs.arch }}-${{ inputs.qt-version }}-qtmultimedia-qtshadertools
+        lookup-only: ${{ inputs.cache-read-only == 'true' }}
+
+    - name: Setup Python for aqtinstall
+      if: inputs.qt == 'true' && runner.os != 'macOS' && steps.cache-qt.outputs.cache-hit != 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install Qt ${{ inputs.qt-version }} via aqtinstall
+      if: inputs.qt == 'true' && runner.os != 'macOS' && steps.cache-qt.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@master"
+        python -m aqt install-qt "${{ steps.qt-target.outputs.host }}" desktop "${{ inputs.qt-version }}" "${{ steps.qt-target.outputs.arch }}" \
+          -m qtmultimedia qtshadertools \
+          --outputdir "${RUNNER_TEMP}/Qt"
+
+    - name: Configure Qt environment (Linux)
+      if: inputs.qt == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        QMAKE_FOUND="$(find "${RUNNER_TEMP}/Qt/${{ inputs.qt-version }}" -maxdepth 3 -type f -name qmake 2>/dev/null | head -n 1)"
+        QT_DIR="$(cd "$(dirname "${QMAKE_FOUND}")/.." && pwd)"
+        echo "Using Qt at: ${QT_DIR}"
+        "${QT_DIR}/bin/qmake" --version
+        echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
+        echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
+        echo "QT_PLUGIN_PATH=${QT_DIR}/plugins" >> "${GITHUB_ENV}"
+        echo "QML2_IMPORT_PATH=${QT_DIR}/qml" >> "${GITHUB_ENV}"
+        echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
+        echo "QMAKE=${QT_DIR}/bin/qmake" >> "${GITHUB_ENV}"
+        echo "QSB_PATH=${QT_DIR}/bin/qsb" >> "${GITHUB_ENV}"
+        echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
+
+    - name: Configure Qt environment (Windows)
+      if: inputs.qt == 'true' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $qtBase = Join-Path $env:RUNNER_TEMP "Qt\${{ inputs.qt-version }}"
+        $found = Get-ChildItem -Path $qtBase -Recurse -Depth 3 -Filter "qmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $found) {
+          throw "Could not locate Qt qmake.exe under $qtBase"
+        }
+        $qtDir = Split-Path -Parent (Split-Path -Parent $found.FullName)
+        Write-Host "Using Qt at: $qtDir"
+        & "$qtDir\bin\qmake.exe" --version
+        "QT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QT_ROOT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QT_PLUGIN_PATH=$qtDir\plugins" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QML2_IMPORT_PATH=$qtDir\qml" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QMAKE=$qtDir\bin\qmake.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QSB_PATH=$qtDir\bin\qsb.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8

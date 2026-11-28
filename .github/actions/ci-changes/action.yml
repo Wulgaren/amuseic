@@ -1,0 +1,39 @@
+name: Select CI checks
+description: Apply shared path classification rules to determine which CI jobs to run
+
+outputs:
+  test:
+    description: Run workspace unit tests
+    value: ${{ steps.paths.outputs.test }}
+  macos:
+    description: Build macOS desktop app
+    value: ${{ steps.paths.outputs.macos }}
+  linux:
+    description: Build Linux desktop app
+    value: ${{ steps.paths.outputs.linux }}
+  windows:
+    description: Build Windows desktop app
+    value: ${{ steps.paths.outputs.windows }}
+  any_build:
+    description: Whether at least one desktop build is selected
+    value: ${{ steps.paths.outputs.any_build }}
+  build_matrix:
+    description: JSON matrix array for enabled desktop build targets
+    value: ${{ steps.paths.outputs.build_matrix }}
+
+runs:
+  using: composite
+  steps:
+    - name: Select platforms
+      id: paths
+      shell: bash
+      env:
+        DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        DIFF_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        if [[ "$EVENT_NAME" == 'pull_request' && -n "$DIFF_BASE" ]]; then
+          DIFF_BASE="$(git merge-base "$DIFF_BASE" "$DIFF_HEAD" 2>/dev/null || true)"
+          export DIFF_BASE
+        fi
+        python3 .github/scripts/ci_paths.py

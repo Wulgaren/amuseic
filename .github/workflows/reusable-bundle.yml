@@ -1,0 +1,84 @@
+name: Reusable Desktop Bundle
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: Target platform (macos-arm64, linux-x86_64, windows-x64)
+        required: true
+        type: string
+      artifact-name:
+        description: Uploaded artifact name
+        required: true
+        type: string
+      cache-prefix:
+        description: Cache key prefix (e.g. release, nightly)
+        required: false
+        default: release
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  QT_VERSION: "6.12.0"
+
+jobs:
+  bundle:
+    name: ${{ inputs.platform }}
+    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","linux-x86_64":"ubuntu-26.04","windows-x64":"windows-latest"}')[inputs.platform] }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-env
+        with:
+          qt: "true"
+          qt-version: ${{ env.QT_VERSION }}
+          cache-prefix: ${{ inputs.cache-prefix }}
+          cache-read-only: "false"
+
+      - name: Bundle macOS app
+        if: inputs.platform == 'macos-arm64'
+        run: |
+          bash scripts/bundle-macos.sh release
+          ditto -c -k --sequesterRsrc --keepParent target/Amuseic.app target/Amuseic-macos-arm64.zip
+
+      - name: Bundle Linux archive
+        if: inputs.platform == 'linux-x86_64'
+        run: bash scripts/bundle-linux.sh release
+
+      - name: Bundle Windows portable zip
+        if: inputs.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          .\scripts\bundle-windows.ps1 -Profile release
+          Move-Item -Force target\Amuseic-windows.zip target\Amuseic-windows-x64.zip
+
+      - name: Upload macOS artifact
+        if: inputs.platform == 'macos-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: target/Amuseic-macos-arm64.zip
+          if-no-files-found: error
+
+      - name: Upload Linux artifact
+        if: inputs.platform == 'linux-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: target/Amuseic-linux-*.tar.gz
+          if-no-files-found: error
+
+      - name: Upload Windows artifact
+        if: inputs.platform == 'windows-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: target/Amuseic-windows-x64.zip
+          if-no-files-found: error

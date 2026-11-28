@@ -4,10 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -16,27 +20,64 @@ env:
   QT_VERSION: "6.12.0"
 
 jobs:
+  changes:
+    name: Select checks and repository checks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      test: ${{ steps.paths.outputs.test }}
+      macos: ${{ steps.paths.outputs.macos }}
+      linux: ${{ steps.paths.outputs.linux }}
+      windows: ${{ steps.paths.outputs.windows }}
+      any_build: ${{ steps.paths.outputs.any_build }}
+      build_matrix: ${{ steps.paths.outputs.build_matrix }}
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select platform checks
+        id: paths
+        uses: ./.github/actions/ci-changes
+
+      - name: Check scripts and CI rules
+        run: |
+          bash -n scripts/bundle-linux.sh scripts/bundle-macos.sh
+          python3 -m unittest discover -s .github/tests
+
+      - name: Validate Cargo.toml workspace version
+        shell: python3 {0}
+        run: |
+          import re
+          from pathlib import Path
+
+          toml_text = Path("Cargo.toml").read_text(encoding="utf-8")
+          m = re.search(
+              r'(?ms)^\[workspace\.package\].*?^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"',
+              toml_text,
+          )
+          if not m:
+              raise SystemExit("Could not find valid semver [workspace.package] version in Cargo.toml")
+          print(f"Workspace version: {m.group(1)}")
+
   test:
     name: Unit Tests (Linux)
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config \
-            libasound2-dev \
-            libdbus-1-dev \
-            libsecret-1-dev
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-env
+        with:
+          qt: "false"
+          cache-prefix: ci-test
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run workspace unit tests
         run: |
@@ -48,132 +89,26 @@ jobs:
             -p amuseic-playback
 
   build:
-    name: Build (${{ matrix.name }})
+    name: Desktop (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.any_build == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS arm64
-            os: xcode-27
-          - name: Linux x86_64
-            os: ubuntu-26.04
-            qt_host: linux
-            qt_arch: linux_gcc_64
-          - name: Windows x64
-            os: windows-latest
-            qt_host: windows
-            qt_arch: win64_msvc2022_64
-
+        include: ${{ fromJSON(needs.changes.outputs.build_matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libasound2-dev \
-            libdbus-1-dev \
-            libsecret-1-dev \
-            libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
-            libgl1-mesa-dev \
-            libxkbcommon-dev \
-            libvulkan-dev \
-            libxcb-cursor0 \
-            libxcb-xinerama0
-
-      - name: Setup MSVC environment
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-env
         with:
-          key: ${{ matrix.name }}-qt-${{ env.QT_VERSION }}
-
-      - name: Install Qt (macOS Homebrew)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          brew update
-          brew install qt
-          QT_DIR="$(brew --prefix qt)"
-          echo "Using Qt at: ${QT_DIR}"
-          "${QT_DIR}/bin/qmake6" --version
-          echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-          echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-          echo "QMAKE=${QT_DIR}/bin/qmake6" >> "${GITHUB_ENV}"
-          echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
-          echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
-
-      - name: Cache Qt ${{ env.QT_VERSION }}
-        if: runner.os != 'macOS'
-        id: cache-qt
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/Qt
-          key: qt-${{ runner.os }}-${{ matrix.qt_arch }}-${{ env.QT_VERSION }}-qtmultimedia-qtshadertools
-
-      - name: Setup Python for aqtinstall
-        if: runner.os != 'macOS' && steps.cache-qt.outputs.cache-hit != 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install Qt ${{ env.QT_VERSION }} via aqtinstall (master)
-        if: runner.os != 'macOS' && steps.cache-qt.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@master"
-          python -m aqt install-qt "${{ matrix.qt_host }}" desktop "${{ env.QT_VERSION }}" "${{ matrix.qt_arch }}" \
-            -m qtmultimedia qtshadertools \
-            --outputdir "${RUNNER_TEMP}/Qt"
-
-      - name: Configure Qt environment (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          QMAKE_FOUND="$(find "${RUNNER_TEMP}/Qt/${QT_VERSION}" -maxdepth 3 -type f -name qmake 2>/dev/null | head -n 1)"
-          QT_DIR="$(cd "$(dirname "${QMAKE_FOUND}")/.." && pwd)"
-          echo "Using Qt at: ${QT_DIR}"
-          "${QT_DIR}/bin/qmake" --version
-          echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-          echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-          echo "QT_PLUGIN_PATH=${QT_DIR}/plugins" >> "${GITHUB_ENV}"
-          echo "QML2_IMPORT_PATH=${QT_DIR}/qml" >> "${GITHUB_ENV}"
-          echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
-          echo "QMAKE=${QT_DIR}/bin/qmake" >> "${GITHUB_ENV}"
-          echo "QSB_PATH=${QT_DIR}/bin/qsb" >> "${GITHUB_ENV}"
-          echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
-
-      - name: Configure Qt environment (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $qtBase = Join-Path $env:RUNNER_TEMP "Qt\$($env:QT_VERSION)"
-          $found = Get-ChildItem -Path $qtBase -Recurse -Depth 3 -Filter "qmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $found) {
-            throw "Could not locate Qt qmake.exe under $qtBase"
-          }
-          $qtDir = Split-Path -Parent (Split-Path -Parent $found.FullName)
-          Write-Host "Using Qt at: $qtDir"
-          & "$qtDir\bin\qmake.exe" --version
-          "QT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QT_ROOT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QT_PLUGIN_PATH=$qtDir\plugins" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QML2_IMPORT_PATH=$qtDir\qml" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QMAKE=$qtDir\bin\qmake.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QSB_PATH=$qtDir\bin\qsb.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          qt: "true"
+          qt-version: ${{ env.QT_VERSION }}
+          cache-prefix: ci-build
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Build amuseic-app and amuseic-auth-helper
         run: cargo build --release -p amuseic-app -p amuseic-auth-helper
