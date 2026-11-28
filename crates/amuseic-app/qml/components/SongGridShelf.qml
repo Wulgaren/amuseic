@@ -270,19 +270,25 @@ ColumnLayout {
         }
         }
 
-        Rectangle {
+        Item {
+            id: songGridLeftPaddle
             anchors.left: parent.left
             anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.navigationBorderColor
+            height: 52
             opacity: (songGridHover.hovered && !songGridList.atXBeginning) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: songGridList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: songGridLeftPaddleMouse.pressed
+                active: songGridLeftPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -292,28 +298,35 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: 90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: songGridLeftPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(-Math.max(330, songGridList.width * 0.72))
             }
         }
 
-        Rectangle {
+        Item {
+            id: songGridRightPaddle
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.navigationBorderColor
+            height: 52
             opacity: (songGridHover.hovered && !songGridList.atXEnd) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: songGridList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: songGridRightPaddleMouse.pressed
+                active: songGridRightPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -323,10 +336,11 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: -90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: songGridRightPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(Math.max(330, songGridList.width * 0.72))
             }

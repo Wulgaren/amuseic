@@ -311,19 +311,25 @@ ColumnLayout {
             }
         }
 
-        Rectangle {
+        Item {
+            id: topGridLeftPaddle
             anchors.left: parent.left
             anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (topGridHover.hovered && !topGridList.atXBeginning) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: topGridList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: topGridLeftPaddleMouse.pressed
+                active: topGridLeftPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -333,28 +339,35 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: 90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: topGridLeftPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(-Math.max(360, topGridList.width * 0.72))
             }
         }
 
-        Rectangle {
+        Item {
+            id: topGridRightPaddle
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (topGridHover.hovered && !topGridList.atXEnd) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: topGridList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: topGridRightPaddleMouse.pressed
+                active: topGridRightPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -364,10 +377,11 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: -90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: topGridRightPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(Math.max(360, topGridList.width * 0.72))
             }

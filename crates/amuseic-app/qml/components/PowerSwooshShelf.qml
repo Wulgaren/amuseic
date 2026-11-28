@@ -474,21 +474,26 @@ ColumnLayout {
                         Behavior on opacity { NumberAnimation { duration: 120 } }
                     }
 
-                    Rectangle {
+                    Item {
+                        id: swooshPlayBtn
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.rightMargin: 10
                         anchors.bottomMargin: Math.max(76, cardRoot.chinH + 10)
                         width: 34
                         height: 34
-                        radius: 17
-                        color: playBtnMouse.containsMouse ? Theme.systemRed : "#b81c1c1e"
-                        border.width: 1
-                        border.color: "#28ffffff"
                         opacity: cardRoot.isHovered ? 1.0 : 0.0
                         visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: 120 } }
-                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        FrostedPillBackdrop {
+                            anchors.fill: parent
+                            sourceItem: cardRoot.isTall ? tallContent : squareContent
+                            radius: 17
+                            variant: "darkPlatter"
+                            hovered: playBtnMouse.containsMouse
+                            active: swooshPlayBtn.visible
+                        }
 
                         SvgIcon {
                             anchors.centerIn: parent
@@ -509,21 +514,25 @@ ColumnLayout {
                         }
                     }
 
-                    Rectangle {
+                    Item {
                         id: moreBtn
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 10
                         width: 30
                         height: 30
-                        radius: 15
-                        color: moreBtnMouse.containsMouse ? Theme.systemRed : "#b81c1c1e"
-                        border.width: 1
-                        border.color: "#28ffffff"
                         opacity: cardRoot.isHovered ? 1.0 : 0.0
                         visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: 120 } }
-                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        FrostedPillBackdrop {
+                            anchors.fill: parent
+                            sourceItem: cardRoot.isTall ? tallContent : squareContent
+                            radius: 15
+                            variant: "darkPlatter"
+                            hovered: moreBtnMouse.containsMouse
+                            active: moreBtn.visible
+                        }
 
                         SvgIcon {
                             anchors.centerIn: parent
@@ -557,19 +566,25 @@ ColumnLayout {
             }
         }
 
-        Rectangle {
+        Item {
+            id: swooshLeftPaddle
             anchors.left: parent.left
             anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: leftPaddleMouse.containsMouse ? Theme.playerBackground : Theme.glassMaterialBackground
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (swooshHover.hovered && !swooshList.atXBeginning) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 120 } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: swooshList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: leftPaddleMouse.pressed
+                active: swooshLeftPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -590,19 +605,25 @@ ColumnLayout {
             }
         }
 
-        Rectangle {
+        Item {
+            id: swooshRightPaddle
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: 28
-            height: 48
-            radius: 14
-            color: rightPaddleMouse.containsMouse ? Theme.playerBackground : Theme.glassMaterialBackground
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (swooshHover.hovered && !swooshList.atXEnd) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 120 } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: swooshList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: rightPaddleMouse.pressed
+                active: swooshRightPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent

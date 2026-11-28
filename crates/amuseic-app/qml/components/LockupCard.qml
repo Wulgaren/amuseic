@@ -61,6 +61,7 @@ Item {
             height: root.artHeight
 
             ArtworkImage {
+                id: cardArt
                 anchors.fill: parent
                 sourceUrl: root.itemData.artwork_url || ""
                 circular: root.isArtist
@@ -78,15 +79,13 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
             }
 
-            Rectangle {
+            Item {
                 id: playBtn
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 8
                 width: 32
                 height: 32
-                radius: 16
-                color: playBtnMouse.containsMouse ? Theme.systemRed : "#cc000000"
                 opacity: (parent.artHovered && !root.isArtist) ? 1.0 : 0.0
                 visible: opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
@@ -95,7 +94,15 @@ Item {
                     enabled: !Theme.reducedMotion
                     SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                 }
-                Behavior on color { ColorAnimation { duration: 100 } }
+
+                FrostedPillBackdrop {
+                    anchors.fill: parent
+                    sourceItem: cardArt
+                    radius: 16
+                    variant: "darkPlatter"
+                    hovered: playBtnMouse.containsMouse
+                    active: playBtn.visible
+                }
 
                 SvgIcon {
                     anchors.centerIn: parent
@@ -116,19 +123,25 @@ Item {
                 }
             }
 
-            Rectangle {
+            Item {
                 id: moreBtn
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 8
                 width: 32
                 height: 32
-                radius: 16
-                color: moreBtnMouse.containsMouse ? Theme.systemRed : "#cc000000"
                 opacity: parent.artHovered ? 1.0 : 0.0
                 visible: opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
-                Behavior on color { ColorAnimation { duration: 100 } }
+
+                FrostedPillBackdrop {
+                    anchors.fill: parent
+                    sourceItem: cardArt
+                    radius: 16
+                    variant: "darkPlatter"
+                    hovered: moreBtnMouse.containsMouse
+                    active: moreBtn.visible
+                }
 
                 SvgIcon {
                     anchors.centerIn: parent

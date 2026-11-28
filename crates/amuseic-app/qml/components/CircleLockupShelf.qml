@@ -134,6 +134,7 @@ ColumnLayout {
                         height: cell.cardW
 
                         ArtworkImage {
+                            id: circleArt
                             anchors.fill: parent
                             circular: true
                             sourceUrl: cell.modelData.artwork_url || ""
@@ -146,16 +147,23 @@ ColumnLayout {
                             visible: cellMouse.containsMouse || moreMouse.containsMouse
                         }
 
-                        Rectangle {
+                        Item {
                             id: moreBtn
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             anchors.margins: 8
                             width: 28
                             height: 28
-                            radius: 14
-                            color: moreMouse.containsMouse ? Theme.systemRed : "#cc000000"
                             visible: cellMouse.containsMouse || moreMouse.containsMouse
+
+                            FrostedPillBackdrop {
+                                anchors.fill: parent
+                                sourceItem: circleArt
+                                radius: 14
+                                variant: "darkPlatter"
+                                hovered: moreMouse.containsMouse
+                                active: moreBtn.visible
+                            }
 
                             SvgIcon {
                                 anchors.centerIn: parent
@@ -204,20 +212,26 @@ ColumnLayout {
             }
         }
 
-        Rectangle {
+        Item {
+            id: circleLeftPaddle
             anchors.left: parent.left
             anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -20
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (circleHover.hovered && !circleList.atXBeginning) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: circleList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: circleLeftPaddleMouse.pressed
+                active: circleLeftPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -227,29 +241,36 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: 90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: circleLeftPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(-Math.max(360, circleList.width * 0.72))
             }
         }
 
-        Rectangle {
+        Item {
+            id: circleRightPaddle
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -20
             width: 28
-            height: 48
-            radius: 14
-            color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            height: 52
             opacity: (circleHover.hovered && !circleList.atXEnd) ? 1.0 : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            FrostedPillBackdrop {
+                anchors.fill: parent
+                sourceItem: circleList
+                radius: 14
+                variant: "thinMaterial"
+                pressed: circleRightPaddleMouse.pressed
+                active: circleRightPaddle.visible
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -259,10 +280,11 @@ ColumnLayout {
                 iconHeight: 8
                 rotation: -90
                 source: "qrc:/icons/chevron.svg"
-                iconColor: Theme.systemPrimary
+                iconColor: Theme.systemSecondary
             }
 
             MouseArea {
+                id: circleRightPaddleMouse
                 anchors.fill: parent
                 onClicked: parent.parent.smoothScrollBy(Math.max(360, circleList.width * 0.72))
             }

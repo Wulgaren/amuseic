@@ -286,15 +286,21 @@ ColumnLayout {
         }
     }
 
-    component CarouselPaddle: Rectangle {
+    component CarouselPaddle: Item {
+        id: paddleRoot
         property bool pointingRight: true
         signal clicked()
         width: 28
         height: 52
-        radius: 14
-        color: Theme.isDark ? "#bf28282c" : "#ebffffff"
-        border.width: 1
-        border.color: Theme.navigationBorderColor
+
+        FrostedPillBackdrop {
+            anchors.fill: parent
+            sourceItem: heroList
+            radius: 14
+            variant: "thinMaterial"
+            pressed: paddleMouse.pressed
+            active: paddleRoot.visible
+        }
 
         SvgIcon {
             anchors.centerIn: parent
@@ -304,10 +310,11 @@ ColumnLayout {
             iconHeight: 8
             rotation: parent.pointingRight ? -90 : 90
             source: "qrc:/icons/chevron.svg"
-            iconColor: Theme.systemPrimary
+            iconColor: Theme.systemSecondary
         }
 
         MouseArea {
+            id: paddleMouse
             anchors.fill: parent
             onClicked: parent.clicked()
         }
