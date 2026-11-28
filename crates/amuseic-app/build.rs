@@ -274,6 +274,9 @@ fn main() {
         if win_rc.exists() && win_ico.exists() {
             compile_windows_resources(&win_rc, &out_dir, &target_env);
         }
+    } else if target_os == "linux" {
+        println!("cargo::rustc-link-arg=-Wl,-u,cxx_qt_init_qml_module_com_amuseic_lyrics");
+        println!("cargo::rustc-link-arg=-Wl,-u,cxx_qt_init_crate_amuseic_lyrics");
     }
 
     let moc = find_qt_tool("moc", "MOC_PATH");

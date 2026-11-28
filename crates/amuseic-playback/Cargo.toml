@@ -35,4 +35,4 @@ cc = "1"
 ort = { version = "2.0.0-rc.15", features = ["half", "directml"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino"] }
+ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino", "lax-feature-matching"] }
