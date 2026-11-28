@@ -58,6 +58,14 @@ fn main() {
         bridge::init_sing_model(&model_path);
     }
 
+    // Disable Qt 6.8+ incremental QV4 garbage collector slicing unless explicitly configured,
+    // avoiding QV4::PersistentValueStorage corruption under rapid QML delegate churn on Qt 6.12.
+    if std::env::var_os("QV4_GC_TIMELIMIT").is_none() {
+        unsafe {
+            std::env::set_var("QV4_GC_TIMELIMIT", "0");
+        }
+    }
+
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
 

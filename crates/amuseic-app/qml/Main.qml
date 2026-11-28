@@ -1481,7 +1481,7 @@ ApplicationWindow {
                         hasActiveQuery: Router.currentPath.startsWith("/search?term=")
                         shelves: (visible && !pageModel.loading) ? root.parsedShelves : []
                         tracks: (visible && !pageModel.loading) ? root.parsedTracks : []
-                        suggestions: root.parsedSuggestions
+                        suggestions: visible ? root.parsedSuggestions : []
                         gutter: Theme.bodyGutterFor(root.width)
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSuggestionClicked: (term) => {

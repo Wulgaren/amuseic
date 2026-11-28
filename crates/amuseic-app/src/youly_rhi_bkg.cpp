@@ -4,6 +4,7 @@
 #include <QQmlNetworkAccessManagerFactory>
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QCache>
 #include <QDateTime>
 #include <QDir>
@@ -667,9 +668,11 @@ void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
 }
 
 YouLyRhiBkg::~YouLyRhiBkg() {
-    if (m_activeReply) {
-        m_activeReply->abort();
-        m_activeReply->deleteLater();
+    if (QPointer<QNetworkReply> r = m_activeReply) {
+        m_activeReply.clear();
+        r->disconnect(this);
+        r->abort();
+        if (r) r->deleteLater();
     }
 }
 
@@ -690,8 +693,8 @@ void YouLyRhiBkg::decodeArtworkAsync(const QByteArray &bytes, quint64 gen) {
         if (sized.format() != QImage::Format_RGBA8888) {
             sized = sized.convertToFormat(QImage::Format_RGBA8888);
         }
-        if (self) {
-            QMetaObject::invokeMethod(self.data(), [self, sized, gen]() {
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, sized, gen]() {
                 if (!self || self->m_loadGen != gen) return;
                 self->setArtworkImage(sized);
             }, Qt::QueuedConnection);
@@ -708,10 +711,11 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
     ++m_loadGen;
     const quint64 gen = m_loadGen;
 
-    if (m_activeReply) {
-        m_activeReply->abort();
-        m_activeReply->deleteLater();
-        m_activeReply = nullptr;
+    if (QPointer<QNetworkReply> r = m_activeReply) {
+        m_activeReply.clear();
+        r->disconnect(this);
+        r->abort();
+        if (r) r->deleteLater();
     }
 
     if (!url.isValid() || url.isEmpty()) {
@@ -732,8 +736,8 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
             if (sized.format() != QImage::Format_RGBA8888) {
                 sized = sized.convertToFormat(QImage::Format_RGBA8888);
             }
-            if (self) {
-                QMetaObject::invokeMethod(self.data(), [self, sized, gen]() {
+            if (QCoreApplication *app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [self, sized, gen]() {
                     if (!self || self->m_loadGen != gen) return;
                     self->setArtworkImage(sized);
                 }, Qt::QueuedConnection);
@@ -760,22 +764,25 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
     req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
     QNetworkReply *reply = nam->get(req);
     m_activeReply = reply;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, fetchUrl, gen]() {
-        if (m_activeReply == reply) {
-            m_activeReply = nullptr;
+    QPointer<YouLyRhiBkg> self(this);
+    QPointer<QNetworkReply> safeReply(reply);
+    connect(reply, &QNetworkReply::finished, this, [self, safeReply, fetchUrl, gen]() {
+        if (safeReply) safeReply->deleteLater();
+        if (!self || !safeReply) return;
+        if (self->m_activeReply == safeReply) {
+            self->m_activeReply = nullptr;
         }
-        if (m_loadGen == gen) {
-            if (reply->error() == QNetworkReply::NoError) {
-                const QByteArray bytes = reply->readAll();
+        if (self->m_loadGen == gen) {
+            if (safeReply->error() == QNetworkReply::NoError) {
+                const QByteArray bytes = safeReply->readAll();
                 if (!bytes.isEmpty()) {
-                    decodeArtworkAsync(bytes, gen);
+                    self->decodeArtworkAsync(bytes, gen);
                 }
             } else {
                 qWarning("YouLyRhiBkg: artwork fetch failed (%s): %s",
-                         qPrintable(fetchUrl.toString()), qPrintable(reply->errorString()));
+                         qPrintable(fetchUrl.toString()), qPrintable(safeReply->errorString()));
             }
         }
-        reply->deleteLater();
     });
 }
 
@@ -938,8 +945,8 @@ void RoundedArtworkItem::startLoad() {
                 QMutexLocker lock(&sharedArtworkCacheMutex());
                 sharedArtworkImageCache().insert(cacheKey, new QImage(img), static_cast<int>(img.sizeInBytes()));
             }
-            if (self) {
-                QMetaObject::invokeMethod(self.data(), [self, img, gen]() {
+            if (QCoreApplication *app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [self, img, gen]() {
                     if (!self || self->m_loadGen != gen) return;
                     if (!img.isNull()) {
                         self->m_image = img;
@@ -997,8 +1004,8 @@ void RoundedArtworkItem::decodeAsync(const QByteArray &bytes, const QString &cac
             QMutexLocker lock(&sharedArtworkCacheMutex());
             sharedArtworkImageCache().insert(cacheKey, new QImage(img), static_cast<int>(img.sizeInBytes()));
         }
-        if (self) {
-            QMetaObject::invokeMethod(self.data(), [self, img, gen]() {
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, img, gen]() {
                 if (!self || self->m_loadGen != gen) return;
                 if (!img.isNull()) {
                     self->m_image = img;
@@ -1717,7 +1724,10 @@ extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
 }
 
 extern "C" void amuseic_clear_image_cache() {
-    sharedArtworkImageCache().clear();
+    {
+        QMutexLocker lock(&sharedArtworkCacheMutex());
+        sharedArtworkImageCache().clear();
+    }
     QPixmapCache::clear();
     QString cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (cacheRoot.isEmpty()) {

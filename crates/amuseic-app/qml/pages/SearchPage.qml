@@ -296,7 +296,7 @@ ColumnLayout {
                         spacing: 2
 
                         Repeater {
-                            model: root.suggestions
+                            model: suggestionsPopup.visible ? root.suggestions : []
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool isObject: typeof modelData === "object" && modelData !== null
