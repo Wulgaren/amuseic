@@ -201,6 +201,7 @@ Item {
     }
 
     function scheduleViewportCheck() {
+        if (!root) return
         if ((root.effectiveVideoUrl.length === 0 && root.sourceUrl.length === 0) || !root._needsViewportTracking()) return
         if (!viewportCheckTimer.running) {
             viewportCheckTimer.start()
@@ -208,6 +209,7 @@ Item {
     }
 
     function updateViewportVisibility() {
+        if (!root) return
         if ((root.effectiveVideoUrl.length === 0 && root.sourceUrl.length === 0) || !root.visible || root.width <= 0 || root.height <= 0) {
             root.inViewport = false
             root.nearViewport = false

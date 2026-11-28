@@ -3874,19 +3874,36 @@ pub fn parse_recommendations_page(body: &Value) -> PageData {
             };
 
         let rec_kind = attr_str(rec, "kind");
+        let has_api_see_all = rec
+            .pointer("/relationships/see-all/data/0/href")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+            || rec
+                .pointer("/relationships/contents/next")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+
+        let mut see_all_route = shelf_see_all_route(rec);
+        if see_all_route.is_empty() {
+            if let Some(pres) = primary_res {
+                let p_route = lockup_from_value(pres).route_path;
+                if !p_route.is_empty() {
+                    see_all_route = p_route;
+                }
+            }
+        }
+        if see_all_route.is_empty()
+            && !ident.id.is_empty()
+            && (has_api_see_all || rec_kind == "recently-played")
+        {
+            see_all_route = format!("/recommendations/{}/see-all", ident.id);
+        }
+
         let show_chevron = if is_powerswoosh {
             false
         } else {
-            rec_kind == "recently-played"
-                || primary_res.is_some()
-                || final_title.starts_with("New Releases")
-                || rec.pointer("/attributes/link/url").is_some()
+            !see_all_route.is_empty() || final_title.starts_with("New Releases")
         };
-
-        let mut see_all_route = shelf_see_all_route(rec);
-        if see_all_route.is_empty() && show_chevron && !ident.id.is_empty() {
-            see_all_route = format!("/recommendations/{}/see-all", ident.id);
-        }
 
         shelves.push(ShelfSection {
             id: ident.id,
