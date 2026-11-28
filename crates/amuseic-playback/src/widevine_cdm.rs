@@ -302,6 +302,26 @@ impl WidevineCdmManager {
 }
 
 pub fn default_wvd_config_path() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(appdata).join("amuseic").join("device.wvd"));
+        }
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+            return Some(
+                PathBuf::from(profile)
+                    .join(".config")
+                    .join("amuseic")
+                    .join("device.wvd"),
+            );
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(xdg).join("amuseic").join("device.wvd"));
+        }
+    }
     std::env::var_os("HOME").map(|h| {
         PathBuf::from(h)
             .join(".config")

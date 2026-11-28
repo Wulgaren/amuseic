@@ -984,6 +984,28 @@ fn settings_file_path() -> Option<std::path::PathBuf> {
             );
         }
     }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            if !appdata.trim().is_empty() {
+                return Some(
+                    std::path::PathBuf::from(appdata)
+                        .join("amuseic")
+                        .join("settings.json"),
+                );
+            }
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            if !profile.trim().is_empty() {
+                return Some(
+                    std::path::PathBuf::from(profile)
+                        .join(".config")
+                        .join("amuseic")
+                        .join("settings.json"),
+                );
+            }
+        }
+    }
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
         if !xdg.trim().is_empty() {
             return Some(
@@ -2020,9 +2042,10 @@ fn normalize_catalog_type(kind: &str) -> String {
 }
 
 fn locate_auth_helper_bin() -> Option<PathBuf> {
+    let bin_name = format!("amuseic-auth-helper{}", std::env::consts::EXE_SUFFIX);
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let candidate = dir.join("amuseic-auth-helper");
+            let candidate = dir.join(&bin_name);
             if candidate.exists() {
                 return Some(candidate);
             }
@@ -2033,24 +2056,36 @@ fn locate_auth_helper_bin() -> Option<PathBuf> {
 
 fn run_auth_helper(auth_url: &str, dev_token: &str) -> Result<AuthHelperOutput, String> {
     let output = if let Some(bin) = locate_auth_helper_bin() {
-        Command::new(bin)
-            .args(["--url", auth_url, "--dev-token", dev_token])
-            .output()
+        let mut cmd = Command::new(bin);
+        cmd.args(["--url", auth_url, "--dev-token", dev_token]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.output()
             .map_err(|e| format!("Failed to spawn amuseic-auth-helper: {e}"))?
     } else {
-        Command::new("cargo")
-            .args([
-                "run",
-                "-q",
-                "-p",
-                "amuseic-auth-helper",
-                "--",
-                "--url",
-                auth_url,
-                "--dev-token",
-                dev_token,
-            ])
-            .output()
+        let mut cmd = Command::new("cargo");
+        cmd.args([
+            "run",
+            "-q",
+            "-p",
+            "amuseic-auth-helper",
+            "--",
+            "--url",
+            auth_url,
+            "--dev-token",
+            dev_token,
+        ]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.output()
             .map_err(|e| format!("Failed to run amuseic-auth-helper: {e}"))?
     };
 
@@ -4100,15 +4135,36 @@ const SING_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/rel
 const SING_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.mlmodelc.zip";
 
 fn sing_cache_dir() -> std::path::PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
     #[cfg(target_os = "macos")]
     {
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
         home.join("Library").join("Caches").join("amuseic")
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            if !local.is_empty() {
+                return std::path::PathBuf::from(local).join("amuseic");
+            }
+        }
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        home.join(".cache").join("amuseic")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
+            if !xdg.is_empty() {
+                return std::path::PathBuf::from(xdg).join("amuseic");
+            }
+        }
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
         home.join(".cache").join("amuseic")
     }
 }

@@ -3,46 +3,74 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn qmake_query(var: &str) -> Option<String> {
-    let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".to_string());
-    let out = Command::new(qmake).args(["-query", var]).output().ok()?;
-    if !out.status.success() {
-        return None;
+    let candidates: Vec<String> = match std::env::var("QMAKE") {
+        Ok(q) if !q.trim().is_empty() => vec![q],
+        _ => vec!["qmake6".to_string(), "qmake".to_string()],
+    };
+    for qmake in candidates {
+        let Ok(out) = Command::new(&qmake).args(["-query", var]).output() else {
+            continue;
+        };
+        if !out.status.success() {
+            continue;
+        }
+        let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !val.is_empty() {
+            return Some(val);
+        }
     }
-    let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if val.is_empty() { None } else { Some(val) }
+    None
+}
+
+fn host_tool_name(tool: &str) -> String {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    if suffix.is_empty() || tool.ends_with(suffix) {
+        tool.to_string()
+    } else {
+        format!("{tool}{suffix}")
+    }
 }
 
 fn find_qt_tool(tool: &str, env_override: &str) -> PathBuf {
     if let Ok(p) = std::env::var(env_override) {
-        return PathBuf::from(p);
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
     }
+    let tool_exe = host_tool_name(tool);
     for key in ["QT_HOST_BINS", "QT_HOST_LIBEXECS"] {
         if let Some(dir) = qmake_query(key) {
-            let candidate = Path::new(&dir).join(tool);
-            if candidate.exists() {
-                return candidate;
+            for name in [&tool_exe, tool] {
+                let candidate = Path::new(&dir).join(name);
+                if candidate.exists() {
+                    return candidate;
+                }
             }
         }
         if let Ok(dir) = std::env::var(key) {
-            let candidate = Path::new(&dir).join(tool);
-            if candidate.exists() {
-                return candidate;
+            for name in [&tool_exe, tool] {
+                let candidate = Path::new(&dir).join(name);
+                if candidate.exists() {
+                    return candidate;
+                }
             }
         }
     }
     if let Ok(qt_dir) = std::env::var("QT_DIR") {
-        for sub in [
-            format!("bin/{tool}"),
-            format!("libexec/{tool}"),
-            format!("share/qt/libexec/{tool}"),
-        ] {
-            let candidate = Path::new(&qt_dir).join(sub);
-            if candidate.exists() {
-                return candidate;
+        for name in [&tool_exe, tool] {
+            for sub in [
+                format!("bin/{name}"),
+                format!("libexec/{name}"),
+                format!("share/qt/libexec/{name}"),
+            ] {
+                let candidate = Path::new(&qt_dir).join(sub);
+                if candidate.exists() {
+                    return candidate;
+                }
             }
         }
     }
-    PathBuf::from(tool)
+    PathBuf::from(tool_exe)
 }
 
 fn find_qsb() -> PathBuf {
@@ -223,8 +251,10 @@ fn main() {
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
     println!("cargo::rerun-if-changed=src/macos_window.h");
     println!("cargo::rerun-if-changed=src/macos_window.mm");
+    println!("cargo::rerun-if-changed=src/platform_window.cpp");
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let info_plist_path = workspace_dir
         .join("bundle")
         .join("macos")
@@ -276,14 +306,20 @@ fn main() {
 
     builder = unsafe {
         builder.cc_builder(move |cc| {
-            cc.cpp(true)
-                .flag_if_supported("-std=c++17")
-                .file("src/youly_rhi_bkg.cpp")
+            cc.cpp(true);
+            if target_env == "msvc" {
+                cc.flag("/std:c++17").flag("/Zc:__cplusplus");
+            } else {
+                cc.flag_if_supported("-std=c++17");
+            }
+            cc.file("src/youly_rhi_bkg.cpp")
                 .file(&moc_out)
                 .include("src")
                 .includes(&private_includes);
             if target_os == "macos" {
                 cc.file("src/macos_window.mm");
+            } else {
+                cc.file("src/platform_window.cpp");
             }
         })
     };

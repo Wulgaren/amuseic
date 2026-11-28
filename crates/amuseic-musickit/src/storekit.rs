@@ -224,13 +224,38 @@ impl KeychainWithFallbackStore {
         true
     }
 
-    pub fn new(service: impl Into<String>) -> Self {
+    fn default_config_dir() -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(appdata) = std::env::var_os("APPDATA") {
+                if !appdata.is_empty() {
+                    return PathBuf::from(appdata).join("amuseic");
+                }
+            }
+            if let Some(profile) = std::env::var_os("USERPROFILE") {
+                if !profile.is_empty() {
+                    return PathBuf::from(profile).join(".config").join("amuseic");
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+                if !xdg.is_empty() {
+                    return PathBuf::from(xdg).join("amuseic");
+                }
+            }
+        }
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
+        home.join(".config").join("amuseic")
+    }
+
+    pub fn new(service: impl Into<String>) -> Self {
         Self {
             service: service.into(),
-            fallback_path: home.join(".config").join("amuseic").join("credentials.enc"),
+            fallback_path: Self::default_config_dir().join("credentials.enc"),
             io_lock: Mutex::new(()),
             keychain_enabled: None,
             keychain: Arc::new(SystemKeychainBackend),
@@ -238,7 +263,9 @@ impl KeychainWithFallbackStore {
     }
 
     fn derive_aead_key(&self, salt: &[u8]) -> [u8; 32] {
-        let user = std::env::var("USER").unwrap_or_else(|_| "amuseic".into());
+        let user = std::env::var("USER")
+            .or_else(|_| std::env::var("USERNAME"))
+            .unwrap_or_else(|_| "amuseic".into());
         let mut ctx = ring::digest::Context::new(&ring::digest::SHA256);
         ctx.update(self.service.as_bytes());
         ctx.update(b":");

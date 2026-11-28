@@ -5,50 +5,79 @@ fn main() {
     use std::process::Command;
 
     fn qmake_query(var: &str) -> Option<String> {
-        let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".to_string());
-        let out = Command::new(qmake).args(["-query", var]).output().ok()?;
-        if !out.status.success() {
-            return None;
+        let candidates: Vec<String> = match std::env::var("QMAKE") {
+            Ok(q) if !q.trim().is_empty() => vec![q],
+            _ => vec!["qmake6".to_string(), "qmake".to_string()],
+        };
+        for qmake in candidates {
+            let Ok(out) = Command::new(&qmake).args(["-query", var]).output() else {
+                continue;
+            };
+            if !out.status.success() {
+                continue;
+            }
+            let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !val.is_empty() {
+                return Some(val);
+            }
         }
-        let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if val.is_empty() { None } else { Some(val) }
+        None
+    }
+
+    fn host_tool_name(tool: &str) -> String {
+        let suffix = std::env::consts::EXE_SUFFIX;
+        if suffix.is_empty() || tool.ends_with(suffix) {
+            tool.to_string()
+        } else {
+            format!("{tool}{suffix}")
+        }
     }
 
     fn find_qt_tool(tool: &str, env_override: &str) -> PathBuf {
         if let Ok(p) = std::env::var(env_override) {
-            return PathBuf::from(p);
+            if !p.trim().is_empty() {
+                return PathBuf::from(p);
+            }
         }
+        let tool_exe = host_tool_name(tool);
         for key in ["QT_HOST_BINS", "QT_HOST_LIBEXECS"] {
             if let Some(dir) = qmake_query(key) {
-                let candidate = Path::new(&dir).join(tool);
-                if candidate.exists() {
-                    return candidate;
+                for name in [&tool_exe, tool] {
+                    let candidate = Path::new(&dir).join(name);
+                    if candidate.exists() {
+                        return candidate;
+                    }
                 }
             }
             if let Ok(dir) = std::env::var(key) {
-                let candidate = Path::new(&dir).join(tool);
-                if candidate.exists() {
-                    return candidate;
+                for name in [&tool_exe, tool] {
+                    let candidate = Path::new(&dir).join(name);
+                    if candidate.exists() {
+                        return candidate;
+                    }
                 }
             }
         }
         if let Ok(qt_dir) = std::env::var("QT_DIR") {
-            for sub in [
-                format!("bin/{tool}"),
-                format!("libexec/{tool}"),
-                format!("share/qt/libexec/{tool}"),
-            ] {
-                let candidate = Path::new(&qt_dir).join(sub);
-                if candidate.exists() {
-                    return candidate;
+            for name in [&tool_exe, tool] {
+                for sub in [
+                    format!("bin/{name}"),
+                    format!("libexec/{name}"),
+                    format!("share/qt/libexec/{name}"),
+                ] {
+                    let candidate = Path::new(&qt_dir).join(sub);
+                    if candidate.exists() {
+                        return candidate;
+                    }
                 }
             }
         }
-        PathBuf::from(tool)
+        PathBuf::from(tool_exe)
     }
 
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
 
     let shaders_src_dir = manifest_dir.join("shaders");
     let shaders_out_dir = out_dir.join("shaders");
@@ -110,11 +139,14 @@ fn main() {
     .files(["src/qt_bridge.rs"]);
 
     builder = unsafe {
-        builder.cc_builder(|cc| {
-            cc.cpp(true)
-                .flag_if_supported("-std=c++17")
-                .file("src/text_layout_metrics.cpp")
-                .include("src");
+        builder.cc_builder(move |cc| {
+            cc.cpp(true);
+            if target_env == "msvc" {
+                cc.flag("/std:c++17").flag("/Zc:__cplusplus");
+            } else {
+                cc.flag_if_supported("-std=c++17");
+            }
+            cc.file("src/text_layout_metrics.cpp").include("src");
         })
     };
 

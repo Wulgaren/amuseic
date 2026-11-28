@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Amuseic build helper for macOS and Linux.
-# Auto-discovers Rust and Qt 6 (qmake6) so contributors can build, test, run,
-# and bundle the app without manually hunting for Qt paths.
+# Amuseic build helper for macOS, Linux, and Windows (Git Bash / MSYS2).
+# Auto-discovers Rust and Qt 6 (qmake6 / qmake) so contributors can build, test,
+# run, and bundle the app without manually hunting for Qt paths.
+# On native Windows PowerShell, use .\build.ps1 instead.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${ROOT_DIR}"
@@ -45,7 +46,7 @@ Commands:
   run         Build and launch amuseic-app
   test        Run unit tests across all Rust workspace crates
   check       Run cargo check (and qmllint if installed)
-  bundle      Build a distributable app bundle (macOS .app via scripts/bundle-macos.sh)
+  bundle      Build a distributable app bundle (macOS .app, Linux AppDir/AppImage, Windows zip)
   doctor      Verify Rust, Qt 6 (qmake6), and C++ toolchain prerequisites
   help        Show this help message
 
@@ -55,7 +56,8 @@ Options:
   -h, --help  Show this help message
 
 Environment:
-  QMAKE       Override path to Qt 6 qmake6 (auto-detected if unset)
+  QMAKE       Override path to Qt 6 qmake6 / qmake (auto-detected if unset)
+  QSB_PATH    Override path to Qt Shader Baker qsb (auto-detected if unset)
 
 Examples:
   ./build.sh doctor
@@ -108,6 +110,10 @@ fi
 # Toolchain discovery
 # ---------------------------------------------------------------------------
 OS_NAME="$(uname -s)"
+IS_WINDOWS=0
+case "${OS_NAME}" in
+    MINGW*|MSYS*|CYGWIN*) IS_WINDOWS=1 ;;
+esac
 
 find_qmake6() {
     if [[ -n "${QMAKE:-}" ]]; then
@@ -131,11 +137,24 @@ find_qmake6() {
         "/usr/bin/qmake-qt6"
     )
 
+    if [[ "${IS_WINDOWS}" -eq 1 ]]; then
+        candidates+=(
+            "/c/msys64/ucrt64/bin/qmake6.exe"
+            "/c/msys64/mingw64/bin/qmake6.exe"
+            "/c/msys64/clang64/bin/qmake6.exe"
+        )
+        if [[ -d "/c/Qt" ]]; then
+            while IFS= read -r p; do
+                candidates+=("$p")
+            done < <(find "/c/Qt" -maxdepth 4 -type f \( -name "qmake6.exe" -o -name "qmake.exe" \) 2>/dev/null | sort -r)
+        fi
+    fi
+
     # Also check common Qt Online Installer locations in $HOME/Qt
     if [[ -d "${HOME}/Qt" ]]; then
         while IFS= read -r p; do
             candidates+=("$p")
-        done < <(find "${HOME}/Qt" -maxdepth 4 -type f \( -name "qmake6" -o -name "qmake" \) 2>/dev/null | sort -r)
+        done < <(find "${HOME}/Qt" -maxdepth 4 -type f \( -name "qmake6" -o -name "qmake" -o -name "qmake6.exe" -o -name "qmake.exe" \) 2>/dev/null | sort -r)
     fi
 
     for c in "${candidates[@]}"; do
@@ -165,9 +184,13 @@ print_qt_install_hint() {
             echo "  brew install qt" >&2
             ;;
         Linux)
-            echo "  Ubuntu/Debian: sudo apt install qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev qml6-module-*" >&2
-            echo "  Fedora:        sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtmultimedia-devel qt6-qtsvg-devel" >&2
-            echo "  Arch:          sudo pacman -S qt6-base qt6-declarative qt6-multimedia qt6-svg" >&2
+            echo "  Ubuntu/Debian: sudo apt install qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev qt6-shader-baker qml6-module-* libwebkit2gtk-4.1-dev" >&2
+            echo "  Fedora:        sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtmultimedia-devel qt6-qtsvg-devel qt6-qtshadertools-devel webkit2gtk4.1-devel" >&2
+            echo "  Arch:          sudo pacman -S qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-shadertools webkit2gtk-4.1" >&2
+            ;;
+        MINGW*|MSYS*|CYGWIN*)
+            echo "  Windows:       Install Qt 6.7+ (MSVC 2022 64-bit) with Qt Multimedia, Qt SVG, and Qt Shader Tools," >&2
+            echo "                 or run .\\build.ps1 from Developer PowerShell for VS." >&2
             ;;
     esac
     echo "Or set QMAKE=/path/to/qmake6 and re-run." >&2
@@ -215,6 +238,17 @@ cmd_doctor() {
         local qver
         qver="$("${qm}" --version | tr '\n' ' ' | sed 's/  */ /g')"
         ok "Qt 6 qmake: ${qm} (${qver})"
+        local qt_bins
+        qt_bins="$("${qm}" -query QT_HOST_BINS 2>/dev/null || true)"
+        if [[ -n "${QSB_PATH:-}" && -x "${QSB_PATH}" ]]; then
+            ok "qsb: ${QSB_PATH}"
+        elif [[ -n "${qt_bins}" && ( -x "${qt_bins}/qsb" || -x "${qt_bins}/qsb.exe" ) ]]; then
+            ok "qsb: ${qt_bins}/qsb"
+        elif command -v qsb >/dev/null 2>&1; then
+            ok "qsb: $(command -v qsb)"
+        else
+            warn "Qt Shader Baker (qsb) not found (install Qt Shader Tools or set QSB_PATH)"
+        fi
     else
         warn "Qt 6 qmake6 not found"
         print_qt_install_hint
@@ -224,8 +258,18 @@ cmd_doctor() {
         ok "C++ compiler: $(clang++ --version | head -n 1)"
     elif command -v g++ >/dev/null 2>&1; then
         ok "C++ compiler: $(g++ --version | head -n 1)"
+    elif [[ "${IS_WINDOWS}" -eq 1 ]] && command -v cl.exe >/dev/null 2>&1; then
+        ok "C++ compiler: cl.exe (MSVC)"
     else
         warn "No C++ compiler (clang++ or g++) found"
+    fi
+
+    if [[ "${OS_NAME}" == "Linux" ]]; then
+        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists webkit2gtk-4.1; then
+            ok "webkit2gtk-4.1: $(pkg-config --modversion webkit2gtk-4.1)"
+        else
+            warn "webkit2gtk-4.1 development headers not found (required to build amuseic-auth-helper on Linux)"
+        fi
     fi
 
     if command -v qmllint >/dev/null 2>&1; then
@@ -262,7 +306,11 @@ cmd_build() {
     info "Building Amuseic (${PROFILE}, QMAKE=${QMAKE})..."
     # shellcheck disable=SC2086
     cargo build ${flag} -p amuseic-app -p amuseic-auth-helper ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
-    ok "Build succeeded -> target/${PROFILE}/Amuseic"
+    if [[ "${IS_WINDOWS}" -eq 1 ]]; then
+        ok "Build succeeded -> target/${PROFILE}/Amuseic.exe"
+    else
+        ok "Build succeeded -> target/${PROFILE}/Amuseic"
+    fi
 }
 
 cmd_run() {
@@ -281,15 +329,22 @@ cmd_bundle() {
     require_rust
     require_qt
     if [[ "${OS_NAME}" == "Darwin" ]]; then
-        local flag
-        flag="$(cargo_profile_flag)"
-        info "Building amuseic-auth-helper (${PROFILE})..."
-        # shellcheck disable=SC2086
-        cargo build ${flag} -p amuseic-auth-helper
         info "Running scripts/bundle-macos.sh (${PROFILE})..."
         bash "${ROOT_DIR}/scripts/bundle-macos.sh" "${PROFILE}"
+    elif [[ "${OS_NAME}" == "Linux" ]]; then
+        info "Running scripts/bundle-linux.sh (${PROFILE})..."
+        bash "${ROOT_DIR}/scripts/bundle-linux.sh" "${PROFILE}"
+    elif [[ "${IS_WINDOWS}" -eq 1 ]]; then
+        info "Running scripts/bundle-windows.ps1 (${PROFILE})..."
+        if command -v pwsh >/dev/null 2>&1; then
+            pwsh -NoProfile -ExecutionPolicy Bypass -File "${ROOT_DIR}/scripts/bundle-windows.ps1" -Profile "${PROFILE}"
+        elif command -v powershell.exe >/dev/null 2>&1; then
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${ROOT_DIR}/scripts/bundle-windows.ps1" -Profile "${PROFILE}"
+        else
+            die "PowerShell not found; run .\\build.ps1 bundle --${PROFILE} from PowerShell instead."
+        fi
     else
-        die "App bundling is currently automated for macOS only. On Linux, use './build.sh build --release'."
+        die "App bundling is not automated for ${OS_NAME}. Use './build.sh build --release'."
     fi
 }
 

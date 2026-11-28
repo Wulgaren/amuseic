@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a properly signed macOS Amuseic.app bundle with Info.plist and AppIcon.icns
-# so macOS displays the Amuseic name & icon in Dock, Cmd+Tab, and Keychain dialogs.
+# Builds a properly signed macOS Amuseic.app bundle with Info.plist, AppIcon.icns,
+# and the bundled amuseic-auth-helper binary so macOS displays the Amuseic name &
+# icon in Dock, Cmd+Tab, and Keychain dialogs and sign-in works standalone.
 
 PROFILE="${1:-release}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,19 +12,33 @@ BUNDLE_ID="com.amuseic.app"
 APP_BUNDLE="${ROOT_DIR}/target/${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 
-echo "==> Building amuseic-app (${PROFILE})..."
+echo "==> Building amuseic-app and amuseic-auth-helper (${PROFILE})..."
 if [[ "${PROFILE}" == "release" ]]; then
-    cargo build --release -p amuseic-app
-    BIN_PATH="${ROOT_DIR}/target/release/Amuseic"
+    cargo build --release -p amuseic-app -p amuseic-auth-helper
+    BIN_DIR="${ROOT_DIR}/target/release"
 else
-    cargo build -p amuseic-app
-    BIN_PATH="${ROOT_DIR}/target/debug/Amuseic"
+    cargo build -p amuseic-app -p amuseic-auth-helper
+    BIN_DIR="${ROOT_DIR}/target/debug"
+fi
+
+BIN_PATH="${BIN_DIR}/Amuseic"
+HELPER_BIN_PATH="${BIN_DIR}/amuseic-auth-helper"
+
+if [[ ! -f "${BIN_PATH}" ]]; then
+    echo "Error: expected main binary at ${BIN_PATH}" >&2
+    exit 1
+fi
+if [[ ! -f "${HELPER_BIN_PATH}" ]]; then
+    echo "Error: expected auth helper binary at ${HELPER_BIN_PATH}" >&2
+    exit 1
 fi
 
 echo "==> Assembling ${APP_BUNDLE}..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
 cp "${BIN_PATH}" "${CONTENTS}/MacOS/Amuseic"
+cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
+chmod +x "${CONTENTS}/MacOS/Amuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
 cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
 
 # Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg
@@ -73,6 +88,7 @@ fi
 
 if command -v codesign >/dev/null 2>&1; then
     echo "==> Applying ad-hoc codesign (${BUNDLE_ID})..."
+    codesign --force --sign - --identifier "${BUNDLE_ID}.auth-helper" "${CONTENTS}/MacOS/amuseic-auth-helper"
     codesign --force --deep --sign - --identifier "${BUNDLE_ID}" "${APP_BUNDLE}"
 fi
 

@@ -275,7 +275,7 @@ fn main() {
     let proxy_nav = proxy.clone();
     let finished_nav = Arc::clone(&finished);
 
-    let _webview = WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_url(&authorize_url)
         .with_initialization_script(&init_script(&dev_token))
         .with_ipc_handler(move |req| {
@@ -337,7 +337,34 @@ fn main() {
             }
             // Never navigate into music.apple.com web player
             !nav_url.starts_with("https://music.apple.com/")
-        })
+        });
+
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+    ))]
+    let _webview = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        let vbox = window
+            .default_vbox()
+            .expect("auth helper GTK vbox must exist");
+        builder
+            .build_gtk(vbox)
+            .expect("auth helper webview must build")
+    };
+
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+    )))]
+    let _webview = builder
         .build(&window)
         .expect("auth helper webview must build");
 
