@@ -1051,7 +1051,7 @@ impl Default for AppBridgeRust {
             .unwrap_or_else(|_| I18nCatalog::en_gb().expect("bundled en-GB.json must load"));
         let active_locale = i18n.locale().to_owned();
         Self {
-            app_title: QString::from("Apple Music"),
+            app_title: "AMuseic",
             is_playing: false,
             is_shuffled: false,
             repeat_mode: 0,

@@ -2753,6 +2753,6 @@ ApplicationWindow {
         if (path.startsWith("/curator")) return Strings.t("ASE.Web.Music.IXDisplayableKind.brand.one")
         if (path.startsWith("/lyrics")) return Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
         if (path.startsWith("/credits")) return Strings.t("Amuseic.Routes.Credits")
-        return Strings.t("ASE.Web.Music.AppleMusic")
+        return "AMuseic"
     }
 }
