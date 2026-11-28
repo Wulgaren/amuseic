@@ -44,7 +44,7 @@ No prebuilt releases are published yet. Build from source.
 
 **Requirements**
 - Rust and Cargo (2024 edition)
-- Qt 6.7+ with Qt Quick/QML, Qt Multimedia and Qt Shader Tools
+- Qt 6.7+ (6.12 Recommended) with Qt Quick/QML, Qt Multimedia and Qt Shader Tools
 - Qt 6 `qmake` (`qmake6` on many systems), `qsb` and a C++ compiler
 
 ```sh
