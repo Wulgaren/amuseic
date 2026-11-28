@@ -74,6 +74,9 @@ pub mod qobject {
         fn configure_window(self: &AppBridge);
 
         #[qinvokable]
+        fn window_chrome_mode(self: &AppBridge) -> QString;
+
+        #[qinvokable]
         fn update_macos_menu_state(
             self: &AppBridge,
             has_track: bool,
@@ -1132,6 +1135,59 @@ impl qobject::AppBridge {
     pub fn resolve_route(&self, path: &QString) -> QString {
         let route = Route::parse(&path.to_string());
         QString::from(&route.canonical_path())
+    }
+
+    pub fn window_chrome_mode(&self) -> QString {
+        #[cfg(target_os = "macos")]
+        {
+            return QString::from("macos");
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            if std::env::var("AMUSEIC_NATIVE_WINDOW")
+                .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+                .unwrap_or(false)
+            {
+                return QString::from("native");
+            }
+            #[cfg(target_os = "windows")]
+            {
+                return QString::from("windows-expanded");
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let has_tiling_sock = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+                    || std::env::var_os("SWAYSOCK").is_some()
+                    || std::env::var_os("I3SOCK").is_some();
+                let desktop = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]
+                    .iter()
+                    .filter_map(|k| std::env::var(k).ok())
+                    .collect::<Vec<_>>()
+                    .join(":")
+                    .to_ascii_lowercase();
+                let is_tiling_wm = has_tiling_sock
+                    || [
+                        "hyprland",
+                        "sway",
+                        "i3",
+                        "bspwm",
+                        "dwm",
+                        "river",
+                        "niri",
+                        "awesome",
+                        "qtile",
+                        "xmonad",
+                        "herbstluftwm",
+                        "leftwm",
+                    ]
+                    .iter()
+                    .any(|wm| desktop.split(':').any(|part| part.trim() == *wm));
+                if is_tiling_wm {
+                    return QString::from("linux-tiling");
+                }
+                return QString::from("linux-csd");
+            }
+        }
     }
 
     pub fn configure_window(&self) {

@@ -1,9 +1,16 @@
 #include "macos_window.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QLibrary>
 #include <QtCore/QLocale>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
+#include <QtGui/QStyleHints>
+#include <QtGui/QWindow>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using AmuseicMenuActionCallback = void (*)(const char *);
 
@@ -34,8 +41,47 @@ static void amuseic_apply_app_metadata() {
     }
 }
 
+#ifdef _WIN32
+static void amuseic_apply_windows_dwm() {
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+    static DwmSetWindowAttributeFn setAttr = []() -> DwmSetWindowAttributeFn {
+        QLibrary dwm(QStringLiteral("dwmapi"));
+        return reinterpret_cast<DwmSetWindowAttributeFn>(dwm.resolve("DwmSetWindowAttribute"));
+    }();
+    if (!setAttr) {
+        return;
+    }
+
+    const BOOL darkMode = (QGuiApplication::styleHints()
+        && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark)
+        ? TRUE
+        : FALSE;
+
+    // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 20H1+ / Win11), 19 = pre-20H1 fallback
+    constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+    constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
+
+    for (QWindow *win : QGuiApplication::topLevelWindows()) {
+        if (!win) {
+            continue;
+        }
+        const WId wid = win->winId();
+        if (!wid) {
+            continue;
+        }
+        HWND hwnd = reinterpret_cast<HWND>(wid);
+        if (FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &darkMode, sizeof(darkMode)))) {
+            setAttr(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &darkMode, sizeof(darkMode));
+        }
+    }
+}
+#endif
+
 void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
+#ifdef _WIN32
+    amuseic_apply_windows_dwm();
+#endif
 }
 
 void amuseic_update_macos_menu_state(

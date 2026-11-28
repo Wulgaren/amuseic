@@ -7,6 +7,8 @@ Rectangle {
     id: root
     property bool drawerOpen: false
     property bool canGoBack: false
+    property bool hasLeftTrafficLights: Qt.platform.os === "osx"
+    property int rightWindowInset: 0
     signal toggleDrawer()
     signal goBackRequested()
     signal accountRequested()
@@ -35,8 +37,8 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 76
-        anchors.rightMargin: 12
+        anchors.leftMargin: root.hasLeftTrafficLights ? 76 : 12
+        anchors.rightMargin: 12 + root.rightWindowInset
 
         Item {
             width: 40

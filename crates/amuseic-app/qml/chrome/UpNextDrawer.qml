@@ -12,6 +12,7 @@ Item {
     property var playerBridge: null
     property Item backdropSource: null
     property bool docked: false
+    property int topWindowInset: 0
     property string ambientBgColor: ""
     property bool ambientIsDark: false
     property int activeTab: 0
@@ -139,7 +140,10 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.bottomMargin: 16
+        anchors.topMargin: 16 + (root.docked ? root.topWindowInset : 0)
         spacing: 12
 
         RowLayout {

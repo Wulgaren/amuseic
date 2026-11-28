@@ -21,6 +21,7 @@ Rectangle {
     property bool accountMenuOpen: false
     property bool canGoBack: false
     property bool canGoForward: false
+    property bool hasLeftTrafficLights: Qt.platform.os === "osx"
 
     signal itemActivated()
     signal searchEdited(string term)
@@ -108,7 +109,7 @@ Rectangle {
             RowLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.leftMargin: root.mobileDrawerMode ? 16 : 82
+                anchors.leftMargin: root.mobileDrawerMode ? 16 : (root.hasLeftTrafficLights ? 82 : 16)
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6

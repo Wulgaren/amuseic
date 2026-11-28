@@ -16,7 +16,15 @@ ApplicationWindow {
     minimumWidth: 320
     minimumHeight: 480
     visible: true
-    flags: Qt.platform.os === "osx" ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint) : Qt.Window
+    readonly property string windowChromeMode: bridge.window_chrome_mode()
+    readonly property bool isMacChrome: windowChromeMode === "macos"
+    readonly property bool isWindowsExpandedChrome: windowChromeMode === "windows-expanded"
+    readonly property bool isLinuxCsdChrome: windowChromeMode === "linux-csd"
+    readonly property int topRightWindowInset: isWindowsExpandedChrome ? 142 : (isLinuxCsdChrome ? 116 : 0)
+    readonly property int topWindowControlsHeight: (isWindowsExpandedChrome || isLinuxCsdChrome) ? 38 : 0
+    flags: (isMacChrome || isWindowsExpandedChrome)
+        ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
+        : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window)
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
@@ -794,6 +802,7 @@ ApplicationWindow {
             ambientIsDark: root.effectiveDarkAmbient
             canGoBack: Router.canGoBack
             canGoForward: Router.canGoForward
+            hasLeftTrafficLights: root.isMacChrome
             backdropSource: scrollViewport
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
             onGoForwardRequested: Router.goForward(pageFlickable.contentY)
@@ -816,6 +825,8 @@ ApplicationWindow {
             z: Theme.zWebChrome
             drawerOpen: root.mobileDrawerOpen
             canGoBack: Router.canGoBack
+            hasLeftTrafficLights: root.isMacChrome
+            rightWindowInset: root.topRightWindowInset
             onToggleDrawer: root.mobileDrawerOpen = !root.mobileDrawerOpen
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
             onAccountRequested: authModal.open()
@@ -1744,13 +1755,143 @@ ApplicationWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 16
+            anchors.rightMargin: root.topRightWindowInset
+            height: root.isLinuxCsdChrome ? 36 : 16
             z: Theme.zWebChrome - 1
 
             DragHandler {
                 target: null
                 onActiveChanged: if (active) root.startSystemMove()
             }
+
+            TapHandler {
+                enabled: root.isLinuxCsdChrome
+                onDoubleTapped: {
+                    if (root.visibility === Window.Maximized) root.showNormal()
+                    else root.showMaximized()
+                }
+            }
+        }
+
+        // Linux CSD top-right window controls (shown on stacking DEs; hidden on tiling WMs & macOS/Windows)
+        Row {
+            id: linuxWindowControls
+            visible: root.isLinuxCsdChrome && root.visibility !== Window.FullScreen
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 8
+            anchors.rightMargin: 10
+            spacing: 6
+            z: Theme.zWebChrome + 20
+
+            readonly property color iconColor: (root.effectiveDarkAmbient || Theme.isDark) ? "#e6ffffff" : "#d9141417"
+            readonly property color hoverBg: (root.effectiveDarkAmbient || Theme.isDark) ? "#26ffffff" : "#1a000000"
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: minArea.containsMouse ? linuxWindowControls.hoverBg : "transparent"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 10
+                    height: 1.5
+                    radius: 1
+                    color: linuxWindowControls.iconColor
+                }
+
+                MouseArea {
+                    id: minArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.showMinimized()
+                }
+            }
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: maxArea.containsMouse ? linuxWindowControls.hoverBg : "transparent"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 9
+                    height: 9
+                    radius: 1.5
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: linuxWindowControls.iconColor
+                }
+
+                MouseArea {
+                    id: maxArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (root.visibility === Window.Maximized) root.showNormal()
+                        else root.showMaximized()
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: closeArea.containsMouse ? "#e8fa233b" : "transparent"
+
+                Item {
+                    anchors.centerIn: parent
+                    width: 10
+                    height: 10
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 11
+                        height: 1.5
+                        radius: 1
+                        rotation: 45
+                        color: closeArea.containsMouse ? "#ffffff" : linuxWindowControls.iconColor
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 11
+                        height: 1.5
+                        radius: 1
+                        rotation: -45
+                        color: closeArea.containsMouse ? "#ffffff" : linuxWindowControls.iconColor
+                    }
+                }
+
+                MouseArea {
+                    id: closeArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.close()
+                }
+            }
+        }
+
+        // Linux CSD edge & corner system resize handles
+        Item {
+            visible: root.isLinuxCsdChrome && root.visibility === Window.Windowed
+            anchors.fill: parent
+            z: Theme.zWebChrome + 25
+            readonly property int edgeSize: 5
+            readonly property int cornerSize: 10
+
+            MouseArea { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: parent.cornerSize; anchors.rightMargin: parent.cornerSize; height: parent.edgeSize; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.TopEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: parent.cornerSize; anchors.rightMargin: parent.cornerSize; height: parent.edgeSize; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.BottomEdge) }
+            MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: parent.cornerSize; anchors.bottomMargin: parent.cornerSize; width: parent.edgeSize; cursorShape: Qt.SizeHorCursor; onPressed: root.startSystemResize(Qt.LeftEdge) }
+            MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: parent.cornerSize; anchors.bottomMargin: parent.cornerSize; width: parent.edgeSize; cursorShape: Qt.SizeHorCursor; onPressed: root.startSystemResize(Qt.RightEdge) }
+            MouseArea { anchors.top: parent.top; anchors.left: parent.left; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+            MouseArea { anchors.top: parent.top; anchors.right: parent.right; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.left: parent.left; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.right: parent.right; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
         }
 
         Rectangle {
@@ -1854,6 +1995,7 @@ ApplicationWindow {
                 }
             }
             docked: root.dockedSidePanel
+            topWindowInset: root.topWindowControlsHeight
             playerBridge: playerBridge
             backdropSource: scrollViewport
             ambientBgColor: root.effectiveBgHex
