@@ -12,7 +12,7 @@ Item {
     property real blurStrength: Theme.glassBlurStrength
     property real saturation: Theme.glassSaturation
     property real downscale: 2.0
-    property int iterations: 3
+    property int iterations: 4
 
     readonly property bool activeCapture: root.visible && root.live && root.sourceItem !== null && root.width > 0 && root.height > 0
     readonly property int captureWidth: Math.max(8, Math.round(root.width / Math.max(1.0, Math.min(2.0, root.downscale))) & ~1)
@@ -25,6 +25,7 @@ Item {
         visible: root.activeCapture
         opacity: 0.001
         smooth: true
+        mipmap: true
         sourceItem: root.sourceItem
         sourceRect: root.sourceRect
         live: root.activeCapture

@@ -227,7 +227,7 @@ private:
     QMetaObject::Connection m_syncConn;
     double m_blurStrength = 0.90;
     double m_saturation = 1.85;
-    int m_iterations = 3;
+    int m_iterations = 4;
 };
 
 extern "C" void youly_register_rhi_qml_types();

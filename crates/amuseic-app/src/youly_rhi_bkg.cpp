@@ -1170,14 +1170,39 @@ public:
 
     void synchronize(QQuickRhiItem *item) override {
         auto *backdrop = static_cast<DualKawaseRhiBackdrop *>(item);
-        m_blurStrength = backdrop->blurStrength();
-        m_saturation = backdrop->saturation();
-        m_iterations = std::clamp(backdrop->iterations(), 1, kMaxLevels);
+        const double nextBlur = backdrop->blurStrength();
+        const double nextSat = backdrop->saturation();
+        const int nextIter = std::clamp(backdrop->iterations(), 1, kMaxLevels);
+        if (!qFuzzyCompare(m_blurStrength, nextBlur)
+            || !qFuzzyCompare(m_saturation, nextSat)
+            || m_iterations != nextIter) {
+            m_blurStrength = nextBlur;
+            m_saturation = nextSat;
+            m_iterations = nextIter;
+            m_paramsDirty = true;
+        }
 
         QQuickItem *srcItem = backdrop->textureSource();
         QSGTextureProvider *provider = (srcItem && srcItem->isTextureProvider())
             ? srcItem->textureProvider()
             : nullptr;
+
+        if (provider != m_connectedProvider) {
+            if (m_providerConn) {
+                QObject::disconnect(m_providerConn);
+            }
+            m_connectedProvider = provider;
+            m_paramsDirty = true;
+            if (provider) {
+                m_providerConn = QObject::connect(
+                    provider,
+                    &QSGTextureProvider::textureChanged,
+                    provider,
+                    [this]() { ++m_srcGeneration; },
+                    Qt::DirectConnection
+                );
+            }
+        }
 
         m_srcRhiTex = nullptr;
         m_srcTexSize = QSize();
@@ -1212,12 +1237,22 @@ public:
             return;
         }
 
+        const bool pyramidResized = (m_pyramidBaseSize != outSize || m_activeLevels <= 0);
         ensurePyramid(outSize);
         if (m_activeLevels <= 0) {
             if (!m_hasValidFrame) {
                 cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
                 cb->endPass();
             }
+            return;
+        }
+
+        const uint64_t curGen = m_srcGeneration;
+        if (m_hasValidFrame
+            && !pyramidResized
+            && !m_paramsDirty
+            && m_boundSrcTex == m_srcRhiTex
+            && curGen == m_lastRenderedGen) {
             return;
         }
 
@@ -1244,7 +1279,7 @@ public:
         const int levels = std::min(m_iterations, m_activeLevels);
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        const float offset = std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.15f;
+        const float offset = std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 0.85f;
 
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
 
@@ -1301,12 +1336,18 @@ public:
             cb->endPass();
         }
         m_hasValidFrame = true;
+        m_paramsDirty = false;
+        m_lastRenderedGen = curGen;
     }
 
 private:
     static constexpr int kMaxLevels = 4;
 
     void releaseResources() {
+        if (m_providerConn) {
+            QObject::disconnect(m_providerConn);
+        }
+        m_connectedProvider = nullptr;
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         for (int i = 0; i < kMaxLevels; ++i) {
@@ -1329,6 +1370,7 @@ private:
         m_pyramidBaseSize = QSize();
         m_activeLevels = 0;
         m_hasValidFrame = false;
+        m_paramsDirty = true;
     }
 
     void ensurePipelines() {
@@ -1508,14 +1550,19 @@ private:
     std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_downSrb;
     std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_upSrb;
 
+    QPointer<QSGTextureProvider> m_connectedProvider;
+    QMetaObject::Connection m_providerConn;
     QRhiTexture *m_srcRhiTex = nullptr;
     QRhiTexture *m_boundSrcTex = nullptr;
     QSize m_srcTexSize;
+    uint64_t m_srcGeneration = 1;
+    uint64_t m_lastRenderedGen = 0;
     bool m_hasValidFrame = false;
+    bool m_paramsDirty = true;
 
     double m_blurStrength = 0.90;
     double m_saturation = 1.85;
-    int m_iterations = 3;
+    int m_iterations = 4;
 };
 
 } // namespace
