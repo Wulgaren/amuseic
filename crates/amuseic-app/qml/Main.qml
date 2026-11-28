@@ -2716,6 +2716,9 @@ ApplicationWindow {
         else if (actionId === "remove_from_playlist" && id && it.playlist_id) {
             authBridge.remove_from_playlist(it.playlist_id, id)
         }
+        else if (actionId === "remove_from_queue" && typeof it.queue_index === "number" && it.queue_index >= 0) {
+            playerBridge.remove_queue_item(it.queue_index)
+        }
         else if (actionId === "add_to_playlist" && id && extra && extra.id) {
             authBridge.add_to_playlist(extra.id, id, kind)
         }

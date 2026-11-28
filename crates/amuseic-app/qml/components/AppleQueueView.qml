@@ -1,0 +1,956 @@
+import QtQuick
+import QtQuick.Layouts
+import "../singletons"
+
+Item {
+    id: root
+
+    property var playerBridge: null
+    property bool compact: true
+    property bool panelOpen: false
+
+    // Visual palette (customizable by UpNextDrawer vs FullscreenPlayer)
+    property color fgPrimary: "#f2ffffff"
+    property color fgSecondary: "#99ffffff"
+    property color subtleBg: "#1affffff"
+    property color hoverBg: "#18ffffff"
+    property color dividerColor: "#18ffffff"
+    property color activePillBg: "#e6ffffff"
+    property color activePillFg: "#1c1c1e"
+    property color clearColor: Theme.destructiveColor
+    property color dragGhostBg: "#332c2c30"
+    property color dragGhostBorder: "#44ffffff"
+
+    signal contextMenuRequested(var payload, real gx, real gy)
+
+    readonly property int artSize: compact ? 38 : 42
+    readonly property int trackRowHeight: compact ? 54 : 58
+    readonly property int historyHeaderHeight: compact ? 34 : 38
+    readonly property int continueHeaderHeight: (continueSubtitle.length > 0)
+        ? (compact ? 52 : 58)
+        : (compact ? 36 : 40)
+    readonly property int autoplayHeaderHeight: compact ? 54 : 60
+
+    readonly property bool isAutoplayEnabled: playerBridge ? playerBridge.autoplay_enabled : true
+    readonly property int curIdx: playerBridge ? playerBridge.current_index : -1
+
+    readonly property var allQueueItems: {
+        const raw = playerBridge ? (playerBridge.queue_json || "[]") : "[]"
+        try {
+            const arr = JSON.parse(raw)
+            return Array.isArray(arr) ? arr : []
+        } catch (e) {
+            return []
+        }
+    }
+
+    // Chronological order (oldest at top, most recently played right above Continue Playing / AutoPlay)
+    readonly property var historyEntries: {
+        const raw = playerBridge ? (playerBridge.history_json || "[]") : "[]"
+        try {
+            const arr = JSON.parse(raw)
+            return Array.isArray(arr) ? arr : []
+        } catch (e) {
+            return []
+        }
+    }
+
+    readonly property var continueEntries: {
+        const out = []
+        const start = root.curIdx >= 0 ? root.curIdx + 1 : 0
+        for (let i = start; i < root.allQueueItems.length; i++) {
+            const it = root.allQueueItems[i]
+            if (it && !it.is_autoplay) {
+                out.push({ queueIndex: i, item: it })
+            }
+        }
+        return out
+    }
+
+    readonly property var autoplayEntries: {
+        const out = []
+        const start = root.curIdx >= 0 ? root.curIdx + 1 : 0
+        for (let i = start; i < root.allQueueItems.length; i++) {
+            const it = root.allQueueItems[i]
+            if (it && it.is_autoplay) {
+                out.push({ queueIndex: i, item: it })
+            }
+        }
+        return out
+    }
+
+    readonly property bool showAutoplaySection: root.isAutoplayEnabled && (root.autoplayEntries.length > 0 || root.curIdx >= 0)
+    readonly property bool showContinueSection: root.continueEntries.length > 0 || !root.showAutoplaySection
+
+    readonly property string continueSubtitle: {
+        if (continueEntries.length > 0) {
+            const firstAlbum = (continueEntries[0].item && continueEntries[0].item.album_name) || ""
+            if (firstAlbum.length > 0) return "From " + firstAlbum
+        }
+        if (playerBridge && playerBridge.track_album && playerBridge.track_album.length > 0) {
+            return "From " + playerBridge.track_album
+        }
+        return ""
+    }
+
+    // Exact deterministic heights so anchorY and tailSpacerHeight are always exact on frame 1
+    readonly property real historyBlockHeight: historyEntries.length > 0
+        ? (historyHeaderHeight + historyEntries.length * trackRowHeight)
+        : 0
+    readonly property real continueTopGap: (showContinueSection && historyEntries.length > 0) ? 14 : 0
+    readonly property real continueBodyHeight: showContinueSection
+        ? (continueHeaderHeight + (continueEntries.length > 0 ? continueEntries.length * trackRowHeight : 48))
+        : 0
+    readonly property real autoplayTopGap: (showAutoplaySection && (historyEntries.length > 0 || showContinueSection)) ? 16 : 0
+    readonly property real autoplayBodyHeight: showAutoplaySection
+        ? (autoplayHeaderHeight + autoplayEntries.length * trackRowHeight)
+        : 0
+
+    // Scroll anchor: Continue Playing header if present, otherwise AutoPlay header (never History)
+    readonly property real anchorY: showContinueSection
+        ? (historyBlockHeight + continueTopGap)
+        : (historyBlockHeight + autoplayTopGap)
+
+    readonly property real belowAnchorHeight: showContinueSection
+        ? (continueBodyHeight + autoplayTopGap + autoplayBodyHeight)
+        : autoplayBodyHeight
+
+    // Apple-style bottom empty space so History stays completely hidden above the viewport
+    readonly property real tailSpacerHeight: {
+        if (historyEntries.length === 0) return 16
+        return Math.max(16, flick.height - belowAnchorHeight)
+    }
+
+    // Synchronous full content height so snapToAnchor() never clamps early before Repeater finishes layout
+    readonly property real expectedContentHeight:
+        historyBlockHeight
+        + (showContinueSection ? (continueTopGap + continueBodyHeight) : 0)
+        + (showAutoplaySection ? (autoplayTopGap + autoplayBodyHeight) : 0)
+        + tailSpacerHeight
+
+    property real prevAnchorY: 0
+    property bool initialAnchorDone: false
+
+    // Long-press drag-to-reorder state (timer-based so tiny mouse jitter never cancels hold)
+    property bool dragActive: false
+    property bool justFinishedDrag: false
+    property int dragSourceQueueIdx: -1
+    property int dragTargetQueueIdx: -1
+    property bool dragInsertAfter: false
+    property real dragOffsetY: 0
+    property real dragVisualY: 0
+    property real dragPointerY: 0
+    property real dropIndicatorContentY: -1
+    property var dragItemData: null
+
+    // Pending hold state
+    property int holdQueueIdx: -1
+    property var holdItemData: null
+    property real holdStartPointerY: 0
+    property real holdOffsetInRow: 0
+
+    function formatSubtitle(item) {
+        if (!item) return ""
+        const artist = item.artist_name || ""
+        const album = item.album_name || ""
+        if (artist.length > 0 && album.length > 0) return artist + " \u2014 " + album
+        return artist || album || item.subtitle || ""
+    }
+
+    function openItemContextMenu(item, queueIndex, gx, gy) {
+        if (!item) return
+        const payload = Object.assign({}, item)
+        if (typeof queueIndex === "number" && queueIndex >= 0) {
+            payload.queue_index = queueIndex
+        }
+        root.contextMenuRequested(payload, gx, gy)
+    }
+
+    function snapToAnchor() {
+        if (flick.height <= 0) return
+        const effH = Math.max(flick.contentHeight, root.expectedContentHeight)
+        const maxY = Math.max(0, effH - flick.height)
+        const targetY = Math.max(0, Math.min(root.anchorY, maxY))
+        flick.contentY = targetY
+        root.prevAnchorY = root.anchorY
+        if (root.anchorY <= 0 || Math.abs(targetY - root.anchorY) <= 1.0) {
+            root.initialAnchorDone = true
+        }
+    }
+
+    function startHoldCandidate(queueIdx, itemData, pointerYInFlick, offsetInRow) {
+        root.holdQueueIdx = queueIdx
+        root.holdItemData = itemData
+        root.holdStartPointerY = pointerYInFlick
+        root.holdOffsetInRow = offsetInRow
+        holdTimer.restart()
+    }
+
+    function cancelHoldCandidate() {
+        holdTimer.stop()
+        root.holdQueueIdx = -1
+        root.holdItemData = null
+    }
+
+    function beginDrag(queueIdx, itemData, pointerYInFlick, offsetInRow) {
+        root.dragActive = true
+        root.justFinishedDrag = false
+        root.dragSourceQueueIdx = queueIdx
+        root.dragTargetQueueIdx = queueIdx
+        root.dragInsertAfter = false
+        root.dragItemData = itemData
+        root.dragOffsetY = offsetInRow
+        root.dragPointerY = pointerYInFlick
+        root.dragVisualY = Math.max(0, Math.min(flick.height - root.trackRowHeight, pointerYInFlick - offsetInRow))
+        recomputeDropTarget(pointerYInFlick)
+        dragAutoScrollTimer.start()
+    }
+
+    function buildReorderableSlots() {
+        const slots = []
+        if (root.showContinueSection && root.continueEntries.length > 0) {
+            const baseY = root.historyBlockHeight + root.continueTopGap + root.continueHeaderHeight
+            for (let i = 0; i < root.continueEntries.length; i++) {
+                slots.push({
+                    queueIndex: root.continueEntries[i].queueIndex,
+                    yPos: baseY + i * root.trackRowHeight,
+                    rowHeight: root.trackRowHeight
+                })
+            }
+        }
+        if (root.showAutoplaySection && root.autoplayEntries.length > 0) {
+            const baseY = root.historyBlockHeight
+                + (root.showContinueSection ? (root.continueTopGap + root.continueBodyHeight) : 0)
+                + root.autoplayTopGap + root.autoplayHeaderHeight
+            for (let i = 0; i < root.autoplayEntries.length; i++) {
+                slots.push({
+                    queueIndex: root.autoplayEntries[i].queueIndex,
+                    yPos: baseY + i * root.trackRowHeight,
+                    rowHeight: root.trackRowHeight
+                })
+            }
+        }
+        return slots
+    }
+
+    function recomputeDropTarget(pointerYInFlick) {
+        const contentPosY = pointerYInFlick + flick.contentY
+        const slots = buildReorderableSlots()
+        let best = null
+        let bestDist = 1e9
+
+        for (let i = 0; i < slots.length; i++) {
+            const s = slots[i]
+            const mid = s.yPos + s.rowHeight * 0.5
+            const d = Math.abs(contentPosY - mid)
+            if (d < bestDist) {
+                bestDist = d
+                best = s
+            }
+        }
+
+        if (!best) {
+            root.dropIndicatorContentY = -1
+            return
+        }
+
+        const mid = best.yPos + best.rowHeight * 0.5
+        root.dragTargetQueueIdx = best.queueIndex
+        root.dragInsertAfter = contentPosY >= mid
+        root.dropIndicatorContentY = root.dragInsertAfter
+            ? (best.yPos + best.rowHeight)
+            : best.yPos
+    }
+
+    function updateDrag(pointerYInFlick) {
+        if (!root.dragActive) return
+        root.dragPointerY = pointerYInFlick
+        root.dragVisualY = Math.max(0, Math.min(flick.height - root.trackRowHeight, pointerYInFlick - root.dragOffsetY))
+        recomputeDropTarget(pointerYInFlick)
+    }
+
+    function commitDrag() {
+        dragAutoScrollTimer.stop()
+        if (!root.dragActive) return
+        const fromIdx = root.dragSourceQueueIdx
+        const targetIdx = root.dragTargetQueueIdx
+        const after = root.dragInsertAfter
+
+        root.dragActive = false
+        root.justFinishedDrag = true
+        root.dragSourceQueueIdx = -1
+        root.dragTargetQueueIdx = -1
+        root.dropIndicatorContentY = -1
+        root.dragItemData = null
+
+        if (root.playerBridge && fromIdx >= 0 && targetIdx >= 0) {
+            const slot = after ? (targetIdx + 1) : targetIdx
+            const toIdx = (fromIdx < slot) ? (slot - 1) : slot
+            if (toIdx >= 0 && toIdx !== fromIdx) {
+                root.playerBridge.move_queue_item(fromIdx, toIdx)
+            }
+        }
+        Qt.callLater(function() { root.justFinishedDrag = false })
+    }
+
+    function cancelDrag() {
+        dragAutoScrollTimer.stop()
+        cancelHoldCandidate()
+        root.dragActive = false
+        root.dragSourceQueueIdx = -1
+        root.dragTargetQueueIdx = -1
+        root.dropIndicatorContentY = -1
+        root.dragItemData = null
+    }
+
+    onPanelOpenChanged: {
+        if (panelOpen) {
+            root.initialAnchorDone = false
+            Qt.callLater(root.snapToAnchor)
+        } else {
+            root.cancelDrag()
+        }
+    }
+
+    // When History grows or shrinks above Continue Playing, compensate contentY so the
+    // viewport stays anchored to Continue Playing / AutoPlay instead of jumping to History.
+    onAnchorYChanged: {
+        const delta = root.anchorY - root.prevAnchorY
+        if (!root.panelOpen || !root.initialAnchorDone) {
+            root.prevAnchorY = root.anchorY
+            if (root.panelOpen) Qt.callLater(root.snapToAnchor)
+            return
+        }
+        const wasAtOrBelowAnchor = flick.contentY >= (root.prevAnchorY - 8)
+        root.prevAnchorY = root.anchorY
+        if (wasAtOrBelowAnchor && delta !== 0) {
+            const nextY = flick.contentY + delta
+            Qt.callLater(function() {
+                const effH = Math.max(flick.contentHeight, root.expectedContentHeight)
+                const maxY = Math.max(0, effH - flick.height)
+                flick.contentY = Math.max(0, Math.min(nextY, maxY))
+            })
+        }
+    }
+
+    Component.onCompleted: {
+        root.prevAnchorY = root.anchorY
+        if (root.panelOpen) {
+            Qt.callLater(root.snapToAnchor)
+        }
+    }
+
+    Timer {
+        id: holdTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (root.holdQueueIdx >= 0 && root.holdItemData !== null) {
+                root.beginDrag(root.holdQueueIdx, root.holdItemData, root.holdStartPointerY, root.holdOffsetInRow)
+            }
+        }
+    }
+
+    Timer {
+        id: dragAutoScrollTimer
+        interval: 16
+        repeat: true
+        onTriggered: {
+            if (!root.dragActive) {
+                stop()
+                return
+            }
+            const edge = 44
+            const maxY = Math.max(0, flick.contentHeight - flick.height)
+            let delta = 0
+            if (root.dragPointerY < edge) {
+                delta = -Math.max(2, (edge - root.dragPointerY) * 0.28)
+            } else if (root.dragPointerY > flick.height - edge) {
+                delta = Math.max(2, (root.dragPointerY - (flick.height - edge)) * 0.28)
+            }
+            if (delta !== 0) {
+                const nextY = Math.max(0, Math.min(maxY, flick.contentY + delta))
+                if (nextY !== flick.contentY) {
+                    flick.contentY = nextY
+                    root.recomputeDropTarget(root.dragPointerY)
+                }
+            }
+        }
+    }
+
+    component QueueTrackRow: Rectangle {
+        id: rowRoot
+        property var itemObj: ({})
+        property int queueIndex: -1
+        property bool isHistory: false
+        property bool showDivider: false
+
+        readonly property bool isReorderable: !isHistory && queueIndex >= 0
+        readonly property bool isDraggedSource: root.dragActive && isReorderable && root.dragSourceQueueIdx === queueIndex
+        property real pressStartX: 0
+        property real pressStartY: 0
+        property bool movedDuringPress: false
+
+        width: parent ? parent.width : 0
+        height: root.trackRowHeight
+        radius: 8
+        opacity: isDraggedSource ? 0.25 : 1.0
+        color: (!root.dragActive && (trackMouse.containsMouse || moreMouse.containsMouse))
+            ? root.hoverBg
+            : "transparent"
+
+        MouseArea {
+            id: trackMouse
+            anchors.fill: parent
+            anchors.rightMargin: 32
+            hoverEnabled: true
+            preventStealing: rowRoot.isReorderable
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: rowRoot.isDraggedSource ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+            onPressed: (mouse) => {
+                rowRoot.pressStartX = mouse.x
+                rowRoot.pressStartY = mouse.y
+                rowRoot.movedDuringPress = false
+                if (mouse.button === Qt.LeftButton && rowRoot.isReorderable) {
+                    const ptInFlick = trackMouse.mapToItem(flick, mouse.x, mouse.y)
+                    root.startHoldCandidate(rowRoot.queueIndex, rowRoot.itemObj, ptInFlick.y, mouse.y)
+                }
+            }
+
+            onPositionChanged: (mouse) => {
+                if (rowRoot.isDraggedSource) {
+                    const ptInFlick = trackMouse.mapToItem(flick, mouse.x, mouse.y)
+                    root.updateDrag(ptInFlick.y)
+                    return
+                }
+                if (pressed) {
+                    const dx = mouse.x - rowRoot.pressStartX
+                    const dy = mouse.y - rowRoot.pressStartY
+                    if ((dx * dx + dy * dy) > 64) {
+                        rowRoot.movedDuringPress = true
+                        root.cancelHoldCandidate()
+                    }
+                }
+            }
+
+            onReleased: (mouse) => {
+                root.cancelHoldCandidate()
+                if (rowRoot.isDraggedSource) {
+                    root.commitDrag()
+                    return
+                }
+                if (root.justFinishedDrag || root.dragActive || rowRoot.movedDuringPress) return
+                if (mouse.button === Qt.RightButton) {
+                    const pt = trackMouse.mapToGlobal(mouse.x, mouse.y)
+                    root.openItemContextMenu(rowRoot.itemObj, rowRoot.queueIndex, pt.x, pt.y)
+                    return
+                }
+                if (mouse.button === Qt.LeftButton && root.playerBridge) {
+                    if (rowRoot.isHistory) {
+                        root.playerBridge.play_payload_json(JSON.stringify(rowRoot.itemObj), false)
+                    } else if (rowRoot.queueIndex >= 0) {
+                        root.playerBridge.play_queue_index(rowRoot.queueIndex)
+                    }
+                }
+            }
+
+            onCanceled: {
+                root.cancelHoldCandidate()
+                if (rowRoot.isDraggedSource) {
+                    root.cancelDrag()
+                }
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 4
+            anchors.rightMargin: 4
+            spacing: root.compact ? 10 : 12
+
+            ArtworkImage {
+                Layout.preferredWidth: root.artSize
+                Layout.preferredHeight: root.artSize
+                cornerRadius: 6
+                sourceUrl: (rowRoot.itemObj && rowRoot.itemObj.artwork_url) || ""
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Text {
+                    Layout.fillWidth: true
+                    text: (rowRoot.itemObj && rowRoot.itemObj.title) || ""
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: root.fgPrimary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.formatSubtitle(rowRoot.itemObj)
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: root.compact ? 11 : 12
+                    color: root.fgSecondary
+                }
+            }
+
+            Rectangle {
+                id: moreBtn
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                radius: 13
+                color: moreMouse.containsMouse ? root.subtleBg : "transparent"
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 14
+                    height: 14
+                    iconWidth: 14
+                    iconHeight: 14
+                    source: "qrc:/icons/more.svg"
+                    iconColor: moreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                }
+
+                MouseArea {
+                    id: moreMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const pt = moreBtn.mapToGlobal(moreBtn.width * 0.5, moreBtn.height)
+                        root.openItemContextMenu(rowRoot.itemObj, rowRoot.queueIndex, pt.x, pt.y)
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: rowRoot.showDivider
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: root.artSize + (root.compact ? 14 : 16)
+            anchors.bottom: parent.bottom
+            height: 1
+            color: root.dividerColor
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: root.compact ? 10 : 12
+
+        // Top Apple-style pill toggle bar
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Rectangle {
+                id: autoPlayPill
+                Layout.fillWidth: true
+                height: root.compact ? 32 : 36
+                radius: height * 0.5
+                color: root.isAutoplayEnabled
+                    ? root.activePillBg
+                    : (autoPillMouse.containsMouse ? root.hoverBg : root.subtleBg)
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    SvgIcon {
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: "qrc:/icons/autoplay.svg"
+                        iconColor: root.isAutoplayEnabled ? root.activePillFg : root.fgPrimary
+                    }
+
+                    Text {
+                        text: Strings.t("ASE.Web.Music.UpNext.Autoplay.Heading")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: root.compact ? 12 : 13
+                        font.weight: Font.DemiBold
+                        color: root.isAutoplayEnabled ? root.activePillFg : root.fgPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: autoPillMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (root.playerBridge) root.playerBridge.toggle_autoplay()
+                }
+            }
+        }
+
+        // Single unified scrollable page: History -> Continue Playing -> AutoPlay
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            Flickable {
+                id: flick
+                anchors.fill: parent
+                clip: true
+                contentWidth: width
+                contentHeight: Math.max(queueCol.height, root.expectedContentHeight)
+                interactive: !root.dragActive
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+
+                onHeightChanged: {
+                    if (height > 0 && root.panelOpen && !root.initialAnchorDone) {
+                        Qt.callLater(root.snapToAnchor)
+                    }
+                }
+
+                onContentHeightChanged: {
+                    if (height > 0 && root.panelOpen && !root.initialAnchorDone) {
+                        Qt.callLater(root.snapToAnchor)
+                    }
+                }
+
+                Column {
+                    id: queueCol
+                    width: flick.width
+                    spacing: 0
+
+                    // === 1. History Section (above Continue Playing; scroll UP to view) ===
+                    Column {
+                        width: parent.width
+                        visible: root.historyEntries.length > 0
+                        spacing: 0
+
+                        Item {
+                            width: parent.width
+                            height: root.historyHeaderHeight
+
+                            RowLayout {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: Strings.t("Amuseic.UpNext.History")
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: root.compact ? 15 : 17
+                                    font.weight: Font.Bold
+                                    color: root.fgPrimary
+                                }
+
+                                Text {
+                                    text: Strings.t("ASE.Web.Music.UpNext.Clear")
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: root.compact ? 12 : 13
+                                    font.weight: Font.Medium
+                                    color: root.clearColor
+                                    opacity: histClearMouse.containsMouse ? 0.78 : 1.0
+
+                                    MouseArea {
+                                        id: histClearMouse
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.playerBridge) root.playerBridge.clear_history()
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 1
+                                color: root.dividerColor
+                            }
+                        }
+
+                        Repeater {
+                            model: root.historyEntries
+                            delegate: QueueTrackRow {
+                                required property var modelData
+                                required property int index
+                                itemObj: modelData
+                                queueIndex: -1
+                                isHistory: true
+                                showDivider: index + 1 < root.historyEntries.length
+                            }
+                        }
+                    }
+
+                    // === 2. Continue Playing Section ===
+                    Column {
+                        width: parent.width
+                        visible: root.showContinueSection
+                        spacing: 0
+
+                        Item {
+                            width: parent.width
+                            height: root.continueTopGap
+                            visible: root.continueTopGap > 0
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: root.continueHeaderHeight
+
+                            RowLayout {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Continue Playing"
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: root.compact ? 15 : 17
+                                        font.weight: Font.Bold
+                                        color: root.fgPrimary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: root.continueSubtitle.length > 0
+                                        text: root.continueSubtitle
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: root.compact ? 12 : 13
+                                        color: root.fgSecondary
+                                    }
+                                }
+
+                                Text {
+                                    visible: root.continueEntries.length > 0
+                                    text: Strings.t("ASE.Web.Music.UpNext.Clear")
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: root.compact ? 12 : 13
+                                    font.weight: Font.Medium
+                                    color: root.clearColor
+                                    opacity: contClearMouse.containsMouse ? 0.78 : 1.0
+
+                                    MouseArea {
+                                        id: contClearMouse
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.playerBridge) root.playerBridge.clear_queue()
+                                    }
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: root.continueEntries
+                            delegate: QueueTrackRow {
+                                required property var modelData
+                                required property int index
+                                itemObj: modelData.item || ({})
+                                queueIndex: modelData.queueIndex
+                                isHistory: false
+                                showDivider: index + 1 < root.continueEntries.length
+                            }
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: 48
+                            visible: root.continueEntries.length === 0
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Strings.t("ASE.Web.Music.UpNext.Empty")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 13
+                                color: root.fgSecondary
+                            }
+                        }
+                    }
+
+                    // === 3. AutoPlay Section ===
+                    Column {
+                        width: parent.width
+                        visible: root.showAutoplaySection
+                        spacing: 0
+
+                        Item {
+                            width: parent.width
+                            height: root.autoplayTopGap
+                            visible: root.autoplayTopGap > 0
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: root.autoplayHeaderHeight
+
+                            ColumnLayout {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    SvgIcon {
+                                        width: root.compact ? 16 : 18
+                                        height: root.compact ? 16 : 18
+                                        iconWidth: root.compact ? 16 : 18
+                                        iconHeight: root.compact ? 16 : 18
+                                        source: "qrc:/icons/autoplay.svg"
+                                        iconColor: root.fgPrimary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: Strings.t("ASE.Web.Music.UpNext.Autoplay.Heading")
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: root.compact ? 15 : 17
+                                        font.weight: Font.Bold
+                                        color: root.fgPrimary
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: Strings.t("ASE.Web.Music.UpNext.Autoplay.Description")
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: root.compact ? 12 : 13
+                                    color: root.fgSecondary
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: root.autoplayEntries
+                            delegate: QueueTrackRow {
+                                required property var modelData
+                                required property int index
+                                itemObj: modelData.item || ({})
+                                queueIndex: modelData.queueIndex
+                                isHistory: false
+                                showDivider: index + 1 < root.autoplayEntries.length
+                            }
+                        }
+                    }
+
+                    // === 4. Apple-style bottom empty space ===
+                    Item {
+                        width: parent.width
+                        height: root.tailSpacerHeight
+                    }
+                }
+            }
+
+            // Drop slot indicator line during long-press drag
+            Item {
+                visible: root.dragActive && root.dropIndicatorContentY >= 0
+                z: 90
+                x: 4
+                width: flick.width - 8
+                y: root.dropIndicatorContentY - flick.contentY - 1
+                height: 2
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.systemRed
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 5
+                    anchors.right: parent.right
+                    height: 2
+                    radius: 1
+                    color: Theme.systemRed
+                }
+            }
+
+            // Floating dragged track preview during long-press reorder
+            Rectangle {
+                id: dragGhost
+                visible: root.dragActive && root.dragItemData !== null
+                z: 100
+                x: 2
+                y: root.dragVisualY
+                width: flick.width - 4
+                height: root.trackRowHeight
+                radius: 10
+                color: root.dragGhostBg
+                border.width: 1
+                border.color: root.dragGhostBorder
+                scale: root.dragActive ? 1.02 : 1.0
+
+                Behavior on scale {
+                    enabled: !Theme.reducedMotion
+                    NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: 10
+                    spacing: root.compact ? 10 : 12
+
+                    ArtworkImage {
+                        Layout.preferredWidth: root.artSize
+                        Layout.preferredHeight: root.artSize
+                        cornerRadius: 6
+                        sourceUrl: (root.dragItemData && root.dragItemData.artwork_url) || ""
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: (root.dragItemData && root.dragItemData.title) || ""
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: root.fgPrimary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.formatSubtitle(root.dragItemData)
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: root.compact ? 11 : 12
+                            color: root.fgSecondary
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -89,6 +89,9 @@ Item {
             if (isTrack && (it.playlist_id || "").startsWith("p.")) {
                 list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
             }
+            if (typeof it.queue_index === "number" && it.queue_index >= 0) {
+                list.push({ id: "remove_from_queue", label: Strings.t("ASE.Web.Music.UpNext.RemoveItem"), icon: "qrc:/icons/trash.svg" })
+            }
 
             list.push({
                 id: "add_playlist",

@@ -1578,13 +1578,20 @@ impl MusicKitController {
     }
 
     pub async fn toggle_autoplay(&self) {
-        let enabled = {
+        let (enabled, len) = {
             let mut g = self.inner.write().await;
             g.queue.autoplay_enabled = !g.queue.autoplay_enabled;
-            g.queue.autoplay_enabled
+            if !g.queue.autoplay_enabled {
+                g.queue.clear_autoplay_upcoming();
+            }
+            (g.queue.autoplay_enabled, g.queue.items.len())
         };
         self.instance
             .emit(MusicKitEvent::AutoplayModeDidChange(enabled));
+        if !enabled {
+            self.instance
+                .emit(MusicKitEvent::QueueItemsDidChange { len });
+        }
         self.emit_snapshot().await;
         if enabled {
             self.autoplay_notify.notify_one();
@@ -1639,10 +1646,22 @@ impl MusicKitController {
     }
 
     pub async fn clear_upcoming_queue(&self) {
-        self.inner.write().await.queue.clear_upcoming();
+        let should_notify = {
+            let mut g = self.inner.write().await;
+            g.queue.clear_upcoming();
+            g.queue.autoplay_enabled
+        };
         let len = self.inner.read().await.queue.items.len();
         self.instance
             .emit(MusicKitEvent::QueueItemsDidChange { len });
+        self.emit_snapshot().await;
+        if should_notify {
+            self.autoplay_notify.notify_one();
+        }
+    }
+
+    pub async fn clear_history(&self) {
+        self.inner.write().await.queue.clear_history();
         self.emit_snapshot().await;
     }
 
@@ -1657,7 +1676,8 @@ impl MusicKitController {
             {
                 false
             } else if let (Some(idx), Some(cur)) = (g.queue.current_index, g.queue.current_item()) {
-                !(cur.is_live || cur.kind == "stations") && idx + 1 >= g.queue.items.len()
+                !(cur.is_live || cur.kind == "stations")
+                    && !g.queue.items[idx + 1..].iter().any(|it| it.is_autoplay)
             } else {
                 false
             }

@@ -222,6 +222,7 @@ fn main() {
             .qml_file("qml/components/MoreToExploreShelf.qml")
             .qml_file("qml/components/TrackRow.qml")
             .qml_file("qml/components/ContextMenu.qml")
+            .qml_file("qml/components/AppleQueueView.qml")
             .qml_file("qml/components/FrostedPillBackdrop.qml")
             .qml_file("qml/components/GlassBackdrop.qml")
             .qml_file("qml/components/YouLyDynamicBkg.qml")

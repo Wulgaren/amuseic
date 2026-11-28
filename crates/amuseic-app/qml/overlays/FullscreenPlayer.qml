@@ -1579,7 +1579,7 @@ Item {
             }
         }
 
-        ColumnLayout {
+        Item {
             id: fsQueuePane
             readonly property bool shown: mainArea.twoCol && root.rightPaneMode === "queue"
             visible: opacity > 0.01
@@ -1621,185 +1621,23 @@ Item {
             x: Math.round(mainArea.width * 0.46)
             width: mainArea.width - x
             height: parent.height
-            spacing: 12
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    Text {
-                        text: Strings.t("ASE.Web.Music.PlayingNext")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 18
-                        font.weight: Font.Bold
-                        color: "#ffffff"
-                    }
-
-                    Text {
-                        visible: root.isAutoplayEnabled
-                        text: Strings.t("Amuseic.UpNext.AutoplaySubtitle")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        color: "#99ffffff"
-                    }
-                }
-
-                Rectangle {
-                    width: 34
-                    height: 30
-                    radius: 8
-                    color: root.isAutoplayEnabled ? "#e6ffffff" : (fsAutoM.containsMouse ? "#28ffffff" : "#1affffff")
-
-                    SvgIcon {
-                        anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        iconWidth: 16
-                        iconHeight: 16
-                        source: "qrc:/icons/autoplay.svg"
-                        iconColor: root.isAutoplayEnabled ? "#1c1c1e" : "#ffffff"
-                    }
-
-                    MouseArea {
-                        id: fsAutoM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (root.playerBridge) root.playerBridge.toggle_autoplay()
-                    }
-                }
-
-                Text {
-                    visible: root.upcomingQueue.length > 0
-                    text: Strings.t("ASE.Web.Music.UpNext.Clear")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    color: fsClearM.containsMouse ? "#ffffff" : "#b8ffffff"
-
-                    MouseArea {
-                        id: fsClearM
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (root.playerBridge) root.playerBridge.clear_queue()
-                    }
-                }
-            }
-
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: 2
-                model: root.upcomingQueue
-
-                delegate: Rectangle {
-                    required property var modelData
-                    required property int index
-                    readonly property var qItem: modelData.item || ({})
-
-                    width: ListView.view.width
-                    height: 54
-                    radius: 8
-                    color: qRowM.containsMouse ? "#1affffff" : "transparent"
-
-                    MouseArea {
-                        id: qRowM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                const pt = parent.mapToGlobal(mouse.x, mouse.y)
-                                root.contextMenuRequested(qItem, pt.x, pt.y)
-                            } else if (root.playerBridge) {
-                                root.playerBridge.play_queue_index(modelData.queueIndex)
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-                        spacing: 12
-
-                        ArtworkImage {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            cornerRadius: 6
-                            sourceUrl: qItem.artwork_url || ""
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: qItem.title || ""
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                color: "#ffffff"
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: qItem.subtitle || ((qItem.artist_name || "") + (qItem.album_name ? (" · " + qItem.album_name) : ""))
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: 12
-                                color: "#99ffffff"
-                            }
-                        }
-
-                        Rectangle {
-                            id: qMoreBtn
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 26
-                            radius: 13
-                            color: qMoreM.containsMouse ? "#28ffffff" : "transparent"
-
-                            SvgIcon {
-                                anchors.centerIn: parent
-                                width: 14
-                                height: 14
-                                iconWidth: 14
-                                iconHeight: 14
-                                source: "qrc:/icons/more.svg"
-                                iconColor: "#a8ffffff"
-                            }
-
-                            MouseArea {
-                                id: qMoreM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    const pt = qMoreBtn.mapToGlobal(qMoreBtn.width / 2, qMoreBtn.height)
-                                    root.contextMenuRequested(qItem, pt.x, pt.y)
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 58
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        color: "#14ffffff"
-                    }
-                }
+            AppleQueueView {
+                anchors.fill: parent
+                playerBridge: root.playerBridge
+                compact: false
+                panelOpen: root.visible && fsQueuePane.shown
+                fgPrimary: "#ffffff"
+                fgSecondary: "#99ffffff"
+                subtleBg: "#1affffff"
+                hoverBg: "#1affffff"
+                dividerColor: "#18ffffff"
+                activePillBg: "#e6ffffff"
+                activePillFg: "#1c1c1e"
+                clearColor: Theme.destructiveColor
+                dragGhostBg: "#48222228"
+                dragGhostBorder: "#55ffffff"
+                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
             }
         }
     }

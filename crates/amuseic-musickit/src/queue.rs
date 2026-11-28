@@ -163,7 +163,12 @@ impl QueueManager {
         if from >= self.items.len() || to >= self.items.len() || from == to {
             return false;
         }
-        let item = self.items.remove(from);
+        let mut item = self.items.remove(from);
+        let target_is_autoplay_zone = to < self.items.len() && self.items[to].is_autoplay
+            && (to == 0 || self.items[to - 1].is_autoplay);
+        if item.is_autoplay && !target_is_autoplay_zone {
+            item.is_autoplay = false;
+        }
         self.items.insert(to, item);
         if self.shuffle_mode == PlayerShuffleMode::Off {
             self.unshuffled_items = self.items.clone();
@@ -227,15 +232,52 @@ impl QueueManager {
     pub fn clear_upcoming(&mut self) {
         if let Some(cur) = self.current_index {
             if cur + 1 < self.items.len() {
-                let removed: Vec<String> = self.items.drain(cur + 1..).map(|i| i.id).collect();
+                let has_non_autoplay = self.items[cur + 1..].iter().any(|i| !i.is_autoplay);
+                let mut removed_ids: Vec<String> = Vec::new();
+                if has_non_autoplay {
+                    let mut idx = cur + 1;
+                    while idx < self.items.len() {
+                        if !self.items[idx].is_autoplay {
+                            removed_ids.push(self.items.remove(idx).id);
+                        } else {
+                            idx += 1;
+                        }
+                    }
+                } else {
+                    removed_ids = self.items.drain(cur + 1..).map(|i| i.id).collect();
+                    self.continuous_station_id = None;
+                }
                 self.unshuffled_items
-                    .retain(|i| !removed.iter().any(|id| id == &i.id));
+                    .retain(|i| !removed_ids.iter().any(|id| id == &i.id));
             }
         } else {
             self.items.clear();
             self.unshuffled_items.clear();
+            self.continuous_station_id = None;
         }
-        self.continuous_station_id = None;
+    }
+
+    pub fn clear_autoplay_upcoming(&mut self) {
+        let start = self.current_index.map(|c| c + 1).unwrap_or(0);
+        if start < self.items.len() {
+            let mut removed_ids: Vec<String> = Vec::new();
+            let mut idx = start;
+            while idx < self.items.len() {
+                if self.items[idx].is_autoplay {
+                    removed_ids.push(self.items.remove(idx).id);
+                } else {
+                    idx += 1;
+                }
+            }
+            if !removed_ids.is_empty() {
+                self.unshuffled_items
+                    .retain(|i| !removed_ids.iter().any(|id| id == &i.id));
+            }
+        }
+    }
+
+    pub fn clear_history(&mut self) {
+        self.history.clear();
     }
 
     pub fn clear_all(&mut self) {
@@ -365,7 +407,7 @@ impl QueueManager {
 
     pub fn append_autoplay_tracks(
         &mut self,
-        new_items: Vec<MediaItem>,
+        mut new_items: Vec<MediaItem>,
         station_id: Option<String>,
     ) {
         if let Some(sid) = station_id {
@@ -373,6 +415,9 @@ impl QueueManager {
         }
         if new_items.is_empty() {
             return;
+        }
+        for item in &mut new_items {
+            item.is_autoplay = true;
         }
         let start = self.items.len();
         self.items.extend(new_items.iter().cloned());

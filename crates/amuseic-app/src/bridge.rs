@@ -413,6 +413,9 @@ pub mod qobject {
         fn clear_queue(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
+        fn clear_history(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
         fn load_preview_mock(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
@@ -3781,6 +3784,13 @@ impl qobject::PlayerBridge {
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
             ctrl.clear_upcoming_queue().await;
+        });
+    }
+
+    pub fn clear_history(self: Pin<&mut Self>) {
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            ctrl.clear_history().await;
         });
     }
 

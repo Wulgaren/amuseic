@@ -60,6 +60,8 @@ pub struct MediaItem {
     pub play_params: PlayParams,
     #[serde(default)]
     pub container_id: Option<String>,
+    #[serde(default)]
+    pub is_autoplay: bool,
 }
 
 impl MediaItem {
@@ -105,6 +107,7 @@ impl MediaItem {
                 has_drm: None,
             },
             container_id,
+            is_autoplay: false,
         }
     }
 
