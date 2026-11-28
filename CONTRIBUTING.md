@@ -26,7 +26,9 @@ QMAKE=/path/to/qmake6 QSB_PATH=/path/to/qsb ./build.sh build
 ```
 
 For distribution-specific Qt package hints, see `build.sh`. macOS and Linux
-builds are covered by the helper; only macOS app bundling is automated.
+builds/bundling are covered by `build.sh`, Windows builds/bundling are covered
+by `build.ps1`, and `.github/workflows/` runs automated CI, nightly prereleases,
+and tagged releases across all three platforms.
 
 ## Project structure
 

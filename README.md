@@ -2,7 +2,8 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-lightgrey)
-![Linux](https://img.shields.io/badge/Linux-build%20helper-lightgrey)
+![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-lightgrey)
+![Windows x64](https://img.shields.io/badge/Windows-x64-lightgrey)
 
 A native Apple Music desktop client built with Rust and Qt 6, with synchronized lyrics and **Sing Mode**, which reduces vocals in the playing track so you can sing along.
 
@@ -40,17 +41,32 @@ See the [feature guides](docs/index.md) for details.
 
 ## Installation
 
-No prebuilt releases are published yet. Build from source.
+### Prebuilt downloads
+
+Prebuilt desktop bundles for **macOS (arm64)**, **Linux (x86_64)**, and **Windows (x64)** are published via GitHub Releases:
+
+- **Stable releases** (`v*` tags): `Amuseic-macos-arm64.zip`, `Amuseic-linux-x86_64.tar.gz`, `Amuseic-windows-x64.zip`
+- **Nightly prereleases** (`nightly` tag, built from `main`): rolling builds for testing latest changes
+
+### Build from source
 
 **Requirements**
 - Rust and Cargo (2024 edition)
-- Qt 6.7+ (6.12 Recommended) with Qt Quick/QML, Qt Multimedia and Qt Shader Tools
-- Qt 6 `qmake` (`qmake6` on many systems), `qsb` and a C++ compiler
+- Qt 6.7+ (6.12 Recommended) with Qt Quick/QML, Qt Multimedia, Qt SVG, and Qt Shader Tools
+- Qt 6 `qmake` (`qmake6` on many systems), `qsb`, and a C++17 compiler
 
+**macOS / Linux:**
 ```sh
 ./build.sh doctor           # check that tools are detected
 ./build.sh build --release
-./build.sh bundle --release # macOS app bundle (macOS only)
+./build.sh bundle --release # macOS .app or Linux AppDir/AppImage/tar.gz
+```
+
+**Windows (PowerShell):**
+```powershell
+.\build.ps1 doctor          # check that tools are detected
+.\build.ps1 build --release
+.\build.ps1 bundle --release # portable Windows folder and .zip
 ```
 
 If the tools aren't on `PATH`, set `QMAKE=/path/to/qmake6` or `QSB_PATH=/path/to/qsb`. Distribution-specific package names are listed in [`build.sh`](build.sh). See [Installation](docs/installation.md) for more.
@@ -85,7 +101,7 @@ macOS menus add more, including `⌘1`–`⌘5` for Home/New/Radio/Library/Searc
 
 **Is Sing Mode a karaoke catalog?** No. It processes the current track to reduce vocals and doesn't guarantee complete removal.
 
-**Which platforms are supported?** macOS and Linux (via `build.sh`). Windows isn't documented.
+**Which platforms are supported?** macOS (arm64), Linux (x86_64), and Windows (x64). Build and bundle helpers are provided for macOS/Linux (`build.sh`) and Windows (`build.ps1`).
 
 More help: [FAQ](docs/faq.md) and [troubleshooting](docs/troubleshooting.md).
 

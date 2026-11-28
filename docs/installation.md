@@ -2,10 +2,13 @@
 
 ## Prebuilt downloads
 
-<!-- TODO: Verify and add release page links once distributable binaries are published. -->
+Prebuilt desktop bundles are published on the repository's **GitHub Releases** page for:
 
-This repository does not currently include verified download links or a
-published release workflow. Do not download installers from unverified sources.
+- **macOS (arm64)**: `Amuseic-macos-arm64.zip`
+- **Linux (x86_64)**: `Amuseic-linux-x86_64.tar.gz`
+- **Windows (x64)**: `Amuseic-windows-x64.zip`
+
+Tagged releases are published when the workspace version increases, and a rolling `nightly` prerelease is updated from `main`. Only download binaries from the official repository releases.
 
 ## Build from source
 

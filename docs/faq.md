@@ -36,10 +36,13 @@ available, with an encrypted fallback file.
 
 ## Which operating systems are supported?
 
-The build helper documents macOS and Linux. macOS bundling is automated.
-Windows is not documented as a supported application target.
+macOS (arm64), Linux (x86_64), and Windows (x64) are supported, with build and
+bundling helpers in [`build.sh`](../build.sh) (macOS/Linux) and
+[`build.ps1`](../build.ps1) (Windows).
 
 ## Where can I download a release?
 
-The repository does not currently provide a verified release-download link.
-Use the build-from-source instructions in [Installation](installation.md).
+Prebuilt bundles for macOS, Linux, and Windows are published on the
+repository's GitHub Releases page (including tagged stable releases and rolling
+`nightly` prereleases). You can also build from source using
+[Installation](installation.md).

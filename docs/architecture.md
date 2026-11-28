@@ -65,16 +65,23 @@ sequenceDiagram
 
 `crates/amuseic-app/build.rs` invokes Qt's build tooling, compiles shader
 resources with `qsb`, packages icons and registers QML files. The app entry
-point is `crates/amuseic-app/src/main.rs`. The root `build.sh` wraps Cargo and
-Qt discovery; `scripts/bundle-macos.sh` assembles the macOS `.app` bundle.
+point is `crates/amuseic-app/src/main.rs`. The root `build.sh` (macOS/Linux)
+and `build.ps1` (Windows) wrap Cargo and Qt discovery, while
+`scripts/bundle-macos.sh`, `scripts/bundle-linux.sh`, and
+`scripts/bundle-windows.ps1` assemble distributable platform bundles.
 
 ## Platform boundaries
 
-The build helper documents macOS and Linux. macOS-specific code configures
-native menus and windows and can use CoreML for Sing Mode. Linux has Qt and
-playback support paths in the source, but this repository does not contain a
-Linux bundler. Windows is not listed as a supported application target by the
-build helper.
+macOS, Linux, and Windows are all supported desktop targets:
+
+- **macOS** configures native menus and windows, integrates with MediaPlayer /
+  Now Playing, and can use CoreML (Apple Neural Engine) for Sing Mode.
+- **Linux** uses Qt, WebKitGTK (`amuseic-auth-helper`), D-Bus/MPRIS media
+  controls, and `scripts/bundle-linux.sh` for `.AppDir` / `.AppImage` /
+  `.tar.gz` packaging.
+- **Windows** uses Qt, WebView2 (`amuseic-auth-helper`), Windows SMTC media
+  controls, DirectML/ONNX Runtime for Sing Mode, and `scripts/bundle-windows.ps1`
+  for portable `.zip` packaging.
 
 ## Data and external services
 
