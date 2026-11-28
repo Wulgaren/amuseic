@@ -4,6 +4,49 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn CreateWindowExW(
+        dw_ex_style: u32,
+        lp_class_name: *const u16,
+        lp_window_name: *const u16,
+        dw_style: u32,
+        x: i32,
+        y: i32,
+        n_width: i32,
+        n_height: i32,
+        h_wnd_parent: *mut std::ffi::c_void,
+        h_menu: *mut std::ffi::c_void,
+        h_instance: *mut std::ffi::c_void,
+        lp_param: *mut std::ffi::c_void,
+    ) -> *mut std::ffi::c_void;
+    fn DestroyWindow(h_wnd: *mut std::ffi::c_void) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn create_hidden_smtc_hwnd() -> *mut std::ffi::c_void {
+    let class_name: Vec<u16> = "STATIC\0".encode_utf16().collect();
+    let window_name: Vec<u16> = "Amuseic\0".encode_utf16().collect();
+    // Hidden top-level window (not HWND_MESSAGE) required by Windows SMTC / souvlaki.
+    unsafe {
+        CreateWindowExW(
+            0,
+            class_name.as_ptr(),
+            window_name.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OsMediaCommand {
     Play,
@@ -18,56 +61,108 @@ pub enum OsMediaCommand {
 
 pub struct OsMediaControls {
     inner: Mutex<Option<MediaControls>>,
+    #[cfg(target_os = "windows")]
+    dummy_hwnd: *mut std::ffi::c_void,
 }
 
 unsafe impl Send for OsMediaControls {}
 unsafe impl Sync for OsMediaControls {}
 
+#[cfg(target_os = "windows")]
+impl Drop for OsMediaControls {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.take();
+        }
+        if !self.dummy_hwnd.is_null() {
+            unsafe {
+                DestroyWindow(self.dummy_hwnd);
+            }
+            self.dummy_hwnd = std::ptr::null_mut();
+        }
+    }
+}
+
 impl OsMediaControls {
     pub fn new(cmd_tx: mpsc::Sender<OsMediaCommand>) -> Self {
-        let config = PlatformConfig {
-            dbus_name: "com.amuseic.app",
-            display_name: "Amuseic",
-            hwnd: None,
-        };
-        let controls = match MediaControls::new(config) {
-            Ok(mut mc) => {
-                if let Err(err) = mc.attach(move |event| {
-                    let mapped = match event {
-                        MediaControlEvent::Play => Some(OsMediaCommand::Play),
-                        MediaControlEvent::Pause => Some(OsMediaCommand::Pause),
-                        MediaControlEvent::Toggle => Some(OsMediaCommand::Toggle),
-                        MediaControlEvent::Next => Some(OsMediaCommand::Next),
-                        MediaControlEvent::Previous => Some(OsMediaCommand::Previous),
-                        MediaControlEvent::Stop => Some(OsMediaCommand::Stop),
-                        MediaControlEvent::SetPosition(pos) => {
-                            Some(OsMediaCommand::SetPositionMs(pos.0.as_millis() as u64))
+        #[cfg(target_os = "windows")]
+        let mut dummy_hwnd = create_hidden_smtc_hwnd();
+
+        #[cfg(target_os = "windows")]
+        let hwnd = (!dummy_hwnd.is_null()).then_some(dummy_hwnd);
+        #[cfg(not(target_os = "windows"))]
+        let hwnd = None;
+
+        #[cfg(target_os = "windows")]
+        let can_init = hwnd.is_some();
+        #[cfg(not(target_os = "windows"))]
+        let can_init = true;
+
+        let controls = if can_init {
+            let config = PlatformConfig {
+                dbus_name: "com.amuseic.app",
+                display_name: "Amuseic",
+                hwnd,
+            };
+            let init_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                MediaControls::new(config)
+            }));
+            match init_res {
+                Ok(Ok(mut mc)) => {
+                    if let Err(err) = mc.attach(move |event| {
+                        let mapped = match event {
+                            MediaControlEvent::Play => Some(OsMediaCommand::Play),
+                            MediaControlEvent::Pause => Some(OsMediaCommand::Pause),
+                            MediaControlEvent::Toggle => Some(OsMediaCommand::Toggle),
+                            MediaControlEvent::Next => Some(OsMediaCommand::Next),
+                            MediaControlEvent::Previous => Some(OsMediaCommand::Previous),
+                            MediaControlEvent::Stop => Some(OsMediaCommand::Stop),
+                            MediaControlEvent::SetPosition(pos) => {
+                                Some(OsMediaCommand::SetPositionMs(pos.0.as_millis() as u64))
+                            }
+                            MediaControlEvent::SeekBy(dir, dur) => {
+                                let ms = dur.as_millis() as i64;
+                                Some(OsMediaCommand::SeekOffsetMs(match dir {
+                                    souvlaki::SeekDirection::Forward => ms,
+                                    souvlaki::SeekDirection::Backward => -ms,
+                                }))
+                            }
+                            _ => None,
+                        };
+                        if let Some(cmd) = mapped {
+                            let _ = cmd_tx.try_send(cmd);
                         }
-                        MediaControlEvent::SeekBy(dir, dur) => {
-                            let ms = dur.as_millis() as i64;
-                            Some(OsMediaCommand::SeekOffsetMs(match dir {
-                                souvlaki::SeekDirection::Forward => ms,
-                                souvlaki::SeekDirection::Backward => -ms,
-                            }))
-                        }
-                        _ => None,
-                    };
-                    if let Some(cmd) = mapped {
-                        let _ = cmd_tx.try_send(cmd);
+                    }) {
+                        tracing::debug!("souvlaki attach skipped: {err:?}");
                     }
-                }) {
-                    tracing::debug!("souvlaki attach skipped: {err:?}");
+                    Some(mc)
                 }
-                Some(mc)
+                Ok(Err(err)) => {
+                    tracing::debug!("souvlaki unavailable in current environment: {err:?}");
+                    None
+                }
+                Err(_) => {
+                    tracing::warn!("souvlaki panicked during initialization; disabling OS media controls");
+                    None
+                }
             }
-            Err(err) => {
-                tracing::debug!("souvlaki unavailable in current environment: {err:?}");
-                None
-            }
+        } else {
+            tracing::debug!("souvlaki skipped on Windows: failed to create hidden HWND");
+            None
         };
+
+        #[cfg(target_os = "windows")]
+        if controls.is_none() && !dummy_hwnd.is_null() {
+            unsafe {
+                DestroyWindow(dummy_hwnd);
+            }
+            dummy_hwnd = std::ptr::null_mut();
+        }
 
         Self {
             inner: Mutex::new(controls),
+            #[cfg(target_os = "windows")]
+            dummy_hwnd,
         }
     }
 
