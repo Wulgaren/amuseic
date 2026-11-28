@@ -130,7 +130,7 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ matrix.qt_arch }}
-          modules: qtmultimedia qtshadertools qtsvg
+          modules: qtmultimedia qtshadertools
           cache: true
 
       - name: Configure Qt environment (Unix)
