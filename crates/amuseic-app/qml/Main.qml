@@ -2178,7 +2178,7 @@ ApplicationWindow {
         Binding {
             target: Theme
             property: "fullScreenModalOpen"
-            value: fullscreenPlayer.isOpen || videoPlayer.activeVideo || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen
+            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen
         }
 
         ContextMenu {
