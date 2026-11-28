@@ -26,6 +26,7 @@ Window {
     property bool isScrubbing: false
     property real scrubFraction: 0.0
     property real _lastSeekEpochMs: 0
+    property real _lastProgressSyncMs: 0
     property real _lastPointerX: -1
     property real _lastPointerY: -1
 
@@ -213,7 +214,34 @@ Window {
         const now = Date.now()
         if (forceNow || (now - root._lastSeekEpochMs) >= 70) {
             root._lastSeekEpochMs = now
-            videoMedia.position = Math.round(clamped * videoMedia.duration)
+            const targetMs = Math.round(clamped * videoMedia.duration)
+            videoMedia.position = targetMs
+            if (playerBridge) {
+                playerBridge.sync_video_progress(targetMs, videoMedia.duration)
+            }
+        }
+    }
+
+    Connections {
+        target: root.playerBridge
+        function onIs_playingChanged() {
+            if (!root.activeVideo || !root.playerBridge) return
+            if (root.playerBridge.is_playing) {
+                if (videoMedia.playbackState !== MediaPlayer.PlayingState) {
+                    videoMedia.play()
+                }
+            } else {
+                if (videoMedia.playbackState === MediaPlayer.PlayingState) {
+                    videoMedia.pause()
+                }
+            }
+            root.revealHud()
+        }
+        function onVideo_seek_requested(positionMs) {
+            if (!root.activeVideo) return
+            const clamped = Math.max(0, videoMedia.duration > 0 ? Math.min(videoMedia.duration, positionMs) : positionMs)
+            videoMedia.position = clamped
+            root.revealHud()
         }
     }
 
@@ -429,7 +457,23 @@ Window {
                     hudHideTimer.restart()
                 }
             }
+            onPositionChanged: {
+                if (!root.activeVideo || !playerBridge || root.isScrubbing) return
+                const now = Date.now()
+                if ((now - root._lastProgressSyncMs) >= 200) {
+                    root._lastProgressSyncMs = now
+                    playerBridge.sync_video_progress(position, duration)
+                }
+            }
+            onDurationChanged: {
+                if (root.activeVideo && playerBridge && duration > 0) {
+                    playerBridge.sync_video_progress(position, duration)
+                }
+            }
             onPlaybackStateChanged: {
+                if (root.activeVideo && playerBridge && playbackState !== MediaPlayer.StoppedState) {
+                    playerBridge.sync_video_playing(playbackState === MediaPlayer.PlayingState)
+                }
                 if (playbackState !== MediaPlayer.PlayingState) {
                     root.hudVisible = true
                     hudHideTimer.stop()

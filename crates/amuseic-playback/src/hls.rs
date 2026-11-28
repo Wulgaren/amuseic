@@ -1,7 +1,9 @@
+use std::sync::Arc;
 use crate::cenc;
 use crate::traits::{AudioFormat, AudioQuality, LoadSource, PlaybackError};
 use crate::video_server::{
-    HlsServeMedia, LocalHlsServerHandle, SubtitleCue, SubtitleTrack, start_local_hls_server,
+    HlsServeMedia, LazyHlsFetcher, LazyHlsSegment, LazyTrackCrypto, LocalHlsServerHandle,
+    SubtitleCue, SubtitleTrack, start_local_hls_server,
 };
 use crate::widevine_cdm::WidevineCdmManager;
 use base64::Engine as _;
@@ -1763,22 +1765,22 @@ pub fn parse_webvtt(vtt: &str) -> Vec<SubtitleCue> {
     cues
 }
 
-struct PreparedFmp4Track {
+struct PreparedLazyTrack {
     m3u8: String,
     init_bytes: Vec<u8>,
-    segments: Vec<Vec<u8>>,
+    segments: HashMap<String, LazyHlsSegment>,
 }
 
-async fn fetch_and_decrypt_media_track(
+async fn prepare_lazy_media_track(
     client: &Client,
     media_url: &str,
     prefix: &str,
     source: &LoadSource,
     cdm: &WidevineCdmManager,
-) -> Result<PreparedFmp4Track, PlaybackError> {
+) -> Result<PreparedLazyTrack, PlaybackError> {
     let bearer_token = source.bearer_token.as_deref();
     let user_token = source.user_token.as_deref();
-    let get_raw = |url: String| async move {
+    let get_bytes = |url: String, range: Option<(usize, usize)>| async move {
         let mut req = client.get(&url);
         if should_send_apple_auth(&url) {
             if let Some(dev) = bearer_token.filter(|s| !s.is_empty()) {
@@ -1786,6 +1788,12 @@ async fn fetch_and_decrypt_media_track(
             }
             if let Some(ut) = user_token.filter(|s| !s.is_empty()) {
                 req = req.header("Media-User-Token", ut);
+            }
+        }
+        if let Some((len, off)) = range {
+            if len > 0 {
+                let end = off.saturating_add(len).saturating_sub(1);
+                req = req.header("Range", format!("bytes={off}-{end}"));
             }
         }
         let resp = req
@@ -1798,13 +1806,22 @@ async fn fetch_and_decrypt_media_track(
                 resp.status()
             )));
         }
-        resp.bytes()
+        let partial = resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let bytes = resp
+            .bytes()
             .await
             .map(|b| b.to_vec())
-            .map_err(|e| PlaybackError::Io(e.to_string()))
+            .map_err(|e| PlaybackError::Io(e.to_string()))?;
+        if !partial {
+            if let Some((len, off)) = range {
+                let end = off.saturating_add(len).min(bytes.len());
+                return Ok(bytes[off.min(bytes.len())..end].to_vec());
+            }
+        }
+        Ok(bytes)
     };
 
-    let m3u8_bytes = get_raw(media_url.to_owned()).await?;
+    let m3u8_bytes = get_bytes(media_url.to_owned(), None).await?;
     let m3u8_text =
         String::from_utf8(m3u8_bytes).map_err(|e| PlaybackError::HlsParse(e.to_string()))?;
     let HlsPlaylist::Media {
@@ -1827,59 +1844,15 @@ async fn fetch_and_decrypt_media_track(
         ));
     }
 
-    let all_same_file = init_uri
-        .as_ref()
-        .is_some_and(|iu| !segments.is_empty() && segments.iter().all(|s| &s.uri == iu));
-    let seg_durations: Vec<f64> = segments.iter().map(|s| s.duration_secs.max(0.1)).collect();
-
-    let (raw_init, raw_segs) = if all_same_file {
-        let full_mp4 = get_raw(init_uri.unwrap()).await?;
-        let ib = match init_byterange {
-            Some((len, off)) => {
-                let s = off.unwrap_or(0);
-                full_mp4[s..s.saturating_add(len).min(full_mp4.len())].to_vec()
-            }
-            None => full_mp4.clone(),
-        };
-        let mut cursor = 0usize;
-        let mut chunks = Vec::with_capacity(segments.len());
-        for seg in &segments {
-            if let Some((len, off)) = seg.byterange {
-                let s = off.unwrap_or(cursor);
-                let e = s.saturating_add(len).min(full_mp4.len());
-                chunks.push(full_mp4[s..e].to_vec());
-                cursor = e;
-            }
+    let raw_init = match init_uri {
+        Some(u) => {
+            let range = init_byterange.map(|(len, off)| (len, off.unwrap_or(0)));
+            get_bytes(u, range).await?
         }
-        (ib, chunks)
-    } else {
-        let init_bytes = match init_uri {
-            Some(u) => {
-                let raw = get_raw(u).await?;
-                match init_byterange {
-                    Some((len, off)) => {
-                        let s = off.unwrap_or(0);
-                        raw[s..s.saturating_add(len).min(raw.len())].to_vec()
-                    }
-                    None => raw,
-                }
-            }
-            None => Vec::new(),
-        };
-        let seg_urls: Vec<String> = segments.into_iter().map(|s| s.uri).collect();
-        let seg_results: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
-            .map(|u| get_raw(u))
-            .buffered(6)
-            .collect()
-            .await;
-        let mut chunks = Vec::with_capacity(seg_results.len());
-        for r in seg_results {
-            chunks.push(r?);
-        }
-        (init_bytes, chunks)
+        None => Vec::new(),
     };
 
-    let (plain_init, plain_segs) = if is_encrypted && !raw_init.is_empty() {
+    let (plain_init, track_crypto) = if is_encrypted && !raw_init.is_empty() {
         let wv_entry = keys.iter().find(|k| {
             k.keyformat
                 .as_deref()
@@ -1919,25 +1892,76 @@ async fn fetch_and_decrypt_media_track(
             user_token,
         )
         .await?;
-        cenc::decrypt_fmp4_parts(&raw_init, &raw_segs, &content_keys)?
+        let (unenc_init, defaults) = cenc::parse_and_unencrypt_init(&raw_init)?;
+        let Some(def) = defaults else {
+            return Err(PlaybackError::DrmRequired(
+                "init segment missing sinf/tenc encryption defaults".into(),
+            ));
+        };
+        (
+            unenc_init,
+            Some(Arc::new(LazyTrackCrypto {
+                defaults: def,
+                keys: content_keys,
+            })),
+        )
     } else {
-        (raw_init, raw_segs)
+        (raw_init, None)
     };
 
-    let max_dur = seg_durations.iter().copied().fold(1.0f64, f64::max).ceil() as u64;
+    let seg_count = segments.len();
+    let max_dur = segments
+        .iter()
+        .map(|s| s.duration_secs.max(0.1))
+        .fold(1.0f64, f64::max)
+        .ceil() as u64;
     let mut pl = format!(
         "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:{}\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"/{prefix}/init.mp4\"\n",
         max_dur.max(1)
     );
-    for (idx, dur) in seg_durations.iter().enumerate() {
-        pl.push_str(&format!("#EXTINF:{dur:.6},\n/{prefix}/seg_{idx}.m4s\n"));
+
+    let mut lazy_segs = HashMap::with_capacity(seg_count);
+    let mut cursor = 0usize;
+    let content_type = if prefix == "audio" {
+        "audio/iso.segment"
+    } else {
+        "video/iso.segment"
+    };
+
+    for (idx, seg) in segments.into_iter().enumerate() {
+        let dur = seg.duration_secs.max(0.1);
+        let seg_path = format!("/{prefix}/seg_{idx}.m4s");
+        pl.push_str(&format!("#EXTINF:{dur:.6},\n{seg_path}\n"));
+
+        let resolved_range = seg.byterange.map(|(len, off)| {
+            let start = off.unwrap_or(cursor);
+            cursor = start.saturating_add(len);
+            (len, start)
+        });
+        let mut next_paths = Vec::with_capacity(2);
+        if idx + 1 < seg_count {
+            next_paths.push(format!("/{prefix}/seg_{}.m4s", idx + 1));
+        }
+        if idx + 2 < seg_count {
+            next_paths.push(format!("/{prefix}/seg_{}.m4s", idx + 2));
+        }
+        lazy_segs.insert(
+            seg_path,
+            LazyHlsSegment {
+                url: seg.uri,
+                byterange: resolved_range,
+                content_type,
+                crypto: track_crypto.clone(),
+                next_paths,
+            },
+        );
     }
     pl.push_str("#EXT-X-ENDLIST\n");
 
-    Ok(PreparedFmp4Track {
+    Ok(PreparedLazyTrack {
         m3u8: pl,
         init_bytes: plain_init,
-        segments: plain_segs,
+        segments: lazy_segs,
     })
 }
 
@@ -2026,6 +2050,7 @@ pub async fn fetch_playable_video_with_cdm(
                 video_m3u8: String::new(),
                 audio_m3u8: None,
                 files,
+                lazy: None,
             })
             .await
             .map_err(|e| PlaybackError::Io(e.to_string()))?;
@@ -2068,69 +2093,77 @@ pub async fn fetch_playable_video_with_cdm(
         })
         .cloned();
 
-    let video_track =
-        fetch_and_decrypt_media_track(client, &chosen_video.uri, "video", source, cdm).await?;
-    let audio_track = match chosen_audio {
-        Some(ref a) => {
-            Some(fetch_and_decrypt_media_track(client, &a.uri, "audio", source, cdm).await?)
-        }
-        None => None,
-    };
-
     let sub_renditions: Vec<HlsMediaRendition> = renditions
         .into_iter()
         .filter(|r| r.media_type.eq_ignore_ascii_case("SUBTITLES"))
         .collect();
-    let mut subtitles = Vec::new();
-    for sr in sub_renditions {
-        if let Ok(sub_pl_bytes) = get_raw(sr.uri.clone()).await {
-            if let Ok(sub_pl_text) = String::from_utf8(sub_pl_bytes) {
-                if let Ok(HlsPlaylist::Media { segments, .. }) = parse_m3u8(&sr.uri, &sub_pl_text) {
-                    let seg_urls: Vec<String> = segments.into_iter().map(|s| s.uri).collect();
-                    let fetched: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
-                        .map(|u| get_raw(u))
-                        .buffered(4)
-                        .collect()
-                        .await;
-                    let mut all_cues = Vec::new();
-                    for chunk in fetched.into_iter().flatten() {
-                        if let Ok(s) = String::from_utf8(chunk) {
-                            all_cues.extend(parse_webvtt(&s));
+
+    let video_fut = prepare_lazy_media_track(client, &chosen_video.uri, "video", source, cdm);
+    let audio_fut = async {
+        match chosen_audio {
+            Some(ref a) => {
+                Ok::<_, PlaybackError>(Some(
+                    prepare_lazy_media_track(client, &a.uri, "audio", source, cdm).await?,
+                ))
+            }
+            None => Ok(None),
+        }
+    };
+    let subs_fut = async {
+        let mut subtitles = Vec::new();
+        for sr in sub_renditions {
+            if let Ok(sub_pl_bytes) = get_raw(sr.uri.clone()).await {
+                if let Ok(sub_pl_text) = String::from_utf8(sub_pl_bytes) {
+                    if let Ok(HlsPlaylist::Media { segments, .. }) =
+                        parse_m3u8(&sr.uri, &sub_pl_text)
+                    {
+                        let seg_urls: Vec<String> = segments.into_iter().map(|s| s.uri).collect();
+                        let fetched: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
+                            .map(|u| get_raw(u))
+                            .buffered(4)
+                            .collect()
+                            .await;
+                        let mut all_cues = Vec::new();
+                        for chunk in fetched.into_iter().flatten() {
+                            if let Ok(s) = String::from_utf8(chunk) {
+                                all_cues.extend(parse_webvtt(&s));
+                            }
                         }
-                    }
-                    all_cues.sort_by_key(|c| c.start_ms);
-                    all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
-                    if !all_cues.is_empty() {
-                        subtitles.push(SubtitleTrack {
-                            language: sr.language,
-                            name: if sr.name.is_empty() {
-                                "Subtitles".into()
-                            } else {
-                                sr.name
-                            },
-                            cues: all_cues,
-                        });
+                        all_cues.sort_by_key(|c| c.start_ms);
+                        all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
+                        if !all_cues.is_empty() {
+                            subtitles.push(SubtitleTrack {
+                                language: sr.language,
+                                name: if sr.name.is_empty() {
+                                    "Subtitles".into()
+                                } else {
+                                    sr.name
+                                },
+                                cues: all_cues,
+                            });
+                        }
                     }
                 }
             }
         }
-    }
+        subtitles
+    };
+
+    let (video_res, audio_res, subtitles) = tokio::join!(video_fut, audio_fut, subs_fut);
+    let video_track = video_res?;
+    let audio_track = audio_res?;
 
     let mut files: HashMap<String, (&'static str, Vec<u8>)> = HashMap::new();
     files.insert(
         "/video/init.mp4".into(),
         ("video/mp4", video_track.init_bytes),
     );
-    for (idx, seg) in video_track.segments.into_iter().enumerate() {
-        files.insert(format!("/video/seg_{idx}.m4s"), ("video/iso.segment", seg));
-    }
+    let mut lazy_segments = video_track.segments;
 
     let mut master_m3u8 = String::from("#EXTM3U\n#EXT-X-VERSION:6\n");
     let audio_m3u8 = if let Some(at) = audio_track {
         files.insert("/audio/init.mp4".into(), ("audio/mp4", at.init_bytes));
-        for (idx, seg) in at.segments.into_iter().enumerate() {
-            files.insert(format!("/audio/seg_{idx}.m4s"), ("audio/iso.segment", seg));
-        }
+        lazy_segments.extend(at.segments);
         master_m3u8.push_str(
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"/audio.m3u8\"\n",
         );
@@ -2152,6 +2185,12 @@ pub async fn fetch_playable_video_with_cdm(
         video_m3u8: video_track.m3u8,
         audio_m3u8,
         files,
+        lazy: Some(LazyHlsFetcher {
+            client: client.clone(),
+            bearer_token: source.bearer_token.clone(),
+            user_token: source.user_token.clone(),
+            segments: lazy_segments,
+        }),
     })
     .await
     .map_err(|e| PlaybackError::Io(e.to_string()))?;

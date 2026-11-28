@@ -1,9 +1,13 @@
+use crate::cenc::{self, TrackEncryptionDefaults};
+use crate::hls::should_send_apple_auth;
+use reqwest::Client;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::{Mutex, Notify, RwLock};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SubtitleCue {
@@ -19,11 +23,33 @@ pub struct SubtitleTrack {
     pub cues: Vec<SubtitleCue>,
 }
 
+pub struct LazyTrackCrypto {
+    pub defaults: TrackEncryptionDefaults,
+    pub keys: HashMap<[u8; 16], [u8; 16]>,
+}
+
+#[derive(Clone)]
+pub struct LazyHlsSegment {
+    pub url: String,
+    pub byterange: Option<(usize, usize)>,
+    pub content_type: &'static str,
+    pub crypto: Option<Arc<LazyTrackCrypto>>,
+    pub next_paths: Vec<String>,
+}
+
+pub struct LazyHlsFetcher {
+    pub client: Client,
+    pub bearer_token: Option<String>,
+    pub user_token: Option<String>,
+    pub segments: HashMap<String, LazyHlsSegment>,
+}
+
 pub struct HlsServeMedia {
     pub master_m3u8: String,
     pub video_m3u8: String,
     pub audio_m3u8: Option<String>,
     pub files: HashMap<String, (&'static str, Vec<u8>)>,
+    pub lazy: Option<LazyHlsFetcher>,
 }
 
 #[derive(Clone)]
@@ -46,6 +72,89 @@ impl std::fmt::Debug for LocalHlsServerHandle {
     }
 }
 
+struct LazyState {
+    fetcher: LazyHlsFetcher,
+    cache: RwLock<HashMap<String, Arc<Vec<u8>>>>,
+    in_flight: Mutex<HashMap<String, Arc<Notify>>>,
+}
+
+async fn fetch_and_cache_segment(
+    state: &Arc<LazyState>,
+    path: &str,
+) -> Option<(&'static str, Arc<Vec<u8>>)> {
+    let seg = state.fetcher.segments.get(path)?.clone();
+
+    loop {
+        if let Some(hit) = state.cache.read().await.get(path).cloned() {
+            return Some((seg.content_type, hit));
+        }
+
+        let wait_notify = {
+            let mut inflight = state.in_flight.lock().await;
+            if let Some(hit) = state.cache.read().await.get(path).cloned() {
+                return Some((seg.content_type, hit));
+            }
+            if let Some(existing) = inflight.get(path).cloned() {
+                Some(existing)
+            } else {
+                inflight.insert(path.to_owned(), Arc::new(Notify::new()));
+                None
+            }
+        };
+
+        if let Some(notify) = wait_notify {
+            notify.notified().await;
+            continue;
+        }
+
+        let mut req = state.fetcher.client.get(&seg.url);
+        if should_send_apple_auth(&seg.url) {
+            if let Some(dev) = state.fetcher.bearer_token.as_deref().filter(|s| !s.is_empty()) {
+                req = req.header("Authorization", format!("Bearer {dev}"));
+            }
+            if let Some(ut) = state.fetcher.user_token.as_deref().filter(|s| !s.is_empty()) {
+                req = req.header("Media-User-Token", ut);
+            }
+        }
+        if let Some((len, off)) = seg.byterange {
+            if len > 0 {
+                let end = off.saturating_add(len).saturating_sub(1);
+                req = req.header("Range", format!("bytes={off}-{end}"));
+            }
+        }
+
+        let fetched = async {
+            let resp = req.send().await.ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            let raw = resp.bytes().await.ok()?.to_vec();
+            let plain = if let Some(ref crypto) = seg.crypto {
+                cenc::decrypt_fragment_buffer(&raw, Some(&crypto.defaults), &crypto.keys).ok()?
+            } else {
+                raw
+            };
+            Some(Arc::new(plain))
+        }
+        .await;
+
+        if let Some(ref data) = fetched {
+            state
+                .cache
+                .write()
+                .await
+                .insert(path.to_owned(), Arc::clone(data));
+        }
+
+        let done_notify = state.in_flight.lock().await.remove(path);
+        if let Some(notify) = done_notify {
+            notify.notify_waiters();
+        }
+
+        return fetched.map(|d| (seg.content_type, d));
+    }
+}
+
 pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<LocalHlsServerHandle> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
@@ -53,28 +162,39 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = stop.clone();
 
-    let mut routes: HashMap<String, (&'static str, Vec<u8>)> = media.files;
+    let mut routes: HashMap<String, (&'static str, Arc<Vec<u8>>)> = media
+        .files
+        .into_iter()
+        .map(|(k, (ct, v))| (k, (ct, Arc::new(v))))
+        .collect();
     routes.insert(
         "/master.m3u8".into(),
         (
             "application/vnd.apple.mpegurl",
-            media.master_m3u8.into_bytes(),
+            Arc::new(media.master_m3u8.into_bytes()),
         ),
     );
     routes.insert(
         "/video.m3u8".into(),
         (
             "application/vnd.apple.mpegurl",
-            media.video_m3u8.into_bytes(),
+            Arc::new(media.video_m3u8.into_bytes()),
         ),
     );
     if let Some(am) = media.audio_m3u8 {
         routes.insert(
             "/audio.m3u8".into(),
-            ("application/vnd.apple.mpegurl", am.into_bytes()),
+            ("application/vnd.apple.mpegurl", Arc::new(am.into_bytes())),
         );
     }
     let routes = Arc::new(routes);
+    let lazy_state = media.lazy.map(|fetcher| {
+        Arc::new(LazyState {
+            fetcher,
+            cache: RwLock::new(HashMap::new()),
+            in_flight: Mutex::new(HashMap::new()),
+        })
+    });
 
     tokio::spawn(async move {
         loop {
@@ -88,6 +208,8 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                 continue;
             };
             let routes = routes.clone();
+            let lazy_state = lazy_state.clone();
+            let stop_req = stop_flag.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
                 let Ok(n) = sock.read(&mut buf).await else {
@@ -114,7 +236,31 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                     }
                 }
 
-                let Some((ctype, data)) = routes.get(path) else {
+                let resolved: Option<(&'static str, Arc<Vec<u8>>)> =
+                    if let Some((ct, data)) = routes.get(path) {
+                        Some((*ct, Arc::clone(data)))
+                    } else if let Some(ref st) = lazy_state {
+                        let res = fetch_and_cache_segment(st, path).await;
+                        if res.is_some() && !stop_req.load(Ordering::SeqCst) {
+                            if let Some(seg) = st.fetcher.segments.get(path) {
+                                for next_p in &seg.next_paths {
+                                    let st_bg = Arc::clone(st);
+                                    let p_bg = next_p.clone();
+                                    let stop_bg = stop_req.clone();
+                                    tokio::spawn(async move {
+                                        if !stop_bg.load(Ordering::SeqCst) {
+                                            let _ = fetch_and_cache_segment(&st_bg, &p_bg).await;
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                        res
+                    } else {
+                        None
+                    };
+
+                let Some((ctype, data)) = resolved else {
                     let _ = sock
                         .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                         .await;

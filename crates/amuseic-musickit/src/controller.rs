@@ -57,6 +57,8 @@ pub struct PlaybackSnapshot {
     pub is_video: bool,
     pub video_url: String,
     pub video_subtitles_json: String,
+    pub video_seek_seq: u64,
+    pub video_seek_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -85,6 +87,8 @@ struct ControllerInner {
     loading_video: bool,
     video_url: String,
     video_subtitles_json: String,
+    video_seek_seq: u64,
+    video_seek_ms: u64,
     video_server: Option<amuseic_playback::LocalHlsServerHandle>,
     crossfade_config: CrossfadeConfig,
     prefetched_for_seq: Option<u64>,
@@ -142,6 +146,8 @@ impl MusicKitController {
             loading_video: false,
             video_url: String::new(),
             video_subtitles_json: String::new(),
+            video_seek_seq: 0,
+            video_seek_ms: 0,
             video_server: None,
             crossfade_config: CrossfadeConfig::default(),
             prefetched_for_seq: None,
@@ -385,6 +391,8 @@ impl MusicKitController {
             is_video: g.is_video,
             video_url: g.video_url.clone(),
             video_subtitles_json: g.video_subtitles_json.clone(),
+            video_seek_seq: g.video_seek_seq,
+            video_seek_ms: g.video_seek_ms,
         }
     }
 
@@ -412,6 +420,9 @@ impl MusicKitController {
                 duration_ms,
             } => {
                 let mut g = self.inner.write().await;
+                if g.is_video || g.loading_video {
+                    return;
+                }
                 g.position_ms = position_ms;
                 if duration_ms > 0 {
                     g.duration_ms = duration_ms;
@@ -1274,7 +1285,10 @@ impl MusicKitController {
         if self.inner.read().await.queue.current_item().is_none() {
             return Ok(());
         }
-        let state = self.inner.read().await.state;
+        let (state, is_video) = {
+            let g = self.inner.read().await;
+            (g.state, g.is_video)
+        };
         if matches!(
             state,
             PlaybackStates::Ended
@@ -1284,7 +1298,9 @@ impl MusicKitController {
         ) {
             return self.start_current_item().await;
         }
-        self.backend.play().await.map_err(|e| e.to_string())?;
+        if !is_video {
+            self.backend.play().await.map_err(|e| e.to_string())?;
+        }
         let needs_play_start = state != PlaybackStates::Playing;
         let pos = {
             let mut g = self.inner.write().await;
@@ -1307,7 +1323,10 @@ impl MusicKitController {
     }
 
     pub async fn pause(&self) -> Result<(), String> {
-        self.backend.pause().await.map_err(|e| e.to_string())?;
+        let is_video = self.inner.read().await.is_video;
+        if !is_video {
+            self.backend.pause().await.map_err(|e| e.to_string())?;
+        }
         let (pos, has) = {
             let mut g = self.inner.write().await;
             g.state = PlaybackStates::Paused;
@@ -1321,6 +1340,59 @@ impl MusicKitController {
             .await;
         self.emit_snapshot().await;
         Ok(())
+    }
+
+    pub async fn sync_video_progress(&self, position_ms: u64, duration_ms: u64) {
+        let tick = {
+            let mut g = self.inner.write().await;
+            if !g.is_video {
+                return;
+            }
+            g.position_ms = position_ms;
+            if duration_ms > 0 {
+                g.duration_ms = duration_ms;
+            }
+            let d = g.duration_ms;
+            let p = if d > 0 {
+                (position_ms as f64 / d as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            PositionTick {
+                position_ms,
+                duration_ms: d,
+                progress: p,
+            }
+        };
+        let _ = self.position_tx.send(tick);
+    }
+
+    pub async fn sync_video_playing(&self, playing: bool) {
+        let target_state = if playing {
+            PlaybackStates::Playing
+        } else {
+            PlaybackStates::Paused
+        };
+        let changed = {
+            let mut g = self.inner.write().await;
+            if !g.is_video || g.state == target_state {
+                None
+            } else {
+                g.state = target_state;
+                if let Some(c) = g.queue.current_item_mut() {
+                    c.transition_state(if playing {
+                        MediaItemState::Playing
+                    } else {
+                        MediaItemState::Ready
+                    });
+                }
+                Some((g.position_ms, g.queue.current_item().is_some()))
+            }
+        };
+        if let Some((pos, has)) = changed {
+            self.media_controls.update_playback(playing, has, pos);
+            self.emit_snapshot().await;
+        }
     }
 
     pub async fn close_video(&self) {
@@ -1451,7 +1523,7 @@ impl MusicKitController {
     }
 
     pub async fn seek_ms(&self, position_ms: u64) -> Result<(), String> {
-        let (clamped_ms, had_active) = {
+        let (clamped_ms, had_active, is_video) = {
             let g = self.inner.read().await;
             let d = g.duration_ms;
             let clamped = if d > 0 {
@@ -1459,19 +1531,25 @@ impl MusicKitController {
             } else {
                 position_ms
             };
-            (clamped, g.active_play_started_ms.is_some())
+            (clamped, g.active_play_started_ms.is_some(), g.is_video)
         };
         if had_active {
             self.send_play_end_async(PlayActivityEndReasonType::ScrubBegin)
                 .await;
         }
-        self.backend
-            .seek(clamped_ms)
-            .await
-            .map_err(|e| e.to_string())?;
+        if !is_video {
+            self.backend
+                .seek(clamped_ms)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
         let (dur, progress, is_playing) = {
             let mut g = self.inner.write().await;
             g.position_ms = clamped_ms;
+            if g.is_video {
+                g.video_seek_seq = g.video_seek_seq.wrapping_add(1);
+                g.video_seek_ms = clamped_ms;
+            }
             let is_playing = g.state == PlaybackStates::Playing;
             if is_playing {
                 g.active_play_started_ms = Some(clamped_ms);

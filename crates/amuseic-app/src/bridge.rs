@@ -437,6 +437,15 @@ pub mod qobject {
         fn report_video_ended(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
+        fn sync_video_progress(self: Pin<&mut PlayerBridge>, position_ms: i64, duration_ms: i64);
+
+        #[qinvokable]
+        fn sync_video_playing(self: Pin<&mut PlayerBridge>, playing: bool);
+
+        #[qsignal]
+        fn video_seek_requested(self: Pin<&mut PlayerBridge>, position_ms: i64);
+
+        #[qinvokable]
         fn select_audio_quality(self: Pin<&mut PlayerBridge>, quality: &QString);
 
         #[qinvokable]
@@ -3193,6 +3202,7 @@ pub struct PlayerBridgeRust {
     is_video: bool,
     video_url: QString,
     video_subtitles_json: QString,
+    last_video_seek_seq: u64,
 }
 
 impl Default for PlayerBridgeRust {
@@ -3242,6 +3252,7 @@ impl Default for PlayerBridgeRust {
             is_video: false,
             video_url: QString::default(),
             video_subtitles_json: QString::from("[]"),
+            last_video_seek_seq: 0,
         }
     }
 }
@@ -3323,6 +3334,10 @@ fn push_snapshot_to_qt(
         qobj.as_mut().set_video_url(QString::from(&snap.video_url));
         qobj.as_mut()
             .set_video_subtitles_json(QString::from(&snap.video_subtitles_json));
+        if snap.is_video && snap.video_seek_seq != qobj.rust().last_video_seek_seq {
+            qobj.as_mut().rust_mut().last_video_seek_seq = snap.video_seek_seq;
+            qobj.as_mut().video_seek_requested(snap.video_seek_ms as i64);
+        }
         if !snap.status_notice.is_empty() {
             let notice = QString::from(&snap.status_notice);
             if qobj.playback_error() != &notice {
@@ -3911,6 +3926,28 @@ impl qobject::PlayerBridge {
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
             ctrl.report_video_ended().await;
+        });
+    }
+
+    pub fn sync_video_progress(mut self: Pin<&mut Self>, position_ms: i64, duration_ms: i64) {
+        let pos = position_ms.max(0) as u64;
+        let dur = duration_ms.max(0) as u64;
+        self.as_mut().set_position_ms(pos as i64);
+        if dur > 0 {
+            self.as_mut().set_duration_ms(dur as i64);
+            self.as_mut()
+                .set_progress((pos as f64 / dur as f64).clamp(0.0, 1.0));
+        }
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            ctrl.sync_video_progress(pos, dur).await;
+        });
+    }
+
+    pub fn sync_video_playing(self: Pin<&mut Self>, playing: bool) {
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            ctrl.sync_video_playing(playing).await;
         });
     }
 
