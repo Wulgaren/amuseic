@@ -1,6 +1,6 @@
 {
   "AMP.Replay.Page.Title.Social": {
-    "description": "Apple Music Web / Replay — Replay / Page / Title / Social; Placeholders (do not translate): @@year@@",
+    "description": "Apple Music Web / Replay — Page / Title / Social; Placeholders (do not translate): @@year@@",
     "value": ""
   },
   "AMP.Shared.FAQ.Title": {
@@ -20,15 +20,15 @@
     "value": "Musiklabel"
   },
   "AMWeb.Replay.Meta.Description": {
-    "description": "SEO page metadata (Meta) — Description; Placeholders (do not translate): @@year@@",
+    "description": "SEO page metadata (Replay) — Description; Placeholders (do not translate): @@year@@",
     "value": ""
   },
   "AMWeb.Replay.Meta.Description.Social": {
-    "description": "SEO page metadata (Meta) — Description / Social; Placeholders (do not translate): @@year@@",
+    "description": "SEO page metadata (Replay) — Description / Social; Placeholders (do not translate): @@year@@",
     "value": ""
   },
   "AMWeb.Replay.Page.Title": {
-    "description": "Apple Music Web / Replay — Replay / Page / Title",
+    "description": "Apple Music Web / Replay — Page / Title",
     "value": "Apple Music Replay"
   },
   "ASE.Web.IPod.About.Available": {
@@ -264,7 +264,7 @@
     "value": ""
   },
   "ASE.Web.Music.Album.LaunchClassical.AriaLabel": {
-    "description": "Apple Music web UI — Album / Launch Classical / Aria Label",
+    "description": "Apple Music web UI — Album / Launch Classical / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.Album.StoreContent.Purchase": {
@@ -276,11 +276,11 @@
     "value": ""
   },
   "ASE.Web.Music.Album.Track.Play.AriaLabel": {
-    "description": "Apple Music web UI — Album / Track / Play / Aria Label; Placeholders (do not translate): @@songName@@, @@artistName@@",
+    "description": "Apple Music web UI — Album / Track / Play / ARIA Label; Placeholders (do not translate): @@songName@@, @@artistName@@",
     "value": ""
   },
   "ASE.Web.Music.AllPlaylists.Pageheader": {
-    "description": "Apple Music web UI — All Playlists / Pageheader",
+    "description": "Apple Music web UI — All Playlists / Page Header",
     "value": "Alle Playlists"
   },
   "ASE.Web.Music.AppleMusic": {
@@ -288,11 +288,11 @@
     "value": "Apple Music"
   },
   "ASE.Web.Music.Artist.Info.AriaLabel": {
-    "description": "Apple Music web UI — Artist / Info / Aria Label",
+    "description": "Apple Music web UI — Artist / Info / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.Artist.LaunchClassical.AriaLabel": {
-    "description": "Apple Music web UI — Artist / Launch Classical / Aria Label",
+    "description": "Apple Music web UI — Artist / Launch Classical / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.Browse.Hero.ARIALabel.Format": {
@@ -300,15 +300,15 @@
     "value": ""
   },
   "ASE.Web.Music.BubbleTip.AriaLabel": {
-    "description": "Apple Music web UI — Bubble Tip / Aria Label",
+    "description": "Apple Music web UI — Bubble Tip / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.BubbleTip.Button.ActionButton.AriaLabel": {
-    "description": "Apple Music web UI — Bubble Tip / Button / Action Button / Aria Label",
+    "description": "Apple Music web UI — Bubble Tip / Button / Action Button / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.BubbleTip.Button.Close.AriaLabel": {
-    "description": "Apple Music web UI — Bubble Tip / Button / Close / Aria Label",
+    "description": "Apple Music web UI — Bubble Tip / Button / Close / ARIA Label",
     "value": "Schließen"
   },
   "ASE.Web.Music.Cancel": {
@@ -320,7 +320,7 @@
     "value": "Löschen"
   },
   "ASE.Web.Music.CityPicker.ClearSearch.AriaLabel": {
-    "description": "Apple Music web UI — City Picker / Clear Search / Aria Label",
+    "description": "Apple Music web UI — City Picker / Clear Search / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.CityPicker.Loading": {
@@ -356,7 +356,7 @@
     "value": ""
   },
   "ASE.Web.Music.Concerts.GenreDropdown.AriaLabel": {
-    "description": "Apple Music web UI — Concerts / Genre Dropdown / Aria Label",
+    "description": "Apple Music web UI — Concerts / Genre Dropdown / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.Concerts.LocationDropdown.Title": {
@@ -420,23 +420,23 @@
     "value": ""
   },
   "ASE.Web.Music.DatePicker.DateRangePicker.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Date Range Picker / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Date Range Picker / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.DecadeRange.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Decade Range / Aria Label; Placeholders (do not translate): @@startYear@@, @@endYear@@",
+    "description": "Apple Music web UI — Date Picker / Decade Range / ARIA Label; Placeholders (do not translate): @@startYear@@, @@endYear@@",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.MonthYearPicker.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Month Year Picker / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Month Year Picker / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.NextDecade.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Next Decade / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Next Decade / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.NextYear.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Next Year / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Next Year / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.Preset.NextWeekend": {
@@ -460,27 +460,27 @@
     "value": "Morgen"
   },
   "ASE.Web.Music.DatePicker.PreviousDecade.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Previous Decade / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Previous Decade / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.PreviousYear.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Previous Year / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Previous Year / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.SelectAYear.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Select A Year / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Select A Year / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.SelectMonthAndYear.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Select Month And Year / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Select Month And Year / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.SelectYear.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Select Year / Aria Label",
+    "description": "Apple Music web UI — Date Picker / Select Year / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.DatePicker.SelectYearValue.AriaLabel": {
-    "description": "Apple Music web UI — Date Picker / Select Year Value / Aria Label; Placeholders (do not translate): @@year@@",
+    "description": "Apple Music web UI — Date Picker / Select Year Value / ARIA Label; Placeholders (do not translate): @@year@@",
     "value": ""
   },
   "ASE.Web.Music.Error.AnErrorOccurred": {
@@ -596,7 +596,7 @@
     "value": ""
   },
   "ASE.Web.Music.FullScreenPlayer.AriaLabel": {
-    "description": "Apple Music web UI — Full Screen Player / Aria Label",
+    "description": "Apple Music web UI — Full Screen Player / ARIA Label",
     "value": ""
   },
   "ASE.Web.Music.Genre.All": {
@@ -608,7 +608,7 @@
     "value": "Einstellungen öffnen"
   },
   "ASE.Web.Music.Home.Pageheader": {
-    "description": "Apple Music web UI — Home / Pageheader",
+    "description": "Apple Music web UI — Home / Page Header",
     "value": "Startseite"
   },
   "ASE.Web.Music.Hours.one": {
@@ -620,19 +620,19 @@
     "value": ""
   },
   "ASE.Web.Music.IXDisplayableKind.activity.one": {
-    "description": "Media item type label — 'activity'; Plural form (singular)",
+    "description": "Media item type label — 'Activity'; Plural form (singular)",
     "value": "Aktivität"
   },
   "ASE.Web.Music.IXDisplayableKind.album.one": {
-    "description": "Media item type label — 'album'; Plural form (singular)",
+    "description": "Media item type label — 'Album'; Plural form (singular)",
     "value": "Album"
   },
   "ASE.Web.Music.IXDisplayableKind.artist.one": {
-    "description": "Media item type label — 'artist'; Plural form (singular)",
+    "description": "Media item type label — 'Artist'; Plural form (singular)",
     "value": "Künstler:in"
   },
   "ASE.Web.Music.IXDisplayableKind.brand.one": {
-    "description": "Media item type label — 'brand'; Plural form (singular)",
+    "description": "Media item type label — 'Brand'; Plural form (singular)",
     "value": "Kurator:in"
   },
   "ASE.Web.Music.IXDisplayableKind.iTunesBrand.Curator.one": {
@@ -648,27 +648,27 @@
     "value": "Radiosendung"
   },
   "ASE.Web.Music.IXDisplayableKind.iTunesBrand.one": {
-    "description": "Media item type label — 'i Tunes Brand'; Plural form (singular)",
-    "value": ":"
+    "description": "Media item type label — 'Apple Music' brand name; Plural form (singular)",
+    "value": "Apple Music"
   },
   "ASE.Web.Music.IXDisplayableKind.label.one": {
-    "description": "Media item type label — 'label'; Plural form (singular)",
+    "description": "Media item type label — 'Label'; Plural form (singular)",
     "value": "Musiklabel"
   },
   "ASE.Web.Music.IXDisplayableKind.movie.one": {
-    "description": "Media item type label — 'movie'; Plural form (singular)",
+    "description": "Media item type label — 'Movie'; Plural form (singular)",
     "value": "Film"
   },
   "ASE.Web.Music.IXDisplayableKind.musicVideo.one": {
-    "description": "Media item type label — 'music Video'; Plural form (singular)",
+    "description": "Media item type label — 'Music Video'; Plural form (singular)",
     "value": "Musikvideo"
   },
   "ASE.Web.Music.IXDisplayableKind.playlist.one": {
-    "description": "Media item type label — 'playlist'; Plural form (singular)",
+    "description": "Media item type label — 'Playlist'; Plural form (singular)",
     "value": "Playlist"
   },
   "ASE.Web.Music.IXDisplayableKind.radioStation.one": {
-    "description": "Media item type label — 'radio Station'; Plural form (singular)",
+    "description": "Media item type label — 'Radio Station'; Plural form (singular)",
     "value": "Radiosender"
   },
   "ASE.Web.Music.IXDisplayableKind.showBrand.Linear.one": {
@@ -676,27 +676,27 @@
     "value": ""
   },
   "ASE.Web.Music.IXDisplayableKind.showBrand.one": {
-    "description": "Media item type label — 'show Brand'; Plural form (singular)",
+    "description": "Media item type label — 'Show Brand'; Plural form (singular)",
     "value": "Kurator:in"
   },
   "ASE.Web.Music.IXDisplayableKind.song.one": {
-    "description": "Media item type label — 'song'; Plural form (singular)",
+    "description": "Media item type label — 'Song'; Plural form (singular)",
     "value": "Titel"
   },
   "ASE.Web.Music.IXDisplayableKind.station.one": {
-    "description": "Media item type label — 'station'; Plural form (singular)",
+    "description": "Media item type label — 'Station'; Plural form (singular)",
     "value": "Sender"
   },
   "ASE.Web.Music.IXDisplayableKind.tvEpisode.one": {
-    "description": "Media item type label — 'tv Episode'; Plural form (singular)",
+    "description": "Media item type label — 'TV Episode'; Plural form (singular)",
     "value": "TV-Folge"
   },
   "ASE.Web.Music.IXDisplayableKind.uploadedAudio.one": {
-    "description": "Media item type label — 'uploaded Audio'; Plural form (singular)",
+    "description": "Media item type label — 'Uploaded Audio'; Plural form (singular)",
     "value": ""
   },
   "ASE.Web.Music.IXDisplayableKind.uploadedVideo.one": {
-    "description": "Media item type label — 'uploaded Video'; Plural form (singular)",
+    "description": "Media item type label — 'Uploaded Video'; Plural form (singular)",
     "value": "Video"
   },
   "ASE.Web.Music.LCD.Section": {
@@ -764,23 +764,23 @@
     "value": ""
   },
   "ASE.Web.Music.Library.Headers.album": {
-    "description": "Apple Music web UI — Library / Headers / album",
+    "description": "Apple Music web UI — Library / Headers / Album",
     "value": "Album"
   },
   "ASE.Web.Music.Library.Headers.artist": {
-    "description": "Apple Music web UI — Library / Headers / artist",
+    "description": "Apple Music web UI — Library / Headers / Artist",
     "value": "Künstler:in"
   },
   "ASE.Web.Music.Library.Headers.name": {
-    "description": "Apple Music web UI — Library / Headers / name",
+    "description": "Apple Music web UI — Library / Headers / Name",
     "value": "Name"
   },
   "ASE.Web.Music.Library.Headers.time": {
-    "description": "Apple Music web UI — Library / Headers / time",
+    "description": "Apple Music web UI — Library / Headers / Time",
     "value": ""
   },
   "ASE.Web.Music.Library.Headers.year": {
-    "description": "Apple Music web UI — Library / Headers / year",
+    "description": "Apple Music web UI — Library / Headers / Year",
     "value": ""
   },
   "ASE.Web.Music.Library.MadeForYou.Empty": {
@@ -888,7 +888,7 @@
     "value": "Probehören und zu Playlist hinzufügen"
   },
   "ASE.Web.Music.Library.States.justAdded": {
-    "description": "Apple Music web UI — Library / States / just Added",
+    "description": "Apple Music web UI — Library / States / Just Added",
     "value": "Zur Mediathek hinzugefügt"
   },
   "ASE.Web.Music.ListenNow.Banner.Body": {
@@ -900,7 +900,7 @@
     "value": ""
   },
   "ASE.Web.Music.Login.Meta.Description": {
-    "description": "SEO page metadata (Music) — Description",
+    "description": "SEO page metadata (Music) — Login / Description",
     "value": ""
   },
   "ASE.Web.Music.Login.Meta.Description.Social": {
@@ -908,7 +908,7 @@
     "value": ""
   },
   "ASE.Web.Music.Login.Meta.PageTitle": {
-    "description": "SEO page metadata (Music) — Page Title",
+    "description": "SEO page metadata (Music) — Login / Page Title",
     "value": ""
   },
   "ASE.Web.Music.Loved": {
@@ -1176,19 +1176,19 @@
     "value": ""
   },
   "ASE.Web.Music.Meta.iPod.Description": {
-    "description": "SEO page metadata (Music) — i Pod / Description",
+    "description": "SEO page metadata (Music) — iPod / Description",
     "value": ""
   },
   "ASE.Web.Music.Meta.iPod.PageTitle": {
-    "description": "SEO page metadata (Music) — i Pod / Page Title; Placeholders (do not translate): @@siteName@@",
+    "description": "SEO page metadata (Music) — iPod / Page Title; Placeholders (do not translate): @@siteName@@",
     "value": ""
   },
   "ASE.Web.Music.Meta.iPod.Subtitle": {
-    "description": "SEO page metadata (Music) — i Pod / Subtitle",
+    "description": "SEO page metadata (Music) — iPod / Subtitle",
     "value": ""
   },
   "ASE.Web.Music.Meta.iPod.Title": {
-    "description": "SEO page metadata (Music) — i Pod / Title",
+    "description": "SEO page metadata (Music) — iPod / Title",
     "value": ""
   },
   "ASE.Web.Music.Minutes.one": {
@@ -1204,15 +1204,15 @@
     "value": "Aus deiner Mediathek"
   },
   "ASE.Web.Music.New.Pageheader": {
-    "description": "Apple Music web UI — New / Pageheader",
+    "description": "Apple Music web UI — New / Page Header",
     "value": "Neu"
   },
   "ASE.Web.Music.NoOfSongs.one": {
-    "description": "Apple Music web UI — No Of Songs; Plural form (singular); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music web UI — Number of Songs; Plural form (singular); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "ASE.Web.Music.NoOfSongs.other": {
-    "description": "Apple Music web UI — No Of Songs; Plural form (other); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music web UI — Number of Songs; Plural form (other); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "ASE.Web.Music.OK": {
@@ -1252,43 +1252,43 @@
     "value": "Anhalten"
   },
   "ASE.Web.Music.Pins.ContextMenu.Pin.album": {
-    "description": "Apple Music web UI — Pins / Context Menu / Pin / album",
+    "description": "Apple Music web UI — Pins / Context Menu / Pin / Album",
     "value": "Album anpinnen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Pin.artist": {
-    "description": "Apple Music web UI — Pins / Context Menu / Pin / artist",
+    "description": "Apple Music web UI — Pins / Context Menu / Pin / Artist",
     "value": "Künstler:in anpinnen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Pin.musicVideo": {
-    "description": "Apple Music web UI — Pins / Context Menu / Pin / music Video",
+    "description": "Apple Music web UI — Pins / Context Menu / Pin / Music Video",
     "value": ""
   },
   "ASE.Web.Music.Pins.ContextMenu.Pin.playlist": {
-    "description": "Apple Music web UI — Pins / Context Menu / Pin / playlist",
+    "description": "Apple Music web UI — Pins / Context Menu / Pin / Playlist",
     "value": "Playlist anpinnen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Pin.song": {
-    "description": "Apple Music web UI — Pins / Context Menu / Pin / song",
+    "description": "Apple Music web UI — Pins / Context Menu / Pin / Song",
     "value": "Titel anpinnen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Unpin.album": {
-    "description": "Apple Music web UI — Pins / Context Menu / Unpin / album",
+    "description": "Apple Music web UI — Pins / Context Menu / Unpin / Album",
     "value": "Album loslösen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Unpin.artist": {
-    "description": "Apple Music web UI — Pins / Context Menu / Unpin / artist",
+    "description": "Apple Music web UI — Pins / Context Menu / Unpin / Artist",
     "value": "Künstler:in lösen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Unpin.musicVideo": {
-    "description": "Apple Music web UI — Pins / Context Menu / Unpin / music Video",
+    "description": "Apple Music web UI — Pins / Context Menu / Unpin / Music Video",
     "value": ""
   },
   "ASE.Web.Music.Pins.ContextMenu.Unpin.playlist": {
-    "description": "Apple Music web UI — Pins / Context Menu / Unpin / playlist",
+    "description": "Apple Music web UI — Pins / Context Menu / Unpin / Playlist",
     "value": "Playlist loslösen"
   },
   "ASE.Web.Music.Pins.ContextMenu.Unpin.song": {
-    "description": "Apple Music web UI — Pins / Context Menu / Unpin / song",
+    "description": "Apple Music web UI — Pins / Context Menu / Unpin / Song",
     "value": "Titel loslösen"
   },
   "ASE.Web.Music.Pins.MaxPinsWarning.Body": {
@@ -1388,7 +1388,7 @@
     "value": "Zeitplan"
   },
   "ASE.Web.Music.Radio.Pageheader": {
-    "description": "Apple Music web UI — Radio / Pageheader",
+    "description": "Apple Music web UI — Radio / Page Header",
     "value": "Radio"
   },
   "ASE.Web.Music.Radio.View.Schedule": {
@@ -1436,7 +1436,7 @@
     "value": ""
   },
   "ASE.Web.Music.Search.Pageheader": {
-    "description": "Apple Music web UI — Search / Pageheader",
+    "description": "Apple Music web UI — Search / Page Header",
     "value": "Suche"
   },
   "ASE.Web.Music.Search.RecentlySearched.ConfirmClear.ConfirmMessage": {
@@ -1704,19 +1704,19 @@
     "value": ""
   },
   "ASE.Web.Music.Shared.Footer.CookiePolicy.Text": {
-    "description": "Footer link / legal text — Footer / Cookie Policy / Text",
+    "description": "Footer link / legal text — Cookie Policy / Text",
     "value": "Cookie-Hinweis"
   },
   "ASE.Web.Music.Shared.Footer.CookiePolicy.URL": {
-    "description": "Footer link / legal text — Footer / Cookie Policy / URL",
+    "description": "Footer link / legal text — Cookie Policy / URL",
     "value": ""
   },
   "ASE.Web.Music.Shared.Footer.TermsOfUse.Text": {
-    "description": "Footer link / legal text — Footer / Terms Of Use / Text",
+    "description": "Footer link / legal text — Terms Of Use / Text",
     "value": "Nutzungsbedingungen für Internetdienste"
   },
   "ASE.Web.Music.Shared.Footer.TermsOfUse.URL": {
-    "description": "Footer link / legal text — Footer / Terms Of Use / URL",
+    "description": "Footer link / legal text — Terms Of Use / URL",
     "value": ""
   },
   "ASE.Web.Music.Shared.Truncate.More": {
@@ -1800,19 +1800,19 @@
     "value": ""
   },
   "ASE.Web.Music.SongsListHeaders.album": {
-    "description": "Apple Music web UI — Songs List Headers / album",
+    "description": "Apple Music web UI — Songs List Headers / Album",
     "value": "Album"
   },
   "ASE.Web.Music.SongsListHeaders.artist": {
-    "description": "Apple Music web UI — Songs List Headers / artist",
+    "description": "Apple Music web UI — Songs List Headers / Artist",
     "value": "Künstler:in"
   },
   "ASE.Web.Music.SongsListHeaders.song": {
-    "description": "Apple Music web UI — Songs List Headers / song",
+    "description": "Apple Music web UI — Songs List Headers / Song",
     "value": "Titel"
   },
   "ASE.Web.Music.SongsListHeaders.time": {
-    "description": "Apple Music web UI — Songs List Headers / time",
+    "description": "Apple Music web UI — Songs List Headers / Time",
     "value": "Dauer"
   },
   "ASE.Web.Music.Sort": {
@@ -1840,7 +1840,7 @@
     "value": "Name"
   },
   "ASE.Web.Music.Student.Meta.Description": {
-    "description": "SEO page metadata (Music) — Description",
+    "description": "SEO page metadata (Music) — Student / Description",
     "value": ""
   },
   "ASE.Web.Music.SubscriptionError.Body": {
@@ -1924,11 +1924,11 @@
     "value": ""
   },
   "ASE.Web.Music.UpNext.Autoplay.Description": {
-    "description": "Apple Music web UI — Up Next / Autoplay / Description",
+    "description": "Apple Music web UI — Up Next / AutoPlay / Description",
     "value": "Ähnliche Musik wird weiter wiedergegeben"
   },
   "ASE.Web.Music.UpNext.Autoplay.Heading": {
-    "description": "Apple Music web UI — Up Next / Autoplay / Heading",
+    "description": "Apple Music web UI — Up Next / AutoPlay / Heading",
     "value": "Automatisch wiedergeben"
   },
   "ASE.Web.Music.UpNext.Clear": {
@@ -1944,7 +1944,7 @@
     "value": ""
   },
   "ASE.Web.Music.UpNext.Heading.AutoplayActive": {
-    "description": "Apple Music web UI — Up Next / Heading / Autoplay Active",
+    "description": "Apple Music web UI — Up Next / Heading / AutoPlay Active",
     "value": ""
   },
   "ASE.Web.Music.UpNext.RemoveItem": {
@@ -2024,347 +2024,347 @@
     "value": "Deine Mediathek"
   },
   "ASE.Web.Music.getOnGooglePlay": {
-    "description": "Apple Music web UI — get On Google Play",
+    "description": "Apple Music web UI — Get on Google Play",
     "value": ""
   },
   "ASE.Web.Music.installMusic": {
-    "description": "Apple Music web UI — install Music",
+    "description": "Apple Music web UI — Install Music",
     "value": ""
   },
   "ASE.Web.Music.openInAppleMusicWeb": {
-    "description": "Apple Music web UI — open In Apple Music Web",
+    "description": "Apple Music web UI — Open in Apple Music Web",
     "value": ""
   },
   "ASE.Web.Music.openInAppleMusicWebBeta": {
-    "description": "Apple Music web UI — open In Apple Music Web Beta",
+    "description": "Apple Music web UI — Open in Apple Music Web Beta",
     "value": ""
   },
   "ASE.Web.Music.openInMusic": {
-    "description": "Apple Music web UI — open In Music",
+    "description": "Apple Music web UI — Open in Music",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AX.Close": {
-    "description": "Shared platform UI — Shared / AX / Close",
+    "description": "Shared platform UI — AX / Close",
     "value": "Schließen"
   },
   "ASE.Web.Platform.Shared.AX.ShowMediaControls": {
-    "description": "Shared platform UI — Shared / AX / Show Media Controls",
+    "description": "Shared platform UI — AX / Show Media Controls",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AX.SignIn": {
-    "description": "Shared platform UI — Shared / AX / Sign In",
+    "description": "Shared platform UI — AX / Sign In",
     "value": "Anmelden"
   },
   "ASE.Web.Platform.Shared.AX.UI.Close.Navigation": {
-    "description": "Shared platform UI — Shared / AX / UI / Close / Navigation",
+    "description": "Shared platform UI — AX / UI / Close / Navigation",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AX.UI.Open.Navigation": {
-    "description": "Shared platform UI — Shared / AX / UI / Open / Navigation",
+    "description": "Shared platform UI — AX / UI / Open / Navigation",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Account.Child": {
-    "description": "Shared platform UI — Shared / Account / Child",
+    "description": "Shared platform UI — Account / Child",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AccountMenu.AccountSettings": {
-    "description": "Shared platform UI — Shared / Account Menu / Account Settings",
+    "description": "Shared platform UI — Account Menu / Account Settings",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AccountMenu.Help": {
-    "description": "Shared platform UI — Shared / Account Menu / Help",
+    "description": "Shared platform UI — Account Menu / Help",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AccountMenu.ProfileSettings": {
-    "description": "Shared platform UI — Shared / Account Menu / Profile Settings",
+    "description": "Shared platform UI — Account Menu / Profile Settings",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AccountMenu.Settings": {
-    "description": "Shared platform UI — Shared / Account Menu / Settings",
+    "description": "Shared platform UI — Account Menu / Settings",
     "value": "Einstellungen"
   },
   "ASE.Web.Platform.Shared.AccountMenu.SignOut": {
-    "description": "Shared platform UI — Shared / Account Menu / Sign Out",
+    "description": "Shared platform UI — Account Menu / Sign Out",
     "value": "Abmelden"
   },
   "ASE.Web.Platform.Shared.Add": {
-    "description": "Shared platform UI — Shared / Add",
+    "description": "Shared platform UI — Add",
     "value": "Hinzufügen"
   },
   "ASE.Web.Platform.Shared.AwayFromHomeBanner.AriaLabel": {
-    "description": "Shared platform UI — Shared / Away From Home Banner / Aria Label",
+    "description": "Shared platform UI — Away From Home Banner / ARIA Label",
     "value": ""
   },
   "ASE.Web.Platform.Shared.AwayFromHomeBanner.Heading": {
-    "description": "Shared platform UI — Shared / Away From Home Banner / Heading",
+    "description": "Shared platform UI — Away From Home Banner / Heading",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Common.ListDelimiter": {
-    "description": "Shared platform UI — Shared / Common / List Delimiter",
+    "description": "Shared platform UI — Common / List Delimiter",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ContentA.Comma.ContentB": {
-    "description": "Shared platform UI — Shared / Content A / Comma / Content B; Placeholders (do not translate): @@contentA@@, @@contentB@@",
+    "description": "Shared platform UI — Content A / Comma / Content B; Placeholders (do not translate): @@contentA@@, @@contentB@@",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ContextualMenu.AddToLibrary": {
-    "description": "Shared platform UI — Shared / Contextual Menu / Add To Library",
+    "description": "Shared platform UI — Contextual Menu / Add To Library",
     "value": "Zur Mediathek hinzufügen"
   },
   "ASE.Web.Platform.Shared.ContextualSharing.CopyLink.Label": {
-    "description": "Shared platform UI — Shared / Contextual Sharing / Copy Link / Label",
+    "description": "Shared platform UI — Contextual Sharing / Copy Link / Label",
     "value": "Link kopieren"
   },
   "ASE.Web.Platform.Shared.Done": {
-    "description": "Shared platform UI — Shared / Done",
+    "description": "Shared platform UI — Done",
     "value": "Fertig"
   },
   "ASE.Web.Platform.Shared.DropdownMenu.Continue": {
-    "description": "Shared platform UI — Shared / Dropdown Menu / Continue",
+    "description": "Shared platform UI — Dropdown Menu / Continue",
     "value": "Fortfahren"
   },
   "ASE.Web.Platform.Shared.Edit": {
-    "description": "Shared platform UI — Shared / Edit",
+    "description": "Shared platform UI — Edit",
     "value": "Bearbeiten"
   },
   "ASE.Web.Platform.Shared.Epic.Stage.Title.Featured.Content": {
-    "description": "Shared platform UI — Shared / Epic / Stage / Title / Featured / Content",
+    "description": "Shared platform UI — Epic / Stage / Title / Featured / Content",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Error.AnErrorOccurred": {
-    "description": "Shared platform UI — Shared / Error / An Error Occurred",
+    "description": "Shared platform UI — Error / An Error Occurred",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Error.ItemNotFound": {
-    "description": "Shared platform UI — Shared / Error / Item Not Found",
+    "description": "Shared platform UI — Error / Item Not Found",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Error.TryAgain": {
-    "description": "Shared platform UI — Shared / Error / Try Again",
+    "description": "Shared platform UI — Error / Try Again",
     "value": "Erneut versuchen"
   },
   "ASE.Web.Platform.Shared.Explicit": {
-    "description": "Shared platform UI — Shared / Explicit",
+    "description": "Shared platform UI — Explicit",
     "value": "Anstößig"
   },
   "ASE.Web.Platform.Shared.Footer.AllRightsReserved": {
-    "description": "Shared platform UI — Shared / Footer / All Rights Reserved",
+    "description": "Shared platform UI — Footer / All Rights Reserved",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.Apple.Text": {
-    "description": "Shared platform UI — Shared / Footer / Apple / Text",
+    "description": "Shared platform UI — Footer / Apple / Text",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.Apple.URL": {
-    "description": "Shared platform UI — Shared / Footer / Apple / URL",
+    "description": "Shared platform UI — Footer / Apple / URL",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.CookiePolicy.Text": {
-    "description": "Shared platform UI — Shared / Footer / Cookie Policy / Text",
+    "description": "Shared platform UI — Footer / Cookie Policy / Text",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.CookiePolicy.URL": {
-    "description": "Shared platform UI — Shared / Footer / Cookie Policy / URL",
+    "description": "Shared platform UI — Footer / Cookie Policy / URL",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.CopyrightYear": {
-    "description": "Shared platform UI — Shared / Footer / Copyright Year; Placeholders (do not translate): @@year@@",
+    "description": "Shared platform UI — Footer / Copyright Year; Placeholders (do not translate): @@year@@",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.TermsOfUse.Text": {
-    "description": "Shared platform UI — Shared / Footer / Terms Of Use / Text",
+    "description": "Shared platform UI — Footer / Terms Of Use / Text",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Footer.TermsOfUse.URL": {
-    "description": "Shared platform UI — Shared / Footer / Terms Of Use / URL",
+    "description": "Shared platform UI — Footer / Terms Of Use / URL",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ForYou.MyAccount": {
-    "description": "Shared platform UI — Shared / For You / My Account",
+    "description": "Shared platform UI — For You / My Account",
     "value": ""
   },
   "ASE.Web.Platform.Shared.InAppFeedback.Close": {
-    "description": "Shared platform UI — Shared / In App Feedback / Close",
+    "description": "Shared platform UI — In App Feedback / Close",
     "value": ""
   },
   "ASE.Web.Platform.Shared.InAppFeedback.RateThisResponse": {
-    "description": "Shared platform UI — Shared / In App Feedback / Rate This Response",
+    "description": "Shared platform UI — In App Feedback / Rate This Response",
     "value": ""
   },
   "ASE.Web.Platform.Shared.InAppFeedback.Survey": {
-    "description": "Shared platform UI — Shared / In App Feedback / Survey",
+    "description": "Shared platform UI — In App Feedback / Survey",
     "value": ""
   },
   "ASE.Web.Platform.Shared.InAppFeedback.ThumbsDown": {
-    "description": "Shared platform UI — Shared / In App Feedback / Thumbs Down",
+    "description": "Shared platform UI — In App Feedback / Thumbs Down",
     "value": ""
   },
   "ASE.Web.Platform.Shared.InAppFeedback.ThumbsUp": {
-    "description": "Shared platform UI — Shared / In App Feedback / Thumbs Up",
+    "description": "Shared platform UI — In App Feedback / Thumbs Up",
     "value": ""
   },
   "ASE.Web.Platform.Shared.JustAdded": {
-    "description": "Shared platform UI — Shared / Just Added",
+    "description": "Shared platform UI — Just Added",
     "value": "Zur Mediathek hinzugefügt"
   },
   "ASE.Web.Platform.Shared.Library": {
-    "description": "Shared platform UI — Shared / Library",
+    "description": "Shared platform UI — Library",
     "value": "Mediathek"
   },
   "ASE.Web.Platform.Shared.ListDelimiter": {
-    "description": "Shared platform UI — Shared / List Delimiter",
+    "description": "Shared platform UI — List Delimiter",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.AfricaMiddleEastIndia": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Africa Middle East India",
+    "description": "Shared platform UI — Locale Switcher / Africa Middle East India",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.AsiaPacific": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Asia Pacific",
+    "description": "Shared platform UI — Locale Switcher / Asia Pacific",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.Back": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Back",
+    "description": "Shared platform UI — Locale Switcher / Back",
     "value": "Zurück"
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.Europe": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Europe",
+    "description": "Shared platform UI — Locale Switcher / Europe",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.Heading": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Heading",
+    "description": "Shared platform UI — Locale Switcher / Heading",
     "value": "Land oder Region auswählen"
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.LatinAmericaCaribbean": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Latin America Caribbean",
+    "description": "Shared platform UI — Locale Switcher / Latin America Caribbean",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.SeeAll": {
-    "description": "Shared platform UI — Shared / Locale Switcher / See All",
+    "description": "Shared platform UI — Locale Switcher / See All",
     "value": "Alle anzeigen"
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.SwitchLanguage": {
-    "description": "Shared platform UI — Shared / Locale Switcher / Switch Language; Placeholders (do not translate): @@language@@",
+    "description": "Shared platform UI — Locale Switcher / Switch Language; Placeholders (do not translate): @@language@@",
     "value": ""
   },
   "ASE.Web.Platform.Shared.LocaleSwitcher.USCanada": {
-    "description": "Shared platform UI — Shared / Locale Switcher / US Canada",
+    "description": "Shared platform UI — Locale Switcher / US Canada",
     "value": ""
   },
   "ASE.Web.Platform.Shared.MediaComponents.Common.Badge.Live": {
-    "description": "Shared platform UI — Shared / Media Components / Common / Badge / Live",
+    "description": "Shared platform UI — Media Components / Common / Badge / Live",
     "value": "LIVE"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Common.More": {
-    "description": "Shared platform UI — Shared / Media Components / Common / More",
+    "description": "Shared platform UI — Media Components / Common / More",
     "value": "MEHR"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Explicit": {
-    "description": "Shared platform UI — Shared / Media Components / Explicit",
+    "description": "Shared platform UI — Media Components / Explicit",
     "value": ""
   },
   "ASE.Web.Platform.Shared.MediaComponents.Playback.Next": {
-    "description": "Shared platform UI — Shared / Media Components / Playback / Next",
+    "description": "Shared platform UI — Media Components / Playback / Next",
     "value": "Weiter"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Playback.Previous": {
-    "description": "Shared platform UI — Shared / Media Components / Playback / Previous",
+    "description": "Shared platform UI — Media Components / Playback / Previous",
     "value": "Zurück"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Video": {
-    "description": "Shared platform UI — Shared / Media Components / Video",
+    "description": "Shared platform UI — Media Components / Video",
     "value": ""
   },
   "ASE.Web.Platform.Shared.MediaComponents.Video.Preview": {
-    "description": "Shared platform UI — Shared / Media Components / Video / Preview",
+    "description": "Shared platform UI — Media Components / Video / Preview",
     "value": ""
   },
   "ASE.Web.Platform.Shared.MediaComponents.Volume.Label": {
-    "description": "Shared platform UI — Shared / Media Components / Volume / Label",
+    "description": "Shared platform UI — Media Components / Volume / Label",
     "value": "Lautstärke"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Volume.Mute": {
-    "description": "Shared platform UI — Shared / Media Components / Volume / Mute",
+    "description": "Shared platform UI — Media Components / Volume / Mute",
     "value": "Stummschalten"
   },
   "ASE.Web.Platform.Shared.MediaComponents.Volume.Unmute": {
-    "description": "Shared platform UI — Shared / Media Components / Volume / Unmute",
+    "description": "Shared platform UI — Media Components / Volume / Unmute",
     "value": "Stummschaltung aufheben"
   },
   "ASE.Web.Platform.Shared.NextPage": {
-    "description": "Shared platform UI — Shared / Next Page",
+    "description": "Shared platform UI — Next Page",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Pause": {
-    "description": "Shared platform UI — Shared / Pause",
+    "description": "Shared platform UI — Pause",
     "value": "Anhalten"
   },
   "ASE.Web.Platform.Shared.Play": {
-    "description": "Shared platform UI — Shared / Play",
+    "description": "Shared platform UI — Play",
     "value": "Wiedergeben"
   },
   "ASE.Web.Platform.Shared.PreviousPage": {
-    "description": "Shared platform UI — Shared / Previous Page",
+    "description": "Shared platform UI — Previous Page",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Ratings.Review.StarsAria.one": {
-    "description": "Shared platform UI — Shared / Ratings / Review / Stars Aria; Plural form (singular); Placeholders (do not translate): @@count@@, @@value@@",
+    "description": "Shared platform UI — Ratings / Review / Stars Aria; Plural form (singular); Placeholders (do not translate): @@count@@, @@value@@",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Ratings.Review.StarsAria.other": {
-    "description": "Shared platform UI — Shared / Ratings / Review / Stars Aria; Plural form (other); Placeholders (do not translate): @@count@@, @@value@@",
+    "description": "Shared platform UI — Ratings / Review / Stars Aria; Plural form (other); Placeholders (do not translate): @@count@@, @@value@@",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.CommentLabel": {
-    "description": "Shared platform UI — Shared / Report A Concern / Comment Label",
+    "description": "Shared platform UI — Report A Concern / Comment Label",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.CommentPlaceholder": {
-    "description": "Shared platform UI — Shared / Report A Concern / Comment Placeholder",
+    "description": "Shared platform UI — Report A Concern / Comment Placeholder",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.Done": {
-    "description": "Shared platform UI — Shared / Report A Concern / Done",
+    "description": "Shared platform UI — Report A Concern / Done",
     "value": "Fertig"
   },
   "ASE.Web.Platform.Shared.ReportAConcern.ReasonLabel": {
-    "description": "Shared platform UI — Shared / Report A Concern / Reason Label",
+    "description": "Shared platform UI — Report A Concern / Reason Label",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.Submit": {
-    "description": "Shared platform UI — Shared / Report A Concern / Submit",
+    "description": "Shared platform UI — Report A Concern / Submit",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.Submitted": {
-    "description": "Shared platform UI — Shared / Report A Concern / Submitted",
+    "description": "Shared platform UI — Report A Concern / Submitted",
     "value": ""
   },
   "ASE.Web.Platform.Shared.ReportAConcern.Title": {
-    "description": "Shared platform UI — Shared / Report A Concern / Title",
+    "description": "Shared platform UI — Report A Concern / Title",
     "value": "Bedenklichen Inhalt melden"
   },
   "ASE.Web.Platform.Shared.Search.Cancel": {
-    "description": "Shared platform UI — Shared / Search / Cancel",
+    "description": "Shared platform UI — Search / Cancel",
     "value": "Abbrechen"
   },
   "ASE.Web.Platform.Shared.SearchInput.Placeholder": {
-    "description": "Shared platform UI — Shared / Search Input / Placeholder",
+    "description": "Shared platform UI — Search Input / Placeholder",
     "value": "Suche"
   },
   "ASE.Web.Platform.Shared.SearchInput.Suggestions": {
-    "description": "Shared platform UI — Shared / Search Input / Suggestions",
+    "description": "Shared platform UI — Search Input / Suggestions",
     "value": ""
   },
   "ASE.Web.Platform.Shared.Sorts.Ascending": {
-    "description": "Shared platform UI — Shared / Sorts / Ascending",
+    "description": "Shared platform UI — Sorts / Ascending",
     "value": "Aufsteigend"
   },
   "ASE.Web.Platform.Shared.Sorts.Descending": {
-    "description": "Shared platform UI — Shared / Sorts / Descending",
+    "description": "Shared platform UI — Sorts / Descending",
     "value": "Absteigend"
   },
   "ASE.Web.Platform.Shared.Truncate.More": {
-    "description": "Shared platform UI — Shared / Truncate / More",
+    "description": "Shared platform UI — Truncate / More",
     "value": "MEHR"
   },
   "Amuseic.Auth.Continue": {
@@ -2384,7 +2384,7 @@
     "value": "Token importieren"
   },
   "Amuseic.Auth.LoadWvd": {
-    "description": "Amuseic authentication dialog — 'Load Wvd'",
+    "description": "Amuseic authentication dialog — 'Load .wvd' button label",
     "value": ".wvd laden"
   },
   "Amuseic.Auth.ShowManual": {
@@ -2392,11 +2392,11 @@
     "value": "Media-User-Token manuell importieren"
   },
   "Amuseic.Auth.TokenLabel": {
-    "description": "Amuseic authentication dialog — 'Token Label'",
+    "description": "Amuseic authentication dialog — Media User Token field label",
     "value": "Media-User-Token (media-user-token)"
   },
   "Amuseic.Auth.TokenPlaceholder": {
-    "description": "Amuseic authentication dialog — 'Token Placeholder'",
+    "description": "Amuseic authentication dialog — Media User Token input placeholder",
     "value": "media-user-token einfügen..."
   },
   "Amuseic.Auth.Waiting": {
@@ -2404,15 +2404,15 @@
     "value": "Warten auf Apple-Autorisierung..."
   },
   "Amuseic.Auth.WidevineLabel": {
-    "description": "Amuseic authentication dialog — 'Widevine Label'",
+    "description": "Amuseic authentication dialog — Playback Key (.wvd) field label",
     "value": "Wiedergabeschlüssel (.wvd) für vollständige Titel"
   },
   "Amuseic.Auth.WidevineLoaded": {
-    "description": "Amuseic authentication dialog — 'Widevine Loaded'; Placeholders (do not translate): @@info@@",
+    "description": "Amuseic authentication dialog — loaded Playback Key status; Placeholders (do not translate): @@info@@",
     "value": "Wiedergabeschlüssel: @@info@@"
   },
   "Amuseic.Auth.WidevinePlaceholder": {
-    "description": "Amuseic authentication dialog — 'Widevine Placeholder'",
+    "description": "Amuseic authentication dialog — Playback Key file path placeholder",
     "value": "/pfad/zu/device.wvd"
   },
   "Amuseic.ContextMenu.GoToArtist": {
@@ -2656,15 +2656,15 @@
     "value": "Animationen und Bildschirmübergänge reduzieren"
   },
   "Amuseic.Settings.Audio.BackendAne": {
-    "description": "Amuseic Settings (Audio) — 'Backend Ane' label",
+    "description": "Amuseic Settings (Audio) — Apple Neural Engine (ANE) backend option",
     "value": "Apple Neural Engine"
   },
   "Amuseic.Settings.Audio.BackendOnnxCpu": {
-    "description": "Amuseic Settings (Audio) — 'Backend Onnx Cpu' label",
+    "description": "Amuseic Settings (Audio) — ONNX CPU processing backend option",
     "value": "Prozessor (CPU)"
   },
   "Amuseic.Settings.Audio.BackendOnnxGpu": {
-    "description": "Amuseic Settings (Audio) — 'Backend Onnx Gpu' label",
+    "description": "Amuseic Settings (Audio) — ONNX GPU processing backend option",
     "value": "Grafik (GPU)"
   },
   "Amuseic.Settings.Audio.ComputeBackend": {
@@ -2720,15 +2720,15 @@
     "value": "Singen-Modus aktivieren"
   },
   "Amuseic.Settings.Audio.FootnoteAac": {
-    "description": "Amuseic Settings (Audio) — 'Footnote Aac' label",
+    "description": "Amuseic Settings (Audio) — AAC high-quality audio footnote",
     "value": "Aktuelle Wiedergabe in Hoher Qualität (256 kbit/s). Aktiviere oben Lossless oder Dolby Atmos für höhere Audioqualität."
   },
   "Amuseic.Settings.Audio.FootnoteAtmos": {
-    "description": "Amuseic Settings (Audio) — 'Footnote Atmos' label",
+    "description": "Amuseic Settings (Audio) — Dolby Atmos audio footnote",
     "value": "Dolby Atmos aktiviert. Weicht auf Lossless oder AAC aus, wenn ein Titel keinen 3D-Audio-Mix hat."
   },
   "Amuseic.Settings.Audio.FootnoteLossless": {
-    "description": "Amuseic Settings (Audio) — 'Footnote Lossless' label",
+    "description": "Amuseic Settings (Audio) — Lossless audio footnote",
     "value": "Lossless-Audio aktiviert. Einige geschützte Titel erfordern einen aktiven Wiedergabeschlüssel in den Account-Einstellungen."
   },
   "Amuseic.Settings.Audio.Gapless": {
@@ -2740,11 +2740,11 @@
     "value": "Nächsten Titel nahtlos ohne Pause zwischen den Tracks wiedergeben"
   },
   "Amuseic.Settings.Audio.HiResLabel": {
-    "description": "Amuseic Settings (Audio) — 'Hi Res Label' label",
+    "description": "Amuseic Settings (Audio) — Hi-Res Lossless quality option",
     "value": "Hi-Res Lossless (ALAC 24-Bit/192 kHz)"
   },
   "Amuseic.Settings.Audio.LosslessLabel": {
-    "description": "Amuseic Settings (Audio) — 'Lossless Label' label",
+    "description": "Amuseic Settings (Audio) — Lossless quality option",
     "value": "Lossless (ALAC 24-Bit/48 kHz)"
   },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
@@ -2788,47 +2788,47 @@
     "value": "Öffnen"
   },
   "Amuseic.Settings.Eq.BassBoost": {
-    "description": "Amuseic Settings (Eq) — 'Bass Boost' label",
+    "description": "Amuseic Settings (Equalizer) — 'Bass Boost' label",
     "value": "Bassverstärker"
   },
   "Amuseic.Settings.Eq.Clarity": {
-    "description": "Amuseic Settings (Eq) — 'Clarity' label",
+    "description": "Amuseic Settings (Equalizer) — 'Clarity' label",
     "value": "Stimm- & Höhenklarheit"
   },
   "Amuseic.Settings.Eq.Custom": {
-    "description": "Amuseic Settings (Eq) — 'Custom' label",
+    "description": "Amuseic Settings (Equalizer) — 'Custom' label",
     "value": "Eigene"
   },
   "Amuseic.Settings.Eq.Enable": {
-    "description": "Amuseic Settings (Eq) — 'Enable' label",
+    "description": "Amuseic Settings (Equalizer) — 'Enable' label",
     "value": "MuseicEQ aktivieren"
   },
   "Amuseic.Settings.Eq.EnableDesc": {
-    "description": "Amuseic Settings (Eq) — helper description for 'Enable'",
+    "description": "Amuseic Settings (Equalizer) — helper description for 'Enable'",
     "value": "10-Band-Equalizer, Stereo-Verbreiterung und Klangverbesserungen"
   },
   "Amuseic.Settings.Eq.Enhancements": {
-    "description": "Amuseic Settings (Eq) — 'Enhancements' label",
+    "description": "Amuseic Settings (Equalizer) — 'Enhancements' label",
     "value": "KLANGVERBESSERUNGEN"
   },
   "Amuseic.Settings.Eq.GraphicEq": {
-    "description": "Amuseic Settings (Eq) — 'Graphic Eq' label",
+    "description": "Amuseic Settings (Equalizer) — 'Graphic EQ' label",
     "value": "10-BAND-GRAFIK-EQUALIZER"
   },
   "Amuseic.Settings.Eq.Preamp": {
-    "description": "Amuseic Settings (Eq) — 'Preamp' label",
+    "description": "Amuseic Settings (Equalizer) — 'Preamp' label",
     "value": "Vorverstärker"
   },
   "Amuseic.Settings.Eq.Presets": {
-    "description": "Amuseic Settings (Eq) — 'Presets' label",
+    "description": "Amuseic Settings (Equalizer) — 'Presets' label",
     "value": "VOREINSTELLUNGEN"
   },
   "Amuseic.Settings.Eq.ResetFlat": {
-    "description": "Amuseic Settings (Eq) — 'Reset Flat' label",
+    "description": "Amuseic Settings (Equalizer) — 'Reset Flat' label",
     "value": "MuseicEQ auf Neutral zurücksetzen"
   },
   "Amuseic.Settings.Eq.Spatializer": {
-    "description": "Amuseic Settings (Eq) — 'Spatializer' label",
+    "description": "Amuseic Settings (Equalizer) — 'Spatializer' label",
     "value": "Spatializer (Stereo-Verbreiterung)"
   },
   "Amuseic.Settings.General.AccountAndRegion": {
@@ -2844,7 +2844,7 @@
     "value": "Animierte Cover automatisch in Album-, Künstler- und „Jetzt läuft“-Ansichten abspielen"
   },
   "Amuseic.Settings.General.AppleAccountAndDrm": {
-    "description": "Amuseic Settings (General) — 'Apple Account And Drm' label",
+    "description": "Amuseic Settings (General) — Apple Account & DRM section label",
     "value": "Apple Account"
   },
   "Amuseic.Settings.General.Change": {
@@ -2868,15 +2868,15 @@
     "value": "Automatisch (Gerät folgen)"
   },
   "Amuseic.Settings.General.LanguageEnGb": {
-    "description": "Amuseic Settings (General) — 'Language En Gb' label",
+    "description": "Amuseic Settings (General) — English (UK) language option",
     "value": "Englisch (Vereinigtes Königreich)"
   },
   "Amuseic.Settings.General.LanguageId": {
-    "description": "Amuseic Settings (General) — 'Language Id' label",
+    "description": "Amuseic Settings (General) — Indonesian language option",
     "value": "Bahasa Indonesia"
   },
   "Amuseic.Settings.General.LanguageJa": {
-    "description": "Amuseic Settings (General) — 'Language Ja' label",
+    "description": "Amuseic Settings (General) — Japanese language option",
     "value": "日本語"
   },
   "Amuseic.Settings.General.LibraryAndHistory": {
@@ -3004,35 +3004,35 @@
     "value": "Schriftgröße in der Seitenleiste"
   },
   "Amuseic.Settings.Nav.Advanced": {
-    "description": "Amuseic Settings (Nav) — 'Advanced' label",
+    "description": "Amuseic Settings (Navigation) — 'Advanced' label",
     "value": "Erweitert"
   },
   "Amuseic.Settings.Nav.Appearance": {
-    "description": "Amuseic Settings (Nav) — 'Appearance' label",
+    "description": "Amuseic Settings (Navigation) — 'Appearance' label",
     "value": "Erscheinungsbild"
   },
   "Amuseic.Settings.Nav.Equalizer": {
-    "description": "Amuseic Settings (Nav) — 'Equalizer' label",
+    "description": "Amuseic Settings (Navigation) — 'Equalizer' label",
     "value": "Equalizer"
   },
   "Amuseic.Settings.Nav.General": {
-    "description": "Amuseic Settings (Nav) — 'General' label",
+    "description": "Amuseic Settings (Navigation) — 'General' label",
     "value": "Allgemein"
   },
   "Amuseic.Settings.Nav.Glass": {
-    "description": "Amuseic Settings (Nav) — 'Glass' label",
+    "description": "Amuseic Settings (Navigation) — 'Glass' label",
     "value": "Glas & Seitenleiste"
   },
   "Amuseic.Settings.Nav.Playback": {
-    "description": "Amuseic Settings (Nav) — 'Playback' label",
+    "description": "Amuseic Settings (Navigation) — 'Playback' label",
     "value": "Wiedergabe"
   },
   "Amuseic.Settings.ResetToDefaults": {
-    "description": "Amuseic Settings (ResetToDefaults) — 'Reset To Defaults' label",
+    "description": "Amuseic Settings — 'Reset to Defaults' button label",
     "value": "Standard wiederherstellen"
   },
   "Amuseic.UpNext.AutoplaySubtitle": {
-    "description": "Amuseic UI — Up Next / Autoplay Subtitle",
+    "description": "Amuseic UI — Up Next / AutoPlay Subtitle",
     "value": "AutoPlay ist aktiviert · Ähnliche Titel werden wiedergegeben"
   },
   "Amuseic.UpNext.History": {
@@ -3144,27 +3144,27 @@
     "value": "Über"
   },
   "FUSE.Common.Hours.abbr.one": {
-    "description": "Apple Music UI — Common / Hours / abbr; Plural form (singular)",
+    "description": "Apple Music UI — Common / Hours / Abbr; Plural form (singular)",
     "value": ""
   },
   "FUSE.Common.Hours.abbr.other": {
-    "description": "Apple Music UI — Common / Hours / abbr; Plural form (other); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music UI — Common / Hours / Abbr; Plural form (other); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "FUSE.Common.Minutes.abbr.one": {
-    "description": "Apple Music UI — Common / Minutes / abbr; Plural form (singular)",
+    "description": "Apple Music UI — Common / Minutes / Abbr; Plural form (singular)",
     "value": ""
   },
   "FUSE.Common.Minutes.abbr.other": {
-    "description": "Apple Music UI — Common / Minutes / abbr; Plural form (other); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music UI — Common / Minutes / Abbr; Plural form (other); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "FUSE.Common.Seconds.abbr.one": {
-    "description": "Apple Music UI — Common / Seconds / abbr; Plural form (singular)",
+    "description": "Apple Music UI — Common / Seconds / Abbr; Plural form (singular)",
     "value": ""
   },
   "FUSE.Common.Seconds.abbr.other": {
-    "description": "Apple Music UI — Common / Seconds / abbr; Plural form (other); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music UI — Common / Seconds / Abbr; Plural form (other); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "FUSE.Common.SeparatorDuration": {
@@ -3220,7 +3220,7 @@
     "value": ""
   },
   "FUSE.Home.Pageheader": {
-    "description": "Apple Music UI — Home / Pageheader",
+    "description": "Apple Music UI — Home / Page Header",
     "value": "Startseite"
   },
   "FUSE.Hours.one": {
@@ -3240,19 +3240,19 @@
     "value": ""
   },
   "FUSE.Meta.Album.Description.iTunes.AlbumPrice": {
-    "description": "SEO page metadata (Album) — Description / i Tunes / Album Price; Placeholders (do not translate): @@formattedPrice@@",
+    "description": "SEO page metadata (Album) — Description / iTunes / Album Price; Placeholders (do not translate): @@formattedPrice@@",
     "value": ""
   },
   "FUSE.Meta.Album.Description.iTunes.CheapestTrack": {
-    "description": "SEO page metadata (Album) — Description / i Tunes / Cheapest Track; Placeholders (do not translate): @@cheapestTrackPrice@@",
+    "description": "SEO page metadata (Album) — Description / iTunes / Cheapest Track; Placeholders (do not translate): @@cheapestTrackPrice@@",
     "value": ""
   },
   "FUSE.Meta.Album.PageDescription.many": {
-    "description": "SEO page metadata (Album) — Page Description / many; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
+    "description": "SEO page metadata (Album) — Page Description; Plural form (many); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Album.PageDescription.none": {
-    "description": "SEO page metadata (Album) — Page Description / none; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@",
+    "description": "SEO page metadata (Album) — Page Description; Plural form (none); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@",
     "value": ""
   },
   "FUSE.Meta.Album.PageDescription.one": {
@@ -3264,7 +3264,7 @@
     "value": ""
   },
   "FUSE.Meta.Album.PageKeywords.iTunes": {
-    "description": "SEO page metadata (Album) — Page Keywords / i Tunes; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@genreName@@",
+    "description": "SEO page metadata (Album) — Page Keywords / iTunes; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@genreName@@",
     "value": ""
   },
   "FUSE.Meta.Album.PageTitle": {
@@ -3276,15 +3276,15 @@
     "value": ""
   },
   "FUSE.Meta.Album.iTunes.PageDescription.many": {
-    "description": "SEO page metadata (Album) — i Tunes / Page Description / many; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
+    "description": "SEO page metadata (Album) — iTunes / Page Description; Plural form (many); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Album.iTunes.PageDescription.none": {
-    "description": "SEO page metadata (Album) — i Tunes / Page Description / none; Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@",
+    "description": "SEO page metadata (Album) — iTunes / Page Description; Plural form (none); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@",
     "value": ""
   },
   "FUSE.Meta.Album.iTunes.PageDescription.one": {
-    "description": "SEO page metadata (Album) — i Tunes / Page Description; Plural form (singular); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
+    "description": "SEO page metadata (Album) — iTunes / Page Description; Plural form (singular); Placeholders (do not translate): @@albumName@@, @@artistName@@, @@releaseYear@@, @@count@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Artist.Description.Social": {
@@ -3292,11 +3292,11 @@
     "value": ""
   },
   "FUSE.Meta.Artist.Description.many": {
-    "description": "SEO page metadata (Artist) — Description / many; Placeholders (do not translate): @@artistName@@, @@listing1@@, @@listing2@@",
+    "description": "SEO page metadata (Artist) — Description; Plural form (many); Placeholders (do not translate): @@artistName@@, @@listing1@@, @@listing2@@",
     "value": ""
   },
   "FUSE.Meta.Artist.Description.none": {
-    "description": "SEO page metadata (Artist) — Description / none; Placeholders (do not translate): @@artistName@@",
+    "description": "SEO page metadata (Artist) — Description; Plural form (none); Placeholders (do not translate): @@artistName@@",
     "value": ""
   },
   "FUSE.Meta.Artist.Description.one": {
@@ -3380,11 +3380,11 @@
     "value": ""
   },
   "FUSE.Meta.Auc.Description": {
-    "description": "SEO page metadata (Auc) — Description; Placeholders (do not translate): @@artistName@@, @@date@@",
+    "description": "SEO page metadata (Video) — Description; Placeholders (do not translate): @@artistName@@, @@date@@",
     "value": ""
   },
   "FUSE.Meta.Auc.Title": {
-    "description": "SEO page metadata (Auc) — Title; Placeholders (do not translate): @@videoTitle@@",
+    "description": "SEO page metadata (Video) — Title; Placeholders (do not translate): @@videoTitle@@",
     "value": ""
   },
   "FUSE.Meta.Browse.Description": {
@@ -3548,11 +3548,11 @@
     "value": ""
   },
   "FUSE.Meta.Label.Title.Description.many": {
-    "description": "SEO page metadata (Label) — Title / Description / many; Placeholders (do not translate): @@labelName@@, @@listing1@@, @@listing2@@",
+    "description": "SEO page metadata (Label) — Title / Description; Plural form (many); Placeholders (do not translate): @@labelName@@, @@listing1@@, @@listing2@@",
     "value": ""
   },
   "FUSE.Meta.Label.Title.Description.none": {
-    "description": "SEO page metadata (Label) — Title / Description / none; Placeholders (do not translate): @@labelName@@",
+    "description": "SEO page metadata (Label) — Title / Description; Plural form (none); Placeholders (do not translate): @@labelName@@",
     "value": ""
   },
   "FUSE.Meta.Label.Title.Description.one": {
@@ -3620,11 +3620,11 @@
     "value": ""
   },
   "FUSE.Meta.Playlist.NoCurator.PageDescription.many": {
-    "description": "SEO page metadata (Playlist) — No Curator / Page Description / many; Placeholders (do not translate): @@playlistName@@, @@count@@, @@duration@@",
+    "description": "SEO page metadata (Playlist) — No Curator / Page Description; Plural form (many); Placeholders (do not translate): @@playlistName@@, @@count@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Playlist.NoCurator.PageDescription.none": {
-    "description": "SEO page metadata (Playlist) — No Curator / Page Description / none; Placeholders (do not translate): @@playlistName@@",
+    "description": "SEO page metadata (Playlist) — No Curator / Page Description; Plural form (none); Placeholders (do not translate): @@playlistName@@",
     "value": ""
   },
   "FUSE.Meta.Playlist.NoCurator.PageDescription.one": {
@@ -3636,11 +3636,11 @@
     "value": ""
   },
   "FUSE.Meta.Playlist.PageDescription.many": {
-    "description": "SEO page metadata (Playlist) — Page Description / many; Placeholders (do not translate): @@playlistName@@, @@curatorName@@, @@count@@, @@duration@@",
+    "description": "SEO page metadata (Playlist) — Page Description; Plural form (many); Placeholders (do not translate): @@playlistName@@, @@curatorName@@, @@count@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Playlist.PageDescription.none": {
-    "description": "SEO page metadata (Playlist) — Page Description / none; Placeholders (do not translate): @@playlistName@@, @@curatorName@@",
+    "description": "SEO page metadata (Playlist) — Page Description; Plural form (none); Placeholders (do not translate): @@playlistName@@, @@curatorName@@",
     "value": ""
   },
   "FUSE.Meta.Playlist.PageDescription.one": {
@@ -3716,11 +3716,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Albums.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Albums / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Albums; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Albums.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Albums / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Albums; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Albums.one": {
@@ -3736,11 +3736,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.AlbumsAndPlaylists.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Albums And Playlists / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Albums And Playlists; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.AlbumsAndPlaylists.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Albums And Playlists / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Albums And Playlists; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.AlbumsAndPlaylists.one": {
@@ -3756,11 +3756,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Genres.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Genres / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Genres; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Genres.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Genres / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Genres; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Genres.one": {
@@ -3776,11 +3776,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Playlists.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Playlists / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Playlists; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Playlists.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Playlists / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Playlists; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Playlists.one": {
@@ -3796,11 +3796,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Songs.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Songs / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Songs; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Songs.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Songs / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Songs; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Songs.one": {
@@ -3816,11 +3816,11 @@
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Stations.few": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Stations / few; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Stations; Plural form (few); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Stations.many": {
-    "description": "SEO page metadata (Room) — Description / Fallback / Stations / many; Placeholders (do not translate): @@roomTitle@@, @@count@@",
+    "description": "SEO page metadata (Room) — Description / Fallback / Stations; Plural form (many); Placeholders (do not translate): @@roomTitle@@, @@count@@",
     "value": ""
   },
   "FUSE.Meta.Room.Description.Fallback.Stations.one": {
@@ -3880,7 +3880,7 @@
     "value": ""
   },
   "FUSE.Meta.Song.iTunes.PageDescription": {
-    "description": "SEO page metadata (Song) — i Tunes / Page Description; Placeholders (do not translate): @@trackName@@, @@artistName@@, @@year@@, @@duration@@",
+    "description": "SEO page metadata (Song) — iTunes / Page Description; Placeholders (do not translate): @@trackName@@, @@artistName@@, @@year@@, @@duration@@",
     "value": ""
   },
   "FUSE.Meta.Station.Description.Social": {
@@ -3920,19 +3920,19 @@
     "value": ""
   },
   "FUSE.Meta.TopCharts.Description.Kind.albums": {
-    "description": "SEO page metadata (Top Charts) — Description / Kind / albums",
+    "description": "SEO page metadata (Top Charts) — Description / Kind / Albums",
     "value": "Alben"
   },
   "FUSE.Meta.TopCharts.Description.Kind.playlists": {
-    "description": "SEO page metadata (Top Charts) — Description / Kind / playlists",
+    "description": "SEO page metadata (Top Charts) — Description / Kind / Playlists",
     "value": "Playlists"
   },
   "FUSE.Meta.TopCharts.Description.Kind.songs": {
-    "description": "SEO page metadata (Top Charts) — Description / Kind / songs",
+    "description": "SEO page metadata (Top Charts) — Description / Kind / Songs",
     "value": "Titel"
   },
   "FUSE.Meta.TopCharts.Description.Kind.videos": {
-    "description": "SEO page metadata (Top Charts) — Description / Kind / videos",
+    "description": "SEO page metadata (Top Charts) — Description / Kind / Videos",
     "value": ""
   },
   "FUSE.Meta.TopCharts.Description.WithList": {
@@ -3956,35 +3956,35 @@
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.Genre.albums": {
-    "description": "SEO page metadata (Top Charts) — Page Title / Genre / albums; Placeholders (do not translate): @@genreName@@",
+    "description": "SEO page metadata (Top Charts) — Page Title / Genre / Albums; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.Genre.playlists": {
-    "description": "SEO page metadata (Top Charts) — Page Title / Genre / playlists; Placeholders (do not translate): @@genreName@@",
+    "description": "SEO page metadata (Top Charts) — Page Title / Genre / Playlists; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.Genre.songs": {
-    "description": "SEO page metadata (Top Charts) — Page Title / Genre / songs; Placeholders (do not translate): @@genreName@@",
+    "description": "SEO page metadata (Top Charts) — Page Title / Genre / Songs; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.Genre.videos": {
-    "description": "SEO page metadata (Top Charts) — Page Title / Genre / videos; Placeholders (do not translate): @@genreName@@",
+    "description": "SEO page metadata (Top Charts) — Page Title / Genre / Videos; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.albums": {
-    "description": "SEO page metadata (Top Charts) — Page Title / albums",
+    "description": "SEO page metadata (Top Charts) — Page Title / Albums",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.playlists": {
-    "description": "SEO page metadata (Top Charts) — Page Title / playlists",
+    "description": "SEO page metadata (Top Charts) — Page Title / Playlists",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.songs": {
-    "description": "SEO page metadata (Top Charts) — Page Title / songs",
+    "description": "SEO page metadata (Top Charts) — Page Title / Songs",
     "value": ""
   },
   "FUSE.Meta.TopCharts.PageTitle.videos": {
-    "description": "SEO page metadata (Top Charts) — Page Title / videos",
+    "description": "SEO page metadata (Top Charts) — Page Title / Videos",
     "value": ""
   },
   "FUSE.Meta.Track.Description.Social": {
@@ -4012,15 +4012,15 @@
     "value": "Alle Genres"
   },
   "FUSE.New.Pageheader": {
-    "description": "Apple Music UI — New / Pageheader",
+    "description": "Apple Music UI — New / Page Header",
     "value": "Neu"
   },
   "FUSE.NoOfVideos.one": {
-    "description": "Apple Music UI — No Of Videos; Plural form (singular); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music UI — Number of Videos; Plural form (singular); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "FUSE.NoOfVideos.other": {
-    "description": "Apple Music UI — No Of Videos; Plural form (other); Placeholders (do not translate): @@count@@",
+    "description": "Apple Music UI — Number of Videos; Plural form (other); Placeholders (do not translate): @@count@@",
     "value": ""
   },
   "FUSE.NotNow": {
@@ -4044,7 +4044,7 @@
     "value": ""
   },
   "FUSE.OC.Accessibility.title": {
-    "description": "Original Content (Video/Show) UI — Accessibility / title",
+    "description": "Original Content (Video/Show) UI — Accessibility / Title",
     "value": "Bedienungshilfen"
   },
   "FUSE.OC.Crew.Actors": {
@@ -4112,7 +4112,7 @@
     "value": "Studio"
   },
   "FUSE.OC.Information.title": {
-    "description": "Original Content (Video/Show) UI — Information / title",
+    "description": "Original Content (Video/Show) UI — Information / Title",
     "value": "Informationen"
   },
   "FUSE.OC.Languages.Additional": {
@@ -4124,39 +4124,39 @@
     "value": "Primäre"
   },
   "FUSE.OC.Languages.hasAD": {
-    "description": "Original Content (Video/Show) UI — Languages / has AD",
-    "value": "Werbeanzeige"
+    "description": "Original Content (Video/Show) UI — Audio Description (AD) accessibility badge (do not translate as advertisement)",
+    "value": "AD"
   },
   "FUSE.OC.Languages.hasAudioDescription": {
-    "description": "Original Content (Video/Show) UI — Languages / has Audio Description",
+    "description": "Original Content (Video/Show) UI — Audio Description accessibility label",
     "value": ""
   },
   "FUSE.OC.Languages.hasClosedCaptioning": {
-    "description": "Original Content (Video/Show) UI — Languages / has Closed Captioning",
+    "description": "Original Content (Video/Show) UI — Closed Captions (CC) accessibility badge",
     "value": "Untertitel"
   },
   "FUSE.OC.Languages.hasDolby": {
-    "description": "Original Content (Video/Show) UI — Languages / has Dolby",
+    "description": "Original Content (Video/Show) UI — Dolby 5.1 audio badge",
     "value": "Dolby 5.1"
   },
   "FUSE.OC.Languages.hasDolby71": {
-    "description": "Original Content (Video/Show) UI — Languages / has Dolby71",
+    "description": "Original Content (Video/Show) UI — Dolby 7.1 audio badge",
     "value": ""
   },
   "FUSE.OC.Languages.hasSDH": {
-    "description": "Original Content (Video/Show) UI — Languages / has SDH",
+    "description": "Original Content (Video/Show) UI — Subtitles for the Deaf and Hard of Hearing (SDH) badge",
     "value": "SDH"
   },
   "FUSE.OC.Languages.hasStereo": {
-    "description": "Original Content (Video/Show) UI — Languages / has Stereo",
+    "description": "Original Content (Video/Show) UI — Stereo audio badge",
     "value": "Stereo"
   },
   "FUSE.OC.Languages.hasSubtitles": {
-    "description": "Original Content (Video/Show) UI — Languages / has Subtitles",
+    "description": "Original Content (Video/Show) UI — Subtitles availability label",
     "value": "Untertitel"
   },
   "FUSE.OC.Languages.title": {
-    "description": "Original Content (Video/Show) UI — Languages / title",
+    "description": "Original Content (Video/Show) UI — Languages / Title",
     "value": "Sprachen"
   },
   "FUSE.OC.Movie.TrailerTitle": {
@@ -4172,7 +4172,7 @@
     "value": ""
   },
   "FUSE.OC.Show.EpisodeTrack.cap": {
-    "description": "Original Content (Video/Show) UI — Show / Episode Track / cap; Placeholders (do not translate): @@seasonNumber@@, @@trackNumber@@",
+    "description": "Original Content (Video/Show) UI — Show / Episode Track / Cap; Placeholders (do not translate): @@seasonNumber@@, @@trackNumber@@",
     "value": ""
   },
   "FUSE.OC.Show.Season": {
@@ -4180,7 +4180,7 @@
     "value": ""
   },
   "FUSE.OC.Show.playbackDescription": {
-    "description": "Original Content (Video/Show) UI — Show / playback Description; Placeholders (do not translate): @@seasonNumber@@, @@episodeNumber@@",
+    "description": "Original Content (Video/Show) UI — Show / Playback Description; Placeholders (do not translate): @@seasonNumber@@, @@episodeNumber@@",
     "value": ""
   },
   "FUSE.OC.TrailerAndBonus": {
@@ -4276,7 +4276,7 @@
     "value": ""
   },
   "FUSE.Punctuation.ItemSeperator": {
-    "description": "Apple Music UI — Punctuation / Item Seperator",
+    "description": "Apple Music UI — Punctuation / Item Separator",
     "value": ""
   },
   "FUSE.Radio.From.Provider": {
@@ -4288,7 +4288,7 @@
     "value": "LIVE"
   },
   "FUSE.Radio.Pageheader": {
-    "description": "Apple Music UI — Radio / Pageheader",
+    "description": "Apple Music UI — Radio / Page Header",
     "value": "Radio"
   },
   "FUSE.Radio.Station.Schedule": {
@@ -4332,7 +4332,7 @@
     "value": "Apps mit Zugriff"
   },
   "FUSE.Settings.SDK.AppsAccess.delete.DT": {
-    "description": "Apple Music UI — Settings / SDK / Apps Access / delete / DT",
+    "description": "Apple Music UI — Settings / SDK / Apps Access / Delete / DT",
     "value": "Entfernen"
   },
   "FUSE.Shuffle": {
@@ -4400,23 +4400,23 @@
     "value": "Hilf anderen, dich zu finden"
   },
   "FUSE.Social.Onboarding.FindandFollow.Button.FindMore": {
-    "description": "Apple Music Social / Profile UI — Onboarding / Findand Follow / Button / Find More",
+    "description": "Apple Music Social / Profile UI — Onboarding / Find and Follow / Button / Find More",
     "value": "Weitere Freund:innen suchen"
   },
   "FUSE.Social.Onboarding.FindandFollow.Contacts.Header1": {
-    "description": "Apple Music Social / Profile UI — Onboarding / Findand Follow / Contacts / Header1",
+    "description": "Apple Music Social / Profile UI — Onboarding / Find and Follow / Contacts / Header1",
     "value": "KONTAKTE, DIE MUSIK TEILEN"
   },
   "FUSE.Social.Onboarding.FindandFollow.Contacts.Invite": {
-    "description": "Apple Music Social / Profile UI — Onboarding / Findand Follow / Contacts / Invite",
+    "description": "Apple Music Social / Profile UI — Onboarding / Find and Follow / Contacts / Invite",
     "value": "Einladen"
   },
   "FUSE.Social.Onboarding.FindandFollow.Explanation.Private": {
-    "description": "Apple Music Social / Profile UI — Onboarding / Findand Follow / Explanation / Private",
+    "description": "Apple Music Social / Profile UI — Onboarding / Find and Follow / Explanation / Private",
     "value": "Privat"
   },
   "FUSE.Social.Onboarding.FindandFollow.Header": {
-    "description": "Apple Music Social / Profile UI — Onboarding / Findand Follow / Header",
+    "description": "Apple Music Social / Profile UI — Onboarding / Find and Follow / Header",
     "value": ""
   },
   "FUSE.Social.Onboarding.GetNotifications.Header": {
@@ -4473,7 +4473,7 @@
   },
   "FUSE.Social.Profile.Meta.PageKeywords": {
     "description": "SEO page metadata (Profile) — Page Keywords",
-    "value": ":"
+    "value": "Apple Music, Profil, Musik, Playlists"
   },
   "FUSE.Social.Profile.Meta.PageTitle": {
     "description": "SEO page metadata (Profile) — Page Title; Placeholders (do not translate): @@fullName@@",
@@ -4484,31 +4484,31 @@
     "value": "Jeder"
   },
   "FUSE.Social.Profile.ShareWith.Restricted.header": {
-    "description": "Apple Music Social / Profile UI — Profile / Share With / Restricted / header",
+    "description": "Apple Music Social / Profile UI — Profile / Share With / Restricted / Header",
     "value": "Von dir bestätigte Personen"
   },
   "FUSE.SongsListHeaders.album": {
-    "description": "Apple Music UI — Songs List Headers / album",
+    "description": "Apple Music UI — Songs List Headers / Album",
     "value": "Album"
   },
   "FUSE.SongsListHeaders.artist": {
-    "description": "Apple Music UI — Songs List Headers / artist",
+    "description": "Apple Music UI — Songs List Headers / Artist",
     "value": "Künstler:in"
   },
   "FUSE.SongsListHeaders.contributor": {
-    "description": "Apple Music UI — Songs List Headers / contributor",
+    "description": "Apple Music UI — Songs List Headers / Contributor",
     "value": ""
   },
   "FUSE.SongsListHeaders.reactions": {
-    "description": "Apple Music UI — Songs List Headers / reactions",
+    "description": "Apple Music UI — Songs List Headers / Reactions",
     "value": ""
   },
   "FUSE.SongsListHeaders.song": {
-    "description": "Apple Music UI — Songs List Headers / song",
+    "description": "Apple Music UI — Songs List Headers / Song",
     "value": "Titel"
   },
   "FUSE.SongsListHeaders.video": {
-    "description": "Apple Music UI — Songs List Headers / video",
+    "description": "Apple Music UI — Songs List Headers / Video",
     "value": "Video"
   },
   "FUSE.Text.Truncated": {
@@ -4532,15 +4532,15 @@
     "value": ""
   },
   "FUSE.TopCharts.SectionTitle.Genre.albums": {
-    "description": "Apple Music UI — Top Charts / Section Title / Genre / albums; Placeholders (do not translate): @@genreName@@",
+    "description": "Apple Music UI — Top Charts / Section Title / Genre / Albums; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.TopCharts.SectionTitle.Genre.songs": {
-    "description": "Apple Music UI — Top Charts / Section Title / Genre / songs; Placeholders (do not translate): @@genreName@@",
+    "description": "Apple Music UI — Top Charts / Section Title / Genre / Songs; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.TopCharts.SectionTitle.Genre.videos": {
-    "description": "Apple Music UI — Top Charts / Section Title / Genre / videos; Placeholders (do not translate): @@genreName@@",
+    "description": "Apple Music UI — Top Charts / Section Title / Genre / Videos; Placeholders (do not translate): @@genreName@@",
     "value": ""
   },
   "FUSE.TotalTime.Format": {
@@ -4560,7 +4560,7 @@
     "value": ""
   },
   "FUSE.moreFromCurator": {
-    "description": "Apple Music UI — more From Curator; Placeholders (do not translate): @@curator@@",
+    "description": "Apple Music UI — More from Curator; Placeholders (do not translate): @@curator@@",
     "value": ""
   },
   "Fuse.Artist.AiredDate": {
@@ -4576,15 +4576,15 @@
     "value": "Aus deiner Mediathek"
   },
   "IXDisplayableKind.album": {
-    "description": "Media item type label — 'album'",
+    "description": "Media item type label — 'Album'",
     "value": "Alben"
   },
   "IXDisplayableKind.album.one": {
-    "description": "Media item type label — 'album'; Plural form (singular)",
+    "description": "Media item type label — 'Album'; Plural form (singular)",
     "value": "Album"
   },
   "IXDisplayableKind.artist.one": {
-    "description": "Media item type label — 'artist'; Plural form (singular)",
+    "description": "Media item type label — 'Artist'; Plural form (singular)",
     "value": "Künstler:in"
   },
   "IXDisplayableKind.iTunesBrand.Curator.one": {
@@ -4596,23 +4596,23 @@
     "value": "Radiosendung"
   },
   "IXDisplayableKind.movie.one": {
-    "description": "Media item type label — 'movie'; Plural form (singular)",
+    "description": "Media item type label — 'Movie'; Plural form (singular)",
     "value": "Film"
   },
   "IXDisplayableKind.musicVideo.one": {
-    "description": "Media item type label — 'music Video'; Plural form (singular)",
+    "description": "Media item type label — 'Music Video'; Plural form (singular)",
     "value": "Musikvideo"
   },
   "IXDisplayableKind.playlist.one": {
-    "description": "Media item type label — 'playlist'; Plural form (singular)",
+    "description": "Media item type label — 'Playlist'; Plural form (singular)",
     "value": "Playlist"
   },
   "IXDisplayableKind.playlistFolder.one": {
-    "description": "Media item type label — 'playlist Folder'; Plural form (singular)",
+    "description": "Media item type label — 'Playlist Folder'; Plural form (singular)",
     "value": ""
   },
   "IXDisplayableKind.radioStation.one": {
-    "description": "Media item type label — 'radio Station'; Plural form (singular)",
+    "description": "Media item type label — 'Radio Station'; Plural form (singular)",
     "value": "Radiosender"
   },
   "IXDisplayableKind.showBrand.Linear.one": {
@@ -4620,23 +4620,23 @@
     "value": ""
   },
   "IXDisplayableKind.song.one": {
-    "description": "Media item type label — 'song'; Plural form (singular)",
+    "description": "Media item type label — 'Song'; Plural form (singular)",
     "value": "Titel"
   },
   "IXDisplayableKind.tvEpisode.one": {
-    "description": "Media item type label — 'tv Episode'; Plural form (singular)",
+    "description": "Media item type label — 'TV Episode'; Plural form (singular)",
     "value": "TV-Folge"
   },
   "IXDisplayableKind.tvSeason.one": {
-    "description": "Media item type label — 'tv Season'; Plural form (singular)",
+    "description": "Media item type label — 'Tv Season'; Plural form (singular)",
     "value": ""
   },
   "IXDisplayableKind.uploadedAudio.other": {
-    "description": "Media item type label — 'uploaded Audio'; Plural form (other)",
+    "description": "Media item type label — 'Uploaded Audio'; Plural form (other)",
     "value": ""
   },
   "IXDisplayableKind.uploadedVideo.one": {
-    "description": "Media item type label — 'uploaded Video'; Plural form (singular)",
+    "description": "Media item type label — 'Uploaded Video'; Plural form (singular)",
     "value": "Video"
   },
   "MusicUI.ArtistConcertsPage.Eyebrow": {
@@ -4700,211 +4700,211 @@
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Adelaide": {
-    "description": "Concerts Hub — city name label for Adelaide",
+    "description": "Concerts Hub — City name label for Adelaide",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Atlanta": {
-    "description": "Concerts Hub — city name label for Atlanta",
+    "description": "Concerts Hub — City name label for Atlanta",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Austin": {
-    "description": "Concerts Hub — city name label for Austin",
+    "description": "Concerts Hub — City name label for Austin",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Berlin": {
-    "description": "Concerts Hub — city name label for Berlin",
+    "description": "Concerts Hub — City name label for Berlin",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Birmingham": {
-    "description": "Concerts Hub — city name label for Birmingham",
+    "description": "Concerts Hub — City name label for Birmingham",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Bordeaux": {
-    "description": "Concerts Hub — city name label for Bordeaux",
+    "description": "Concerts Hub — City name label for Bordeaux",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Brisbane": {
-    "description": "Concerts Hub — city name label for Brisbane",
+    "description": "Concerts Hub — City name label for Brisbane",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Bristol": {
-    "description": "Concerts Hub — city name label for Bristol",
+    "description": "Concerts Hub — City name label for Bristol",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Busan": {
-    "description": "Concerts Hub — city name label for Busan",
+    "description": "Concerts Hub — City name label for Busan",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Calgary": {
-    "description": "Concerts Hub — city name label for Calgary",
+    "description": "Concerts Hub — City name label for Calgary",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Chicago": {
-    "description": "Concerts Hub — city name label for Chicago",
+    "description": "Concerts Hub — City name label for Chicago",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Cologne": {
-    "description": "Concerts Hub — city name label for Cologne",
+    "description": "Concerts Hub — City name label for Cologne",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Daegu": {
-    "description": "Concerts Hub — city name label for Daegu",
+    "description": "Concerts Hub — City name label for Daegu",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Daejeon": {
-    "description": "Concerts Hub — city name label for Daejeon",
+    "description": "Concerts Hub — City name label for Daejeon",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Denver": {
-    "description": "Concerts Hub — city name label for Denver",
+    "description": "Concerts Hub — City name label for Denver",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Edinburgh": {
-    "description": "Concerts Hub — city name label for Edinburgh",
+    "description": "Concerts Hub — City name label for Edinburgh",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Edmonton": {
-    "description": "Concerts Hub — city name label for Edmonton",
+    "description": "Concerts Hub — City name label for Edmonton",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Frankfurt": {
-    "description": "Concerts Hub — city name label for Frankfurt",
+    "description": "Concerts Hub — City name label for Frankfurt",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Fukuoka": {
-    "description": "Concerts Hub — city name label for Fukuoka",
+    "description": "Concerts Hub — City name label for Fukuoka",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Glasgow": {
-    "description": "Concerts Hub — city name label for Glasgow",
+    "description": "Concerts Hub — City name label for Glasgow",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Hamburg": {
-    "description": "Concerts Hub — city name label for Hamburg",
+    "description": "Concerts Hub — City name label for Hamburg",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Incheon": {
-    "description": "Concerts Hub — city name label for Incheon",
+    "description": "Concerts Hub — City name label for Incheon",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Leeds": {
-    "description": "Concerts Hub — city name label for Leeds",
+    "description": "Concerts Hub — City name label for Leeds",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Lille": {
-    "description": "Concerts Hub — city name label for Lille",
+    "description": "Concerts Hub — City name label for Lille",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Liverpool": {
-    "description": "Concerts Hub — city name label for Liverpool",
+    "description": "Concerts Hub — City name label for Liverpool",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.London": {
-    "description": "Concerts Hub — city name label for London",
+    "description": "Concerts Hub — City name label for London",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.LosAngeles": {
-    "description": "Concerts Hub — city name label for Los Angeles",
+    "description": "Concerts Hub — City name label for Los Angeles",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Lyon": {
-    "description": "Concerts Hub — city name label for Lyon",
+    "description": "Concerts Hub — City name label for Lyon",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Manchester": {
-    "description": "Concerts Hub — city name label for Manchester",
+    "description": "Concerts Hub — City name label for Manchester",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Marseille": {
-    "description": "Concerts Hub — city name label for Marseille",
+    "description": "Concerts Hub — City name label for Marseille",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Melbourne": {
-    "description": "Concerts Hub — city name label for Melbourne",
+    "description": "Concerts Hub — City name label for Melbourne",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Miami": {
-    "description": "Concerts Hub — city name label for Miami",
+    "description": "Concerts Hub — City name label for Miami",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Montreal": {
-    "description": "Concerts Hub — city name label for Montreal",
+    "description": "Concerts Hub — City name label for Montreal",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Munich": {
-    "description": "Concerts Hub — city name label for Munich",
+    "description": "Concerts Hub — City name label for Munich",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Nagoya": {
-    "description": "Concerts Hub — city name label for Nagoya",
+    "description": "Concerts Hub — City name label for Nagoya",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Nashville": {
-    "description": "Concerts Hub — city name label for Nashville",
+    "description": "Concerts Hub — City name label for Nashville",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.NewYork": {
-    "description": "Concerts Hub — city name label for New York",
+    "description": "Concerts Hub — City name label for New York",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Osaka": {
-    "description": "Concerts Hub — city name label for Osaka",
+    "description": "Concerts Hub — City name label for Osaka",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Ottawa": {
-    "description": "Concerts Hub — city name label for Ottawa",
+    "description": "Concerts Hub — City name label for Ottawa",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Paris": {
-    "description": "Concerts Hub — city name label for Paris",
+    "description": "Concerts Hub — City name label for Paris",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Perth": {
-    "description": "Concerts Hub — city name label for Perth",
+    "description": "Concerts Hub — City name label for Perth",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.SanFrancisco": {
-    "description": "Concerts Hub — city name label for San Francisco",
+    "description": "Concerts Hub — City name label for San Francisco",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Sapporo": {
-    "description": "Concerts Hub — city name label for Sapporo",
+    "description": "Concerts Hub — City name label for Sapporo",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Seattle": {
-    "description": "Concerts Hub — city name label for Seattle",
+    "description": "Concerts Hub — City name label for Seattle",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Seoul": {
-    "description": "Concerts Hub — city name label for Seoul",
+    "description": "Concerts Hub — City name label for Seoul",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Stuttgart": {
-    "description": "Concerts Hub — city name label for Stuttgart",
+    "description": "Concerts Hub — City name label for Stuttgart",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Sydney": {
-    "description": "Concerts Hub — city name label for Sydney",
+    "description": "Concerts Hub — City name label for Sydney",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Tokyo": {
-    "description": "Concerts Hub — city name label for Tokyo",
+    "description": "Concerts Hub — City name label for Tokyo",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Toronto": {
-    "description": "Concerts Hub — city name label for Toronto",
+    "description": "Concerts Hub — City name label for Toronto",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Toulouse": {
-    "description": "Concerts Hub — city name label for Toulouse",
+    "description": "Concerts Hub — City name label for Toulouse",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Vancouver": {
-    "description": "Concerts Hub — city name label for Vancouver",
+    "description": "Concerts Hub — City name label for Vancouver",
     "value": ""
   },
   "MusicUI.ConcertsHub.GlobalHub.CityName.Yokohama": {
-    "description": "Concerts Hub — city name label for Yokohama",
+    "description": "Concerts Hub — City name label for Yokohama",
     "value": ""
   },
   "MusicUI.ConcertsHub.NoConcerts.Description": {
@@ -4948,7 +4948,7 @@
     "value": "Zurücksetzen"
   },
   "Station.Description": {
-    "description": "Radio station page — default curated station description; Placeholders (do not translate): @@name@@",
+    "description": "Radio station page — Default curated station description; Placeholders (do not translate): @@name@@",
     "value": ""
   }
 }

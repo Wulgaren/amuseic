@@ -317,11 +317,32 @@ fn interpolate(template: &str, vars: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+
+    fn extract_placeholders(s: &str) -> BTreeSet<&str> {
+        let mut out = BTreeSet::new();
+        let mut rest = s;
+        while let Some(start) = rest.find("@@") {
+            let after = &rest[start + 2..];
+            if let Some(end) = after.find("@@") {
+                let token = &after[..end];
+                if !token.is_empty()
+                    && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    out.insert(token);
+                }
+                rest = &after[end + 2..];
+            } else {
+                break;
+            }
+        }
+        out
+    }
 
     #[test]
     fn loads_all_en_gb_keys() {
         let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 1236);
+        assert_eq!(cat.len(), 1238);
         assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
         assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
         assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
@@ -357,6 +378,10 @@ mod tests {
         assert_eq!(id_cat.t("Amuseic.Settings.Nav.General", &[]), "Umum");
         assert_eq!(id_cat.t("ASE.Web.Music.OK", &[]), "OKE");
         assert_eq!(
+            id_cat.t("Amuseic.Lyrics.TimingOffset", &[("offset", "50")]),
+            "Offset lirik: 50 ms"
+        );
+        assert_eq!(
             id_cat.t("ASE.Web.Music.Error.NotSupportedPlaybackOnBrowser.Web", &[]),
             "Not available on the web"
         );
@@ -368,6 +393,124 @@ mod tests {
         for (code, _label) in I18nCatalog::available_locales() {
             let c = I18nCatalog::for_locale(code).expect("bundled locale must parse");
             assert!(!c.is_empty());
+        }
+    }
+
+    #[test]
+    fn all_locales_have_clean_descriptions_and_values() {
+        let disallowed_desc_fragments = [
+            "i Pod",
+            "i Tunes",
+            "En Gb",
+            "Onnx Cpu",
+            "Onnx Gpu",
+            "Backend Ane",
+            "Footnote Aac",
+            "Load Wvd",
+            "Seperator",
+            "Pageheader",
+            "Findand",
+            "(Meta)",
+            "(Eq)",
+            "(Nav)",
+            "(Auc)",
+            "ResetToDefaults",
+            "Shared platform UI — Shared /",
+            "Aria Label",
+            "ARIALabel",
+            "No Of ",
+        ];
+
+        let en_gb_raw: HashMap<String, LocaleEntry> =
+            serde_json::from_str(EN_GB_JSON).expect("en-GB.json must parse");
+        assert_eq!(en_gb_raw.len(), 1238);
+
+        let mut en_gb_info: HashMap<String, (String, String)> = HashMap::new();
+        for (key, entry) in en_gb_raw {
+            let (value, desc) = match entry {
+                LocaleEntry::Structured {
+                    value,
+                    description: Some(desc),
+                } => (value, desc),
+                other => panic!("en-GB key '{key}' must be structured with description: {other:?}"),
+            };
+            assert!(!value.is_empty(), "en-GB key '{key}' has empty value");
+            assert!(!desc.trim().is_empty(), "en-GB key '{key}' has empty description");
+
+            for bad in disallowed_desc_fragments {
+                assert!(
+                    !desc.contains(bad),
+                    "en-GB key '{key}' has malformed description '{desc}' (contains '{bad}')"
+                );
+            }
+
+            let val_placeholders = extract_placeholders(&value);
+            let desc_placeholders = extract_placeholders(&desc);
+            assert_eq!(
+                val_placeholders, desc_placeholders,
+                "en-GB key '{key}' placeholder mismatch between value and description"
+            );
+
+            en_gb_info.insert(key, (value, desc));
+        }
+
+        for (code, _label) in I18nCatalog::available_locales() {
+            let json = bundled_locale_json(code).expect("bundled locale JSON must exist");
+            let raw: HashMap<String, LocaleEntry> =
+                serde_json::from_str(json).expect("bundled locale JSON must parse");
+            assert_eq!(
+                raw.len(),
+                en_gb_info.len(),
+                "locale '{code}' key count mismatch"
+            );
+
+            for (key, entry) in &raw {
+                let (en_val, en_desc) = en_gb_info
+                    .get(key)
+                    .unwrap_or_else(|| panic!("locale '{code}' has unknown key '{key}'"));
+                let (val, desc) = match entry {
+                    LocaleEntry::Structured {
+                        value,
+                        description: Some(desc),
+                    } => (value, desc),
+                    other => panic!("locale '{code}' key '{key}' must be structured: {other:?}"),
+                };
+
+                assert_eq!(
+                    desc, en_desc,
+                    "locale '{code}' key '{key}' description diverged from en-GB"
+                );
+
+                if !val.is_empty() {
+                    if en_val.chars().any(|c| c.is_ascii_alphabetic()) {
+                        assert!(
+                            val.chars().any(|c| c.is_alphanumeric()),
+                            "locale '{code}' key '{key}' has corrupted punctuation-only value '{val}'"
+                        );
+                    }
+                    assert_eq!(
+                        extract_placeholders(val),
+                        extract_placeholders(en_val),
+                        "locale '{code}' key '{key}' placeholder mismatch"
+                    );
+                }
+            }
+
+            let cat = I18nCatalog::for_locale(code).expect("bundled locale must load");
+            assert_eq!(
+                cat.t("FUSE.OC.Languages.hasAD", &[]),
+                "AD",
+                "locale '{code}' must keep Audio Description badge as 'AD'"
+            );
+            assert_eq!(
+                cat.t("ASE.Web.Music.IXDisplayableKind.iTunesBrand.one", &[]),
+                "Apple Music",
+                "locale '{code}' must keep Apple Music brand name"
+            );
+            assert!(
+                cat.t("FUSE.Social.Profile.Meta.PageKeywords", &[]).contains(','),
+                "locale '{code}' must have comma-separated profile SEO keywords"
+            );
         }
     }
 }
