@@ -1,11 +1,8 @@
 #include "macos_window.h"
 
-#include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QIODevice>
 #include <QtGui/QGuiApplication>
-#include <QtGui/QIcon>
-#include <QtGui/QImage>
 #include <QtGui/QWindow>
 
 #ifdef __APPLE__
@@ -430,24 +427,6 @@ static void amuseic_apply_app_metadata() {
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Amuseic"));
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
-
-    QIcon appIcon(QStringLiteral(":/icons/app-icon-macos.svg"));
-    if (!appIcon.isNull()) {
-        QGuiApplication::setWindowIcon(appIcon);
-#ifdef __APPLE__
-        QImage img = appIcon.pixmap(512, 512).toImage();
-        QByteArray pngBytes;
-        QBuffer buf(&pngBytes);
-        if (buf.open(QIODevice::WriteOnly) && img.save(&buf, "PNG") && !pngBytes.isEmpty()) {
-            NSData *data = [NSData dataWithBytes:pngBytes.constData()
-                                          length:static_cast<NSUInteger>(pngBytes.size())];
-            NSImage *nsImg = [[NSImage alloc] initWithData:data];
-            if (nsImg) {
-                [NSApp setApplicationIconImage:nsImg];
-            }
-        }
-#endif
-    }
 }
 
 void amuseic_configure_macos_windows() {

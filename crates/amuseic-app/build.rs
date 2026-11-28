@@ -185,17 +185,6 @@ fn main() {
             ));
         }
     }
-    let macos_icon_svg = workspace_dir
-        .join("bundle")
-        .join("macos")
-        .join("app-icon.svg");
-    println!("cargo::rerun-if-changed={}", macos_icon_svg.display());
-    if macos_icon_svg.exists() {
-        qrc.push_str(&format!(
-            "        <file alias=\"app-icon-macos.svg\">{}</file>\n",
-            macos_icon_svg.display()
-        ));
-    }
     qrc.push_str("    </qresource>\n</RCC>\n");
     std::fs::write(&qrc_path, qrc).expect("write generated qrc");
 
@@ -277,6 +266,14 @@ fn main() {
                 info_plist_path.display()
             );
         }
+    } else if target_os == "windows" {
+        let win_rc = workspace_dir.join("bundle").join("windows").join("amuseic.rc");
+        let win_ico = workspace_dir.join("bundle").join("windows").join("Amuseic.ico");
+        println!("cargo::rerun-if-changed={}", win_rc.display());
+        println!("cargo::rerun-if-changed={}", win_ico.display());
+        if win_rc.exists() && win_ico.exists() {
+            compile_windows_resources(&win_rc, &out_dir, &target_env);
+        }
     }
 
     let moc = find_qt_tool("moc", "MOC_PATH");
@@ -333,4 +330,82 @@ fn main() {
     };
 
     builder.build();
+}
+
+fn find_windows_rc() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("RC_PATH") {
+        let p = PathBuf::from(explicit);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    if Command::new("rc.exe")
+        .arg("/?")
+        .output()
+        .is_ok()
+    {
+        return Some(PathBuf::from("rc.exe"));
+    }
+    let kits_root = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    if let Ok(entries) = std::fs::read_dir(&kits_root) {
+        let mut versions: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        versions.sort();
+        for ver_dir in versions.into_iter().rev() {
+            for arch in ["x64", "arm64", "x86"] {
+                let cand = ver_dir.join(arch).join("rc.exe");
+                if cand.exists() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
+    let rc_dir = rc_path.parent().unwrap_or_else(|| Path::new("."));
+    if target_env == "msvc" {
+        let res_out = out_dir.join("amuseic.res");
+        if let Some(rc_exe) = find_windows_rc() {
+            let status = Command::new(&rc_exe)
+                .arg("/nologo")
+                .arg("/fo")
+                .arg(&res_out)
+                .arg("/I")
+                .arg(rc_dir)
+                .arg(rc_path)
+                .status()
+                .unwrap_or_else(|e| panic!("Failed to run rc.exe (`{}`): {e}", rc_exe.display()));
+            assert!(status.success(), "rc.exe failed on {}", rc_path.display());
+            println!("cargo::rustc-link-arg={}", res_out.display());
+        } else {
+            println!("cargo::warning=rc.exe not found; Windows executable icon/version resource was not embedded.");
+        }
+    } else {
+        let res_out = out_dir.join("amuseic_res.o");
+        let windres = std::env::var("WINDRES")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "windres".to_owned());
+        let status = Command::new(&windres)
+            .arg("-I")
+            .arg(rc_dir)
+            .arg("-i")
+            .arg(rc_path)
+            .arg("-o")
+            .arg(&res_out)
+            .status();
+        match status {
+            Ok(st) if st.success() => {
+                println!("cargo::rustc-link-arg={}", res_out.display());
+            }
+            _ => {
+                println!("cargo::warning={windres} not found or failed; Windows executable icon/version resource was not embedded.");
+            }
+        }
+    }
 }

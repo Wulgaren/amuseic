@@ -10,10 +10,8 @@ PROFILE="${1:-release}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APPDIR="${ROOT_DIR}/target/Amuseic.AppDir"
 DESKTOP_SRC="${ROOT_DIR}/bundle/linux/com.amuseic.app.desktop"
-ICON_SRC="${ROOT_DIR}/assets/icons/app-icon.svg"
-if [[ ! -f "${ICON_SRC}" ]]; then
-    ICON_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"
-fi
+ICON_SVG_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"
+ICON_PNG_SRC="${ROOT_DIR}/bundle/linux/com.amuseic.app.png"
 
 echo "==> Building amuseic-app and amuseic-auth-helper (${PROFILE})..."
 if [[ "${PROFILE}" == "release" ]]; then
@@ -41,7 +39,8 @@ rm -rf "${APPDIR}"
 mkdir -p \
     "${APPDIR}/usr/bin" \
     "${APPDIR}/usr/share/applications" \
-    "${APPDIR}/usr/share/icons/hicolor/scalable/apps"
+    "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
+    "${APPDIR}/usr/share/icons/hicolor/512x512/apps"
 
 cp "${BIN_PATH}" "${APPDIR}/usr/bin/Amuseic"
 cp "${HELPER_BIN_PATH}" "${APPDIR}/usr/bin/amuseic-auth-helper"
@@ -50,9 +49,15 @@ chmod +x "${APPDIR}/usr/bin/Amuseic" "${APPDIR}/usr/bin/amuseic-auth-helper"
 cp "${DESKTOP_SRC}" "${APPDIR}/usr/share/applications/com.amuseic.app.desktop"
 cp "${DESKTOP_SRC}" "${APPDIR}/com.amuseic.app.desktop"
 
-if [[ -f "${ICON_SRC}" ]]; then
-    cp "${ICON_SRC}" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/com.amuseic.app.svg"
-    cp "${ICON_SRC}" "${APPDIR}/com.amuseic.app.svg"
+if [[ -f "${ICON_SVG_SRC}" ]]; then
+    cp "${ICON_SVG_SRC}" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/com.amuseic.app.svg"
+    cp "${ICON_SVG_SRC}" "${APPDIR}/com.amuseic.app.svg"
+fi
+if [[ -f "${ICON_PNG_SRC}" ]]; then
+    cp "${ICON_PNG_SRC}" "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.amuseic.app.png"
+    cp "${ICON_PNG_SRC}" "${APPDIR}/com.amuseic.app.png"
+    ln -sf "com.amuseic.app.png" "${APPDIR}/.DirIcon"
+elif [[ -f "${ICON_SVG_SRC}" ]]; then
     ln -sf "com.amuseic.app.svg" "${APPDIR}/.DirIcon"
 fi
 
@@ -61,6 +66,7 @@ cat <<'EOF' > "${APPDIR}/AppRun"
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="${HERE}/usr/bin:${PATH}"
+export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 exec "${HERE}/usr/bin/Amuseic" "$@"
 EOF
 chmod +x "${APPDIR}/AppRun"
@@ -79,7 +85,7 @@ if command -v linuxdeploy >/dev/null 2>&1; then
     OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
         --appdir "${APPDIR}" \
         --desktop-file "${APPDIR}/usr/share/applications/com.amuseic.app.desktop" \
-        --icon-file "${APPDIR}/usr/share/icons/hicolor/scalable/apps/com.amuseic.app.svg" \
+        --icon-file "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.amuseic.app.png" \
         --plugin qt \
         --output appimage
     echo "==> Done! AppImage: ${OUTPUT_APPIMAGE}"

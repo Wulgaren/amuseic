@@ -4,7 +4,6 @@
 #include <QtCore/QLibrary>
 #include <QtCore/QLocale>
 #include <QtGui/QGuiApplication>
-#include <QtGui/QIcon>
 #include <QtGui/QStyleHints>
 #include <QtGui/QWindow>
 
@@ -31,14 +30,6 @@ static void amuseic_apply_app_metadata() {
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Amuseic"));
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
-
-    QIcon appIcon(QStringLiteral(":/icons/app-icon-macos.svg"));
-    if (appIcon.isNull()) {
-        appIcon = QIcon(QStringLiteral(":/icons/app-icon.svg"));
-    }
-    if (!appIcon.isNull()) {
-        QGuiApplication::setWindowIcon(appIcon);
-    }
 }
 
 #ifdef _WIN32
