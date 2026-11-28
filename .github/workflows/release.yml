@@ -137,17 +137,40 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          echo "QMAKE=${Qt6_DIR}/bin/qmake" >> "${GITHUB_ENV}"
-          echo "QSB_PATH=${Qt6_DIR}/bin/qsb" >> "${GITHUB_ENV}"
-          echo "${Qt6_DIR}/bin" >> "${GITHUB_PATH}"
+          QT_DIR="${QT_ROOT_DIR:-${Qt6_DIR:-}}"
+          if [[ -z "${QT_DIR}" || ! -x "${QT_DIR}/bin/qmake" ]]; then
+            QMAKE_FOUND="$(command -v qmake6 || command -v qmake || find "${GITHUB_WORKSPACE}/.." -maxdepth 5 -type f -name qmake 2>/dev/null | head -n 1)"
+            QT_DIR="$(cd "$(dirname "${QMAKE_FOUND}")/.." && pwd)"
+          fi
+          echo "Using Qt at: ${QT_DIR}"
+          test -x "${QT_DIR}/bin/qmake"
+          echo "QMAKE=${QT_DIR}/bin/qmake" >> "${GITHUB_ENV}"
+          echo "QSB_PATH=${QT_DIR}/bin/qsb" >> "${GITHUB_ENV}"
+          echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
+          echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
 
       - name: Configure Qt environment (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          "QMAKE=$($env:Qt6_DIR)\bin\qmake.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "QSB_PATH=$($env:Qt6_DIR)\bin\qsb.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$($env:Qt6_DIR)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $qtDir = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } elseif ($env:Qt6_DIR) { $env:Qt6_DIR } else { "" }
+          if (-not $qtDir -or -not (Test-Path (Join-Path $qtDir "bin\qmake.exe"))) {
+            $cmd = Get-Command qmake6.exe, qmake.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($cmd) {
+              $qtDir = Split-Path -Parent (Split-Path -Parent $cmd.Source)
+            } else {
+              $found = Get-ChildItem -Path (Split-Path -Parent $env:GITHUB_WORKSPACE) -Recurse -Depth 5 -Filter "qmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($found) { $qtDir = Split-Path -Parent (Split-Path -Parent $found.FullName) }
+            }
+          }
+          if (-not $qtDir -or -not (Test-Path (Join-Path $qtDir "bin\qmake.exe"))) {
+            throw "Could not locate Qt qmake.exe after install-qt-action"
+          }
+          Write-Host "Using Qt at: $qtDir"
+          "QMAKE=$qtDir\bin\qmake.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "QSB_PATH=$qtDir\bin\qsb.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "QT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Bundle macOS app
         if: runner.os == 'macOS'
