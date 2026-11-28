@@ -18,7 +18,7 @@ env:
 jobs:
   test:
     name: Unit Tests (Linux)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,10 +55,10 @@ jobs:
       matrix:
         include:
           - name: macOS arm64
-            os: macos-15
+            os: macos-26
             qt_arch: clang_64
           - name: Linux x86_64
-            os: ubuntu-24.04
+            os: ubuntu-26.04
             qt_arch: linux_gcc_64
           - name: Windows x64
             os: windows-latest
