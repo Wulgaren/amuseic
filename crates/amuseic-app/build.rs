@@ -92,6 +92,10 @@ fn compile_shaders(manifest_dir: &Path, out_dir: &Path) -> Vec<(String, PathBuf)
         "mesh_pinch.frag",
         "plus_lighter.frag",
         "rounded_mask.frag",
+        "glass_blur.frag",
+        "kawase_quad.vert",
+        "kawase_down.frag",
+        "kawase_up.frag",
     ];
 
     let qsb = find_qsb();
@@ -217,6 +221,7 @@ fn main() {
             .qml_file("qml/components/MoreToExploreShelf.qml")
             .qml_file("qml/components/TrackRow.qml")
             .qml_file("qml/components/ContextMenu.qml")
+            .qml_file("qml/components/GlassBackdrop.qml")
             .qml_file("qml/components/YouLyDynamicBkg.qml")
             .qml_file("qml/pages/HomePage.qml")
             .qml_file("qml/pages/LibraryPage.qml")

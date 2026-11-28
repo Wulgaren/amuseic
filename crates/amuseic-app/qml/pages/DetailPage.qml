@@ -149,18 +149,33 @@ ColumnLayout {
             anchors.fill: parent
             visible: false
             source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+            sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
         }
-        MultiEffect {
+        Item {
+            id: detailAmbientBlurWrap
             anchors.fill: parent
+            clip: true
             visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && noArtAmbientSource.status === Image.Ready
-            source: noArtAmbientSource
-            blurEnabled: true
-            blur: 1.0
-            blurMax: 64
-            saturation: 1.15
             opacity: root.effectiveDark ? 0.48 : 0.28
+
+            MultiEffect {
+                id: detailAmbientBlurPass
+                width: Math.max(1, Math.round(detailAmbientBlurWrap.width / 4))
+                height: Math.max(1, Math.round(detailAmbientBlurWrap.height / 4))
+                smooth: true
+                source: noArtAmbientSource
+                autoPaddingEnabled: false
+                blurEnabled: true
+                blur: 1.0
+                blurMax: 28
+                saturation: 1.15
+                transform: Scale {
+                    xScale: detailAmbientBlurPass.width > 0 ? detailAmbientBlurWrap.width / detailAmbientBlurPass.width : 1
+                    yScale: detailAmbientBlurPass.height > 0 ? detailAmbientBlurWrap.height / detailAmbientBlurPass.height : 1
+                }
+            }
         }
 
         Rectangle {

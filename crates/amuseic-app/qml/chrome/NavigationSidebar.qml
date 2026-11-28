@@ -39,12 +39,14 @@ Rectangle {
 
     color: "transparent"
 
-    ShaderEffectSource {
-        id: sbCapture
+    GlassBackdrop {
         anchors.fill: parent
+        visible: !root.mobileDrawerMode && root.backdropSource !== null && !Theme.increasedContrast
         sourceItem: root.backdropSource
-        visible: false
-        live: true
+        live: !root.mobileDrawerMode && root.visible && root.backdropSource !== null && !Theme.increasedContrast
+        blurStrength: Theme.glassBlurStrength
+        saturation: Theme.glassSaturation
+        downscale: 4.0
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -53,17 +55,6 @@ Rectangle {
             const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
             return Qt.rect(Math.max(0, root.x), Math.max(0, root.y - srcOffsetY), Math.max(1, root.width), Math.max(1, root.height))
         }
-    }
-
-    MultiEffect {
-        anchors.fill: parent
-        visible: !root.mobileDrawerMode && root.backdropSource !== null && !Theme.increasedContrast
-        source: sbCapture
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blur: Theme.glassBlurStrength
-        blurMax: 64
-        saturation: Theme.glassSaturation
     }
 
     Rectangle {

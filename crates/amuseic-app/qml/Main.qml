@@ -84,6 +84,9 @@ ApplicationWindow {
     title: bridge.app_title
     onVisibleChanged: if (visible) bridge.configure_window()
 
+    readonly property bool fullscreenCoversMain: fullscreenPlayer.isOpen
+        && fullscreenPlayer.opacity >= 0.999
+        && fullscreenPlayer.slideOffsetY <= 0.5
     readonly property bool isMobileLayout: Theme.isXSmall(width)
     readonly property int sidebarWidth: Theme.sidebarWidthFor(width)
     readonly property bool dockedSidePanel: !isMobileLayout && width >= 760
@@ -785,7 +788,7 @@ ApplicationWindow {
 
         NavigationSidebar {
             id: sidebar
-            visible: !root.isMobileLayout
+            visible: !root.isMobileLayout && !root.fullscreenCoversMain
             width: root.sidebarWidth
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -818,7 +821,7 @@ ApplicationWindow {
 
         TopMobileHeader {
             id: mobileHeader
-            visible: root.isMobileLayout
+            visible: root.isMobileLayout && !root.fullscreenCoversMain
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -834,6 +837,7 @@ ApplicationWindow {
 
         Item {
             id: scrollViewportContainer
+            visible: !root.fullscreenCoversMain
             anchors.top: root.isMobileLayout ? mobileHeader.bottom : parent.top
             anchors.bottom: parent.bottom
             anchors.left: parent.left
@@ -982,19 +986,35 @@ ApplicationWindow {
                         id: heroCompositeSource
                         anchors.fill: parent
                         visible: false
+                        smooth: true
+                        mipmap: true
                         sourceItem: heroReflections
-                        live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.01)
+                        textureSize: Qt.size(Math.max(1, Math.round(width / 3)), Math.max(1, Math.round(height / 3)))
+                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.01)
                     }
 
-                    MultiEffect {
+                    Item {
+                        id: heroScrollBlurWrap
                         anchors.fill: parent
+                        clip: true
                         visible: artistViewportBackdrop.scrollBlur > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
-                        source: heroCompositeSource
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blur: artistViewportBackdrop.scrollBlur
-                        blurMax: 64
                         opacity: Math.min(1.0, artistViewportBackdrop.scrollBlur * 2.2) * artistViewportBackdrop.artworkOpacity
+
+                        MultiEffect {
+                            id: heroScrollBlurPass
+                            width: Math.max(1, Math.round(heroScrollBlurWrap.width / 3))
+                            height: Math.max(1, Math.round(heroScrollBlurWrap.height / 3))
+                            smooth: true
+                            source: heroCompositeSource
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blur: artistViewportBackdrop.scrollBlur
+                            blurMax: 28
+                            transform: Scale {
+                                xScale: heroScrollBlurPass.width > 0 ? heroScrollBlurWrap.width / heroScrollBlurPass.width : 1
+                                yScale: heroScrollBlurPass.height > 0 ? heroScrollBlurWrap.height / heroScrollBlurPass.height : 1
+                            }
+                        }
                     }
 
                     Canvas {
@@ -1055,20 +1075,36 @@ ApplicationWindow {
                         live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual
                     }
 
-                    MultiEffect {
+                    Item {
+                        id: heroProgBlurWrap
                         anchors.fill: parent
+                        clip: true
                         visible: artistViewportBackdrop.blurFrameOpacity > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
-                        source: heroCompositeSource
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blur: 1.0
-                        blurMax: 44
-                        saturation: 1.08
-                        maskEnabled: true
-                        maskSource: progressiveBlurMaskSource
-                        maskThresholdMin: 0.35
-                        maskSpreadAtMin: 0.65
                         opacity: artistViewportBackdrop.blurFrameOpacity
+                        layer.enabled: visible
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: progressiveBlurMaskSource
+                            maskThresholdMin: 0.35
+                            maskSpreadAtMin: 0.65
+                        }
+
+                        MultiEffect {
+                            id: heroProgBlurPass
+                            width: Math.max(1, Math.round(heroProgBlurWrap.width / 3))
+                            height: Math.max(1, Math.round(heroProgBlurWrap.height / 3))
+                            smooth: true
+                            source: heroCompositeSource
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blur: 1.0
+                            blurMax: 22
+                            saturation: 1.08
+                            transform: Scale {
+                                xScale: heroProgBlurPass.width > 0 ? heroProgBlurWrap.width / heroProgBlurPass.width : 1
+                                yScale: heroProgBlurPass.height > 0 ? heroProgBlurWrap.height / heroProgBlurPass.height : 1
+                            }
+                        }
                     }
 
                     Canvas {
@@ -1133,22 +1169,36 @@ ApplicationWindow {
                     height: 620
                     visible: false
                     source: (root.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
+                    sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
-                MultiEffect {
+                Item {
+                    id: artistNoHeroBlurWrap
                     visible: !artistViewportBackdrop.hasVisual && artistNoHeroSource.status === Image.Ready
                     x: 0
                     y: -pageFlickable.contentY
                     width: parent.width
                     height: 620
-                    source: artistNoHeroSource
-                    autoPaddingEnabled: false
-                    blurEnabled: true
-                    blur: 1.0
-                    blurMax: 64
-                    saturation: 1.2
+                    clip: true
                     opacity: (root.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
+
+                    MultiEffect {
+                        id: artistNoHeroBlurPass
+                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 4))
+                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 4))
+                        smooth: true
+                        source: artistNoHeroSource
+                        autoPaddingEnabled: false
+                        blurEnabled: true
+                        blur: 1.0
+                        blurMax: 28
+                        saturation: 1.2
+                        transform: Scale {
+                            xScale: artistNoHeroBlurPass.width > 0 ? artistNoHeroBlurWrap.width / artistNoHeroBlurPass.width : 1
+                            yScale: artistNoHeroBlurPass.height > 0 ? artistNoHeroBlurWrap.height / artistNoHeroBlurPass.height : 1
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -1944,6 +1994,7 @@ ApplicationWindow {
 
         PlayerBar {
             id: playerBar
+            visible: !root.fullscreenCoversMain
             playerBridge: playerBridge
             lyricsAvailable: lyricsBridge.has_lyrics
             darkAmbient: root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient
@@ -1974,7 +2025,7 @@ ApplicationWindow {
             id: upNextDrawer
             readonly property bool isOpen: playerBridge.queue_open
             opacity: isOpen ? 1.0 : 0.0
-            visible: opacity > 0.01
+            visible: opacity > 0.01 && !root.fullscreenCoversMain
             enabled: isOpen
             transform: Translate {
                 x: upNextDrawer.isOpen ? 0 : 40
@@ -2015,7 +2066,7 @@ ApplicationWindow {
             id: lyricsDrawer
             readonly property bool isOpen: playerBridge.lyrics_open
             opacity: isOpen ? 1.0 : 0.0
-            visible: opacity > 0.01
+            visible: opacity > 0.01 && !root.fullscreenCoversMain
             enabled: isOpen
             transform: Translate {
                 x: lyricsDrawer.isOpen ? 0 : 40

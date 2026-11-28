@@ -110,18 +110,27 @@ Window {
                 id: miniBgArt
                 anchors.fill: parent
                 source: miniWin.visible ? miniWin.artworkUrl : ""
+                sourceSize: Qt.size(160, 160)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 visible: false
             }
 
             MultiEffect {
-                anchors.fill: parent
+                id: miniBgBlurPass
+                width: Math.max(1, Math.round(parent.width / 4))
+                height: Math.max(1, Math.round(parent.height / 4))
+                smooth: true
                 source: miniBgArt
+                autoPaddingEnabled: false
                 blurEnabled: true
                 blur: 1.0
-                blurMax: 64
+                blurMax: 28
                 saturation: Theme.glassSaturation
+                transform: Scale {
+                    xScale: miniBgBlurPass.width > 0 ? miniBgBlurPass.parent.width / miniBgBlurPass.width : 1
+                    yScale: miniBgBlurPass.height > 0 ? miniBgBlurPass.parent.height / miniBgBlurPass.height : 1
+                }
             }
         }
 

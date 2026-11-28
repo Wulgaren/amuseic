@@ -327,8 +327,11 @@ ColumnLayout {
                                 id: chinReflectionSource
                                 anchors.fill: parent
                                 sourceItem: chinSquareArt
-                                live: !cardRoot.isTall && cardRoot.visible
+                                smooth: true
+                                mipmap: true
+                                live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast
                                 visible: false
+                                textureSize: Qt.size(Math.max(1, Math.round(width / 4)), Math.max(1, Math.round(height / 4)))
                                 sourceRect: Qt.rect(
                                     0,
                                     Math.max(0, cardRoot.cardW - cardRoot.chinH),
@@ -346,13 +349,20 @@ ColumnLayout {
                                 }
 
                                 MultiEffect {
-                                    anchors.fill: parent
+                                    id: chinBlurPass
+                                    width: Math.max(1, Math.round(parent.width / 4))
+                                    height: Math.max(1, Math.round(parent.height / 4))
+                                    smooth: true
                                     source: chinReflectionSource
                                     autoPaddingEnabled: false
                                     blurEnabled: true
                                     blur: 1.0
-                                    blurMax: 64
+                                    blurMax: 24
                                     saturation: 1.4
+                                    transform: Scale {
+                                        xScale: chinBlurPass.width > 0 ? chinBar.width / chinBlurPass.width : 1
+                                        yScale: chinBlurPass.height > 0 ? chinBar.height / chinBlurPass.height : 1
+                                    }
                                 }
                             }
 

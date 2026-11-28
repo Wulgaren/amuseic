@@ -21,8 +21,10 @@
 #include <QRandomGenerator>
 #include <QSGGeometry>
 #include <QSGGeometryNode>
+#include <QSGDynamicTexture>
 #include <QSGTexture>
 #include <QSGTextureMaterial>
+#include <QSGTextureProvider>
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <rhi/qrhi.h>
@@ -1117,9 +1119,485 @@ QSGNode *RoundedArtworkItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDa
     return node;
 }
 
+
+// ============================================================================
+// DualKawaseRhiBackdrop — Native Qt RHI Multi-Pass Dual Kawase Blur
+// ============================================================================
+
+namespace {
+
+struct KawaseUniformBlock {
+    float uHalfPixel[2];
+    float uOffset;
+    float uSaturation;
+    float uFlipY;
+    float uFlipUvY;
+    float _pad[2];
+};
+
+class DualKawaseRhiRenderer : public QQuickRhiItemRenderer {
+public:
+    ~DualKawaseRhiRenderer() override {
+        releaseResources();
+    }
+
+    void initialize(QRhiCommandBuffer * /*cb*/) override {
+        if (m_rhi != rhi()) {
+            releaseResources();
+            m_rhi = rhi();
+        }
+        if (!m_rhi) {
+            return;
+        }
+        if (!m_sampler) {
+            m_sampler.reset(m_rhi->newSampler(
+                QRhiSampler::Linear,
+                QRhiSampler::Linear,
+                QRhiSampler::None,
+                QRhiSampler::ClampToEdge,
+                QRhiSampler::ClampToEdge
+            ));
+            m_sampler->create();
+        }
+        if (!m_vertShader.isValid()) {
+            m_vertShader = loadQsbShader(QStringLiteral(":/shaders/kawase_quad.vert.qsb"));
+            m_downFrag = loadQsbShader(QStringLiteral(":/shaders/kawase_down.frag.qsb"));
+            m_upFrag = loadQsbShader(QStringLiteral(":/shaders/kawase_up.frag.qsb"));
+        }
+        ensurePipelines();
+        ensurePyramid(renderTarget() ? renderTarget()->pixelSize() : QSize(64, 64));
+    }
+
+    void synchronize(QQuickRhiItem *item) override {
+        auto *backdrop = static_cast<DualKawaseRhiBackdrop *>(item);
+        m_blurStrength = backdrop->blurStrength();
+        m_saturation = backdrop->saturation();
+        m_iterations = std::clamp(backdrop->iterations(), 1, kMaxLevels);
+
+        QQuickItem *srcItem = backdrop->textureSource();
+        QSGTextureProvider *provider = (srcItem && srcItem->isTextureProvider())
+            ? srcItem->textureProvider()
+            : nullptr;
+
+        m_srcRhiTex = nullptr;
+        m_srcTexSize = QSize();
+        if (provider) {
+            if (QSGTexture *sgTex = provider->texture()) {
+                QRhiTexture *tex = sgTex->rhiTexture();
+                if (!tex) {
+                    if (auto *dynTex = qobject_cast<QSGDynamicTexture *>(sgTex)) {
+                        dynTex->updateTexture();
+                        tex = sgTex->rhiTexture();
+                    }
+                }
+                if (tex && !sgTex->textureSize().isEmpty()) {
+                    m_srcRhiTex = tex;
+                    m_srcTexSize = sgTex->textureSize();
+                }
+            }
+        }
+    }
+
+    void render(QRhiCommandBuffer *cb) override {
+        QRhiRenderTarget *outRt = renderTarget();
+        if (!m_rhi || !outRt || !m_downPipeline || !m_upPipeline) {
+            return;
+        }
+        const QSize outSize = outRt->pixelSize();
+        if (outSize.isEmpty() || !m_srcRhiTex) {
+            if (!m_hasValidFrame) {
+                cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
+                cb->endPass();
+            }
+            return;
+        }
+
+        ensurePyramid(outSize);
+        if (m_activeLevels <= 0) {
+            if (!m_hasValidFrame) {
+                cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
+                cb->endPass();
+            }
+            return;
+        }
+
+        // Rebind level-0 downsample SRB if the ShaderEffectSource recreated its texture
+        if (m_boundSrcTex != m_srcRhiTex || !m_downSrb[0]) {
+            m_downSrb[0].reset(m_rhi->newShaderResourceBindings());
+            m_downSrb[0]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_downUbo[0].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_srcRhiTex,
+                    m_sampler.get()
+                ),
+            });
+            m_downSrb[0]->create();
+            m_boundSrcTex = m_srcRhiTex;
+        }
+
+        const int levels = std::min(m_iterations, m_activeLevels);
+        const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
+        const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
+        const float offset = std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.15f;
+
+        QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
+
+        // Populate downsample UBOs
+        QSize prevSize = m_srcTexSize.isEmpty() ? outSize : m_srcTexSize;
+        for (int i = 0; i < levels; ++i) {
+            KawaseUniformBlock ubo = {};
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, prevSize.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, prevSize.height()));
+            ubo.uOffset = offset;
+            ubo.uSaturation = 1.0f;
+            ubo.uFlipY = flipY;
+            ubo.uFlipUvY = flipUvY;
+            u->updateDynamicBuffer(m_downUbo[i].get(), 0, sizeof(ubo), &ubo);
+            prevSize = m_levelSizes[i];
+        }
+
+        // Populate upsample UBOs (from levels-1 back down to 0 -> outRt)
+        for (int i = levels - 1; i >= 0; --i) {
+            const QSize srcSz = m_levelSizes[i];
+            KawaseUniformBlock ubo = {};
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, srcSz.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, srcSz.height()));
+            ubo.uOffset = offset;
+            ubo.uSaturation = (i == 0) ? static_cast<float>(m_saturation) : 1.0f;
+            ubo.uFlipY = flipY;
+            ubo.uFlipUvY = flipUvY;
+            u->updateDynamicBuffer(m_upUbo[i].get(), 0, sizeof(ubo), &ubo);
+        }
+
+        cb->resourceUpdate(u);
+
+        // 1. Downsample chain: src -> L0 -> L1 -> ... -> L(levels-1)
+        for (int i = 0; i < levels; ++i) {
+            const QSize dstSz = m_levelSizes[i];
+            cb->beginPass(m_levelRt[i].get(), Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(m_downPipeline.get());
+            cb->setViewport(QRhiViewport(0, 0, dstSz.width(), dstSz.height()));
+            cb->setShaderResources(m_downSrb[i].get());
+            cb->draw(3);
+            cb->endPass();
+        }
+
+        // 2. Upsample chain: L(levels-1) -> ... -> L0 -> outRt
+        for (int i = levels - 1; i >= 0; --i) {
+            QRhiRenderTarget *dstRt = (i == 0) ? outRt : m_levelRt[i - 1].get();
+            const QSize dstSz = (i == 0) ? outSize : m_levelSizes[i - 1];
+            QRhiGraphicsPipeline *pipe = (i == 0) ? m_finalUpPipeline.get() : m_upPipeline.get();
+            cb->beginPass(dstRt, Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(pipe);
+            cb->setViewport(QRhiViewport(0, 0, dstSz.width(), dstSz.height()));
+            cb->setShaderResources(m_upSrb[i].get());
+            cb->draw(3);
+            cb->endPass();
+        }
+        m_hasValidFrame = true;
+    }
+
+private:
+    static constexpr int kMaxLevels = 4;
+
+    void releaseResources() {
+        m_boundSrcTex = nullptr;
+        m_srcRhiTex = nullptr;
+        for (int i = 0; i < kMaxLevels; ++i) {
+            m_downSrb[i].reset();
+            m_upSrb[i].reset();
+            m_downUbo[i].reset();
+            m_upUbo[i].reset();
+            m_levelRp[i].reset();
+            m_levelRt[i].reset();
+            m_levelTex[i].reset();
+        }
+        m_downPipeline.reset();
+        m_upPipeline.reset();
+        m_finalUpPipeline.reset();
+        m_finalRp = nullptr;
+        m_dummySrb.reset();
+        m_dummyUbo.reset();
+        m_dummyTex.reset();
+        m_sampler.reset();
+        m_pyramidBaseSize = QSize();
+        m_activeLevels = 0;
+        m_hasValidFrame = false;
+    }
+
+    void ensurePipelines() {
+        if (!m_rhi || !m_vertShader.isValid() || !m_downFrag.isValid() || !m_upFrag.isValid()) {
+            return;
+        }
+        QRhiRenderTarget *outRt = renderTarget();
+        if (!outRt) {
+            return;
+        }
+
+        if (!m_dummyUbo) {
+            m_dummyUbo.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+            m_dummyUbo->create();
+        }
+        if (!m_dummyTex) {
+            m_dummyTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(4, 4), 1, QRhiTexture::RenderTarget));
+            m_dummyTex->create();
+        }
+        if (!m_dummySrb) {
+            m_dummySrb.reset(m_rhi->newShaderResourceBindings());
+            m_dummySrb->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_dummyUbo.get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_dummyTex.get(),
+                    m_sampler.get()
+                ),
+            });
+            m_dummySrb->create();
+        }
+
+        if (!m_finalUpPipeline || m_finalRp != outRt->renderPassDescriptor()) {
+            m_finalRp = outRt->renderPassDescriptor();
+            m_finalUpPipeline.reset(m_rhi->newGraphicsPipeline());
+            m_finalUpPipeline->setShaderStages({
+                {QRhiShaderStage::Vertex, m_vertShader},
+                {QRhiShaderStage::Fragment, m_upFrag},
+            });
+            m_finalUpPipeline->setVertexInputLayout(QRhiVertexInputLayout());
+            m_finalUpPipeline->setShaderResourceBindings(m_dummySrb.get());
+            m_finalUpPipeline->setRenderPassDescriptor(m_finalRp);
+            m_finalUpPipeline->create();
+        }
+    }
+
+    void ensurePyramid(const QSize &baseSize) {
+        if (!m_rhi || baseSize.isEmpty()) {
+            return;
+        }
+        if (m_pyramidBaseSize == baseSize && m_activeLevels > 0 && m_downPipeline && m_upPipeline) {
+            return;
+        }
+        m_pyramidBaseSize = baseSize;
+        m_boundSrcTex = nullptr;
+        m_activeLevels = kMaxLevels;
+
+        int w = baseSize.width();
+        int h = baseSize.height();
+        for (int i = 0; i < kMaxLevels; ++i) {
+            w = std::max(2, (w + 1) / 2);
+            h = std::max(2, (h + 1) / 2);
+            m_levelSizes[i] = QSize(w, h);
+
+            m_levelTex[i].reset(m_rhi->newTexture(
+                QRhiTexture::RGBA8,
+                m_levelSizes[i],
+                1,
+                QRhiTexture::RenderTarget
+            ));
+            m_levelTex[i]->create();
+
+            QRhiTextureRenderTargetDescription rtDesc(QRhiColorAttachment(m_levelTex[i].get()));
+            m_levelRt[i].reset(m_rhi->newTextureRenderTarget(rtDesc));
+            m_levelRp[i].reset(m_levelRt[i]->newCompatibleRenderPassDescriptor());
+            m_levelRt[i]->setRenderPassDescriptor(m_levelRp[i].get());
+            m_levelRt[i]->create();
+
+            if (!m_downUbo[i]) {
+                m_downUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+                m_downUbo[i]->create();
+            }
+            if (!m_upUbo[i]) {
+                m_upUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+                m_upUbo[i]->create();
+            }
+        }
+
+        // Level 0 downsample SRB is created lazily once m_srcRhiTex is known
+        m_downSrb[0].reset();
+        for (int i = 1; i < kMaxLevels; ++i) {
+            m_downSrb[i].reset(m_rhi->newShaderResourceBindings());
+            m_downSrb[i]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_downUbo[i].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_levelTex[i - 1].get(),
+                    m_sampler.get()
+                ),
+            });
+            m_downSrb[i]->create();
+        }
+        for (int i = 0; i < kMaxLevels; ++i) {
+            m_upSrb[i].reset(m_rhi->newShaderResourceBindings());
+            m_upSrb[i]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_upUbo[i].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_levelTex[i].get(),
+                    m_sampler.get()
+                ),
+            });
+            m_upSrb[i]->create();
+        }
+
+        if (!m_downPipeline) {
+            m_downPipeline.reset(m_rhi->newGraphicsPipeline());
+            m_downPipeline->setShaderStages({
+                {QRhiShaderStage::Vertex, m_vertShader},
+                {QRhiShaderStage::Fragment, m_downFrag},
+            });
+            m_downPipeline->setVertexInputLayout(QRhiVertexInputLayout());
+            m_downPipeline->setShaderResourceBindings(m_dummySrb.get());
+            m_downPipeline->setRenderPassDescriptor(m_levelRp[0].get());
+            m_downPipeline->create();
+        }
+        if (!m_upPipeline) {
+            m_upPipeline.reset(m_rhi->newGraphicsPipeline());
+            m_upPipeline->setShaderStages({
+                {QRhiShaderStage::Vertex, m_vertShader},
+                {QRhiShaderStage::Fragment, m_upFrag},
+            });
+            m_upPipeline->setVertexInputLayout(QRhiVertexInputLayout());
+            m_upPipeline->setShaderResourceBindings(m_dummySrb.get());
+            m_upPipeline->setRenderPassDescriptor(m_levelRp[0].get());
+            m_upPipeline->create();
+        }
+    }
+
+    QRhi *m_rhi = nullptr;
+    std::unique_ptr<QRhiSampler> m_sampler;
+    QShader m_vertShader;
+    QShader m_downFrag;
+    QShader m_upFrag;
+
+    std::unique_ptr<QRhiBuffer> m_dummyUbo;
+    std::unique_ptr<QRhiTexture> m_dummyTex;
+    std::unique_ptr<QRhiShaderResourceBindings> m_dummySrb;
+    std::unique_ptr<QRhiGraphicsPipeline> m_downPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_upPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_finalUpPipeline;
+    QRhiRenderPassDescriptor *m_finalRp = nullptr;
+
+    QSize m_pyramidBaseSize;
+    int m_activeLevels = 0;
+    std::array<QSize, kMaxLevels> m_levelSizes{};
+    std::array<std::unique_ptr<QRhiTexture>, kMaxLevels> m_levelTex;
+    std::array<std::unique_ptr<QRhiTextureRenderTarget>, kMaxLevels> m_levelRt;
+    std::array<std::unique_ptr<QRhiRenderPassDescriptor>, kMaxLevels> m_levelRp;
+    std::array<std::unique_ptr<QRhiBuffer>, kMaxLevels> m_downUbo;
+    std::array<std::unique_ptr<QRhiBuffer>, kMaxLevels> m_upUbo;
+    std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_downSrb;
+    std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_upSrb;
+
+    QRhiTexture *m_srcRhiTex = nullptr;
+    QRhiTexture *m_boundSrcTex = nullptr;
+    QSize m_srcTexSize;
+    bool m_hasValidFrame = false;
+
+    double m_blurStrength = 0.90;
+    double m_saturation = 1.85;
+    int m_iterations = 3;
+};
+
+} // namespace
+
+DualKawaseRhiBackdrop::DualKawaseRhiBackdrop(QQuickItem *parent)
+    : QQuickRhiItem(parent) {
+    setAlphaBlending(false);
+}
+
+DualKawaseRhiBackdrop::~DualKawaseRhiBackdrop() {
+    if (m_syncConn) {
+        QObject::disconnect(m_syncConn);
+    }
+}
+
+void DualKawaseRhiBackdrop::itemChange(ItemChange change, const ItemChangeData &value) {
+    QQuickRhiItem::itemChange(change, value);
+    if (change == ItemSceneChange) {
+        if (m_syncConn) {
+            QObject::disconnect(m_syncConn);
+        }
+        if (QQuickWindow *win = value.window) {
+            m_syncConn = QObject::connect(
+                win,
+                &QQuickWindow::beforeSynchronizing,
+                this,
+                [this]() {
+                    if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
+                        update();
+                    }
+                },
+                Qt::DirectConnection
+            );
+        }
+    }
+}
+
+QQuickRhiItemRenderer *DualKawaseRhiBackdrop::createRenderer() {
+    return new DualKawaseRhiRenderer();
+}
+
+void DualKawaseRhiBackdrop::setTextureSource(QQuickItem *src) {
+    if (m_textureSource == src) {
+        return;
+    }
+    m_textureSource = src;
+    emit textureSourceChanged();
+    update();
+}
+
+void DualKawaseRhiBackdrop::setBlurStrength(double v) {
+    if (qFuzzyCompare(m_blurStrength, v)) {
+        return;
+    }
+    m_blurStrength = v;
+    emit paramsChanged();
+    update();
+}
+
+void DualKawaseRhiBackdrop::setSaturation(double v) {
+    if (qFuzzyCompare(m_saturation, v)) {
+        return;
+    }
+    m_saturation = v;
+    emit paramsChanged();
+    update();
+}
+
+void DualKawaseRhiBackdrop::setIterations(int v) {
+    v = std::clamp(v, 1, 4);
+    if (m_iterations == v) {
+        return;
+    }
+    m_iterations = v;
+    emit paramsChanged();
+    update();
+}
+
 extern "C" void youly_register_rhi_qml_types() {
     qmlRegisterType<YouLyRhiBkg>("com.amuseic.rhi", 1, 0, "YouLyRhiBkg");
     qmlRegisterType<RoundedArtworkItem>("com.amuseic.rhi", 1, 0, "RoundedArtworkItem");
+    qmlRegisterType<DualKawaseRhiBackdrop>("com.amuseic.rhi", 1, 0, "DualKawaseRhiBackdrop");
 }
 
 namespace {

@@ -93,27 +93,6 @@ Item {
             layer.enabled: true
         }
 
-        ShaderEffectSource {
-            id: sheetBackdropCapture
-            anchors.fill: parent
-            sourceItem: root.backdropSource
-            visible: false
-            live: root.visible
-            sourceRect: {
-                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
-                const bw = root.backdropSource.width
-                const bh = root.backdropSource.height
-                if (bw <= 0 || bh <= 0) return Qt.rect(0, 0, 1, 1)
-                const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
-                return Qt.rect(
-                    Math.max(0, Math.min(bw - 1, sheet.x)),
-                    Math.max(0, Math.min(bh - 1, sheet.y - srcOffsetY)),
-                    Math.max(1, sheet.width),
-                    Math.max(1, sheet.height)
-                )
-            }
-        }
-
         Rectangle {
             anchors.fill: parent
             radius: 12
@@ -127,17 +106,32 @@ Item {
             }
         }
 
-        MultiEffect {
+        GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null
-            source: sheetBackdropCapture
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blur: 0.95
-            blurMax: 64
+            sourceItem: root.backdropSource
+            live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+            blurStrength: 0.95
             saturation: 1.15
-            maskEnabled: true
-            maskSource: sheetMask
+            downscale: 4.0
+            layer.enabled: visible
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: sheetMask
+            }
+            sourceRect: {
+                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
+                const bw = root.backdropSource.width
+                const bh = root.backdropSource.height
+                if (bw <= 0 || bh <= 0) return Qt.rect(0, 0, 1, 1)
+                const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
+                return Qt.rect(
+                    Math.max(0, Math.min(bw - 1, sheet.x)),
+                    Math.max(0, Math.min(bh - 1, sheet.y - srcOffsetY)),
+                    Math.max(1, sheet.width),
+                    Math.max(1, sheet.height)
+                )
+            }
         }
 
         Item {

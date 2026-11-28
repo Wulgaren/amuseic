@@ -51,28 +51,6 @@ Item {
             layer.textureSize: Qt.size(Math.max(1, Math.round(width * bar.barDpr)), Math.max(1, Math.round(height * bar.barDpr)))
         }
 
-        ShaderEffectSource {
-            id: backdropCapture
-            anchors.fill: parent
-            sourceItem: root.backdropSource
-            visible: false
-            live: root.visible
-            smooth: true
-            sourceRect: {
-                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
-                const bw = root.backdropSource.width
-                const bh = root.backdropSource.height
-                if (bw <= 0 || bh <= 0 || bar.width <= 0 || bar.height <= 0) return Qt.rect(0, 0, 1, 1)
-                const srcOffsetX = root.backdropSource.x + (root.backdropSource.parent ? root.backdropSource.parent.x : 0)
-                const srcOffsetY = root.backdropSource.y + (root.backdropSource.parent ? root.backdropSource.parent.y : 0)
-                const rx = Math.max(0, Math.min(bw - 1, root.x + bar.x - srcOffsetX))
-                const ry = Math.max(0, Math.min(bh - 1, root.y + bar.y - srcOffsetY))
-                const rw = Math.max(1, Math.min(bw - rx, bar.width))
-                const rh = Math.max(1, Math.min(bh - ry, bar.height))
-                return Qt.rect(rx, ry, rw, rh)
-            }
-        }
-
         Rectangle {
             anchors.fill: parent
             anchors.topMargin: 3
@@ -87,17 +65,32 @@ Item {
             }
         }
 
-        MultiEffect {
+        GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null
-            source: backdropCapture
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blur: 0.90
-            blurMax: 48
+            sourceItem: root.backdropSource
+            live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+            blurStrength: 0.85
             saturation: 1.35
-            maskEnabled: true
-            maskSource: barMask
+            downscale: 3.0
+            layer.enabled: visible
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: barMask
+            }
+            sourceRect: {
+                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
+                const bw = root.backdropSource.width
+                const bh = root.backdropSource.height
+                if (bw <= 0 || bh <= 0 || bar.width <= 0 || bar.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const srcOffsetX = root.backdropSource.x + (root.backdropSource.parent ? root.backdropSource.parent.x : 0)
+                const srcOffsetY = root.backdropSource.y + (root.backdropSource.parent ? root.backdropSource.parent.y : 0)
+                const rx = Math.max(0, Math.min(bw - 1, root.x + bar.x - srcOffsetX))
+                const ry = Math.max(0, Math.min(bh - 1, root.y + bar.y - srcOffsetY))
+                const rw = Math.max(1, Math.min(bw - rx, bar.width))
+                const rh = Math.max(1, Math.min(bh - ry, bar.height))
+                return Qt.rect(rx, ry, rw, rh)
+            }
         }
 
         Rectangle {

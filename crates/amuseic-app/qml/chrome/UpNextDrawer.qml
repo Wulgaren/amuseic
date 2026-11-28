@@ -61,15 +61,22 @@ Item {
         anchors.fill: parent
         radius: root.docked ? 0 : Theme.radiusLg
         visible: false
-        layer.enabled: true
+        layer.enabled: !root.docked && root.visible && !Theme.increasedContrast
     }
 
-    ShaderEffectSource {
-        id: drawerCapture
+    GlassBackdrop {
         anchors.fill: parent
+        visible: !Theme.increasedContrast && root.backdropSource !== null
         sourceItem: root.backdropSource
-        visible: false
-        live: root.visible
+        live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+        blurStrength: Theme.glassBlurStrength
+        saturation: Theme.glassSaturation
+        downscale: 4.0
+        layer.enabled: visible && !root.docked
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: drawerMask
+        }
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -80,19 +87,6 @@ Item {
             const ry = Math.max(0, Math.min(bh - 1, root.y - srcOffsetY))
             return Qt.rect(rx, ry, Math.max(1, root.width), Math.max(1, root.height))
         }
-    }
-
-    MultiEffect {
-        anchors.fill: parent
-        visible: !Theme.increasedContrast && root.backdropSource !== null
-        source: drawerCapture
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blur: Theme.glassBlurStrength
-        blurMax: 64
-        saturation: Theme.glassSaturation
-        maskEnabled: true
-        maskSource: drawerMask
     }
 
     Rectangle {

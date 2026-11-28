@@ -189,4 +189,45 @@ private:
     QSize m_lastGeomImgSize;
 };
 
+class DualKawaseRhiBackdrop : public QQuickRhiItem {
+    Q_OBJECT
+
+    Q_PROPERTY(QQuickItem *textureSource READ textureSource WRITE setTextureSource NOTIFY textureSourceChanged)
+    Q_PROPERTY(double blurStrength READ blurStrength WRITE setBlurStrength NOTIFY paramsChanged)
+    Q_PROPERTY(double saturation READ saturation WRITE setSaturation NOTIFY paramsChanged)
+    Q_PROPERTY(int iterations READ iterations WRITE setIterations NOTIFY paramsChanged)
+
+public:
+    explicit DualKawaseRhiBackdrop(QQuickItem *parent = nullptr);
+    ~DualKawaseRhiBackdrop() override;
+
+    QQuickRhiItemRenderer *createRenderer() override;
+
+    QQuickItem *textureSource() const { return m_textureSource; }
+    void setTextureSource(QQuickItem *src);
+
+    double blurStrength() const { return m_blurStrength; }
+    void setBlurStrength(double v);
+
+    double saturation() const { return m_saturation; }
+    void setSaturation(double v);
+
+    int iterations() const { return m_iterations; }
+    void setIterations(int v);
+
+signals:
+    void textureSourceChanged();
+    void paramsChanged();
+
+protected:
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
+
+private:
+    QPointer<QQuickItem> m_textureSource;
+    QMetaObject::Connection m_syncConn;
+    double m_blurStrength = 0.90;
+    double m_saturation = 1.85;
+    int m_iterations = 3;
+};
+
 extern "C" void youly_register_rhi_qml_types();
