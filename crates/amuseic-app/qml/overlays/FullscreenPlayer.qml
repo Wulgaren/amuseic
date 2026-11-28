@@ -1244,15 +1244,24 @@ Item {
 
                                         Item {
                                             id: singShimmerWrapper
+                                            readonly property int glowPad: 10
                                             visible: fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
-                                            anchors.fill: badgeTextItem
-                                            // Flatten the masked shimmer into its own layer so the outer-glow
-                                            // MultiEffect samples the masked letters rather than the raw sweep rect.
+                                            x: -glowPad
+                                            y: -glowPad
+                                            width: badgeTextItem.implicitWidth + glowPad * 2
+                                            height: badgeTextItem.implicitHeight + glowPad * 2
+                                            z: 1
+                                            // Explicit transparent padding around the masked letters lets the
+                                            // MultiEffect blur radiate outward at 1:1 scale (autoPaddingEnabled: false).
                                             layer.enabled: visible
+                                            layer.smooth: true
 
                                             Item {
                                                 id: singShimmerMask
-                                                anchors.fill: parent
+                                                x: singShimmerWrapper.glowPad
+                                                y: singShimmerWrapper.glowPad
+                                                width: badgeTextItem.implicitWidth
+                                                height: badgeTextItem.implicitHeight
                                                 clip: true
                                                 layer.enabled: singShimmerWrapper.visible
                                                 layer.effect: MultiEffect {
@@ -1291,12 +1300,14 @@ Item {
                                         MultiEffect {
                                             visible: fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                             anchors.fill: singShimmerWrapper
+                                            z: 0
                                             source: singShimmerWrapper
-                                            autoPaddingEnabled: true
+                                            autoPaddingEnabled: false
                                             blurEnabled: true
-                                            blur: 0.55
-                                            blurMax: 8
-                                            opacity: 0.75
+                                            blur: 0.65
+                                            blurMax: 12
+                                            brightness: 0.25
+                                            opacity: 0.85
                                         }
                                     }
                                 }
