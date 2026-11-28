@@ -1221,7 +1221,7 @@ fn slider_to_volume_gain(slider: f32) -> f32 {
 
 #[inline]
 fn slider_to_vocal_gain(slider: f32) -> f32 {
-    slider_to_log_gain(slider, 30.0)
+    slider.clamp(0.0, 1.0)
 }
 
     let mut smooth_vol = slider_to_volume_gain(f32::from_bits(shared.volume.load(Ordering::Relaxed)));
