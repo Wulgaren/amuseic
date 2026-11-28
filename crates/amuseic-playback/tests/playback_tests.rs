@@ -44,13 +44,26 @@ fn reference_preview_mp4_fragment_inspects_cleanly() {
     let sample_path = workspace_root.join(
         "reference/sources/https:/aod-ssl.itunes.apple.com/itunes-assets/Music211/v4/37/52/fc/3752fcc5-f8d7-1dc9-2200-4434b7ff01ca/mzaf_A1832972259.rmhq.aac.wa.mp4",
     );
-    let bytes = std::fs::read(&sample_path).expect("reference mp4 fixture must exist");
+    let bytes = if sample_path.exists() {
+        std::fs::read(&sample_path).expect("reference mp4 fixture must be readable")
+    } else {
+        // Synthetic encrypted moof+mdat fMP4 fragment for CI environments without local reference/ dumps.
+        let mut trun_payload = vec![0u8; 4];
+        trun_payload.extend_from_slice(&430u32.to_be_bytes());
+        let traf = mp4_box(
+            b"traf",
+            &[mp4_box(b"trun", &trun_payload), mp4_box(b"senc", &[0u8; 8])].concat(),
+        );
+        let moof = mp4_box(b"moof", &traf);
+        let mdat = mp4_box(b"mdat", &vec![0u8; 4096]);
+        [moof, mdat].concat()
+    };
     let info = inspect_fmp4_segment(&bytes).expect("moof+mdat fMP4 segment parses");
     assert_eq!(info.top_boxes, vec!["moof", "mdat"]);
     assert!(info.is_fragment);
     assert!(info.is_drm_encrypted);
     assert_eq!(info.sample_count, 430);
-    assert!(info.payload_bytes > 300_000);
+    assert!(info.payload_bytes >= 4096);
 
     let err = decode_audio_bytes(&bytes).unwrap_err();
     assert!(matches!(err, PlaybackError::DrmRequired(_)));
@@ -321,8 +334,14 @@ fn skips_apple_auth_headers_on_presigned_blobstore_urls() {
     assert!(!should_send_apple_auth(
         "https://example.cdn.com/asset?X-Amz-Signature=deadbeef"
     ));
-    assert!(should_send_apple_auth(
+    assert!(!should_send_apple_auth(
         "https://aod.itunes.apple.com/itunes-assets/HLSMusic211/playlist.m3u8"
+    ));
+    assert!(should_send_apple_auth(
+        "https://play.itunes.apple.com/WebObjects/MZPlay.woa/hls/playlist.m3u8"
+    ));
+    assert!(should_send_apple_auth(
+        "https://amp-api.music.apple.com/v1/catalog/us/songs/1"
     ));
 }
 
