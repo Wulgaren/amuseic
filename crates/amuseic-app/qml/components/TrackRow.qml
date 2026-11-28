@@ -38,7 +38,7 @@ Rectangle {
     readonly property int rowPaddingLeft: 8
     readonly property int rowPaddingRight: 12
     readonly property int colSpacing: 12
-    readonly property int dotColW: 12
+    readonly property int dotColW: (showNumber || isPlaylist) ? 12 : 0
     readonly property int numColW: showNumber ? 24 : 0
     readonly property int artColW: showArtwork ? 40 : 0
     readonly property int timeColW: 44
@@ -60,7 +60,7 @@ Rectangle {
     readonly property real artistColW: Math.floor(playlistFlexWidth * 0.28)
     readonly property real albumColW: Math.max(0, playlistFlexWidth - titleColW - artistColW)
 
-    implicitHeight: isPlaylist ? 56 : 48
+    implicitHeight: isPlaylist ? 56 : (showArtwork ? 54 : 48)
     height: implicitHeight
     radius: 6
     color: root.rowHovered ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent")
@@ -70,7 +70,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: root.rowPaddingLeft + root.dotColW + root.colSpacing + (root.showNumber ? (root.numColW + root.colSpacing) : 0) + (root.showArtwork ? (root.artColW + root.colSpacing) : 0)
+        anchors.leftMargin: root.rowPaddingLeft + (root.dotColW > 0 ? (root.dotColW + root.colSpacing) : 0) + (root.showNumber ? (root.numColW + root.colSpacing) : 0) + (root.showArtwork ? (root.artColW + root.colSpacing) : 0)
         anchors.rightMargin: root.rowPaddingRight
         height: 1
         color: root.rowHairline
@@ -97,8 +97,9 @@ Rectangle {
         anchors.rightMargin: root.rowPaddingRight
         spacing: root.colSpacing
 
-        // Fixed left pointer-dot gutter (points to current song in playlist or linked song on album)
+        // Fixed left pointer-dot gutter (points to linked song on album / playlist)
         Item {
+            visible: root.dotColW > 0
             Layout.preferredWidth: root.dotColW
             Layout.minimumWidth: root.dotColW
             Layout.maximumWidth: root.dotColW
@@ -187,14 +188,18 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             spacing: 2
 
-            RowLayout {
+            Item {
+                id: titleRowBox
                 Layout.fillWidth: true
-                spacing: 6
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: Math.max(titleText.implicitHeight, 16)
+                clip: true
 
                 Text {
                     id: titleText
-                    Layout.maximumWidth: Math.max(0, parent.width - (explicitBadge.visible ? 20 : 0))
-                    Layout.alignment: Qt.AlignVCenter
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.max(0, parent.width - (explicitBadge.visible ? 20 : 0)))
                     text: root.trackData.title || ""
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
@@ -206,11 +211,11 @@ Rectangle {
                 Rectangle {
                     id: explicitBadge
                     visible: !!root.trackData.is_explicit
-                    Layout.preferredWidth: 14
-                    Layout.minimumWidth: 14
-                    Layout.maximumWidth: 14
-                    Layout.preferredHeight: 14
-                    Layout.alignment: Qt.AlignVCenter
+                    anchors.left: titleText.right
+                    anchors.leftMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 14
+                    height: 14
                     radius: 3
                     color: root.effDark ? "#40ffffff" : "#26000000"
 
@@ -222,10 +227,6 @@ Rectangle {
                         font.weight: Font.Bold
                         color: root.effDark ? "#d9000000" : "#e6ffffff"
                     }
-                }
-
-                Item {
-                    Layout.fillWidth: true
                 }
             }
 
