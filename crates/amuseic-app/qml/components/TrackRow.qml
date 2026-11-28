@@ -12,32 +12,66 @@ Rectangle {
     property bool isDarkAmbient: false
     property int rowIndex: 0
     property string activeTrackId: ""
+    property string highlightedTrackId: ""
     property bool isPlaying: false
     signal playRequested(var trackData, int rowIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal toggleFavoriteRequested(var payload)
     signal artistClicked(string artistId, string artistName)
-    signal albumClicked(string albumId, string albumName)
+    signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
 
-    readonly property bool isCurrentTrack: activeTrackId.length > 0 && (trackData.id || "") === activeTrackId
+    readonly property string trackIdVal: (trackData && (trackData.id || "")) || ""
+    readonly property string trackCatalogIdVal: (trackData && (trackData.catalog_id || "")) || ""
+    readonly property bool isCurrentTrack: activeTrackId.length > 0 && (trackIdVal === activeTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === activeTrackId))
+    readonly property bool isHighlightedTrack: highlightedTrackId.length > 0 && (trackIdVal === highlightedTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === highlightedTrackId))
+    readonly property bool showPointerDot: isHighlightedTrack || (isPlaylist && isCurrentTrack)
+
     readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || subArtistMouse.containsMouse || colArtistMouse.containsMouse || colAlbumMouse.containsMouse
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark
     readonly property color fgPrimary: hasAmbientBg ? (isDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
     readonly property color fgSecondary: hasAmbientBg ? (isDarkAmbient ? "#a3ffffff" : "#8f000000") : Theme.systemSecondary
     readonly property color rowHairline: effDark ? "#14ffffff" : "#0f000000"
     readonly property color rowHover: effDark ? "#14ffffff" : "#0f000000"
+    readonly property color rowHighlight: effDark ? "#1cffffff" : "#12000000"
 
-    height: isPlaylist ? 56 : 50
+    // Fixed column metrics so every row (and header) aligns to the exact same pixel columns
+    readonly property int rowPaddingLeft: 8
+    readonly property int rowPaddingRight: 12
+    readonly property int colSpacing: 12
+    readonly property int dotColW: 12
+    readonly property int numColW: showNumber ? 24 : 0
+    readonly property int artColW: showArtwork ? 40 : 0
+    readonly property int timeColW: 44
+    readonly property int favColW: 26
+    readonly property int moreColW: 26
+
+    readonly property int playlistFixedWidth: {
+        // margins + dot + (number?) + (artwork?) + time + fav + more + spacing between visible items
+        let count = 6 // dot, title, artist, album, time, fav, more -> 7 items => 6 gaps
+        if (showNumber) count += 1
+        if (showArtwork) count += 1
+        return rowPaddingLeft + rowPaddingRight
+            + dotColW + numColW + artColW
+            + timeColW + favColW + moreColW
+            + (count * colSpacing)
+    }
+    readonly property real playlistFlexWidth: Math.max(120, root.width - playlistFixedWidth)
+    readonly property real titleColW: Math.floor(playlistFlexWidth * 0.44)
+    readonly property real artistColW: Math.floor(playlistFlexWidth * 0.28)
+    readonly property real albumColW: Math.max(0, playlistFlexWidth - titleColW - artistColW)
+
+    implicitHeight: isPlaylist ? 56 : 48
+    height: implicitHeight
     radius: 6
-    color: (root.rowHovered || root.isCurrentTrack) ? rowHover : "transparent"
+    color: root.rowHovered ? rowHover : ((root.isCurrentTrack || root.isHighlightedTrack) ? rowHighlight : "transparent")
 
     Rectangle {
-        visible: root.rowIndex > 0 && !root.rowHovered && !root.isCurrentTrack
+        visible: root.rowIndex > 0 && !root.rowHovered && !root.isCurrentTrack && !root.isHighlightedTrack
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: root.showArtwork ? 54 : 12
-        anchors.rightMargin: 12
+        anchors.leftMargin: root.rowPaddingLeft + root.dotColW + root.colSpacing + (root.showNumber ? (root.numColW + root.colSpacing) : 0) + (root.showArtwork ? (root.artColW + root.colSpacing) : 0)
+        anchors.rightMargin: root.rowPaddingRight
         height: 1
         color: root.rowHairline
     }
@@ -59,14 +93,36 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: 12
-        spacing: 12
+        anchors.leftMargin: root.rowPaddingLeft
+        anchors.rightMargin: root.rowPaddingRight
+        spacing: root.colSpacing
 
+        // Fixed left pointer-dot gutter (points to current song in playlist or linked song on album)
+        Item {
+            Layout.preferredWidth: root.dotColW
+            Layout.minimumWidth: root.dotColW
+            Layout.maximumWidth: root.dotColW
+            Layout.preferredHeight: 16
+            Layout.alignment: Qt.AlignVCenter
+
+            Rectangle {
+                anchors.centerIn: parent
+                visible: root.showPointerDot
+                width: 6
+                height: 6
+                radius: 3
+                color: Theme.systemRed
+            }
+        }
+
+        // Fixed track number / play indicator column (album view)
         Item {
             visible: root.showNumber
-            width: 24
-            height: 24
+            Layout.preferredWidth: root.numColW
+            Layout.minimumWidth: root.numColW
+            Layout.maximumWidth: root.numColW
+            Layout.preferredHeight: 24
+            Layout.alignment: Qt.AlignVCenter
 
             Text {
                 anchors.centerIn: parent
@@ -74,54 +130,89 @@ Rectangle {
                 text: String(root.trackData.track_number || (root.rowIndex + 1))
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.calloutSize
-                color: root.fgSecondary
+                color: root.isHighlightedTrack ? Theme.systemRed : root.fgSecondary
             }
 
             SvgIcon {
                 anchors.centerIn: parent
                 visible: root.rowHovered || root.isCurrentTrack
-                width: 16
-                height: 16
-                iconWidth: 16
-                iconHeight: 16
+                width: 14
+                height: 14
+                iconWidth: 14
+                iconHeight: 14
                 source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
                 iconColor: Theme.systemRed
             }
         }
 
-        ArtworkImage {
+        // Fixed 40x40 artwork column (playlist / songlist / artist top songs)
+        Item {
             visible: root.showArtwork
-            width: 40
-            height: 40
-            cornerRadius: 4
-            sourceUrl: root.trackData.artwork_url || ""
+            Layout.preferredWidth: root.artColW
+            Layout.minimumWidth: root.artColW
+            Layout.maximumWidth: root.artColW
+            Layout.preferredHeight: 40
+            Layout.alignment: Qt.AlignVCenter
+
+            ArtworkImage {
+                anchors.fill: parent
+                cornerRadius: 4
+                sourceUrl: root.trackData.artwork_url || ""
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                visible: root.rowHovered || (root.isCurrentTrack && !root.showNumber)
+                color: "#66000000"
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 15
+                    height: 15
+                    iconWidth: 15
+                    iconHeight: 15
+                    source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
+                    iconColor: "#ffffff"
+                }
+            }
         }
 
+        // Title + Explicit badge (+ subtitle artist in non-playlist views)
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.preferredWidth: root.isPlaylist ? 3 : -1
-            spacing: 1
+            Layout.fillWidth: !root.isPlaylist
+            Layout.preferredWidth: root.isPlaylist ? root.titleColW : 1
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.isPlaylist ? root.titleColW : 100000
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 2
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
                 Text {
-                    Layout.fillWidth: true
+                    id: titleText
+                    Layout.maximumWidth: Math.max(0, parent.width - (explicitBadge.visible ? 20 : 0))
+                    Layout.alignment: Qt.AlignVCenter
                     text: root.trackData.title || ""
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
-                    font.weight: root.isCurrentTrack ? Font.DemiBold : Font.Medium
-                    color: root.isCurrentTrack ? Theme.systemRed : root.fgPrimary
+                    font.weight: (root.isCurrentTrack || root.isHighlightedTrack) ? Font.DemiBold : Font.Medium
+                    color: (root.isCurrentTrack || root.isHighlightedTrack) ? Theme.systemRed : root.fgPrimary
                 }
 
                 Rectangle {
+                    id: explicitBadge
                     visible: !!root.trackData.is_explicit
-                    width: 13
-                    height: 13
-                    radius: 2
-                    color: Theme.systemTertiary
+                    Layout.preferredWidth: 14
+                    Layout.minimumWidth: 14
+                    Layout.maximumWidth: 14
+                    Layout.preferredHeight: 14
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 3
+                    color: root.effDark ? "#40ffffff" : "#26000000"
 
                     Text {
                         anchors.centerIn: parent
@@ -129,8 +220,12 @@ Rectangle {
                         font.family: Typography.fontFamily
                         font.pixelSize: 9
                         font.weight: Font.Bold
-                        color: Theme.pageBg
+                        color: root.effDark ? "#d9000000" : "#e6ffffff"
                     }
+                }
+
+                Item {
+                    Layout.fillWidth: true
                 }
             }
 
@@ -154,10 +249,14 @@ Rectangle {
             }
         }
 
+        // Fixed-proportion Artist column (playlist / songlist)
         Text {
             visible: root.isPlaylist
-            Layout.fillWidth: true
-            Layout.preferredWidth: 2
+            Layout.fillWidth: false
+            Layout.preferredWidth: root.artistColW
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.artistColW
+            Layout.alignment: Qt.AlignVCenter
             text: root.trackData.artist_name || ""
             elide: Text.ElideRight
             font.family: Typography.fontFamily
@@ -175,10 +274,14 @@ Rectangle {
             }
         }
 
+        // Fixed-proportion Album column (playlist / songlist)
         Text {
             visible: root.isPlaylist
-            Layout.fillWidth: true
-            Layout.preferredWidth: 2
+            Layout.fillWidth: false
+            Layout.preferredWidth: root.albumColW
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.albumColW
+            Layout.alignment: Qt.AlignVCenter
             text: root.trackData.album_name || ""
             elide: Text.ElideRight
             font.family: Typography.fontFamily
@@ -192,25 +295,39 @@ Rectangle {
                 enabled: (root.trackData.album_name || "").length > 0
                 hoverEnabled: enabled
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.albumClicked(root.trackData.album_id || "", root.trackData.album_name || "")
+                onClicked: root.albumClicked(
+                    root.trackData.album_id || "",
+                    root.trackData.album_name || "",
+                    root.trackData.id || "",
+                    root.trackData.kind || "songs"
+                )
             }
         }
 
+        // Fixed-width Time column
         Text {
+            Layout.preferredWidth: root.timeColW
+            Layout.minimumWidth: root.timeColW
+            Layout.maximumWidth: root.timeColW
+            Layout.alignment: Qt.AlignVCenter
+            horizontalAlignment: Text.AlignRight
             text: formatDuration(root.trackData.duration_ms || 0)
             font.family: Typography.fontFamily
             font.pixelSize: Typography.calloutSize
             color: root.fgSecondary
         }
 
+        // Fixed-width Favorite star slot (always reserves space so columns never shift)
         Rectangle {
             id: trackFavBtn
-            width: 24
-            height: 24
-            radius: 12
+            Layout.preferredWidth: root.favColW
+            Layout.minimumWidth: root.favColW
+            Layout.maximumWidth: root.favColW
+            Layout.preferredHeight: 26
+            Layout.alignment: Qt.AlignVCenter
+            radius: 13
             color: trackFavMouse.containsMouse ? Theme.systemQuaternary : "transparent"
             opacity: (root.rowHovered || !!root.trackData.is_favorited) ? 1.0 : 0.0
-            visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 100 } }
 
             SvgIcon {
@@ -226,20 +343,24 @@ Rectangle {
             MouseArea {
                 id: trackFavMouse
                 anchors.fill: parent
+                enabled: trackFavBtn.opacity > 0.01
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: root.toggleFavoriteRequested(root.trackData)
             }
         }
 
+        // Fixed-width More (...) slot (always reserves space so hover never shifts columns)
         Rectangle {
             id: trackMoreBtn
-            width: 26
-            height: 24
-            radius: 12
+            Layout.preferredWidth: root.moreColW
+            Layout.minimumWidth: root.moreColW
+            Layout.maximumWidth: root.moreColW
+            Layout.preferredHeight: 26
+            Layout.alignment: Qt.AlignVCenter
+            radius: 13
             color: trackMoreMouse.containsMouse ? Theme.systemQuaternary : "transparent"
             opacity: root.rowHovered ? 1.0 : 0.0
-            visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 100 } }
 
             SvgIcon {
@@ -255,8 +376,9 @@ Rectangle {
             MouseArea {
                 id: trackMoreMouse
                 anchors.fill: parent
+                enabled: trackMoreBtn.opacity > 0.01
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
                     const pt = trackMoreBtn.mapToGlobal(trackMoreBtn.width / 2, trackMoreBtn.height)
                     root.contextMenuRequested(root.trackData, pt.x, pt.y)

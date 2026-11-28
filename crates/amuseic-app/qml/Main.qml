@@ -69,7 +69,16 @@ ApplicationWindow {
             Router.navigate("/search?term=" + encodeURIComponent(artistName), pageFlickable.contentY)
         }
     }
+    property string highlightedTrackId: ""
+
     function navigateToAlbum(albumId, albumName, trackId, trackKind) {
+        if (trackId && trackId.length > 0) {
+            root.highlightedTrackId = trackId
+        } else if (playerBridge && playerBridge.track_id && playerBridge.track_id.length > 0 && albumName === playerBridge.track_album) {
+            root.highlightedTrackId = playerBridge.track_id
+        } else {
+            root.highlightedTrackId = ""
+        }
         if (albumId && albumId.length > 0) {
             const albRoute = albumId.startsWith("l.") ? ("/library/albums/" + albumId) : ("/album/" + albumId)
             Router.navigate(albRoute, pageFlickable.contentY)
@@ -244,7 +253,7 @@ ApplicationWindow {
                 authBridge.add_to_library(playerBridge.track_kind || "songs", playerBridge.track_id)
             }
         } else if (actionId === "go_to_album") {
-            root.navigateToAlbum(playerBridge.track_album_id, playerBridge.track_album)
+            root.navigateToAlbum(playerBridge.track_album_id, playerBridge.track_album, playerBridge.track_id, playerBridge.track_kind)
         } else if (actionId === "go_to_artist") {
             root.navigateToArtist(playerBridge.track_artist_id, playerBridge.track_artist)
         } else if (actionId === "nav_home") {
@@ -1554,6 +1563,7 @@ ApplicationWindow {
                         shelves: visible ? root.parsedShelves : []
                         tracks: visible ? root.parsedTracks : []
                         activeTrackId: playerBridge.track_id
+                        highlightedTrackId: root.highlightedTrackId
                         isPlaying: playerBridge.is_playing
                         isArtist: pageModel.route_kind === "artist"
                         gutter: Theme.bodyGutterFor(root.width)
@@ -1574,7 +1584,7 @@ ApplicationWindow {
                         onRemoveFromLibraryRequested: (payload) => handleContextAction("delete_library", payload, null)
                         onSeeAllRequested: (shelfPayload) => root.openSeeAllShelf(shelfPayload)
                         onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                        onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname)
+                        onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
                         onFollowProfileRequested: (pid, follow) => {
                             if (!authBridge.is_authenticated) {
                                 authModal.open()
@@ -1603,13 +1613,16 @@ ApplicationWindow {
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
+                        activeTrackId: playerBridge.track_id
+                        highlightedTrackId: root.highlightedTrackId
+                        isPlaying: playerBridge.is_playing
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSignInRequested: authModal.open()
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)
                         onPlayTrackListRequested: (tracks, startIndex) => playerBridge.play_tracks_json(JSON.stringify(tracks), startIndex, false, "")
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                         onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                        onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname)
+                        onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
                         onToggleFavoriteRequested: (payload) => handleContextAction(payload && payload.is_favorited ? "unfavorite" : "favorite", payload, null)
                     }
 
@@ -1740,7 +1753,7 @@ ApplicationWindow {
                                     onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                                     onToggleFavoriteRequested: (payload) => handleContextAction(payload && payload.is_favorited ? "unfavorite" : "favorite", payload, null)
                                     onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-                                    onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname)
+                                    onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
                                 }
                             }
                         }
@@ -2016,7 +2029,7 @@ ApplicationWindow {
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
             onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : "lyrics")
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-            onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname)
+            onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
             onFavoriteRequested: {
                 if (!authBridge.is_authenticated) {
                     authModal.open()
@@ -2154,7 +2167,7 @@ ApplicationWindow {
             }
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
-            onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname)
+            onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
         }
 
         VideoPlayer {
@@ -2655,6 +2668,7 @@ ApplicationWindow {
             return
         }
         if (actionId === "go_album" && it.album_id) {
+            root.highlightedTrackId = it.id || ""
             const albRoute = it.album_id.startsWith("l.")
                 ? ("/library/albums/" + it.album_id)
                 : ("/album/" + it.album_id)
