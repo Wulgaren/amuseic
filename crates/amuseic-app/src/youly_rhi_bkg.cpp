@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -1192,53 +1193,58 @@ public:
                 QObject::disconnect(m_providerConn);
             }
             m_connectedProvider = provider;
+            m_boundSrcTex = nullptr;
+            m_downSrb[0].reset();
             m_paramsDirty = true;
             if (provider) {
+                auto genPtr = m_srcGen;
                 m_providerConn = QObject::connect(
                     provider,
                     &QSGTextureProvider::textureChanged,
                     provider,
-                    [this]() { ++m_srcGeneration; },
+                    [genPtr]() { genPtr->fetch_add(1, std::memory_order_relaxed); },
                     Qt::DirectConnection
                 );
-            }
-        }
-
-        m_srcRhiTex = nullptr;
-        m_srcTexSize = QSize();
-        m_srcDynTex = nullptr;
-        if (provider) {
-            if (QSGTexture *sgTex = provider->texture()) {
-                m_srcDynTex = qobject_cast<QSGDynamicTexture *>(sgTex);
-                if (QRhiTexture *tex = sgTex->rhiTexture()) {
-                    if (!sgTex->textureSize().isEmpty()) {
-                        m_srcRhiTex = tex;
-                        m_srcTexSize = sgTex->textureSize();
-                    }
-                }
             }
         }
     }
 
     void render(QRhiCommandBuffer *cb) override {
         QRhiRenderTarget *outRt = renderTarget();
-        if (!m_rhi || !outRt || !m_downPipeline || !m_upPipeline) {
+        if (!m_rhi || !outRt) {
             return;
         }
-        if (m_srcDynTex) {
-            if (m_srcDynTex->updateTexture()) {
-                ++m_srcGeneration;
-            }
-            if (QRhiTexture *tex = m_srcDynTex->rhiTexture()) {
-                if (!m_srcDynTex->textureSize().isEmpty()) {
-                    m_srcRhiTex = tex;
-                    m_srcTexSize = m_srcDynTex->textureSize();
+        if (!m_finalUpPipeline || m_finalRp != outRt->renderPassDescriptor()) {
+            ensurePipelines();
+        }
+        if (!m_finalUpPipeline) {
+            return;
+        }
+
+        // Always re-query the live texture from the QPointer-guarded provider on the render thread
+        // so we never dereference a freed QSGDynamicTexture or stale QRhiTexture.
+        QRhiTexture *srcRhiTex = nullptr;
+        QSize srcTexSize;
+        if (m_connectedProvider) {
+            if (QSGTexture *sgTex = m_connectedProvider->texture()) {
+                if (auto *dynTex = qobject_cast<QSGDynamicTexture *>(sgTex)) {
+                    if (dynTex->updateTexture()) {
+                        m_srcGen->fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+                if (QRhiTexture *tex = sgTex->rhiTexture()) {
+                    if (!sgTex->textureSize().isEmpty()) {
+                        srcRhiTex = tex;
+                        srcTexSize = sgTex->textureSize();
+                    }
                 }
             }
         }
 
         const QSize outSize = outRt->pixelSize();
-        if (outSize.isEmpty() || !m_srcRhiTex) {
+        if (outSize.isEmpty() || !srcRhiTex) {
+            m_boundSrcTex = nullptr;
+            m_downSrb[0].reset();
             if (!m_hasValidFrame) {
                 cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
                 cb->endPass();
@@ -1248,7 +1254,7 @@ public:
 
         const bool pyramidResized = (m_pyramidBaseSize != outSize || m_activeLevels <= 0);
         ensurePyramid(outSize);
-        if (m_activeLevels <= 0) {
+        if (m_activeLevels <= 0 || !m_downPipeline || !m_upPipeline) {
             if (!m_hasValidFrame) {
                 cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
                 cb->endPass();
@@ -1256,7 +1262,9 @@ public:
             return;
         }
 
-        const uint64_t curGen = m_srcGeneration;
+        m_srcRhiTex = srcRhiTex;
+        m_srcTexSize = srcTexSize;
+        const uint64_t curGen = m_srcGen->load(std::memory_order_relaxed);
         if (m_hasValidFrame
             && !pyramidResized
             && !m_paramsDirty
@@ -1357,7 +1365,6 @@ private:
             QObject::disconnect(m_providerConn);
         }
         m_connectedProvider = nullptr;
-        m_srcDynTex = nullptr;
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         for (int i = 0; i < kMaxLevels; ++i) {
@@ -1562,11 +1569,10 @@ private:
 
     QPointer<QSGTextureProvider> m_connectedProvider;
     QMetaObject::Connection m_providerConn;
-    QPointer<QSGDynamicTexture> m_srcDynTex;
     QRhiTexture *m_srcRhiTex = nullptr;
     QRhiTexture *m_boundSrcTex = nullptr;
     QSize m_srcTexSize;
-    uint64_t m_srcGeneration = 1;
+    std::shared_ptr<std::atomic<uint64_t>> m_srcGen = std::make_shared<std::atomic<uint64_t>>(1);
     uint64_t m_lastRenderedGen = 0;
     bool m_hasValidFrame = false;
     bool m_paramsDirty = true;
@@ -1598,7 +1604,7 @@ void DualKawaseRhiBackdrop::itemChange(ItemChange change, const ItemChangeData &
         if (QQuickWindow *win = value.window) {
             m_syncConn = QObject::connect(
                 win,
-                &QQuickWindow::beforeSynchronizing,
+                &QQuickWindow::afterAnimating,
                 this,
                 [this]() {
                     if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
