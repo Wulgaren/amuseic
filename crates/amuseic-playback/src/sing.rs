@@ -262,12 +262,17 @@ impl SingModeEngine {
         }
         let env = get_ort_env()?;
 
+        let cpu_threads = std::thread::available_parallelism()
+            .map(|n| (n.get() / 2).clamp(2, 8))
+            .unwrap_or(4);
+
         let build_cpu = || {
             Session::builder(env)?
                 .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)?
-                .with_memory_pattern(false)?
+                .with_parallel_execution(false)?
+                .with_memory_pattern(true)?
                 .with_inter_threads(1)?
-                .with_intra_threads(4)?
+                .with_intra_threads(cpu_threads)?
                 .commit_from_file(path)
         };
 
@@ -312,47 +317,73 @@ impl SingModeEngine {
 
         #[cfg(target_os = "windows")]
         let (session, backend_label) = {
-            let ep = ort::ep::DirectML::default().build();
-            let try_coreml = || -> ort::Result<Session> {
-                Session::builder(&env)?
-                    .with_memory_pattern(false)?
-                    .with_execution_providers([ep])?
-                    .with_intra_threads(4)?
-                    .commit_from_file(path)
-            };
-            match try_coreml() {
-                Ok(s) => (s, "DirectML (NPU/GPU)"),
-                Err(err) => {
-                    eprintln!("[amuseic-sing] DirectML EP unavailable ({err}), using CPU");
-                    let s = build_cpu().map_err(|e| {
-                        PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
-                    })?;
-                    (s, "CPU")
+            if self.backend_mode() == SingBackendMode::OnnxCpu {
+                let s = build_cpu().map_err(|e| {
+                    PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
+                })?;
+                (s, "ONNX CPU")
+            } else {
+                // DirectML requires sequential execution (with_parallel_execution(false))
+                // and disabled memory pattern to avoid D3D command-queue stalls and UI lag.
+                let ep = ort::ep::DirectML::default().build().error_on_failure();
+                let try_dml = || -> ort::Result<Session> {
+                    Session::builder(&env)?
+                        .with_optimization_level(
+                            ort::session::builder::GraphOptimizationLevel::Level3,
+                        )?
+                        .with_parallel_execution(false)?
+                        .with_memory_pattern(false)?
+                        .with_execution_providers([ep])?
+                        .with_inter_threads(1)?
+                        .with_intra_threads(cpu_threads)?
+                        .commit_from_file(path)
+                };
+                match try_dml() {
+                    Ok(s) => (s, "DirectML (GPU)"),
+                    Err(err) => {
+                        eprintln!("[amuseic-sing] DirectML EP unavailable ({err}), using CPU");
+                        let s = build_cpu().map_err(|e| {
+                            PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
+                        })?;
+                        (s, "ONNX CPU")
+                    }
                 }
             }
         };
 
         #[cfg(target_os = "linux")]
         let (session, backend_label) = {
-            let eps = [
-                ort::ep::CUDA::default().build(),
-                ort::ep::ROCm::default().build(),
-                ort::ep::OpenVINO::default().build(),
-            ];
-            let try_linux_hw = || -> ort::Result<Session> {
-                Session::builder(&env)?
-                    .with_execution_providers(eps)?
-                    .with_intra_threads(4)?
-                    .commit_from_file(path)
-            };
-            match try_linux_hw() {
-                Ok(s) => (s, "Linux GPU/NPU (CUDA/ROCm/OpenVINO)"),
-                Err(err) => {
-                    eprintln!("[amuseic-sing] Linux HW EP unavailable ({err}), using CPU");
-                    let s = build_cpu().map_err(|e| {
-                        PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
-                    })?;
-                    (s, "CPU")
+            if self.backend_mode() == SingBackendMode::OnnxCpu {
+                let s = build_cpu().map_err(|e| {
+                    PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
+                })?;
+                (s, "ONNX CPU")
+            } else {
+                let eps = [
+                    ort::ep::CUDA::default().build(),
+                    ort::ep::ROCm::default().build(),
+                    ort::ep::OpenVINO::default().build(),
+                ];
+                let try_linux_hw = || -> ort::Result<Session> {
+                    Session::builder(&env)?
+                        .with_optimization_level(
+                            ort::session::builder::GraphOptimizationLevel::Level3,
+                        )?
+                        .with_parallel_execution(false)?
+                        .with_inter_threads(1)?
+                        .with_intra_threads(cpu_threads)?
+                        .with_execution_providers(eps)?
+                        .commit_from_file(path)
+                };
+                match try_linux_hw() {
+                    Ok(s) => (s, "Linux GPU/NPU (CUDA/ROCm/OpenVINO)"),
+                    Err(err) => {
+                        eprintln!("[amuseic-sing] Linux HW EP unavailable ({err}), using CPU");
+                        let s = build_cpu().map_err(|e| {
+                            PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
+                        })?;
+                        (s, "ONNX CPU")
+                    }
                 }
             }
         };

@@ -880,10 +880,25 @@ impl SharedAudio {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn lower_sing_worker_priority() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+    }
+    const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
 fn spawn_sing_worker(shared: Arc<SharedAudio>) {
     let _ = std::thread::Builder::new()
         .name("amuseic-sing-worker".into())
         .spawn(move || {
+            #[cfg(target_os = "windows")]
+            lower_sing_worker_priority();
             let mut local_epoch = 0u64;
             let mut prev_tail_inst: Vec<f32> = Vec::new();
             let mut prev_tail_voc: Vec<f32> = Vec::new();
@@ -1045,6 +1060,10 @@ fn spawn_sing_worker(shared: Arc<SharedAudio>) {
                         (vec![0.0f32; chunk.len()], chunk)
                     }
                 };
+                // Give the UI/GPU compositor and audio threads a brief scheduling window
+                // between back-to-back inference chunks.
+                #[cfg(not(target_os = "macos"))]
+                std::thread::sleep(std::time::Duration::from_millis(8));
 
                 if shared.sing_epoch.load(Ordering::SeqCst) != epoch_for_chunk {
                     continue;
