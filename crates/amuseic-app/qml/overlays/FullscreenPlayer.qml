@@ -247,8 +247,9 @@ Item {
         readonly property real fsRightPadFrac: root.width >= 2000 ? 0.13 : (root.width >= 1680 ? 0.12 : 0.10)
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        readonly property bool wideLayout: mainArea.width >= 740
         anchors.left: parent.left
-        anchors.leftMargin: mainArea.twoCol ? Math.round(root.width * fsLeftFrac) : 20
+        anchors.leftMargin: wideLayout ? Math.round(root.width * fsLeftFrac) : 20
         anchors.right: parent.right
         z: 2
         readonly property real fsDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
@@ -270,7 +271,7 @@ Item {
         YouLyLyricsView {
             id: fsYouLyView
             anchors.fill: parent
-            anchors.rightMargin: mainArea.twoCol ? Math.max(24, Math.round(root.width * fsLyricsPane.fsRightPadFrac * 0.55)) : 20
+            anchors.rightMargin: fsLyricsPane.wideLayout ? Math.max(24, Math.round(root.width * fsLyricsPane.fsRightPadFrac * 0.55)) : 20
             playerBridge: root.playerBridge
             lyricsBridge: root.lyricsBridge
             fullscreenMode: true
