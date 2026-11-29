@@ -462,10 +462,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 640
                 Layout.topMargin: 4
-                visible: root.editorialNotes.length > 0
+                visible: root.editorialNotes.length > 0 && !root.isCredits
                 text: root.editorialNotes
                 wrapMode: Text.WordWrap
-                maximumLineCount: (root.isLyricsSnippet || root.isCredits || notesExpanded) ? 100 : 3
+                maximumLineCount: (root.isLyricsSnippet || notesExpanded) ? 100 : 3
                 elide: Text.ElideRight
                 font.family: Typography.fontFamily
                 font.pixelSize: root.isLyricsSnippet ? Typography.title3Size : Typography.bodySize
@@ -475,7 +475,7 @@ ColumnLayout {
             }
 
             Text {
-                visible: notesText.truncated || notesText.notesExpanded
+                visible: notesText.visible && (notesText.truncated || notesText.notesExpanded)
                 text: notesText.notesExpanded ? Strings.t("Amuseic.Detail.TruncateLess") : Strings.t("ASE.Web.Music.Shared.Truncate.More")
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.caption2Size
@@ -1260,14 +1260,24 @@ ColumnLayout {
                     }
 
                     Item {
+                        id: creditValHost
+                        readonly property bool isPerformingArtists: modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0
+                        readonly property bool isAudioQuality: (modelData.label || "").toLowerCase().indexOf("audio quality") !== -1
+                        readonly property var qualityBadges: {
+                            if (!isAudioQuality || !modelData.value) return []
+                            return modelData.value
+                                .split(/[·•,\n]/)
+                                .map(x => x.trim())
+                                .filter(x => x.length > 0)
+                        }
                         Layout.fillWidth: true
-                        implicitHeight: (modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0)
+                        implicitHeight: isPerformingArtists
                             ? artistsCreditGrid.implicitHeight
-                            : plainCreditVal.implicitHeight
+                            : (isAudioQuality ? qualityChipsFlow.implicitHeight : plainCreditVal.implicitHeight)
 
                         Grid {
                             id: artistsCreditGrid
-                            visible: modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0
+                            visible: creditValHost.isPerformingArtists
                             width: parent.width
                             columns: Math.max(1, Math.min(3, Math.floor(width / 220)))
                             columnSpacing: 20
@@ -1320,9 +1330,56 @@ ColumnLayout {
                             }
                         }
 
+                        Flow {
+                            id: qualityChipsFlow
+                            visible: creditValHost.isAudioQuality
+                            width: parent.width
+                            spacing: 8
+
+                            Repeater {
+                                model: creditValHost.qualityBadges
+
+                                Rectangle {
+                                    required property string modelData
+                                    readonly property bool isLosslessChip: modelData.toLowerCase().indexOf("lossless") !== -1
+                                    width: chipRow.implicitWidth + 20
+                                    height: 28
+                                    radius: 8
+                                    color: root.subtleBg
+                                    border.width: 1
+                                    border.color: root.effectiveDark ? "#26ffffff" : "#18000000"
+
+                                    RowLayout {
+                                        id: chipRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+
+                                        SvgIcon {
+                                            visible: parent.parent.isLosslessChip
+                                            Layout.alignment: Qt.AlignVCenter
+                                            width: 16
+                                            height: 11
+                                            iconWidth: 16
+                                            iconHeight: 11
+                                            source: "qrc:/icons/lossless.svg"
+                                            iconColor: root.fgPrimary
+                                        }
+
+                                        Text {
+                                            text: parent.parent.modelData
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: root.fgPrimary
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Text {
                             id: plainCreditVal
-                            visible: !(modelData.label === "Performing Artists" && creditsSectionCol.performingArtistItems.length > 0)
+                            visible: !creditValHost.isPerformingArtists && !creditValHost.isAudioQuality
                             width: parent.width
                             text: modelData.value
                             font.family: Typography.fontFamily
