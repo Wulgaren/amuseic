@@ -601,6 +601,16 @@ Item {
                                             checked: root.audioQuality === "atmos"
                                             onToggled: (v) => root.audioQualitySelected(v ? "atmos" : "aac")
                                         }
+
+                                        RowSep { visible: root.audioQuality === "atmos" }
+
+                                        SwitchRow {
+                                            visible: root.audioQuality === "atmos"
+                                            title: Strings.t("Amuseic.Settings.Audio.DolbyPassthrough")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.DolbyPassthroughDesc")
+                                            checked: Theme.dolbyPassthrough
+                                            onToggled: (v) => Theme.dolbyPassthrough = v
+                                        }
                                     }
 
                                     SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SingMode"); topGap: 8 }

@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "Dolby Passthrough (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Send Dolby Atmos / E-AC-3 untouched to your receiver over HDMI. Volume and EQ are bypassed; set system volume to 100%."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "Spatial audio with multidimensional sound when supported tracks are available (E-AC-3)."

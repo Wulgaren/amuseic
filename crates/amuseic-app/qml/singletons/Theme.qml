@@ -33,6 +33,7 @@ QtObject {
 
     property bool gaplessPlayback: true
     property bool soundCheck: false
+    property bool dolbyPassthrough: false
     property string crossfadeMode: "automatic"
     property int crossfadeDurationSec: 5
 
@@ -114,6 +115,7 @@ QtObject {
             if (typeof s.lyricsCustomKpoeUrl === "string") lyricsCustomKpoeUrl = s.lyricsCustomKpoeUrl
             if (typeof s.gaplessPlayback === "boolean") gaplessPlayback = s.gaplessPlayback
             if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
+            if (typeof s.dolbyPassthrough === "boolean") dolbyPassthrough = s.dolbyPassthrough
             if (typeof s.crossfadeMode === "string") crossfadeMode = s.crossfadeMode
             if (typeof s.crossfadeDurationSec === "number") crossfadeDurationSec = Math.max(1, Math.min(12, Math.round(s.crossfadeDurationSec)))
             if (typeof s.eqEnabled === "boolean") eqEnabled = s.eqEnabled
@@ -183,6 +185,7 @@ QtObject {
             lyricsCustomKpoeUrl: lyricsCustomKpoeUrl,
             gaplessPlayback: gaplessPlayback,
             soundCheck: soundCheck,
+            dolbyPassthrough: dolbyPassthrough,
             crossfadeMode: crossfadeMode,
             crossfadeDurationSec: crossfadeDurationSec,
             eqEnabled: eqEnabled,
@@ -245,6 +248,7 @@ QtObject {
         lyricsCustomKpoeUrl = ""
         gaplessPlayback = true
         soundCheck = false
+        dolbyPassthrough = false
         crossfadeMode = "automatic"
         crossfadeDurationSec = 5
         eqEnabled = false

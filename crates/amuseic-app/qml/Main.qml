@@ -462,6 +462,7 @@ ApplicationWindow {
         function onEqClarityChanged() { _scheduleEqSync() }
         function onUseListeningHistoryChanged() { playerBridge.set_listening_history(Theme.useListeningHistory) }
         function onSoundCheckChanged() { playerBridge.set_sound_check(Theme.soundCheck) }
+        function onDolbyPassthroughChanged() { playerBridge.set_dolby_passthrough(Theme.dolbyPassthrough) }
         function onAppLanguageChanged() {
             root.applyAppLanguage(true)
         }
@@ -488,6 +489,7 @@ ApplicationWindow {
             set_museic_eq(Theme.eqConfigJson())
             set_listening_history(Theme.useListeningHistory)
             set_sound_check(Theme.soundCheck)
+            set_dolby_passthrough(Theme.dolbyPassthrough)
         }
         onTrack_idChanged: {
             if (Qt.application.arguments.indexOf("--overlay=lyrics") < 0) {
