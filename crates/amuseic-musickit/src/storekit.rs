@@ -101,7 +101,7 @@ pub enum StoreKitError {
     #[error("not authorized (status {0:?})")]
     NotAuthorized(AuthorizationStatus),
     #[error("HTTP request failed: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(String),
     #[error("JSON parse error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("renewMusicToken returned 401; user token revoked")]
@@ -112,6 +112,21 @@ pub enum StoreKitError {
     InvalidToken(String),
 }
 
+impl From<reqwest::Error> for StoreKitError {
+    fn from(err: reqwest::Error) -> Self {
+        let url = err.url().map(ToString::to_string);
+        StoreKitError::Http(amuseic_api::client::http_error_detail(&err, url.as_deref()))
+    }
+}
+
+/// Read a JSON body, keeping the request URL in the error message: `reqwest`
+/// decode failures carry no URL and hide their cause behind `source()`.
+async fn decode_json(resp: reqwest::Response) -> Result<Value, StoreKitError> {
+    let url = resp.url().to_string();
+    resp.json()
+        .await
+        .map_err(|e| StoreKitError::Http(amuseic_api::client::http_error_detail(&e, Some(&url))))
+}
 
 pub trait CredentialStore: Send + Sync {
     fn get(&self, key: StorageKey) -> Option<String>;
@@ -820,7 +835,7 @@ impl StoreKit {
             return Err(StoreKitError::AccountError(code.as_u16()));
         }
 
-        let body: Value = resp.json().await?;
+        let body: Value = decode_json(resp).await?;
         let storefront = body
             .pointer("/meta/subscription/storefront")
             .and_then(Value::as_str)
@@ -1064,7 +1079,7 @@ impl StoreKit {
             return Err(StoreKitError::AccountError(resp.status().as_u16()));
         }
 
-        let body: Value = resp.json().await?;
+        let body: Value = decode_json(resp).await?;
         let new_token = body
             .get("music-token")
             .and_then(Value::as_str)
@@ -1159,7 +1174,7 @@ impl StoreKit {
         if !resp.status().is_success() {
             return Err(StoreKitError::AccountError(resp.status().as_u16()));
         }
-        let body: Value = resp.json().await?;
+        let body: Value = decode_json(resp).await?;
         let sf = body
             .pointer("/data/0/id")
             .and_then(Value::as_str)
