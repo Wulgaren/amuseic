@@ -293,7 +293,27 @@ Item {
                             contentHeight: bodyCol.implicitHeight + 36
                             clip: true
 
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: ScrollBar {
+                                id: settingsVScrollBar
+                                policy: ScrollBar.AsNeeded
+                                hoverEnabled: true
+                                topPadding: 8
+                                bottomPadding: 12
+                                rightPadding: 4
+                                leftPadding: 2
+                                background: Item {}
+                                contentItem: Rectangle {
+                                    implicitWidth: (settingsVScrollBar.hovered || settingsVScrollBar.pressed) ? 7 : 5
+                                    implicitHeight: 36
+                                    radius: width * 0.5
+                                    color: Theme.isDark
+                                        ? (settingsVScrollBar.pressed ? "#a6ffffff" : (settingsVScrollBar.hovered ? "#7affffff" : "#4dffffff"))
+                                        : (settingsVScrollBar.pressed ? "#8c000000" : (settingsVScrollBar.hovered ? "#66000000" : "#38000000"))
+                                    opacity: (settingsVScrollBar.active || settingsVScrollBar.hovered || settingsVScrollBar.pressed) ? 1.0 : 0.0
+                                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    Behavior on implicitWidth { NumberAnimation { duration: 120 } }
+                                }
+                            }
 
                             ColumnLayout {
                                 id: bodyCol

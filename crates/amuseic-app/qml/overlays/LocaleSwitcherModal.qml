@@ -232,7 +232,25 @@ Item {
                     clip: true
 
                     ScrollBar.vertical: ScrollBar {
+                        id: localeVScrollBar
                         policy: ScrollBar.AsNeeded
+                        hoverEnabled: true
+                        topPadding: 8
+                        bottomPadding: 12
+                        rightPadding: 4
+                        leftPadding: 2
+                        background: Item {}
+                        contentItem: Rectangle {
+                            implicitWidth: (localeVScrollBar.hovered || localeVScrollBar.pressed) ? 7 : 5
+                            implicitHeight: 36
+                            radius: width * 0.5
+                            color: Theme.isDark
+                                ? (localeVScrollBar.pressed ? "#a6ffffff" : (localeVScrollBar.hovered ? "#7affffff" : "#4dffffff"))
+                                : (localeVScrollBar.pressed ? "#8c000000" : (localeVScrollBar.hovered ? "#66000000" : "#38000000"))
+                            opacity: (localeVScrollBar.active || localeVScrollBar.hovered || localeVScrollBar.pressed) ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on implicitWidth { NumberAnimation { duration: 120 } }
+                        }
                     }
 
                     ColumnLayout {
