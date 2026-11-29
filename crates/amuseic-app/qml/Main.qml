@@ -623,12 +623,20 @@ ApplicationWindow {
         onActivated: Router.goForward(pageFlickable.contentY)
     }
 
+    property bool _hasExplicitLaunchRoute: Qt.application.arguments.length > 1 && Qt.application.arguments[1].startsWith("/")
+    property bool _initialHomeRedirected: false
+
     AuthBridge {
         id: authBridge
         Component.onCompleted: init_session()
         onIs_authenticatedChanged: {
             if (is_authenticated) {
                 authModal.close()
+                if (!root._hasExplicitLaunchRoute && !root._initialHomeRedirected && Router.currentPath === "/new" && Router.backStack.length === 0) {
+                    root._initialHomeRedirected = true
+                    Router.replaceInitial("/home")
+                    return
+                }
             }
             if (!pageModel.loading && (pageModel.route_kind === "home" || pageModel.route_kind === "library" || pageModel.route_kind === "search")) {
                 pageModel.load_route(Router.currentPath)
@@ -662,6 +670,9 @@ ApplicationWindow {
                         Router.replaceInitial(args[1])
                     }
                 })
+            } else if (authBridge.is_authenticated && !root._initialHomeRedirected && Router.currentPath === "/new" && Router.backStack.length === 0) {
+                root._initialHomeRedirected = true
+                Router.replaceInitial("/home")
             } else {
                 pageModel.load_route(Router.currentPath)
             }
