@@ -236,6 +236,7 @@ struct FetchedHlsSegment {
     use_fallback: bool,
     seg_idx: usize,
     intra_seek_ms: u64,
+    exact_skip_src_frames: Option<u64>,
 }
 
 struct SegmentedStreamState {
@@ -440,11 +441,20 @@ impl SegmentedStreamState {
         Ok(arc)
     }
 
+    async fn get_fallback_segment_by_idx(&self, idx: usize) -> Result<Arc<Vec<u8>>, PlaybackError> {
+        let fb = self
+            .fallback
+            .as_ref()
+            .ok_or_else(|| PlaybackError::Io("missing HLS fallback stream".into()))?;
+        self.get_fallback_segment(fb, idx).await
+    }
+
     async fn get_segment_with_fallback(
         &self,
         use_fallback: bool,
         idx: usize,
         intra_seek_ms: u64,
+        exact_pos_us: Option<u64>,
     ) -> Result<FetchedHlsSegment, PlaybackError> {
         if use_fallback {
             let fb = self
@@ -458,6 +468,7 @@ impl SegmentedStreamState {
                 use_fallback: true,
                 seg_idx: idx,
                 intra_seek_ms,
+                exact_skip_src_frames: None,
             });
         }
 
@@ -468,6 +479,7 @@ impl SegmentedStreamState {
                 use_fallback: false,
                 seg_idx: idx,
                 intra_seek_ms,
+                exact_skip_src_frames: None,
             }),
             Err(PlaybackError::DrmRequired(_)) if self.fallback.is_some() => {
                 let fb = self.fallback.as_ref().unwrap();
@@ -484,15 +496,43 @@ impl SegmentedStreamState {
                         seg_start_ms, idx, fb.format
                     );
                 }
-                let switch_ms = seg_start_ms.saturating_add(intra_seek_ms);
-                let (fb_idx, fb_intra_ms) = segment_index_for_slice(&fb.segments, switch_ms);
-                let seg_bytes = self.get_fallback_segment(fb, fb_idx).await?;
+                let switch_ms = if intra_seek_ms == 0 {
+                    exact_pos_us
+                        .map(|us| us / 1000)
+                        .unwrap_or(seg_start_ms)
+                } else {
+                    seg_start_ms.saturating_add(intra_seek_ms)
+                };
+                let (mut fb_idx, fb_intra_ms) = segment_index_for_slice(&fb.segments, switch_ms);
+                let mut seg_bytes = self.get_fallback_segment(fb, fb_idx).await?;
+                let mut exact_skip_src_frames = None;
+                if let Some(pos_us) = exact_pos_us.filter(|_| intra_seek_ms == 0) {
+                    if let Some((timescale, elst_media_time, mut seg_tfdt)) =
+                        crate::cenc::extract_fmp4_timing(&fb.init_plain, &seg_bytes)
+                    {
+                        let target_media_samples =
+                            ((u128::from(pos_us) * u128::from(timescale)) / 1_000_000) as u64
+                                + elst_media_time;
+                        if target_media_samples < seg_tfdt && fb_idx > 0 {
+                            fb_idx -= 1;
+                            seg_bytes = self.get_fallback_segment(fb, fb_idx).await?;
+                            if let Some((_, _, prev_tfdt)) =
+                                crate::cenc::extract_fmp4_timing(&fb.init_plain, &seg_bytes)
+                            {
+                                seg_tfdt = prev_tfdt;
+                            }
+                        }
+                        exact_skip_src_frames =
+                            Some(target_media_samples.saturating_sub(seg_tfdt));
+                    }
+                }
                 Ok(FetchedHlsSegment {
                     init_plain: Arc::clone(&fb.init_plain),
                     seg_bytes,
                     use_fallback: true,
                     seg_idx: fb_idx,
                     intra_seek_ms: fb_intra_ms,
+                    exact_skip_src_frames,
                 })
             }
             Err(err) => Err(err),
@@ -505,14 +545,36 @@ impl SegmentedStreamState {
                 let _ = self.get_fallback_segment(fb, idx).await;
             }
         } else {
-            let past_cutoff = self
+            let seg_start_ms = self
                 .segments
                 .lock()
                 .ok()
-                .and_then(|s| s.get(idx).map(|seg| seg.start_ms))
-                .is_some_and(|start| start >= self.drm_cutoff_ms.load(Ordering::Relaxed));
-            if !past_cutoff {
-                let _ = self.get_segment(idx).await;
+                .and_then(|s| s.get(idx).map(|seg| seg.start_ms));
+            let Some(start_ms) = seg_start_ms else {
+                return;
+            };
+            if start_ms >= self.drm_cutoff_ms.load(Ordering::Relaxed) {
+                if let Some(ref fb) = self.fallback {
+                    let (fb_idx, _) = segment_index_for_slice(&fb.segments, start_ms);
+                    if fb_idx > 0 {
+                        let _ = self.get_fallback_segment(fb, fb_idx - 1).await;
+                    }
+                    let _ = self.get_fallback_segment(fb, fb_idx).await;
+                }
+                return;
+            }
+            if let Err(PlaybackError::DrmRequired(_)) = self.get_segment(idx).await {
+                if let Some(ref fb) = self.fallback {
+                    self.drm_cutoff_ms.fetch_min(start_ms, Ordering::Relaxed);
+                    let (fb_idx, _) = segment_index_for_slice(&fb.segments, start_ms);
+                    if fb_idx > 0 {
+                        let _ = self.get_fallback_segment(fb, fb_idx - 1).await;
+                    }
+                    let _ = self.get_fallback_segment(fb, fb_idx).await;
+                    if fb_idx + 1 < fb.segments.len() {
+                        let _ = self.get_fallback_segment(fb, fb_idx + 1).await;
+                    }
+                }
             }
         }
     }
@@ -2535,6 +2597,7 @@ fn run_next_track_decoder(
             )> = None;
             let mut use_fallback = false;
             let mut seg_idx = 0usize;
+            let mut track_pos_us = 0u64;
             loop {
                 if !still_valid() {
                     return;
@@ -2557,13 +2620,17 @@ fn run_next_track_decoder(
                     }
                     std::thread::sleep(Duration::from_millis(25));
                 }
-                let Ok(fetched) =
-                    rt_handle.block_on(stream.get_segment_with_fallback(use_fallback, seg_idx, 0))
-                else {
+                let Ok(fetched) = rt_handle.block_on(stream.get_segment_with_fallback(
+                    use_fallback,
+                    seg_idx,
+                    0,
+                    Some(track_pos_us),
+                )) else {
                     break;
                 };
                 use_fallback = fetched.use_fallback;
-                seg_idx = fetched.seg_idx + 1;
+                let cur_seg_idx = fetched.seg_idx;
+                seg_idx = cur_seg_idx + 1;
                 let active_init = fetched.init_plain;
                 let seg_bytes = fetched.seg_bytes;
                 let mut combined = Vec::with_capacity(active_init.len() + seg_bytes.len());
@@ -2599,20 +2666,29 @@ fn run_next_track_decoder(
                     }
                 }
                 let src_rate = params.sample_rate.unwrap_or(44_100).max(1);
-                let mut skip_src_frames = if fetched.intra_seek_ms > 0 {
-                    (fetched.intra_seek_ms.saturating_mul(u64::from(src_rate))) / 1000
-                } else {
-                    0
-                };
+                let mut skip_src_frames = fetched.exact_skip_src_frames.unwrap_or_else(|| {
+                    if fetched.intra_seek_ms > 0 {
+                        (fetched.intra_seek_ms.saturating_mul(u64::from(src_rate))) / 1000
+                    } else {
+                        0
+                    }
+                });
                 let reuse_ok = persistent_decoder
                     .as_ref()
                     .is_some_and(|(c, sr, _)| *c == params.codec && *sr == src_rate);
                 if !reuse_ok {
-                    let Ok(new_dec) =
+                    let Ok(mut new_dec) =
                         symphonia::default::get_codecs().make(&params, &DecoderOptions::default())
                     else {
                         continue;
                     };
+                    if use_fallback && cur_seg_idx > 0 && params.codec == CODEC_TYPE_AAC {
+                        if let Ok(prev_seg) =
+                            rt_handle.block_on(stream.get_fallback_segment_by_idx(cur_seg_idx - 1))
+                        {
+                            prime_decoder_from_prev_segment(&mut new_dec, &active_init, &prev_seg);
+                        }
+                    }
                     persistent_decoder = Some((params.codec, src_rate, new_dec));
                 }
                 let decoder = &mut persistent_decoder.as_mut().unwrap().2;
@@ -2630,6 +2706,11 @@ fn run_next_track_decoder(
                                     ensure_sample_buffer(&mut sbuf_opt, decoded.frames(), spec);
                                 sbuf.copy_interleaved_ref(decoded);
                                 let raw = sbuf.samples();
+                                let target_rate = if shared.sing.is_enabled() {
+                                    DEMUCS_SAMPLE_RATE
+                                } else {
+                                    out_rate
+                                };
                                 if skip_src_frames > 0 {
                                     let frames = (raw.len() / ch.max(1)) as u64;
                                     if skip_src_frames >= frames {
@@ -2660,6 +2741,11 @@ fn run_next_track_decoder(
                                         &shared,
                                     );
                                 }
+                                let pushed_frames = (stereo_scratch.len() / 2) as u64;
+                                track_pos_us = track_pos_us.saturating_add(
+                                    (pushed_frames.saturating_mul(1_000_000))
+                                        / u64::from(target_rate.max(1)),
+                                );
                             }
                         }
                         Err(SymphoniaError::IoError(ref e))
@@ -2784,6 +2870,36 @@ fn flush_decoder_resampler(
     }
 }
 
+/// Primes a newly created AAC decoder with the preceding segment's packets so
+/// its MDCT overlap-add state is warm at the start of the target segment.
+fn prime_decoder_from_prev_segment(
+    decoder: &mut Box<dyn symphonia::core::codecs::Decoder>,
+    init_plain: &[u8],
+    prev_seg: &[u8],
+) {
+    let mut combined = Vec::with_capacity(init_plain.len() + prev_seg.len());
+    combined.extend_from_slice(init_plain);
+    combined.extend_from_slice(prev_seg);
+    let cursor = Cursor::new(combined);
+    let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
+    let Ok(mut probed) = symphonia::default::get_probe().format(
+        &Hint::new(),
+        mss,
+        &FormatOptions::default(),
+        &MetadataOptions::default(),
+    ) else {
+        return;
+    };
+    let Some(track_id) = probed.format.default_track().map(|t| t.id) else {
+        return;
+    };
+    while let Ok(pkt) = probed.format.next_packet() {
+        if pkt.track_id() == track_id {
+            let _ = decoder.decode(&pkt);
+        }
+    }
+}
+
 fn run_streaming_hls_decoder(
     shared: Arc<SharedAudio>,
     stream: Arc<SegmentedStreamState>,
@@ -2794,6 +2910,7 @@ fn run_streaming_hls_decoder(
 ) {
     let (mut use_fallback, mut seg_idx, mut intra_seek_ms) =
         stream.segment_index_for_cursor(start_ms);
+    let mut track_pos_us: u64 = start_ms.saturating_mul(1000);
     let mut local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
     let mut pending_cue_ms: Option<u64> = if start_ms > 0 { Some(start_ms) } else { None };
     let mut resampler = StereoResampler::new();
@@ -2819,6 +2936,7 @@ fn run_streaming_hls_decoder(
                 use_fallback = next_fb;
                 seg_idx = next_idx;
                 intra_seek_ms = next_intra;
+                track_pos_us = target_ms.saturating_mul(1000);
                 pending_cue_ms = Some(target_ms);
                 shared.clear_samples();
                 shared.decode_eof.store(false, Ordering::Relaxed);
@@ -2866,6 +2984,7 @@ fn run_streaming_hls_decoder(
             use_fallback,
             seg_idx,
             intra_seek_ms,
+            Some(track_pos_us),
         )) {
             Ok(b) => b,
             Err(err) => {
@@ -2883,6 +3002,7 @@ fn run_streaming_hls_decoder(
         use_fallback = fetched.use_fallback;
         seg_idx = fetched.seg_idx;
         intra_seek_ms = fetched.intra_seek_ms;
+        let exact_skip_src_frames = fetched.exact_skip_src_frames;
         let active_init = fetched.init_plain;
         let seg_bytes = fetched.seg_bytes;
 
@@ -3027,18 +3147,28 @@ fn run_streaming_hls_decoder(
             .as_ref()
             .is_some_and(|(c, sr, _)| *c == params.codec && *sr == src_rate);
         if !reuse_ok {
-            let Ok(new_dec) =
+            let Ok(mut new_dec) =
                 symphonia::default::get_codecs().make(&params, &DecoderOptions::default())
             else {
                 seg_idx += 1;
                 intra_seek_ms = 0;
                 continue;
             };
+            if use_fallback && seg_idx > 0 && params.codec == CODEC_TYPE_AAC {
+                if let Ok(prev_seg) =
+                    rt_handle.block_on(stream.get_fallback_segment_by_idx(seg_idx - 1))
+                {
+                    prime_decoder_from_prev_segment(&mut new_dec, &active_init, &prev_seg);
+                }
+            }
             persistent_decoder = Some((params.codec, src_rate, new_dec));
         }
         let decoder = &mut persistent_decoder.as_mut().unwrap().2;
 
-        let mut skip_src_frames: u64 = if intra_seek_ms > 0 {
+        let mut skip_src_frames: u64 = if let Some(exact) = exact_skip_src_frames {
+            intra_seek_ms = 0;
+            exact
+        } else if intra_seek_ms > 0 {
             let frames = (intra_seek_ms.saturating_mul(u64::from(src_rate))) / 1000;
             intra_seek_ms = 0;
             frames
@@ -3056,9 +3186,12 @@ fn run_streaming_hls_decoder(
                 if let Ok(mut seek_opt) = shared.seek_request_ms.lock() {
                     if let Some(target_ms) = seek_opt.take() {
                         local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
-                        let (next_idx, next_intra) = stream.segment_index_for_ms(target_ms);
+                        let (next_fb, next_idx, next_intra) =
+                            stream.segment_index_for_cursor(target_ms);
+                        use_fallback = next_fb;
                         seg_idx = next_idx;
                         intra_seek_ms = next_intra;
+                        track_pos_us = target_ms.saturating_mul(1000);
                         pending_cue_ms = Some(target_ms);
                         shared.clear_samples();
                         shared.decode_eof.store(false, Ordering::Relaxed);
@@ -3112,6 +3245,16 @@ fn run_streaming_hls_decoder(
                         &mut stereo_scratch,
                         &shared,
                     ) {
+                        let target_rate = if shared.sing.is_enabled() {
+                            DEMUCS_SAMPLE_RATE
+                        } else {
+                            out_rate
+                        };
+                        let pushed_frames = (stereo_scratch.len() / 2) as u64;
+                        track_pos_us = track_pos_us.saturating_add(
+                            (pushed_frames.saturating_mul(1_000_000))
+                                / u64::from(target_rate.max(1)),
+                        );
                         if let Some(cue_ms) = pending_cue_ms.take() {
                             shared.reset_clock(cue_ms);
                         }

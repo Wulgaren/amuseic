@@ -79,6 +79,110 @@ pub fn extract_pssh_boxes(bytes: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
+/// Extracts `(timescale, elst_media_time, seg_tfdt)` from an fMP4 init + fragment.
+pub fn extract_fmp4_timing(init: &[u8], seg: &[u8]) -> Option<(u32, u64, u64)> {
+    let (timescale, elst_media_time) = extract_init_timing(init)?;
+    let seg_tfdt = extract_seg_tfdt(seg)?;
+    Some((timescale, elst_media_time, seg_tfdt))
+}
+
+fn extract_init_timing(buf: &[u8]) -> Option<(u32, u64)> {
+    let mut timescale = None;
+    let mut elst_media_time = 0u64;
+    walk_init_timing(buf, 0, buf.len(), &mut timescale, &mut elst_media_time);
+    timescale.filter(|&ts| ts > 0).map(|ts| (ts, elst_media_time))
+}
+
+fn walk_init_timing(
+    buf: &[u8],
+    start: usize,
+    end: usize,
+    timescale: &mut Option<u32>,
+    elst_media_time: &mut u64,
+) {
+    let mut pos = start;
+    while pos < end {
+        let Some((hdr, size, fourcc)) = read_box_header(&buf[..end], pos) else {
+            break;
+        };
+        let p = &buf[pos + hdr..pos + size];
+        match &fourcc {
+            b"moov" | b"trak" | b"mdia" | b"edts" => {
+                walk_init_timing(buf, pos + hdr, pos + size, timescale, elst_media_time);
+            }
+            b"mdhd" if p.len() >= 16 => {
+                let version = p[0];
+                if version == 0 && p.len() >= 16 {
+                    *timescale = Some(u32::from_be_bytes([p[12], p[13], p[14], p[15]]));
+                } else if version == 1 && p.len() >= 24 {
+                    *timescale = Some(u32::from_be_bytes([p[20], p[21], p[22], p[23]]));
+                }
+            }
+            b"elst" if p.len() >= 8 => {
+                let version = p[0];
+                let count = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+                if count >= 1 {
+                    if version == 0 && p.len() >= 16 {
+                        let mt = i32::from_be_bytes([p[12], p[13], p[14], p[15]]);
+                        if mt > 0 {
+                            *elst_media_time = mt as u64;
+                        }
+                    } else if version == 1 && p.len() >= 24 {
+                        let mt = i64::from_be_bytes(p[16..24].try_into().unwrap_or([0; 8]));
+                        if mt > 0 {
+                            *elst_media_time = mt as u64;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        pos += size;
+    }
+}
+
+fn extract_seg_tfdt(buf: &[u8]) -> Option<u64> {
+    let mut pos = 0usize;
+    while pos < buf.len() {
+        let Some((hdr, size, fourcc)) = read_box_header(buf, pos) else {
+            break;
+        };
+        if &fourcc == b"moof" {
+            let moof_end = pos + size;
+            let mut tpos = pos + hdr;
+            while tpos < moof_end {
+                let Some((thdr, tsize, tfourcc)) = read_box_header(&buf[..moof_end], tpos) else {
+                    break;
+                };
+                if &tfourcc == b"traf" {
+                    let traf_end = tpos + tsize;
+                    let mut cpos = tpos + thdr;
+                    while cpos < traf_end {
+                        let Some((chdr, csize, cfourcc)) = read_box_header(&buf[..traf_end], cpos)
+                        else {
+                            break;
+                        };
+                        if &cfourcc == b"tfdt" {
+                            let p = &buf[cpos + chdr..cpos + csize];
+                            if p.len() >= 8 && p[0] == 0 {
+                                return Some(u32::from_be_bytes([p[4], p[5], p[6], p[7]]) as u64);
+                            } else if p.len() >= 12 && p[0] == 1 {
+                                return Some(u64::from_be_bytes(
+                                    p[4..12].try_into().unwrap_or([0; 8]),
+                                ));
+                            }
+                        }
+                        cpos += csize;
+                    }
+                }
+                tpos += tsize;
+            }
+        }
+        pos += size;
+    }
+    None
+}
+
 fn collect_pssh_recursive(buf: &[u8], start: usize, end: usize, out: &mut Vec<Vec<u8>>) {
     let mut pos = start;
     while pos < end {

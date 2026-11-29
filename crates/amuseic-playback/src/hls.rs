@@ -184,9 +184,14 @@ pub fn select_hls_variant(variants: &[HlsVariant], quality: AudioQuality) -> Opt
         AudioQuality::HiResLossless => best_alac(None)
             .or_else(best_aac)
             .or_else(|| variants.first()),
+        // Lossless is off in Dolby mode: never pick an ALAC/FLAC variant.
         AudioQuality::DolbyAtmos => best_eac()
-            .or_else(|| best_alac(Some(48_000)))
             .or_else(best_aac)
+            .or_else(|| {
+                variants
+                    .iter()
+                    .find(|v| !matches!(v.audio_format, AudioFormat::Alac | AudioFormat::Flac))
+            })
             .or_else(|| variants.first()),
         AudioQuality::Auto => best_alac(Some(48_000))
             .or_else(best_aac)
