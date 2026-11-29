@@ -34,7 +34,7 @@ pub type TokenRenewer =
 #[derive(Debug, Error)]
 pub enum ApiError {
     #[error("HTTP request failed: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(String),
     #[error("bad status code {status} for {url}")]
     BadStatus {
         status: u16,
@@ -45,6 +45,44 @@ pub enum ApiError {
     EmptyBody(String),
     #[error("failed to resolve AMP developerToken: {0}")]
     DeveloperToken(String),
+}
+
+impl From<reqwest::Error> for ApiError {
+    fn from(err: reqwest::Error) -> Self {
+        let url = err.url().map(ToString::to_string);
+        ApiError::Http(http_error_detail(&err, url.as_deref()))
+    }
+}
+
+/// Render a `reqwest` failure so logs show *why* the request failed.
+///
+/// `reqwest::Error`'s `Display` stops at the error kind ("error decoding
+/// response body"), while the real cause — a body timeout, a dropped
+/// connection — only lives in the `source` chain. Decode errors also carry no
+/// URL at all, so callers pass the URL they requested.
+pub fn http_error_detail(err: &reqwest::Error, url: Option<&str>) -> String {
+    let mut detail = err.to_string();
+    if err.url().is_none() {
+        if let Some(u) = url.filter(|u| !u.is_empty()) {
+            detail.push_str(&format!(" for url ({u})"));
+        }
+    }
+    let mut causes: Vec<String> = Vec::new();
+    let mut src = std::error::Error::source(err);
+    while let Some(cause) = src {
+        causes.push(cause.to_string());
+        src = std::error::Error::source(cause);
+    }
+    if !causes.is_empty() {
+        detail.push_str(&format!(" ({})", causes.join(": ")));
+    }
+    detail
+}
+
+/// Connection-level and body-read failures worth retrying for idempotent
+/// requests. Timeouts are excluded: retrying one only multiplies the wait.
+fn is_retryable_http(err: &reqwest::Error) -> bool {
+    !err.is_timeout() && (err.is_connect() || err.is_request() || err.is_decode())
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +119,7 @@ pub struct AmpClient {
     edge_base_url: String,
     dev_token: Arc<RwLock<Option<String>>>,
     user_token: Arc<RwLock<Option<String>>>,
+    dev_token_fetch: Arc<tokio::sync::Mutex<()>>,
     rate_limit_until: Arc<RwLock<Option<Instant>>>,
     user_token_renewer: Arc<RwLock<Option<TokenRenewer>>>,
     dev_token_renewer: Arc<RwLock<Option<TokenRenewer>>>,
@@ -109,7 +148,12 @@ impl AmpClient {
         let http = Client::builder()
             .cookie_store(true)
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
-            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(10))
+            // The developer-token bootstrap downloads ~5.7 MB from
+            // music.apple.com (HTML + JS bundle), which needs far more than a
+            // tight total budget on a slow link; when it fires mid-read the
+            // failure surfaces as an opaque "error decoding response body".
+            .timeout(Duration::from_secs(60))
             .build()?;
         Ok(Self {
             http,
@@ -117,6 +161,7 @@ impl AmpClient {
             edge_base_url: edge_base_url.into().trim_end_matches('/').to_owned(),
             dev_token: Arc::new(RwLock::new(None)),
             user_token: Arc::new(RwLock::new(None)),
+            dev_token_fetch: Arc::new(tokio::sync::Mutex::new(())),
             rate_limit_until: Arc::new(RwLock::new(None)),
             user_token_renewer: Arc::new(RwLock::new(None)),
             dev_token_renewer: Arc::new(RwLock::new(None)),
@@ -189,6 +234,21 @@ impl AmpClient {
                     *self.dev_token.write().await = Some(tok.clone());
                     return Ok(tok);
                 }
+            }
+            if let Some(cached) = read_cached_dev_token() {
+                *self.dev_token.write().await = Some(cached.clone());
+                return Ok(cached);
+            }
+        }
+
+        // Single-flight the scrape: a page load racing the sign-in flow (or
+        // several concurrent 401 retries) would otherwise each download the
+        // multi-megabyte music.apple.com bundle, and the slowest copy is the
+        // one most likely to blow the request deadline.
+        let _fetch_guard = self.dev_token_fetch.lock().await;
+        if !force_refresh {
+            if let Some(tok) = self.dev_token.read().await.as_ref() {
+                return Ok(tok.clone());
             }
             if let Some(cached) = read_cached_dev_token() {
                 *self.dev_token.write().await = Some(cached.clone());
@@ -351,7 +411,17 @@ impl AmpClient {
                     .body(String::new());
             }
 
-            let resp = req.send().await?;
+            // Connection resets and mid-read body failures are transient; GETs
+            // are idempotent, so give them one more try before surfacing the
+            // error to the caller.
+            let resp = match req.send().await {
+                Ok(resp) => resp,
+                Err(err) if method == Method::GET && attempt < 2 && is_retryable_http(&err) => {
+                    tokio::time::sleep(Duration::from_millis(300 * u64::from(attempt + 1))).await;
+                    continue;
+                }
+                Err(err) => return Err(ApiError::Http(http_error_detail(&err, Some(&url)))),
+            };
             let status = resp.status();
 
             if status == StatusCode::UNAUTHORIZED {
@@ -403,7 +473,14 @@ impl AmpClient {
             }
 
             let expiration_ms = compute_expiration_unix_ms(resp.headers());
-            let body_text = resp.text().await?;
+            let body_text = match resp.text().await {
+                Ok(text) => text,
+                Err(err) if method == Method::GET && attempt < 2 && is_retryable_http(&err) => {
+                    tokio::time::sleep(Duration::from_millis(300 * u64::from(attempt + 1))).await;
+                    continue;
+                }
+                Err(err) => return Err(ApiError::Http(http_error_detail(&err, Some(&url)))),
+            };
             if !status.is_success() {
                 let is_expected_404 = status == StatusCode::NOT_FOUND
                     && (url.contains("/v1/me/ratings/")
