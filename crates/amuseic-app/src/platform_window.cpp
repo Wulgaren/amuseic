@@ -52,6 +52,26 @@ static void amuseic_apply_windows_dwm() {
     constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
     constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
 
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
+    static HICON bigIcon = hInst
+        ? static_cast<HICON>(LoadImageW(
+              hInst,
+              MAKEINTRESOURCEW(1),
+              IMAGE_ICON,
+              GetSystemMetrics(SM_CXICON),
+              GetSystemMetrics(SM_CYICON),
+              LR_DEFAULTCOLOR))
+        : nullptr;
+    static HICON smallIcon = hInst
+        ? static_cast<HICON>(LoadImageW(
+              hInst,
+              MAKEINTRESOURCEW(1),
+              IMAGE_ICON,
+              GetSystemMetrics(SM_CXSMICON),
+              GetSystemMetrics(SM_CYSMICON),
+              LR_DEFAULTCOLOR))
+        : nullptr;
+
     for (QWindow *win : QGuiApplication::topLevelWindows()) {
         if (!win) {
             continue;
@@ -63,6 +83,12 @@ static void amuseic_apply_windows_dwm() {
         HWND hwnd = reinterpret_cast<HWND>(wid);
         if (FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &darkMode, sizeof(darkMode)))) {
             setAttr(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &darkMode, sizeof(darkMode));
+        }
+        if (bigIcon) {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(bigIcon));
+        }
+        if (smallIcon) {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(smallIcon));
         }
     }
 }

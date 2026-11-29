@@ -267,6 +267,7 @@ fn main() {
             );
         }
     } else if target_os == "windows" {
+        println!("cargo::rustc-link-lib=user32");
         let win_rc = workspace_dir.join("bundle").join("windows").join("amuseic.rc");
         let win_ico = workspace_dir.join("bundle").join("windows").join("Amuseic.ico");
         println!("cargo::rerun-if-changed={}", win_rc.display());
@@ -375,6 +376,7 @@ fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
         let res_out = out_dir.join("amuseic.res");
         if let Some(rc_exe) = find_windows_rc() {
             let status = Command::new(&rc_exe)
+                .current_dir(rc_dir)
                 .arg("/nologo")
                 .arg("/fo")
                 .arg(&res_out)
@@ -395,6 +397,7 @@ fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "windres".to_owned());
         let status = Command::new(&windres)
+            .current_dir(rc_dir)
             .arg("-I")
             .arg(rc_dir)
             .arg("-i")
