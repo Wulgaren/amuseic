@@ -766,15 +766,15 @@ impl MusicKitController {
                 };
                 g.position_ms = pos;
                 g.pending_resume_position_ms = (pos > 0 && !cur.is_live).then_some(pos);
-                let art_url = format_artwork_url(&cur.artwork_url, 600, 600, ArtworkFormat::Jpg);
                 Some((
                     MediaMetadata {
-                        id: cur.id.clone(),
                         title: cur.title.clone(),
                         artist: cur.artist_name.clone(),
                         album: cur.album_name.clone(),
-                        artwork_url: art_url,
+                        artwork_url: cur.artwork_url_for(300, 300, 2.0),
                         duration_ms: cur.duration_ms,
+                        is_preview: false,
+                        audio_format: AudioFormat::Unknown,
                     },
                     pos,
                 ))
