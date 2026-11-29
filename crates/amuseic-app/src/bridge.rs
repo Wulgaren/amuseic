@@ -485,6 +485,8 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_sound_check(self: &PlayerBridge, enabled: bool);
+        #[qinvokable]
+        fn set_dolby_passthrough(self: &PlayerBridge, enabled: bool);
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
@@ -4278,6 +4280,10 @@ impl qobject::PlayerBridge {
 
     pub fn set_listening_history(&self, enabled: bool) {
         shared_controller().set_listening_history_enabled(enabled);
+    }
+
+    pub fn set_dolby_passthrough(&self, enabled: bool) {
+        shared_controller().set_dolby_passthrough(enabled);
     }
 
     pub fn set_sound_check(&self, enabled: bool) {

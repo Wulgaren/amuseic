@@ -912,6 +912,10 @@ impl MusicKitController {
         self.backend.set_eq_config(config);
     }
 
+    pub fn set_dolby_passthrough(&self, enabled: bool) {
+        self.backend.set_dolby_passthrough(enabled);
+    }
+
     pub fn set_sound_check_enabled(&self, enabled: bool) {
         self.sound_check_enabled.store(enabled, Ordering::SeqCst);
         self.backend.set_sound_check(enabled);

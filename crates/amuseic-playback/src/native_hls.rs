@@ -912,6 +912,8 @@ struct SharedAudio {
     transition_pending: AtomicBool,
     underrun_events: AtomicU64,
     sound_check_enabled: AtomicBool,
+    passthrough_enabled: AtomicBool,
+    passthrough_active: AtomicBool,
     current_loudness_db: AtomicU32,
     next_loudness_db: AtomicU32,
     sound_check_track_seq: AtomicU64,
@@ -1715,16 +1717,23 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                     let next_known_db =
                         f32::from_bits(cb_shared.next_loudness_db.load(Ordering::Relaxed));
 
-                    let fast_bit_perfect = popped == frames_needed
-                        && cf_count == 0
-                        && !eq_on
-                        && !sc_on
-                        && (smooth_sc - 1.0).abs() < 1e-6
-                        && !cb_shared.sing.is_enabled()
-                        && channels == 2
-                        && (smooth_vol - 1.0).abs() < 1e-6
-                        && (target_vol - 1.0).abs() < 1e-6
-                        && gate_gain >= 1.0;
+                    // Dolby passthrough carries an IEC 61937 bitstream: any gain, EQ or
+                    // ramp would corrupt it, so always take the raw copy path.
+                    let passthrough = cb_shared.passthrough_active.load(Ordering::Relaxed);
+                    let fast_bit_perfect = if passthrough {
+                        popped == frames_needed && cf_count == 0 && channels == 2
+                    } else {
+                        popped == frames_needed
+                            && cf_count == 0
+                            && !eq_on
+                            && !sc_on
+                            && (smooth_sc - 1.0).abs() < 1e-6
+                            && !cb_shared.sing.is_enabled()
+                            && channels == 2
+                            && (smooth_vol - 1.0).abs() < 1e-6
+                            && (target_vol - 1.0).abs() < 1e-6
+                            && gate_gain >= 1.0
+                    };
 
                     if fast_bit_perfect {
                         let out_slice =
@@ -2096,6 +2105,10 @@ impl NativeHlsBackend {
             transition_pending: AtomicBool::new(false),
             underrun_events: AtomicU64::new(0),
             sound_check_enabled: AtomicBool::new(false),
+            passthrough_enabled: AtomicBool::new(
+                std::env::var("AMUSEIC_DOLBY_PASSTHROUGH").is_ok_and(|v| v == "1"),
+            ),
+            passthrough_active: AtomicBool::new(false),
             current_loudness_db: AtomicU32::new(f32::NAN.to_bits()),
             next_loudness_db: AtomicU32::new(f32::NAN.to_bits()),
             sound_check_track_seq: AtomicU64::new(0),
@@ -2353,14 +2366,25 @@ impl NativeHlsBackend {
                         );
                     }
                     ActiveDecodeSource::Segmented(stream) => {
-                        run_streaming_hls_decoder(
-                            Arc::clone(&shared),
-                            stream,
-                            gen_id,
-                            out_rate,
-                            start_ms,
-                            rt_handle,
-                        );
+                        let handled = shared.passthrough_active.load(Ordering::SeqCst)
+                            && run_passthrough_hls_decoder(
+                                Arc::clone(&shared),
+                                Arc::clone(&stream),
+                                gen_id,
+                                out_rate,
+                                start_ms,
+                                rt_handle.clone(),
+                            );
+                        if !handled {
+                            run_streaming_hls_decoder(
+                                Arc::clone(&shared),
+                                stream,
+                                gen_id,
+                                out_rate,
+                                start_ms,
+                                rt_handle,
+                            );
+                        }
                     }
                     ActiveDecodeSource::LiveIcy {
                         url,
@@ -2898,6 +2922,138 @@ fn prime_decoder_from_prev_segment(
             let _ = decoder.decode(&pkt);
         }
     }
+}
+
+/// Streams AC-3/E-AC-3 access units as IEC 61937 bursts, untouched, for an
+/// external decoder (HDMI/S-PDIF receiver). Returns `false` when passthrough
+/// could not start, so the caller can fall back to normal decoding.
+fn run_passthrough_hls_decoder(
+    shared: Arc<SharedAudio>,
+    stream: Arc<SegmentedStreamState>,
+    gen_id: u64,
+    out_rate: u32,
+    start_ms: u64,
+    rt_handle: tokio::runtime::Handle,
+) -> bool {
+    let (mut seg_idx, mut intra_seek_ms) = stream.segment_index_for_ms(start_ms);
+    let mut local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
+    let mut pending_cue_ms: Option<u64> = if start_ms > 0 { Some(start_ms) } else { None };
+    let mut resampler = StereoResampler::new();
+    let mut scratch = Vec::new();
+    let mut verified = false;
+
+    loop {
+        if shared.generation.load(Ordering::SeqCst) != gen_id
+            || shared.shutdown.load(Ordering::Relaxed)
+        {
+            return true;
+        }
+        if let Ok(mut seek_opt) = shared.seek_request_ms.lock() {
+            if let Some(target_ms) = seek_opt.take() {
+                local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
+                let (idx, intra) = stream.segment_index_for_ms(target_ms);
+                seg_idx = idx;
+                intra_seek_ms = intra;
+                pending_cue_ms = Some(target_ms);
+                shared.clear_samples();
+                shared.decode_eof.store(false, Ordering::Relaxed);
+                shared.reset_clock(target_ms);
+            }
+        }
+        if seg_idx >= stream.segment_count() {
+            break;
+        }
+        let seg_bytes = match rt_handle.block_on(stream.get_segment(seg_idx)) {
+            Ok(b) => b,
+            Err(err) => {
+                eprintln!("[amuseic-audio] passthrough segment {seg_idx} fetch failed: {err}");
+                shared.seeking.store(false, Ordering::SeqCst);
+                shared.decode_eof.store(true, Ordering::Relaxed);
+                return true;
+            }
+        };
+        if shared.seek_seq.load(Ordering::SeqCst) != local_seek_seq {
+            continue;
+        }
+        let mut combined = Vec::with_capacity(stream.init_plain.len() + seg_bytes.len());
+        combined.extend_from_slice(&stream.init_plain);
+        combined.extend_from_slice(&seg_bytes);
+        let Ok(samples) = extract_fmp4_audio_samples(&combined) else {
+            seg_idx += 1;
+            intra_seek_ms = 0;
+            continue;
+        };
+
+        // One access unit covers 1536 samples at 48 kHz (32 ms).
+        let mut skip_units = (intra_seek_ms.saturating_mul(48_000) / 1000) / 1536;
+        intra_seek_ms = 0;
+        let mut sought_away = false;
+        for raw in samples {
+            if shared.generation.load(Ordering::SeqCst) != gen_id {
+                return true;
+            }
+            if shared.seek_seq.load(Ordering::SeqCst) != local_seek_seq {
+                sought_away = true;
+                break;
+            }
+            if skip_units > 0 {
+                skip_units -= 1;
+                continue;
+            }
+            let Some((layout, burst)) = crate::iec61937::pack_burst(&raw) else {
+                continue;
+            };
+            if !verified {
+                if layout.pcm_rate != out_rate {
+                    eprintln!(
+                        "[amuseic-audio] Dolby passthrough needs {} Hz but device runs at {out_rate} Hz; decoding instead",
+                        layout.pcm_rate
+                    );
+                    shared.passthrough_active.store(false, Ordering::SeqCst);
+                    return false;
+                }
+                eprintln!(
+                    "[amuseic-audio] Dolby passthrough active ({} Hz IEC 61937)",
+                    layout.pcm_rate
+                );
+                verified = true;
+            }
+            if !shared.wait_for_decoder_space(out_rate, gen_id, local_seek_seq) {
+                return true;
+            }
+            if shared.seek_seq.load(Ordering::SeqCst) != local_seek_seq {
+                sought_away = true;
+                break;
+            }
+            let pcm = crate::iec61937::to_f32(&burst);
+            let mut no_skip = 0u64;
+            if push_interleaved_f32(
+                &pcm,
+                2,
+                out_rate,
+                out_rate,
+                &mut resampler,
+                &mut no_skip,
+                &mut scratch,
+                &shared,
+            ) {
+                if let Some(cue_ms) = pending_cue_ms.take() {
+                    shared.reset_clock(cue_ms);
+                }
+                if shared.seek_seq.load(Ordering::SeqCst) == local_seek_seq {
+                    shared.seeking.store(false, Ordering::SeqCst);
+                }
+            }
+        }
+        if !sought_away {
+            seg_idx += 1;
+        }
+    }
+
+    if shared.generation.load(Ordering::SeqCst) == gen_id {
+        shared.signal_decode_eof();
+    }
+    true
 }
 
 fn run_streaming_hls_decoder(
@@ -4072,7 +4228,24 @@ impl PlaybackBackend for NativeHlsBackend {
                     .store(total_dur_ms, Ordering::SeqCst);
             }
 
-            let target_hw_rate = if self.shared.sing.is_enabled() {
+            let pt_rate = if self.shared.passthrough_enabled.load(Ordering::SeqCst)
+                && !self.shared.sing.is_enabled()
+                && matches!(active_source, ActiveDecodeSource::Segmented(_))
+            {
+                match chosen_fmt {
+                    AudioFormat::Atmos | AudioFormat::Ec3 => Some(192_000),
+                    AudioFormat::Ac3 => Some(48_000),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            self.shared
+                .passthrough_active
+                .store(pt_rate.is_some(), Ordering::SeqCst);
+            let target_hw_rate = if let Some(r) = pt_rate {
+                r
+            } else if self.shared.sing.is_enabled() {
                 DEMUCS_SAMPLE_RATE
             } else {
                 summary.sample_rate
@@ -4281,6 +4454,12 @@ impl PlaybackBackend for NativeHlsBackend {
     fn set_sound_check(&self, enabled: bool) {
         self.shared
             .sound_check_enabled
+            .store(enabled, Ordering::SeqCst);
+    }
+
+    fn set_dolby_passthrough(&self, enabled: bool) {
+        self.shared
+            .passthrough_enabled
             .store(enabled, Ordering::SeqCst);
     }
 

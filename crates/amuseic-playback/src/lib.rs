@@ -6,6 +6,7 @@ mod eac3_windows;
 pub mod eq;
 pub mod fairplay;
 pub mod hls;
+pub mod iec61937;
 pub mod media_controls;
 pub mod native_hls;
 pub(crate) mod resampler;

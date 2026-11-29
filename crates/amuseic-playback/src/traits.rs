@@ -271,5 +271,7 @@ pub trait PlaybackBackend: Send + Sync {
     fn set_crossfade_config(&self, _config: CrossfadeConfig) {}
     fn set_eq_config(&self, _config: crate::eq::MuseicEqConfig) {}
     fn set_sound_check(&self, _enabled: bool) {}
+    /// Send AC-3/E-AC-3 untouched as IEC 61937 to an HDMI/S-PDIF receiver.
+    fn set_dolby_passthrough(&self, _enabled: bool) {}
     fn set_current_loudness_db(&self, _loudness_db: Option<f64>) {}
 }
