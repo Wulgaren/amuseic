@@ -21,7 +21,7 @@ BEGIN
             VALUE "FileDescription", "AMuseic — Native Apple Music Desktop Client"
             VALUE "FileVersion", "0.1.0.0"
             VALUE "InternalName", "AMuseic"
-            VALUE "LegalCopyright", "Copyright (C) 2026 AMuseic. Licensed under Apache-2.0."
+            VALUE "LegalCopyright", "Copyright (C) 2026 Prjktla. Licensed under Apache-2.0."
             VALUE "OriginalFilename", "AMuseic.exe"
             VALUE "ProductName", "AMuseic"
             VALUE "ProductVersion", "0.1.0.0"
