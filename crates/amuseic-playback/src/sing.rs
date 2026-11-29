@@ -326,7 +326,7 @@ impl SingModeEngine {
                 let s = build_cpu().map_err(|e| {
                     PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
                 })?;
-                (s, "ONNX CPU")
+                (s, "ONNX CPU".to_owned())
             } else {
                 let try_cuda = || -> ort::Result<Session> {
                     let ep = ort::ep::CUDA::default().build().error_on_failure();
@@ -341,8 +341,32 @@ impl SingModeEngine {
                         .with_intra_threads(cpu_threads)?
                         .commit_from_file(path)
                 };
+                let (dml_device_id, dml_gpu_name) = {
+                    unsafe extern "C" {
+                        fn amuseic_best_dml_adapter(
+                            name_buf: *mut std::ffi::c_char,
+                            name_len: usize,
+                        ) -> i32;
+                    }
+                    let mut name_buf = [0u8; 256];
+                    let id = unsafe {
+                        amuseic_best_dml_adapter(
+                            name_buf.as_mut_ptr() as *mut std::ffi::c_char,
+                            name_buf.len(),
+                        )
+                    };
+                    let nul = name_buf
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(name_buf.len());
+                    let name = String::from_utf8_lossy(&name_buf[..nul]).trim().to_owned();
+                    (id.max(0), name)
+                };
                 let try_dml = || -> ort::Result<Session> {
-                    let ep = ort::ep::DirectML::default().build().error_on_failure();
+                    let ep = ort::ep::DirectML::default()
+                        .with_device_id(dml_device_id)
+                        .build()
+                        .error_on_failure();
                     Session::builder(&env)?
                         .with_optimization_level(
                             ort::session::builder::GraphOptimizationLevel::Level3,
@@ -355,11 +379,20 @@ impl SingModeEngine {
                         .commit_from_file(path)
                 };
                 match try_cuda() {
-                    Ok(s) => (s, "CUDA (GPU)"),
+                    Ok(s) => (s, "CUDA (GPU)".to_owned()),
                     Err(cuda_err) => {
-                        eprintln!("[amuseic-sing] CUDA EP unavailable ({cuda_err}), trying DirectML");
+                        eprintln!(
+                            "[amuseic-sing] CUDA EP unavailable ({cuda_err}), trying DirectML adapter #{dml_device_id} ({dml_gpu_name})"
+                        );
                         match try_dml() {
-                            Ok(s) => (s, "DirectML (GPU)"),
+                            Ok(s) => {
+                                let lbl = if dml_gpu_name.is_empty() {
+                                    format!("DirectML (GPU #{dml_device_id})")
+                                } else {
+                                    format!("DirectML ({dml_gpu_name})")
+                                };
+                                (s, lbl)
+                            }
                             Err(dml_err) => {
                                 eprintln!(
                                     "[amuseic-sing] DirectML EP unavailable ({dml_err}), using CPU"
@@ -370,7 +403,7 @@ impl SingModeEngine {
                                         path.display()
                                     ))
                                 })?;
-                                (s, "ONNX CPU")
+                                (s, "ONNX CPU".to_owned())
                             }
                         }
                     }
