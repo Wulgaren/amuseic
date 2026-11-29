@@ -55,7 +55,6 @@ QtObject {
     property int windowY: -1
     property bool windowHasPosition: false
     property bool windowMaximized: false
-    property bool fullscreenOpen: false
     property string fullscreenRightPaneMode: "lyrics"
     property bool lyricsDrawerOpen: false
     property bool queueDrawerOpen: false
@@ -134,7 +133,6 @@ QtObject {
             if (typeof s.windowY === "number") windowY = Math.round(s.windowY)
             if (typeof s.windowHasPosition === "boolean") windowHasPosition = s.windowHasPosition
             if (typeof s.windowMaximized === "boolean") windowMaximized = s.windowMaximized
-            if (typeof s.fullscreenOpen === "boolean") fullscreenOpen = s.fullscreenOpen
             if (s.fullscreenRightPaneMode === "lyrics" || s.fullscreenRightPaneMode === "queue" || s.fullscreenRightPaneMode === "clean") fullscreenRightPaneMode = s.fullscreenRightPaneMode
             if (typeof s.lyricsDrawerOpen === "boolean") lyricsDrawerOpen = s.lyricsDrawerOpen
             if (typeof s.queueDrawerOpen === "boolean") queueDrawerOpen = s.queueDrawerOpen
@@ -203,7 +201,6 @@ QtObject {
             windowY: windowY,
             windowHasPosition: windowHasPosition,
             windowMaximized: windowMaximized,
-            fullscreenOpen: fullscreenOpen,
             fullscreenRightPaneMode: fullscreenRightPaneMode,
             lyricsDrawerOpen: lyricsDrawerOpen,
             queueDrawerOpen: queueDrawerOpen,
@@ -305,7 +302,6 @@ QtObject {
     onWindowYChanged: saveSettings()
     onWindowHasPositionChanged: saveSettings()
     onWindowMaximizedChanged: saveSettings()
-    onFullscreenOpenChanged: saveSettings()
     onFullscreenRightPaneModeChanged: saveSettings()
     onLyricsDrawerOpenChanged: saveSettings()
     onQueueDrawerOpenChanged: saveSettings()

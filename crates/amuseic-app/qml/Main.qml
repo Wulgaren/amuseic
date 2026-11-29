@@ -98,7 +98,6 @@ ApplicationWindow {
     }
     title: bridge.app_title
     property bool _windowStateReady: false
-    property bool _pendingRestoreFullscreen: false
     readonly property bool _isOverlayLaunch: Qt.application.arguments.some(a => a.startsWith("--overlay="))
 
     function captureWindowState() {
@@ -156,7 +155,6 @@ ApplicationWindow {
         windowSaveTimer.stop()
         root.captureWindowState()
         if (!_isOverlayLaunch) {
-            Theme.fullscreenOpen = fullscreenPlayer.isOpen
             Theme.fullscreenRightPaneMode = fullscreenPlayer.rightPaneMode
             Theme.lyricsDrawerOpen = playerBridge.lyrics_open
             Theme.queueDrawerOpen = playerBridge.queue_open
@@ -269,7 +267,6 @@ ApplicationWindow {
                     playerBridge.lyrics_open = false
                     playerBridge.queue_open = true
                 }
-                root._pendingRestoreFullscreen = Theme.fullscreenOpen
             }
             Qt.callLater(() => { root._windowStateReady = true })
             root.applyAppLanguage(false)
@@ -493,12 +490,6 @@ ApplicationWindow {
         onTrack_idChanged: {
             if (Qt.application.arguments.indexOf("--overlay=lyrics") < 0) {
                 lyricsBridge.load_for_track(track_id)
-            }
-        }
-        onHas_trackChanged: {
-            if (has_track && root._pendingRestoreFullscreen) {
-                root._pendingRestoreFullscreen = false
-                fullscreenPlayer.open(Theme.fullscreenRightPaneMode)
             }
         }
         onPosition_msChanged: lyricsBridge.update_playback_position(position_ms)
@@ -2476,9 +2467,6 @@ ApplicationWindow {
             id: fullscreenPlayer
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
-            onIsOpenChanged: {
-                if (root._windowStateReady && !root._isOverlayLaunch) Theme.fullscreenOpen = isOpen
-            }
             onRightPaneModeChanged: {
                 if (root._windowStateReady && !root._isOverlayLaunch) Theme.fullscreenRightPaneMode = rightPaneMode
             }
