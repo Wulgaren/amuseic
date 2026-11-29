@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "‏dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "تمرير Dolby المباشر (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "أرسل Dolby Atmos / E-AC-3 دون تغيير إلى جهاز الاستقبال عبر HDMI. يتم تجاوز مستوى الصوت ومعادل الصوت EQ؛ اضبط مستوى صوت النظام على 100%."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "صوت مكاني متعدد الأبعاد عند توفر مقاطع مدعومة (E-AC-3)."

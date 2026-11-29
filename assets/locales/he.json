@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "Dolby Atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "העברה ישירה של Dolby (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "שלחו Dolby Atmos / E-AC-3 ללא שינוי אל המקלט דרך HDMI. הווליום וה-EQ נעקפים; הגדירו את עוצמת השמע של המערכת ל-100%."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "שמע מרחבי עם צליל רב-ממדי כאשר קיימות רצועות נתמכות (E-AC-3)."

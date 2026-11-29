@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "Διέλευση Dolby (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Στείλτε το Dolby Atmos / E-AC-3 χωρίς αλλαγή στον δέκτη μέσω HDMI. Η ένταση και το EQ παρακάμπτονται· ρυθμίστε την ένταση του συστήματος στο 100%."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "Χωρικός ήχος με πολυδιάστατη απόδοση όταν υπάρχουν υποστηριζόμενα κομμάτια (E-AC-3)."

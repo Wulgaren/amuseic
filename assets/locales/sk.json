@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "Prechod Dolby (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Odosielajte Dolby Atmos / E-AC-3 bez zmien do prijímača cez HDMI. Hlasitosť a EQ sa obchádzajú; nastavte systémovú hlasitosť na 100 %."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "Priestorový zvuk s viacrozmerným zvukom, keď sú dostupné podporované skladby (E-AC-3)."

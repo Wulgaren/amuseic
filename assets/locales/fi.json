@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "Dolby-läpivienti (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Lähetä Dolby Atmos / E-AC-3 muuttamattomana vastaanottimeen HDMI:n kautta. Äänenvoimakkuus ja EQ ohitetaan; aseta järjestelmän äänenvoimakkuus 100 %:iin."
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "Tilaääni moniulotteisella äänentoistolla, kun tuettuja kappaleita on saatavilla (E-AC-3)."

@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "ドルビーアトモス"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "ドルビーパススルー（HDMI）"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Dolby Atmos / E-AC-3 を変更せずに HDMI 経由でレシーバーへ送信します。音量と EQ はバイパスされます。システム音量を 100% に設定してください。"
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "対応トラック利用時に立体的な空間オーディオで再生します (E-AC-3)。"
