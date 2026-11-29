@@ -7,7 +7,7 @@ set -euo pipefail
 
 PROFILE="${1:-release}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="Amuseic"
+APP_NAME="AMuseic"
 BUNDLE_ID="com.amuseic.app"
 APP_BUNDLE="${ROOT_DIR}/target/${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
@@ -21,7 +21,7 @@ else
     BIN_DIR="${ROOT_DIR}/target/debug"
 fi
 
-BIN_PATH="${BIN_DIR}/Amuseic"
+BIN_PATH="${BIN_DIR}/AMuseic"
 HELPER_BIN_PATH="${BIN_DIR}/amuseic-auth-helper"
 
 if [[ ! -f "${BIN_PATH}" ]]; then
@@ -36,9 +36,9 @@ fi
 echo "==> Assembling ${APP_BUNDLE}..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
-cp "${BIN_PATH}" "${CONTENTS}/MacOS/Amuseic"
+cp "${BIN_PATH}" "${CONTENTS}/MacOS/AMuseic"
 cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
-chmod +x "${CONTENTS}/MacOS/Amuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
+chmod +x "${CONTENTS}/MacOS/AMuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
 cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
 
 # Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg

@@ -27,7 +27,7 @@ unsafe extern "system" {
 #[cfg(target_os = "windows")]
 fn create_hidden_smtc_hwnd() -> *mut std::ffi::c_void {
     let class_name: Vec<u16> = "STATIC\0".encode_utf16().collect();
-    let window_name: Vec<u16> = "Amuseic\0".encode_utf16().collect();
+    let window_name: Vec<u16> = "AMuseic\0".encode_utf16().collect();
     // Hidden top-level window (not HWND_MESSAGE) required by Windows SMTC / souvlaki.
     unsafe {
         CreateWindowExW(
@@ -101,7 +101,7 @@ impl OsMediaControls {
         let controls = if can_init {
             let config = PlatformConfig {
                 dbus_name: "com.amuseic.app",
-                display_name: "Amuseic",
+                display_name: "AMuseic",
                 hwnd,
             };
             let init_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

@@ -52,7 +52,7 @@ impl Default for MusicKitConfig {
     fn default() -> Self {
         Self {
             developer_token: String::new(),
-            app_name: "Amuseic".into(),
+            app_name: "AMuseic".into(),
             app_build: "1.0".into(),
             storefront: "us".into(),
             autoplay_enabled: true,

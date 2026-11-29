@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Builds a self-contained portable Windows bundle for Amuseic containing
-    Amuseic.exe, amuseic-auth-helper.exe, Qt 6 runtime DLLs/QML modules
+    AMuseic.exe, amuseic-auth-helper.exe, Qt 6 runtime DLLs/QML modules
     (via windeployqt), and optional ONNX Runtime / DirectML DLLs, plus a zip archive.
 #>
 
@@ -18,8 +18,8 @@ $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $RootDir
 
-$BundleDir = Join-Path $RootDir "target\Amuseic-windows"
-$ZipPath   = Join-Path $RootDir "target\Amuseic-windows.zip"
+$BundleDir = Join-Path $RootDir "target\AMuseic-windows"
+$ZipPath   = Join-Path $RootDir "target\AMuseic-windows.zip"
 
 Write-Host "==> Building amuseic-app and amuseic-auth-helper ($Profile)..." -ForegroundColor Cyan
 $cargoArgs = @("build")
@@ -31,7 +31,7 @@ $cargoArgs += @("-p", "amuseic-app", "-p", "amuseic-auth-helper")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $BinDir    = Join-Path $RootDir "target\$Profile"
-$AppBin    = Join-Path $BinDir "Amuseic.exe"
+$AppBin    = Join-Path $BinDir "AMuseic.exe"
 $HelperBin = Join-Path $BinDir "amuseic-auth-helper.exe"
 
 if (-not (Test-Path -LiteralPath $AppBin -PathType Leaf)) {
@@ -47,7 +47,7 @@ if (Test-Path -LiteralPath $BundleDir) {
 }
 New-Item -ItemType Directory -Path $BundleDir -Force | Out-Null
 
-Copy-Item -LiteralPath $AppBin    -Destination (Join-Path $BundleDir "Amuseic.exe")
+Copy-Item -LiteralPath $AppBin    -Destination (Join-Path $BundleDir "AMuseic.exe")
 Copy-Item -LiteralPath $HelperBin -Destination (Join-Path $BundleDir "amuseic-auth-helper.exe")
 
 # Copy any ONNX Runtime / DirectML / companion DLLs emitted next to the binaries
@@ -88,7 +88,7 @@ if ($WindeployQt) {
     } else {
         $deployArgs += "--debug"
     }
-    $deployArgs += (Join-Path $BundleDir "Amuseic.exe")
+    $deployArgs += (Join-Path $BundleDir "AMuseic.exe")
     & $WindeployQt @deployArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
@@ -101,7 +101,7 @@ if (-not $NoZip) {
         Remove-Item -LiteralPath $ZipPath -Force
     }
     Compress-Archive -Path (Join-Path $BundleDir "*") -DestinationPath $ZipPath -CompressionLevel Optimal
-    Write-Host "==> Done! Launch: $BundleDir\Amuseic.exe (archive: $ZipPath)" -ForegroundColor Green
+    Write-Host "==> Done! Launch: $BundleDir\AMuseic.exe (archive: $ZipPath)" -ForegroundColor Green
 } else {
-    Write-Host "==> Done! Launch: $BundleDir\Amuseic.exe" -ForegroundColor Green
+    Write-Host "==> Done! Launch: $BundleDir\AMuseic.exe" -ForegroundColor Green
 }

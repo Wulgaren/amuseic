@@ -22,7 +22,7 @@ else
     BIN_DIR="${ROOT_DIR}/target/debug"
 fi
 
-BIN_PATH="${BIN_DIR}/Amuseic"
+BIN_PATH="${BIN_DIR}/AMuseic"
 HELPER_BIN_PATH="${BIN_DIR}/amuseic-auth-helper"
 
 if [[ ! -f "${BIN_PATH}" ]]; then
@@ -42,9 +42,9 @@ mkdir -p \
     "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
     "${APPDIR}/usr/share/icons/hicolor/512x512/apps"
 
-cp "${BIN_PATH}" "${APPDIR}/usr/bin/Amuseic"
+cp "${BIN_PATH}" "${APPDIR}/usr/bin/AMuseic"
 cp "${HELPER_BIN_PATH}" "${APPDIR}/usr/bin/amuseic-auth-helper"
-chmod +x "${APPDIR}/usr/bin/Amuseic" "${APPDIR}/usr/bin/amuseic-auth-helper"
+chmod +x "${APPDIR}/usr/bin/AMuseic" "${APPDIR}/usr/bin/amuseic-auth-helper"
 
 cp "${DESKTOP_SRC}" "${APPDIR}/usr/share/applications/com.amuseic.app.desktop"
 cp "${DESKTOP_SRC}" "${APPDIR}/com.amuseic.app.desktop"
@@ -67,7 +67,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="${HERE}/usr/bin:${PATH}"
 export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-exec "${HERE}/usr/bin/Amuseic" "$@"
+exec "${HERE}/usr/bin/AMuseic" "$@"
 EOF
 chmod +x "${APPDIR}/AppRun"
 
@@ -78,9 +78,9 @@ if command -v linuxdeploy >/dev/null 2>&1; then
     if [[ -n "${QMAKE:-}" ]]; then
         export QMAKE
     fi
-    OUTPUT_APPIMAGE="${ROOT_DIR}/target/Amuseic-x86_64.AppImage"
+    OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-x86_64.AppImage"
     if [[ "$(uname -m)" != "x86_64" ]]; then
-        OUTPUT_APPIMAGE="${ROOT_DIR}/target/Amuseic-$(uname -m).AppImage"
+        OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-$(uname -m).AppImage"
     fi
     OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
         --appdir "${APPDIR}" \
@@ -91,11 +91,11 @@ if command -v linuxdeploy >/dev/null 2>&1; then
     echo "==> Done! AppImage: ${OUTPUT_APPIMAGE}"
 elif command -v appimagetool >/dev/null 2>&1; then
     echo "==> Packaging AppImage with appimagetool..."
-    OUTPUT_APPIMAGE="${ROOT_DIR}/target/Amuseic-$(uname -m).AppImage"
+    OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-$(uname -m).AppImage"
     appimagetool "${APPDIR}" "${OUTPUT_APPIMAGE}"
     echo "==> Done! AppImage: ${OUTPUT_APPIMAGE}"
 else
-    TARBALL="${ROOT_DIR}/target/Amuseic-linux-$(uname -m).tar.gz"
+    TARBALL="${ROOT_DIR}/target/AMuseic-linux-$(uname -m).tar.gz"
     echo "==> Creating portable tarball ${TARBALL}..."
     tar -C "${ROOT_DIR}/target" -czf "${TARBALL}" "Amuseic.AppDir"
     echo "==> Done! Run directly with: \"${APPDIR}/AppRun\""

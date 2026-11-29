@@ -65,11 +65,11 @@ Window {
         ? (Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         : Qt.Window
     title: {
-        if (!playerBridge) return "Amuseic Video"
+        if (!playerBridge) return "AMuseic Video"
         const t = playerBridge.track_title || ""
         const a = playerBridge.track_artist || ""
         if (t.length > 0 && a.length > 0) return t + " \u2014 " + a
-        return t.length > 0 ? t : "Amuseic Video"
+        return t.length > 0 ? t : "AMuseic Video"
     }
 
     function syncWindowChrome() {

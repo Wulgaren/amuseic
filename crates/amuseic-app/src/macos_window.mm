@@ -137,10 +137,10 @@ static void amuseic_build_macos_menu_bar() {
     NSMenu *mainMenu = [[NSMenu alloc] initWithTitle:@"MainMenu"];
 
     NSMenuItem *appMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Amuseic"];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"AMuseic"];
     appMenu.autoenablesItems = NO;
 
-    NSMenuItem *aboutItem = amuseic_responder_item(@"About Amuseic", @selector(orderFrontStandardAboutPanel:), @"", 0, @"info.circle");
+    NSMenuItem *aboutItem = amuseic_responder_item(@"About AMuseic", @selector(orderFrontStandardAboutPanel:), @"", 0, @"info.circle");
     aboutItem.target = NSApp;
     [appMenu addItem:aboutItem];
     [appMenu addItem:[NSMenuItem separatorItem]];
@@ -155,7 +155,7 @@ static void amuseic_build_macos_menu_bar() {
     [appMenu addItem:servicesItem];
     [appMenu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *hideItem = amuseic_responder_item(@"Hide Amuseic", @selector(hide:), @"h", NSEventModifierFlagCommand, @"eye.slash");
+    NSMenuItem *hideItem = amuseic_responder_item(@"Hide AMuseic", @selector(hide:), @"h", NSEventModifierFlagCommand, @"eye.slash");
     hideItem.target = NSApp;
     [appMenu addItem:hideItem];
 
@@ -169,7 +169,7 @@ static void amuseic_build_macos_menu_bar() {
 
     [appMenu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *quitItem = amuseic_responder_item(@"Quit Amuseic", @selector(terminate:), @"q", NSEventModifierFlagCommand, @"power");
+    NSMenuItem *quitItem = amuseic_responder_item(@"Quit AMuseic", @selector(terminate:), @"q", NSEventModifierFlagCommand, @"power");
     quitItem.target = NSApp;
     [appMenu addItem:quitItem];
 
@@ -421,11 +421,11 @@ static void amuseic_apply_app_metadata() {
     }
     applied = true;
 
-    QCoreApplication::setApplicationName(QStringLiteral("Amuseic"));
-    QCoreApplication::setOrganizationName(QStringLiteral("Amuseic"));
+    QCoreApplication::setApplicationName(QStringLiteral("AMuseic"));
+    QCoreApplication::setOrganizationName(QStringLiteral("AMuseic"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("com.amuseic.app"));
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Amuseic"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("AMuseic"));
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
 }
 
@@ -448,7 +448,7 @@ void amuseic_configure_macos_windows() {
         if (!nsWin) {
             continue;
         }
-        const bool isAudioMiniPlayer = (win->title() == QStringLiteral("Amuseic MiniPlayer"));
+        const bool isAudioMiniPlayer = (win->title() == QStringLiteral("AMuseic MiniPlayer") || win->title() == QStringLiteral("Amuseic MiniPlayer"));
         const bool isFloatingFrameless = !isAudioMiniPlayer
             && (win->flags() & Qt::WindowStaysOnTopHint)
             && (win->flags() & Qt::FramelessWindowHint);

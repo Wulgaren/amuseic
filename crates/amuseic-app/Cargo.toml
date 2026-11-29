@@ -3,21 +3,21 @@ name = "amuseic-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Amuseic — Native Rust + Qt6 Apple Music Desktop Client"
-authors = ["Amuseic Contributors"]
+description = "AMuseic — Native Rust + Qt6 Apple Music Desktop Client"
+authors = ["AMuseic Contributors"]
 keywords = ["apple-music", "music", "qt6", "qml", "lyrics"]
 categories = ["multimedia::audio"]
 
 [[bin]]
-name = "Amuseic"
+name = "AMuseic"
 path = "src/main.rs"
 
 [package.metadata.bundle]
-name = "Amuseic"
+name = "AMuseic"
 identifier = "com.amuseic.app"
 icon = ["../../bundle/macos/app-icon.svg"]
 version = "0.1.0"
-copyright = "Copyright © 2026 Amuseic. Licensed under Apache-2.0."
+copyright = "Copyright © 2026 AMuseic. Licensed under Apache-2.0."
 category = "public.app-category.music"
 short_description = "Native Apple Music Desktop Client"
 osx_minimum_system_version = "13.0" 

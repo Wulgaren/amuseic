@@ -36,7 +36,7 @@ die()   { printf "%s[error]%s %s\n" "${RED}${BOLD}" "${RESET}" "$*" >&2; exit 1;
 
 usage() {
     cat <<EOF
-${BOLD}Amuseic Build Helper${RESET}
+${BOLD}AMuseic Build Helper${RESET}
 
 Usage:
   ./build.sh [command] [options] [-- <app-args>...]
@@ -220,7 +220,7 @@ cargo_profile_flag() {
 # Commands
 # ---------------------------------------------------------------------------
 cmd_doctor() {
-    info "Checking Amuseic build prerequisites (${OS_NAME})..."
+    info "Checking AMuseic build prerequisites (${OS_NAME})..."
 
     if command -v rustc >/dev/null 2>&1; then
         ok "rustc: $(rustc --version)"
@@ -303,13 +303,13 @@ cmd_build() {
     require_qt
     local flag
     flag="$(cargo_profile_flag)"
-    info "Building Amuseic (${PROFILE}, QMAKE=${QMAKE})..."
+    info "Building AMuseic (${PROFILE}, QMAKE=${QMAKE})..."
     # shellcheck disable=SC2086
     cargo build ${flag} -p amuseic-app -p amuseic-auth-helper ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     if [[ "${IS_WINDOWS}" -eq 1 ]]; then
-        ok "Build succeeded -> target/${PROFILE}/Amuseic.exe"
+        ok "Build succeeded -> target/${PROFILE}/AMuseic.exe"
     else
-        ok "Build succeeded -> target/${PROFILE}/Amuseic"
+        ok "Build succeeded -> target/${PROFILE}/AMuseic"
     fi
 }
 
@@ -318,7 +318,7 @@ cmd_run() {
     require_qt
     local flag
     flag="$(cargo_profile_flag)"
-    info "Building auth helper and running Amuseic (${PROFILE}, QMAKE=${QMAKE})..."
+    info "Building auth helper and running AMuseic (${PROFILE}, QMAKE=${QMAKE})..."
     # shellcheck disable=SC2086
     cargo build ${flag} -p amuseic-auth-helper
     # shellcheck disable=SC2086

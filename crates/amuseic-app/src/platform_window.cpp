@@ -24,11 +24,11 @@ static void amuseic_apply_app_metadata() {
     }
     applied = true;
 
-    QCoreApplication::setApplicationName(QStringLiteral("Amuseic"));
-    QCoreApplication::setOrganizationName(QStringLiteral("Amuseic"));
+    QCoreApplication::setApplicationName(QStringLiteral("AMuseic"));
+    QCoreApplication::setOrganizationName(QStringLiteral("AMuseic"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("com.amuseic.app"));
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Amuseic"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("AMuseic"));
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
 }
 

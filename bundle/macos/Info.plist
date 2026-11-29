@@ -51,9 +51,9 @@
         <string>zh-Hant-TW</string>
     </array>
     <key>CFBundleDisplayName</key>
-    <string>Amuseic</string>
+    <string>AMuseic</string>
     <key>CFBundleExecutable</key>
-    <string>Amuseic</string>
+    <string>AMuseic</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIconName</key>
@@ -63,7 +63,7 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Amuseic</string>
+    <string>AMuseic</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
