@@ -2989,7 +2989,7 @@ fn run_streaming_hls_decoder(
             Ok(b) => b,
             Err(err) => {
                 if shared.generation.load(Ordering::SeqCst) == gen_id {
-                    tracing::warn!("HLS segment {seg_idx} fetch failed: {err}");
+                    eprintln!("[amuseic-audio] HLS segment {seg_idx} fetch failed: {err}");
                     if shared.seek_seq.load(Ordering::SeqCst) != local_seek_seq {
                         continue;
                     }
@@ -3043,6 +3043,15 @@ fn run_streaming_hls_decoder(
                 let track = probed.format.default_track()?;
                 let track_id = track.id;
                 let mut params = track.codec_params.clone();
+                // Symphonia can demux ec-3/ac-3 sample entries but has no decoder for them;
+                // route those through the AudioToolbox/E-AC-3 sample path instead of skipping.
+                if params.codec == symphonia::core::codecs::CODEC_TYPE_NULL
+                    || symphonia::default::get_codecs()
+                        .make(&params, &DecoderOptions::default())
+                        .is_err()
+                {
+                    return None;
+                }
                 if params.codec == CODEC_TYPE_ALAC {
                     if let Some(cfg) = crate::alac::extract_alac_config_from_init(&active_init) {
                         params.sample_rate = Some(cfg.sample_rate);
@@ -3129,6 +3138,9 @@ fn run_streaming_hls_decoder(
                 }
                 continue;
             }
+            eprintln!(
+                "[amuseic-audio] segment {seg_idx} undecodable (no symphonia/E-AC-3 samples); skipping"
+            );
             seg_idx += 1;
             intra_seek_ms = 0;
             continue;
