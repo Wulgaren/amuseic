@@ -693,6 +693,7 @@ fn fallback_storefront_languages(sf: &str) -> &'static [&'static str] {
         "br" => &["pt-BR", "en-GB"],
         "pt" => &["pt-PT", "en-GB"],
         "ru" => &["ru", "en-GB"],
+        "kz" => &["ru", "en-GB"],
         "th" => &["th", "en-GB"],
         "vn" => &["vi", "en-GB"],
         "tr" => &["tr", "en-GB"],
