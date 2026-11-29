@@ -20,6 +20,7 @@ serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 symphonia = { version = "0.5.5", features = ["aac", "alac", "flac", "isomp4", "mp3", "pcm", "wav", "opt-simd"] }
 thiserror.workspace = true
+temari = { git = "https://github.com/SyngUp/Temari.git" }
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true

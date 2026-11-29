@@ -1,5 +1,7 @@
+use std::fmt;
 use std::sync::Arc;
 use crate::cenc;
+use crate::fairplay::{FairPlayCdmManager, FairPlayDecryptionMaterial};
 use crate::traits::{AudioFormat, AudioQuality, LoadSource, PlaybackError};
 use crate::video_server::{
     HlsServeMedia, LazyHlsFetcher, LazyHlsSegment, LazyTrackCrypto, LocalHlsServerHandle,
@@ -11,9 +13,11 @@ use base64::engine::general_purpose::STANDARD as B64;
 use futures::stream::{self, StreamExt};
 use reqwest::Client;
 use std::collections::HashMap;
+use temari::rounds::Template as TemariTemplate;
 use url::Url;
 
 const WIDEVINE_KEYFORMAT: &str = "edef8ba9-79d6-4ace-a3c8-27dcd51d21ed";
+const FAIRPLAY_KEYFORMAT: &str = "com.apple.streamingkeydelivery";
 pub const DEFAULT_APPLE_KEY_SERVER: &str =
     "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
 
@@ -942,10 +946,186 @@ async fn acquire_keys_with_fallback(
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HlsStreamEncryption {
     pub defaults: Option<cenc::TrackEncryptionDefaults>,
     pub keys: HashMap<[u8; 16], [u8; 16]>,
+    pub fairplay_templates: HashMap<[u8; 16], Arc<TemariTemplate>>,
+}
+
+impl fmt::Debug for HlsStreamEncryption {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HlsStreamEncryption")
+            .field("defaults", &self.defaults)
+            .field("keys_count", &self.keys.len())
+            .field("fairplay_templates_count", &self.fairplay_templates.len())
+            .finish()
+    }
+}
+
+fn target_kids_from_defaults(defaults: Option<&cenc::TrackEncryptionDefaults>) -> Vec<[u8; 16]> {
+    let Some(def) = defaults else {
+        return vec![[0u8; 16]];
+    };
+    if !def.extra_descriptions.is_empty() {
+        def.extra_descriptions
+            .iter()
+            .map(|d| d.default_kid)
+            .collect()
+    } else {
+        vec![def.default_kid]
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn acquire_hls_encryption(
+    cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
+    client: &Client,
+    keys: &[HlsKeyEntry],
+    fallback_key_uri: Option<&str>,
+    key_method: Option<&str>,
+    init_raw: Option<&[u8]>,
+    tenc_defaults: Option<cenc::TrackEncryptionDefaults>,
+    source: &LoadSource,
+    bearer_token: Option<&str>,
+    user_token: Option<&str>,
+) -> Result<HlsStreamEncryption, PlaybackError> {
+    let fp_entry = keys
+        .iter()
+        .rfind(|k| {
+            let is_fp = k
+                .keyformat
+                .as_deref()
+                .is_some_and(|kf| kf.to_ascii_lowercase().contains(FAIRPLAY_KEYFORMAT))
+                || k.uri
+                    .as_deref()
+                    .is_some_and(|u| u.to_ascii_lowercase().starts_with("skd://"));
+            let is_prefetch = k.uri.as_deref().is_some_and(|u| u.contains("P000000000"));
+            is_fp && !is_prefetch
+        })
+        .or_else(|| {
+            keys.iter().rfind(|k| {
+                k.keyformat
+                    .as_deref()
+                    .is_some_and(|kf| kf.to_ascii_lowercase().contains(FAIRPLAY_KEYFORMAT))
+                    || k.uri
+                        .as_deref()
+                        .is_some_and(|u| u.to_ascii_lowercase().starts_with("skd://"))
+            })
+        });
+
+    let wv_entry = keys.iter().rfind(|k| {
+        k.keyformat
+            .as_deref()
+            .is_some_and(|kf| kf.to_ascii_lowercase().contains(WIDEVINE_KEYFORMAT))
+    });
+    let active_wv_uri = wv_entry
+        .and_then(|k| k.uri.as_deref())
+        .or(fallback_key_uri)
+        .unwrap_or_default();
+
+    let mut pssh_candidates = Vec::new();
+    if let Some(b64_part) = active_wv_uri.split_once(";base64,").map(|(_, b)| b) {
+        if let Ok(decoded) = B64.decode(b64_part.trim()) {
+            pssh_candidates.push(decoded);
+        }
+    }
+    if let Some(raw_init) = init_raw {
+        pssh_candidates.extend(cenc::extract_pssh_boxes(raw_init));
+    }
+    if pssh_candidates.is_empty() {
+        if let Some(ref def) = tenc_defaults {
+            pssh_candidates.push(crate::widevine_cdm::build_pssh_box_from_kid(
+                &def.default_kid,
+            ));
+        }
+    }
+
+    if fairplay.is_loaded() {
+        if let Some(fp_uri) = fp_entry.and_then(|k| k.uri.as_deref()) {
+            let adam_id = source
+                .adam_id
+                .as_deref()
+                .or(source.catalog_id.as_deref())
+                .unwrap_or("0");
+            match fairplay
+                .acquire_materials_for_uris(
+                    client,
+                    &[fp_uri.to_owned()],
+                    adam_id,
+                    source.is_library,
+                    source.key_server_url.as_deref(),
+                    source.fairplay_cert_url.as_deref(),
+                    bearer_token,
+                    user_token,
+                )
+                .await
+            {
+                Ok(materials) => {
+                    let kids = target_kids_from_defaults(tenc_defaults.as_ref());
+                    let mut content_keys = HashMap::new();
+                    let mut fairplay_templates = HashMap::new();
+                    for mat in materials.into_values() {
+                        match mat {
+                            FairPlayDecryptionMaterial::ContentKey(k) => {
+                                for kid in &kids {
+                                    content_keys.insert(*kid, k);
+                                }
+                            }
+                            FairPlayDecryptionMaterial::TemariTemplate(tmpl) => {
+                                for kid in &kids {
+                                    fairplay_templates.insert(*kid, Arc::clone(&tmpl));
+                                }
+                            }
+                        }
+                    }
+                    return Ok(HlsStreamEncryption {
+                        defaults: tenc_defaults,
+                        keys: content_keys,
+                        fairplay_templates,
+                    });
+                }
+                Err(fp_err) => {
+                    if !cdm.is_loaded() || (wv_entry.is_none() && pssh_candidates.is_empty()) {
+                        return Err(fp_err);
+                    }
+                }
+            }
+        }
+    }
+
+    if !cdm.is_loaded() {
+        return Err(PlaybackError::DrmRequired(
+            key_method
+                .map(str::to_owned)
+                .unwrap_or_else(|| "encrypted HLS segment".into()),
+        ));
+    }
+
+    let key_server = source
+        .key_server_url
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_APPLE_KEY_SERVER);
+
+    let content_keys = acquire_keys_with_fallback(
+        cdm,
+        client,
+        &pssh_candidates,
+        active_wv_uri,
+        key_server,
+        source,
+        bearer_token,
+        user_token,
+    )
+    .await?;
+
+    Ok(HlsStreamEncryption {
+        defaults: tenc_defaults,
+        keys: content_keys,
+        fairplay_templates: HashMap::new(),
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -1079,6 +1259,16 @@ pub async fn prepare_audio_stream_with_cdm(
     client: &Client,
     source: &LoadSource,
     cdm: &WidevineCdmManager,
+) -> Result<PreparedAudioStream, PlaybackError> {
+    let fairplay = FairPlayCdmManager::new();
+    prepare_audio_stream_with_drm(client, source, cdm, &fairplay).await
+}
+
+pub async fn prepare_audio_stream_with_drm(
+    client: &Client,
+    source: &LoadSource,
+    cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
 ) -> Result<PreparedAudioStream, PlaybackError> {
     let source_url = source.url.as_str();
     if source_url.starts_with("file://") || !source_url.contains("://") {
@@ -1249,6 +1439,7 @@ pub async fn prepare_audio_stream_with_cdm(
             client,
             source,
             cdm,
+            fairplay,
             sub_playlist,
             chosen.uri.clone(),
             chosen.audio_format,
@@ -1284,6 +1475,7 @@ pub async fn prepare_audio_stream_with_cdm(
                         client,
                         source,
                         cdm,
+                        fairplay,
                         fb_playlist,
                         aac.uri.clone(),
                         aac.audio_format,
@@ -1301,6 +1493,7 @@ pub async fn prepare_audio_stream_with_cdm(
             client,
             source,
             cdm,
+            fairplay,
             playlist,
             source_url.to_owned(),
             AudioFormat::Unknown,
@@ -1316,6 +1509,7 @@ async fn prepare_media_playlist_with_cdm(
     client: &Client,
     source: &LoadSource,
     cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
     playlist: HlsPlaylist,
     media_playlist_url: String,
     detected_format: AudioFormat,
@@ -1391,44 +1585,26 @@ async fn prepare_media_playlist_with_cdm(
                     });
                 }
                 let (_, tenc_defaults) = cenc::parse_and_unencrypt_init(&raw)?;
-                let mut pssh_candidates = cenc::extract_pssh_boxes(&raw);
-                if pssh_candidates.is_empty() {
-                    if let Some(ref def) = tenc_defaults {
-                        pssh_candidates.push(crate::widevine_cdm::build_pssh_box_from_kid(
-                            &def.default_kid,
-                        ));
-                    }
-                }
-                // Enhanced-HLS playlists list the prefetch key (`s1/e1`) before `#EXT-X-MAP`
-                // and the real content key (`c23`, etc.) afterward. Prefer the last Widevine
-                // key entry so we acquire the actual content key rather than the prefetch key.
-                let wv_entry = keys.iter().rfind(|k| {
-                    k.keyformat
-                        .as_deref()
-                        .is_some_and(|kf| kf.to_ascii_lowercase().contains(WIDEVINE_KEYFORMAT))
-                });
-                let active_key_uri = wv_entry
-                    .and_then(|k| k.uri.clone())
-                    .or(key_uri)
-                    .unwrap_or_default();
-                let key_server = source
-                    .key_server_url
-                    .as_deref()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(DEFAULT_APPLE_KEY_SERVER);
-                let content_keys = acquire_keys_with_fallback(
+                let enc = acquire_hls_encryption(
                     cdm,
+                    fairplay,
                     client,
-                    &pssh_candidates,
-                    &active_key_uri,
-                    key_server,
+                    &keys,
+                    key_uri.as_deref(),
+                    key_method.as_deref(),
+                    Some(&raw),
+                    tenc_defaults,
                     source,
                     bearer_token,
                     user_token,
                 )
                 .await?;
-                let plain =
-                    cenc::decrypt_fragment_buffer(&raw, tenc_defaults.as_ref(), &content_keys)?;
+                let plain = cenc::decrypt_fragment_buffer_with_temari(
+                    &raw,
+                    enc.defaults.as_ref(),
+                    &enc.keys,
+                    &enc.fairplay_templates,
+                )?;
                 return Ok(PreparedAudioStream::Progressive {
                     bytes: plain,
                     format: detected_format,
@@ -1452,61 +1628,22 @@ async fn prepare_media_playlist_with_cdm(
 
             let needs_drm = is_encrypted || init_protected;
             let encryption = if needs_drm {
-                if !cdm.is_loaded() {
-                    return Err(PlaybackError::DrmRequired(
-                        key_method.unwrap_or_else(|| "encrypted HLS segment".into()),
-                    ));
-                }
-                // Enhanced-HLS playlists list the prefetch key (`s1/e1`) before `#EXT-X-MAP`
-                // and the real content key (`c23`, etc.) afterward. Prefer the last Widevine
-                // key entry so we acquire the actual content key rather than the prefetch key.
-                let wv_entry = keys.iter().rfind(|k| {
-                    k.keyformat
-                        .as_deref()
-                        .is_some_and(|kf| kf.to_ascii_lowercase().contains(WIDEVINE_KEYFORMAT))
-                });
-                let active_key_uri = wv_entry
-                    .and_then(|k| k.uri.clone())
-                    .or(key_uri)
-                    .unwrap_or_default();
-
-                let mut pssh_candidates = Vec::new();
-                if let Some(b64_part) = active_key_uri.split_once(";base64,").map(|(_, b)| b) {
-                    if let Ok(decoded) = B64.decode(b64_part.trim()) {
-                        pssh_candidates.push(decoded);
-                    }
-                }
-                if let Some(ref raw_init) = init_raw {
-                    pssh_candidates.extend(cenc::extract_pssh_boxes(raw_init));
-                }
-                if pssh_candidates.is_empty() {
-                    if let Some(ref def) = tenc_defaults {
-                        pssh_candidates.push(crate::widevine_cdm::build_pssh_box_from_kid(
-                            &def.default_kid,
-                        ));
-                    }
-                }
-                let key_server = source
-                    .key_server_url
-                    .as_deref()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(DEFAULT_APPLE_KEY_SERVER);
-
-                let content_keys = acquire_keys_with_fallback(
-                    cdm,
-                    client,
-                    &pssh_candidates,
-                    &active_key_uri,
-                    key_server,
-                    source,
-                    bearer_token,
-                    user_token,
+                Some(
+                    acquire_hls_encryption(
+                        cdm,
+                        fairplay,
+                        client,
+                        &keys,
+                        key_uri.as_deref(),
+                        key_method.as_deref(),
+                        init_raw.as_deref(),
+                        tenc_defaults,
+                        source,
+                        bearer_token,
+                        user_token,
+                    )
+                    .await?,
                 )
-                .await?;
-                Some(HlsStreamEncryption {
-                    defaults: tenc_defaults,
-                    keys: content_keys,
-                })
             } else {
                 None
             };
@@ -1583,7 +1720,12 @@ pub async fn fetch_and_decrypt_hls_segment(
     let raw = fetch_url_bytes_with_range(client, &seg.uri, seg.byterange, bearer_token, user_token)
         .await?;
     if let Some(enc) = encryption {
-        cenc::decrypt_fragment_buffer(&raw, enc.defaults.as_ref(), &enc.keys)
+        cenc::decrypt_fragment_buffer_with_temari(
+            &raw,
+            enc.defaults.as_ref(),
+            &enc.keys,
+            &enc.fairplay_templates,
+        )
     } else {
         Ok(raw)
     }

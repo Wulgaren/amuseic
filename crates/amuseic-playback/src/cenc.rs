@@ -2,6 +2,8 @@ use crate::traits::PlaybackError;
 use aes::Aes128;
 use aes::cipher::{BlockDecryptMut, KeyIvInit, StreamCipher};
 use std::collections::HashMap;
+use std::sync::Arc;
+use temari::rounds::Template as TemariTemplate;
 
 pub const WIDEVINE_SYSTEM_ID: [u8; 16] = [
     0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc, 0xd5, 0x1d, 0x21, 0xed,
@@ -373,6 +375,15 @@ pub fn decrypt_fragment_buffer(
     defaults: Option<&TrackEncryptionDefaults>,
     keys: &HashMap<[u8; 16], [u8; 16]>,
 ) -> Result<Vec<u8>, PlaybackError> {
+    decrypt_fragment_buffer_with_temari(buf, defaults, keys, &HashMap::new())
+}
+
+pub fn decrypt_fragment_buffer_with_temari(
+    buf: &[u8],
+    defaults: Option<&TrackEncryptionDefaults>,
+    keys: &HashMap<[u8; 16], [u8; 16]>,
+    fairplay_templates: &HashMap<[u8; 16], Arc<TemariTemplate>>,
+) -> Result<Vec<u8>, PlaybackError> {
     let mut out = buf.to_vec();
     let mut top_defaults = defaults.cloned();
 
@@ -406,7 +417,15 @@ pub fn decrypt_fragment_buffer(
                         "fMP4 moof+mdat encountered before sinf/tenc defaults".into(),
                     ));
                 };
-                decrypt_moof_mdat_pair(&mut out, moof_pos, pos, hdr, def, keys)?;
+                decrypt_moof_mdat_pair(
+                    &mut out,
+                    moof_pos,
+                    pos,
+                    hdr,
+                    def,
+                    keys,
+                    fairplay_templates,
+                )?;
             }
         }
         pos += size;
@@ -422,6 +441,7 @@ fn decrypt_moof_mdat_pair(
     mdat_hdr: usize,
     defaults: &TrackEncryptionDefaults,
     keys: &HashMap<[u8; 16], [u8; 16]>,
+    fairplay_templates: &HashMap<[u8; 16], Arc<TemariTemplate>>,
 ) -> Result<(), PlaybackError> {
     let Some((moof_hdr, moof_size, _)) = read_box_header(buf, moof_pos) else {
         return Ok(());
@@ -508,6 +528,7 @@ fn decrypt_moof_mdat_pair(
 
     let mut sample_cursor = mdat_pos + mdat_hdr;
     let mut idx = 0usize;
+    let mut temari_batches: Vec<(Arc<TemariTemplate>, Vec<(usize, usize)>)> = Vec::new();
 
     for (data_offset, sample_sizes) in trun_runs {
         if let Some(off) = data_offset {
@@ -551,43 +572,61 @@ fn decrypt_moof_mdat_pair(
                     && active_defaults.scheme == EncryptionScheme::Cbcs
                     && sample_description_index == 1;
                 let key = if is_enhanced_prefetch {
-                    &ENHANCED_HLS_PREFETCH_KEY
+                    Some(&ENHANCED_HLS_PREFETCH_KEY)
                 } else {
                     keys.get(&kid)
                         .or_else(|| (keys.len() == 1).then(|| keys.values().next().unwrap()))
-                        .ok_or_else(|| {
-                            PlaybackError::DrmRequired(
-                                "no Widevine content key for track KID".into(),
-                            )
-                        })?
                 };
-
-                let iv_slice: Vec<u8> = senc_entries
-                    .get(idx)
-                    .filter(|e| !e.iv.is_empty())
-                    .map(|e| e.iv.clone())
-                    .or_else(|| {
-                        seig.filter(|s| !s.constant_iv.is_empty())
-                            .map(|s| s.constant_iv.clone())
-                    })
-                    .or_else(|| active_defaults.default_constant_iv.clone())
-                    .unwrap_or_else(|| vec![0u8; 16]);
 
                 let subsamples = senc_entries
                     .get(idx)
                     .map(|e| e.subsamples.as_slice())
                     .unwrap_or(&[]);
 
-                let sample_slice = &mut buf[sample_cursor..sample_cursor + sample_len];
-                decrypt_sample_payload(
-                    sample_slice,
-                    active_defaults.scheme,
-                    key,
-                    &iv_slice,
-                    subsamples,
-                    crypt_blocks,
-                    skip_blocks,
-                );
+                if let Some(key) = key {
+                    let iv_slice: Vec<u8> = senc_entries
+                        .get(idx)
+                        .filter(|e| !e.iv.is_empty())
+                        .map(|e| e.iv.clone())
+                        .or_else(|| {
+                            seig.filter(|s| !s.constant_iv.is_empty())
+                                .map(|s| s.constant_iv.clone())
+                        })
+                        .or_else(|| active_defaults.default_constant_iv.clone())
+                        .unwrap_or_else(|| vec![0u8; 16]);
+
+                    let sample_slice = &mut buf[sample_cursor..sample_cursor + sample_len];
+                    decrypt_sample_payload(
+                        sample_slice,
+                        active_defaults.scheme,
+                        key,
+                        &iv_slice,
+                        subsamples,
+                        crypt_blocks,
+                        skip_blocks,
+                    );
+                } else if let Some(tmpl) = fairplay_templates.get(&kid).or_else(|| {
+                    (fairplay_templates.len() == 1)
+                        .then(|| fairplay_templates.values().next().unwrap())
+                }) {
+                    if subsamples.is_empty() {
+                        if let Some((_, ranges)) =
+                            temari_batches.iter_mut().find(|(t, _)| Arc::ptr_eq(t, tmpl))
+                        {
+                            ranges.push((sample_cursor, sample_len));
+                        } else {
+                            temari_batches
+                                .push((Arc::clone(tmpl), vec![(sample_cursor, sample_len)]));
+                        }
+                    } else {
+                        let sample_slice = &mut buf[sample_cursor..sample_cursor + sample_len];
+                        decrypt_temari_subsamples(sample_slice, tmpl, subsamples);
+                    }
+                } else {
+                    return Err(PlaybackError::DrmRequired(
+                        "no content key or FairPlay template for track KID".into(),
+                    ));
+                }
             }
 
             sample_cursor += sample_len;
@@ -595,7 +634,55 @@ fn decrypt_moof_mdat_pair(
         }
     }
 
+    for (tmpl, ranges) in temari_batches {
+        if ranges.len() == 1 {
+            let (start, len) = ranges[0];
+            let plain = temari::rounds::decrypt(&tmpl, &buf[start..start + len]);
+            buf[start..start + len].copy_from_slice(&plain);
+        } else if !ranges.is_empty() {
+            let slices: Vec<&[u8]> = ranges
+                .iter()
+                .map(|&(start, len)| &buf[start..start + len])
+                .collect();
+            let plains = temari::rounds::decrypt_par(&tmpl, &slices);
+            for ((start, len), plain) in ranges.into_iter().zip(plains) {
+                buf[start..start + len].copy_from_slice(&plain);
+            }
+        }
+    }
+
     Ok(())
+}
+
+fn decrypt_temari_subsamples(
+    sample: &mut [u8],
+    tmpl: &TemariTemplate,
+    subsamples: &[(u16, u32)],
+) {
+    let mut encrypted = Vec::new();
+    let mut positions = Vec::with_capacity(subsamples.len());
+    let mut pos = 0usize;
+    for &(clear, enc) in subsamples {
+        pos = pos.saturating_add(clear as usize);
+        let enc_len = enc as usize;
+        if pos + enc_len > sample.len() {
+            break;
+        }
+        if enc_len > 0 {
+            encrypted.extend_from_slice(&sample[pos..pos + enc_len]);
+            positions.push((pos, enc_len));
+        }
+        pos += enc_len;
+    }
+    if encrypted.is_empty() {
+        return;
+    }
+    let plain = temari::rounds::decrypt(tmpl, &encrypted);
+    let mut offset = 0usize;
+    for (start, enc_len) in positions {
+        sample[start..start + enc_len].copy_from_slice(&plain[offset..offset + enc_len]);
+        offset += enc_len;
+    }
 }
 
 fn decrypt_sample_payload(

@@ -698,3 +698,98 @@ fn unencrypts_multi_entry_stsd_for_symphonia_compatibility() {
     ]);
     assert_eq!(entry_count, 1);
 }
+
+#[test]
+fn decrypts_cbcs_fmp4_segment_with_temari_template() {
+    use amuseic_playback::cenc::decrypt_fragment_buffer_with_temari;
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as B64;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use temari::template::template_from_json;
+
+    let ctx = B64.encode(vec![0x1Au8; 0x8000]);
+    let state = B64.encode(vec![0x2Bu8; 0x2000]);
+    let json = format!(
+        r#"{{"ctx":"{ctx}","state":"{state}","rcx":"0x11","rax":"0x22","rdx":"0x33","r9":"0x44","rbp":"0x55"}}"#
+    );
+    let tmpl = Arc::new(template_from_json(&json).expect("valid temari template"));
+
+    let kid: [u8; 16] = [0x42; 16];
+    let sample0: Vec<u8> = (0u8..40).collect(); // 2 full 16-byte blocks + 8-byte tail
+    let sample1: Vec<u8> = (40u8..72).collect(); // 2 full 16-byte blocks
+
+    let expected0 = temari::rounds::decrypt(&tmpl, &sample0);
+    let expected1 = temari::rounds::decrypt(&tmpl, &sample1);
+
+    let mut tenc_payload = Vec::new();
+    tenc_payload.extend_from_slice(&[1, 0, 0, 0]);
+    tenc_payload.push(0);
+    tenc_payload.push(0); // crypt=0, skip=0 (full-sample CBCS)
+    tenc_payload.push(1); // is_protected
+    tenc_payload.push(0); // per_sample_iv_size = 0 (constant IV)
+    tenc_payload.extend_from_slice(&kid);
+    tenc_payload.push(16);
+    tenc_payload.extend_from_slice(&[0u8; 16]);
+
+    let tenc = mp4_box(b"tenc", &tenc_payload);
+    let schi = mp4_box(b"schi", &tenc);
+    let mut schm_payload = vec![0u8; 4];
+    schm_payload.extend_from_slice(b"cbcs");
+    schm_payload.extend_from_slice(&0x00010000u32.to_be_bytes());
+    let schm = mp4_box(b"schm", &schm_payload);
+    let frma = mp4_box(b"frma", b"mp4a");
+    let mut sinf_payload = Vec::new();
+    sinf_payload.extend_from_slice(&frma);
+    sinf_payload.extend_from_slice(&schm);
+    sinf_payload.extend_from_slice(&schi);
+    let sinf = mp4_box(b"sinf", &sinf_payload);
+    let mut enca_payload = vec![0u8; 28];
+    enca_payload.extend_from_slice(&sinf);
+    let enca = mp4_box(b"enca", &enca_payload);
+    let mut stsd_payload = vec![0u8; 4];
+    stsd_payload.extend_from_slice(&1u32.to_be_bytes());
+    stsd_payload.extend_from_slice(&enca);
+    let stsd = mp4_box(b"stsd", &stsd_payload);
+    let stbl = mp4_box(b"stbl", &stsd);
+    let minf = mp4_box(b"minf", &stbl);
+    let mdia = mp4_box(b"mdia", &minf);
+    let trak = mp4_box(b"trak", &mdia);
+    let moov = mp4_box(b"moov", &trak);
+
+    let mut trun_payload = Vec::new();
+    trun_payload.extend_from_slice(&[0, 0, 0x02, 0x00]); // sample_size_present
+    trun_payload.extend_from_slice(&2u32.to_be_bytes()); // 2 samples
+    trun_payload.extend_from_slice(&(sample0.len() as u32).to_be_bytes());
+    trun_payload.extend_from_slice(&(sample1.len() as u32).to_be_bytes());
+    let trun = mp4_box(b"trun", &trun_payload);
+    let traf = mp4_box(b"traf", &trun);
+    let moof = mp4_box(b"moof", &traf);
+
+    let mut mdat_payload = Vec::new();
+    mdat_payload.extend_from_slice(&sample0);
+    mdat_payload.extend_from_slice(&sample1);
+    let mdat = mp4_box(b"mdat", &mdat_payload);
+
+    let mut fragment = Vec::new();
+    fragment.extend_from_slice(&moov);
+    fragment.extend_from_slice(&moof);
+    fragment.extend_from_slice(&mdat);
+
+    let mut fp_templates = HashMap::new();
+    fp_templates.insert(kid, tmpl);
+
+    let decrypted =
+        decrypt_fragment_buffer_with_temari(&fragment, None, &HashMap::new(), &fp_templates)
+            .expect("decrypt with temari");
+    let mdat_pos = decrypted
+        .windows(4)
+        .position(|w| w == b"mdat")
+        .expect("mdat")
+        - 4;
+    let out_payload = &decrypted[mdat_pos + 8..];
+    assert_eq!(&out_payload[..sample0.len()], &expected0[..]);
+    assert_eq!(&out_payload[sample0.len()..], &expected1[..]);
+    // Non-16-aligned tail must pass through unchanged.
+    assert_eq!(&out_payload[32..40], &sample0[32..40]);
+}
