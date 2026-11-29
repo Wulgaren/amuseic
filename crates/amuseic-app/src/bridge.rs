@@ -274,6 +274,9 @@ pub mod qobject {
         fn clear_suggestions(self: Pin<&mut PageModel>);
 
         #[qinvokable]
+        fn clear_route_cache(self: &PageModel);
+
+        #[qinvokable]
         fn set_header_favorited(self: Pin<&mut PageModel>, favorited: bool);
 
         #[qinvokable]
@@ -2637,7 +2640,7 @@ impl qobject::PageModel {
                 let shelves = serde_json::to_string(&data.shelves).unwrap_or_else(|_| "[]".into());
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
                 if let Ok(mut cache) = route_page_cache().write() {
-                    if cache.len() >= 24 && !cache.contains_key(&store_key) {
+                    if cache.len() >= 8 && !cache.contains_key(&store_key) {
                         if let Some(oldest_k) = cache
                             .iter()
                             .min_by_key(|(_, v)| v.stored_at)
@@ -2681,6 +2684,10 @@ impl qobject::PageModel {
         let next_sug_id = self.active_suggestion_id.wrapping_add(1);
         self.as_mut().rust_mut().active_suggestion_id = next_sug_id;
         self.as_mut().set_suggestions_json(QString::from("[]"));
+    }
+
+    pub fn clear_route_cache(&self) {
+        invalidate_route_page_cache();
     }
 
     pub fn set_header_favorited(mut self: Pin<&mut Self>, favorited: bool) {

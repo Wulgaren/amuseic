@@ -14,11 +14,25 @@ QtObject {
     signal beforeNavigate(string fromPath)
     signal routeChanged(string newPath, real restoredScrollY)
     signal sameRouteClicked(string path)
+    signal historyReset()
 
     function replaceInitial(rawPath) {
         const resolved = bridge ? bridge.resolve_route(rawPath) : rawPath
         backStack = []
         forwardStack = []
+        currentPath = resolved
+        routeChanged(resolved, 0)
+    }
+
+    function switchRoot(rawPath) {
+        const resolved = bridge ? bridge.resolve_route(rawPath) : rawPath
+        backStack = []
+        forwardStack = []
+        historyReset()
+        if (resolved === currentPath) {
+            sameRouteClicked(resolved)
+            return
+        }
         currentPath = resolved
         routeChanged(resolved, 0)
     }

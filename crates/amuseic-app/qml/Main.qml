@@ -868,6 +868,11 @@ ApplicationWindow {
 
     Connections {
         target: Router
+        function onHistoryReset() {
+            root._pageSnapshots = ({})
+            root._pageSnapshotOrder = []
+            pageModel.clear_route_cache()
+        }
         function onRouteChanged(newPath, restoredScrollY) {
             root.activeSeeAllShelf = null
             suggestionTimer.stop()

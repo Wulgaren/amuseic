@@ -374,7 +374,7 @@ Rectangle {
                                     }
                                     if (modelData.route_path) {
                                         root.accountMenuOpen = false
-                                        Router.navigate(modelData.route_path, root.currentScrollY)
+                                        Router.switchRoot(modelData.route_path)
                                         root.itemActivated()
                                     }
                                 }
@@ -699,7 +699,7 @@ Rectangle {
                         return
                     }
                     root.accountMenuOpen = false
-                    Router.navigate(routePath, root.currentScrollY)
+                    Router.switchRoot(routePath)
                     root.itemActivated()
                 }
             }
