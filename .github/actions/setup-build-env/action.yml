@@ -96,14 +96,13 @@ runs:
           exit 1
         fi
 
-    - name: Cache Qt ${{ inputs.qt-version }}
+    - name: Restore Qt ${{ inputs.qt-version }} cache
       if: inputs.qt == 'true' && runner.os != 'macOS'
       id: cache-qt
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/Qt
         key: qt-${{ runner.os }}-${{ steps.qt-target.outputs.arch }}-${{ inputs.qt-version }}-qtmultimedia-qtshadertools
-        lookup-only: ${{ inputs.cache-read-only == 'true' }}
 
     - name: Setup Python for aqtinstall
       if: inputs.qt == 'true' && runner.os != 'macOS' && steps.cache-qt.outputs.cache-hit != 'true'
@@ -125,16 +124,44 @@ runs:
       if: inputs.qt == 'true' && runner.os == 'Linux'
       shell: bash
       run: |
-        QMAKE_FOUND="$(find "${RUNNER_TEMP}/Qt/${{ inputs.qt-version }}" -maxdepth 3 -type f -name qmake 2>/dev/null | head -n 1)"
+        QT_ROOT="${RUNNER_TEMP}/Qt"
+        QMAKE_FOUND=""
+        for candidate in \
+          "${QT_ROOT}/${{ inputs.qt-version }}/gcc_64/bin/qmake" \
+          "${QT_ROOT}/${{ inputs.qt-version }}/linux_gcc_64/bin/qmake"; do
+          if [[ -f "${candidate}" ]]; then
+            QMAKE_FOUND="${candidate}"
+            break
+          fi
+        done
+        if [[ -z "${QMAKE_FOUND}" ]]; then
+          QMAKE_FOUND="$(find "${QT_ROOT}" -type f -name qmake -print -quit 2>/dev/null || true)"
+        fi
+        if [[ -z "${QMAKE_FOUND}" ]]; then
+          echo "::error::Could not locate qmake under ${QT_ROOT}"
+          if [[ -d "${QT_ROOT}" ]]; then
+            echo "Qt directory tree (${QT_ROOT}, directories to depth 4):"
+            find "${QT_ROOT}" -maxdepth 4 -type d 2>/dev/null | sort
+            echo "qmake candidates:"
+            find "${QT_ROOT}" -name 'qmake*' 2>/dev/null | sort
+          else
+            echo "(missing) ${QT_ROOT}"
+          fi
+          exit 1
+        fi
+        if [[ ! -x "${QMAKE_FOUND}" ]]; then
+          chmod +x "${QMAKE_FOUND}"
+        fi
         QT_DIR="$(cd "$(dirname "${QMAKE_FOUND}")/.." && pwd)"
+        echo "Detected qmake: ${QMAKE_FOUND}"
         echo "Using Qt at: ${QT_DIR}"
-        "${QT_DIR}/bin/qmake" --version
+        "${QMAKE_FOUND}" --version
         echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
         echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
         echo "QT_PLUGIN_PATH=${QT_DIR}/plugins" >> "${GITHUB_ENV}"
         echo "QML2_IMPORT_PATH=${QT_DIR}/qml" >> "${GITHUB_ENV}"
         echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
-        echo "QMAKE=${QT_DIR}/bin/qmake" >> "${GITHUB_ENV}"
+        echo "QMAKE=${QMAKE_FOUND}" >> "${GITHUB_ENV}"
         echo "QSB_PATH=${QT_DIR}/bin/qsb" >> "${GITHUB_ENV}"
         echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
 
@@ -142,18 +169,49 @@ runs:
       if: inputs.qt == 'true' && runner.os == 'Windows'
       shell: pwsh
       run: |
-        $qtBase = Join-Path $env:RUNNER_TEMP "Qt\${{ inputs.qt-version }}"
-        $found = Get-ChildItem -Path $qtBase -Recurse -Depth 3 -Filter "qmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $found) {
-          throw "Could not locate Qt qmake.exe under $qtBase"
+        $qtRoot = Join-Path $env:RUNNER_TEMP "Qt"
+        $qtVersion = "${{ inputs.qt-version }}"
+        $candidates = @(
+          (Join-Path $qtRoot "$qtVersion\msvc2022_64\bin\qmake.exe"),
+          (Join-Path $qtRoot "$qtVersion\win64_msvc2022_64\bin\qmake.exe")
+        )
+        $qmake = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $qmake) {
+          $qmake = Get-ChildItem -LiteralPath $qtRoot -Recurse -Filter "qmake.exe" -File -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
         }
-        $qtDir = Split-Path -Parent (Split-Path -Parent $found.FullName)
+        if (-not $qmake) {
+          Write-Host "::error::Could not locate Qt qmake.exe under $qtRoot"
+          if (Test-Path -LiteralPath $qtRoot) {
+            Write-Host "Qt directory tree ($qtRoot, directories to depth 4):"
+            Get-ChildItem -LiteralPath $qtRoot -Recurse -Depth 4 -Directory -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName
+            Write-Host "qmake candidates:"
+            Get-ChildItem -LiteralPath $qtRoot -Recurse -Filter "qmake*" -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName
+          } else {
+            Write-Host "(missing) $qtRoot"
+          }
+          throw "Could not locate Qt qmake.exe under $qtRoot"
+        }
+        $qtDir = Split-Path -Parent (Split-Path -Parent $qmake)
+        Write-Host "Detected qmake: $qmake"
         Write-Host "Using Qt at: $qtDir"
-        & "$qtDir\bin\qmake.exe" --version
+        & $qmake --version
+        if ($LASTEXITCODE -ne 0) {
+          throw "qmake --version failed with exit code $LASTEXITCODE"
+        }
         "QT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "QT_ROOT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "QT_PLUGIN_PATH=$qtDir\plugins" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "QML2_IMPORT_PATH=$qtDir\qml" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-        "QMAKE=$qtDir\bin\qmake.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "QMAKE=$qmake" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "QSB_PATH=$qtDir\bin\qsb.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+    - name: Save Qt ${{ inputs.qt-version }} cache
+      if: inputs.qt == 'true' && runner.os != 'macOS' && inputs.cache-read-only != 'true' && steps.cache-qt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/Qt
+        key: qt-${{ runner.os }}-${{ steps.qt-target.outputs.arch }}-${{ inputs.qt-version }}-qtmultimedia-qtshadertools
