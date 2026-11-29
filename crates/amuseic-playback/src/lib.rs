@@ -1,6 +1,8 @@
 pub mod alac;
 pub mod cenc;
 pub mod eac3;
+#[cfg(windows)]
+mod eac3_windows;
 pub mod eq;
 pub mod fairplay;
 pub mod hls;

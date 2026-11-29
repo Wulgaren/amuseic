@@ -171,6 +171,10 @@ impl<'a> BitReader<'a> {
 pub struct Eac3Decoder {
     #[cfg(target_os = "macos")]
     os_decoder: Option<macos_dolby::AudioToolboxDolbyDecoder>,
+    #[cfg(windows)]
+    mf_decoder: Option<crate::eac3_windows::MfDolbyDecoder>,
+    #[cfg(windows)]
+    mf_unavailable: bool,
     overlap: [[f32; BLOCK_SAMPLES]; MAX_CHANNELS],
     block_out: [[f32; BLOCK_SAMPLES]; MAX_CHANNELS],
     window: [f32; 512],
@@ -242,6 +246,10 @@ impl Eac3Decoder {
         Self {
             #[cfg(target_os = "macos")]
             os_decoder: None,
+            #[cfg(windows)]
+            mf_decoder: None,
+            #[cfg(windows)]
+            mf_unavailable: false,
             overlap: [[0.0; BLOCK_SAMPLES]; MAX_CHANNELS],
             block_out: [[0.0; BLOCK_SAMPLES]; MAX_CHANNELS],
             window,
@@ -282,6 +290,10 @@ impl Eac3Decoder {
         self.overlap = [[0.0; BLOCK_SAMPLES]; MAX_CHANNELS];
         #[cfg(target_os = "macos")]
         if let Some(dec) = self.os_decoder.as_mut() {
+            dec.reset();
+        }
+        #[cfg(windows)]
+        if let Some(dec) = self.mf_decoder.as_mut() {
             dec.reset();
         }
     }
@@ -421,7 +433,42 @@ impl Eac3Decoder {
                 samples,
             });
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            if !self.mf_unavailable {
+                let bsid = (frame[5] >> 3) & 0x1F;
+                let is_eac3 = bsid > 10;
+                let fscod = (frame[4] >> 6) & 0x03;
+                let sample_rate = if is_eac3 && fscod == 3 {
+                    SAMPLE_RATES.get(((frame[4] >> 4) & 0x03) as usize).copied().unwrap_or(48_000) / 2
+                } else {
+                    SAMPLE_RATES.get(fscod as usize).copied().unwrap_or(48_000)
+                };
+                let acmod = if is_eac3 { (frame[4] >> 1) & 0x07 } else { (frame[6] >> 5) & 0x07 } as usize;
+                let lfe = is_eac3 && (frame[4] & 0x01) != 0;
+                let in_channels = (ACMOD_FBW_CHANNELS[acmod] + usize::from(lfe)) as u32;
+                match crate::eac3_windows::decode_frame(
+                    &mut self.mf_decoder,
+                    frame,
+                    is_eac3,
+                    sample_rate,
+                    in_channels,
+                ) {
+                    Ok(samples) if !samples.is_empty() => {
+                        return Ok(DecodedEac3Frame { sample_rate, channels: 2, samples });
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        if self.mf_decoder.is_none() {
+                            eprintln!("[amuseic-audio] Windows Dolby MFT unavailable ({e}); using software decoder");
+                            self.mf_unavailable = true;
+                        }
+                    }
+                }
+            }
+            self.decode_frame_software(frame)
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         {
             self.decode_frame_software(frame)
         }
