@@ -47,6 +47,7 @@ Item {
                 { sf: "id", lang: "en-GB", label: "Indonesia (English)" },
                 { sf: "id", lang: "id", label: "Indonesia (Bahasa Indonesia)" },
                 { sf: "jp", lang: "ja", label: "日本" },
+                { sf: "kz", lang: "ru", label: "Kazakhstan (Русский)" },
                 { sf: "kr", lang: "ko", label: "대한민국" },
                 { sf: "my", lang: "en-GB", label: "Malaysia (English)" },
                 { sf: "nz", lang: "en-NZ", label: "New Zealand" },
