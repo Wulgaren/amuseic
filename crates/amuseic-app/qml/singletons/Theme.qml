@@ -46,6 +46,7 @@ QtObject {
     property string audioQuality: "aac"
     property bool singFeatureEnabled: false
     property string singBackend: "onnx_gpu"
+    property string singModel: "htdemucs"
     property string appLanguage: "auto"
     property string authStorefront: ""
 
@@ -125,6 +126,7 @@ QtObject {
             if (typeof s.audioQuality === "string") audioQuality = s.audioQuality
             if (typeof s.singFeatureEnabled === "boolean") singFeatureEnabled = s.singFeatureEnabled
             if (typeof s.singBackend === "string") singBackend = s.singBackend
+            if (typeof s.singModel === "string") singModel = s.singModel
             if (typeof s.appLanguage === "string") appLanguage = s.appLanguage
             if (typeof s.authStorefront === "string") authStorefront = s.authStorefront
             if (typeof s.windowWidth === "number" && s.windowWidth >= 320) windowWidth = Math.round(s.windowWidth)
@@ -193,6 +195,7 @@ QtObject {
             audioQuality: audioQuality,
             singFeatureEnabled: singFeatureEnabled,
             singBackend: singBackend,
+            singModel: singModel,
             appLanguage: appLanguage,
             authStorefront: authStorefront,
             windowWidth: windowWidth,
@@ -290,6 +293,7 @@ QtObject {
     onAuthStorefrontChanged: saveSettings()
     onSingFeatureEnabledChanged: saveSettings()
     onSingBackendChanged: saveSettings()
+    onSingModelChanged: saveSettings()
     onLyricsLargerTextModeChanged: saveSettings()
     onLyricsOfflineRomanizationChanged: saveSettings()
     onLyricsExternalEnabledChanged: saveSettings()

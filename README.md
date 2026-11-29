@@ -17,9 +17,9 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 
 ## Features
 
-**Sing Mode and lyrics**
-- Vocal reduction with an HTDemucs model; choose an ONNX compute backend, or Apple Neural Engine on macOS. The model is downloaded and cached on first setup.
-- Timed lyrics with word highlighting, seek-by-lyric, translations, offline romanization and fullscreen view.
+**Sing Mode**
+- Vocal reduction support choose an ONNX compute backend, or Apple Neural Engine on macOS. The model is downloaded and cached on first setup.
+- Get ready with smooth Word-by-word sync. and Apple Music Android-like animation
 - Optional external lyrics providers with local caching.
 
 **Browse and manage**

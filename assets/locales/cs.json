@@ -2671,6 +2671,10 @@
     "description": "Amuseic Settings (Audio) — 'Compute Backend' label",
     "value": "Režim zpracování"
   },
+  "Amuseic.Settings.Audio.ComputeBackendHint": {
+    "value": "Graphics is usually faster. Switch to Processor if audio stutters.",
+    "description": "Helper text explaining how to choose between Graphics and Processor for Sing Mode"
+  },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Amuseic Settings (Audio) — 'Crossfade' label",
     "value": "Prolnutí skladeb"
@@ -2766,6 +2770,26 @@
   "Amuseic.Settings.Audio.SingModeDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Sing Mode'; Placeholders (do not translate): @@status@@",
     "value": "Ztlumí zpěv, abyste si mohli zazpívat se skladbou. Prostředky zařízení využívá pouze při zapnutí. (@@status@@)"
+  },
+  "Amuseic.Settings.Audio.SingStyle": {
+    "value": "Vocal Removal Model",
+    "description": "Label for choosing which vocal removal model to use for Sing Mode"
+  },
+  "Amuseic.Settings.Audio.SingStyleFast": {
+    "value": "UVR (Lighter)",
+    "description": "Option label for the UVR vocal removal model that is lighter to run"
+  },
+  "Amuseic.Settings.Audio.SingStyleFastHint": {
+    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run.",
+    "description": "Helper text explaining the UVR-MDX-NET vocal removal model option"
+  },
+  "Amuseic.Settings.Audio.SingStyleStudio": {
+    "value": "HTDemucs (Better results)",
+    "description": "Option label for the HTDemucs vocal removal model with better separation results"
+  },
+  "Amuseic.Settings.Audio.SingStyleStudioHint": {
+    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device.",
+    "description": "Helper text explaining the HTDemucs vocal removal model option"
   },
   "Amuseic.Settings.Audio.SoundCheck": {
     "description": "Amuseic Settings (Audio) — 'Sound Check' label",

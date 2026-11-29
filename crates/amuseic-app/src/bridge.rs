@@ -313,6 +313,7 @@ pub mod qobject {
         #[qproperty(f64, sing_download_progress)]
         #[qproperty(QString, sing_status)]
         #[qproperty(QString, sing_backend)]
+        #[qproperty(QString, sing_model)]
         #[qproperty(f64, vocal_level)]
         #[qproperty(QString, track_id)]
         #[qproperty(QString, track_kind)]
@@ -462,6 +463,8 @@ pub mod qobject {
 
         #[qinvokable]
         fn select_sing_backend(self: Pin<&mut PlayerBridge>, backend: &QString);
+        #[qinvokable]
+        fn select_sing_model(self: Pin<&mut PlayerBridge>, model: &QString);
 
         #[qinvokable]
         fn adjust_vocal_level(self: Pin<&mut PlayerBridge>, level: f64);
@@ -3197,6 +3200,7 @@ pub struct PlayerBridgeRust {
     sing_download_progress: f64,
     sing_status: QString,
     sing_backend: QString,
+    sing_model: QString,
     vocal_level: f64,
     track_id: QString,
     track_kind: QString,
@@ -3245,8 +3249,9 @@ impl Default for PlayerBridgeRust {
             sing_enabled: false,
             sing_downloading: false,
             sing_download_progress: 0.0,
-            sing_status: QString::from("Disabled (0 MB)"),
+            sing_status: QString::from("Off"),
             sing_backend: QString::from("onnx_gpu"),
+            sing_model: QString::from(amuseic_playback::SingModelKind::default_for_platform().as_str_key()),
             vocal_level: 0.15,
             track_id: QString::default(),
             track_kind: QString::default(),
@@ -4036,34 +4041,60 @@ impl qobject::PlayerBridge {
         }
     }
 
+    pub fn select_sing_model(mut self: Pin<&mut Self>, model: &QString) {
+        let kind = amuseic_playback::SingModelKind::from_str_key(&model.to_string());
+        let key = kind.as_str_key();
+        if self.sing_model().to_string() == key {
+            return;
+        }
+        shared_hls_backend().set_sing_model_kind(kind);
+        self.as_mut().set_sing_model(QString::from(key));
+
+        let was_available = *self.sing_available();
+        if was_available {
+            shared_hls_backend().clear_sing_model();
+            self.as_mut().set_sing_enabled(false);
+            self.as_mut().set_sing_available(false);
+            if self.audio_badge().to_string() == "Sing" {
+                self.as_mut().set_audio_badge(QString::default());
+            }
+            self.enable_sing_on_the_fly();
+        }
+    }
+
     pub fn enable_sing_on_the_fly(mut self: Pin<&mut Self>) {
         if *self.sing_downloading() {
             return;
         }
+        let model_key = self.sing_model().to_string();
+        let model_kind = amuseic_playback::SingModelKind::from_str_key(&model_key);
+        shared_hls_backend().set_sing_model_kind(model_kind);
+
         let backend_key = self.sing_backend().to_string();
         let mode = amuseic_playback::SingBackendMode::from_str_key(&backend_key);
         shared_hls_backend().set_sing_backend_mode(mode);
 
+        let ready_label = friendly_sing_ready_label(model_kind);
         let eng = shared_hls_backend().sing_engine();
         if eng.is_available() {
             self.as_mut().set_sing_available(true);
-            let active = eng.active_backend_label();
-            let label = if !active.is_empty() {
-                format!("Ready ({active})")
-            } else {
-                match mode {
-                    amuseic_playback::SingBackendMode::Ane => "Ready (Apple ANE)".into(),
-                    amuseic_playback::SingBackendMode::OnnxGpu => "Ready (ONNX GPU)".into(),
-                    amuseic_playback::SingBackendMode::OnnxCpu => "Ready (ONNX CPU)".into(),
-                }
-            };
-            self.as_mut().set_sing_status(QString::from(&label));
+            self.as_mut().set_sing_status(QString::from(ready_label));
             return;
         }
 
         let cache_dir = sing_cache_dir();
-        let mlmodelc_dir = cache_dir.join("htdemucs_fp16_v2.mlmodelc");
-        let onnx_path = cache_dir.join("htdemucs_fp16_v2.onnx");
+        let (mlmodelc_name, onnx_name) = match model_kind {
+            amuseic_playback::SingModelKind::UvrMdxNet => (
+                SING_UVR_COREML_DIRNAME,
+                SING_UVR_ONNX_FILENAME,
+            ),
+            amuseic_playback::SingModelKind::HtDemucs => (
+                "htdemucs_fp16_v2.mlmodelc",
+                "htdemucs_fp16_v2.onnx",
+            ),
+        };
+        let mlmodelc_dir = cache_dir.join(mlmodelc_name);
+        let onnx_path = cache_dir.join(onnx_name);
         let want_ane = mode == amuseic_playback::SingBackendMode::Ane;
 
         #[cfg(target_os = "macos")]
@@ -4072,16 +4103,14 @@ impl qobject::PlayerBridge {
                 && eng.register_model_path(&mlmodelc_dir).is_ok()
             {
                 self.as_mut().set_sing_available(true);
-                self.as_mut()
-                    .set_sing_status(QString::from("Ready (Apple ANE)"));
+                self.as_mut().set_sing_status(QString::from(ready_label));
                 return;
             }
             self.as_mut().set_sing_available(false);
             self.as_mut().set_sing_downloading(true);
             self.as_mut().set_sing_download_progress(0.95);
-            self.as_mut().set_sing_status(QString::from(
-                "Compiling for Apple Neural Engine (first-time setup)...",
-            ));
+            self.as_mut()
+                .set_sing_status(QString::from("Setting up for first use..."));
             let qt_thread = self.qt_thread();
             shared_runtime().spawn(async move {
                 let res = prewarm_mlmodelc_subprocess(&mlmodelc_dir).await;
@@ -4091,14 +4120,13 @@ impl qobject::PlayerBridge {
                         Ok(()) => {
                             q.as_mut().set_sing_available(true);
                             q.as_mut().set_sing_download_progress(1.0);
-                            q.as_mut()
-                                .set_sing_status(QString::from("Ready (Apple ANE)"));
+                            q.as_mut().set_sing_status(QString::from(ready_label));
                         }
                         Err(err) => {
                             q.as_mut().set_sing_available(false);
                             q.as_mut().set_sing_download_progress(0.0);
                             q.as_mut()
-                                .set_sing_status(QString::from(&format!("Compile failed: {err}")));
+                                .set_sing_status(QString::from(&format!("Setup failed: {err}")));
                         }
                     }
                 });
@@ -4107,11 +4135,7 @@ impl qobject::PlayerBridge {
         }
         if !want_ane && onnx_path.is_file() && eng.register_model_path(&onnx_path).is_ok() {
             self.as_mut().set_sing_available(true);
-            let label = match mode {
-                amuseic_playback::SingBackendMode::OnnxCpu => "Ready (ONNX CPU)",
-                _ => "Ready (ONNX GPU)",
-            };
-            self.as_mut().set_sing_status(QString::from(label));
+            self.as_mut().set_sing_status(QString::from(ready_label));
             return;
         }
 
@@ -4122,25 +4146,14 @@ impl qobject::PlayerBridge {
         let qt_thread = self.qt_thread();
 
         shared_runtime().spawn(async move {
-            let res = download_sing_model(&cache_dir, &qt_thread, want_ane).await;
+            let res = download_sing_model(&cache_dir, &qt_thread, model_kind, want_ane).await;
             let _ = qt_thread.queue(move |mut q| {
                 q.as_mut().set_sing_downloading(false);
                 match res {
-                    Ok(registered_path) => {
+                    Ok(_registered_path) => {
                         q.as_mut().set_sing_available(true);
                         q.as_mut().set_sing_download_progress(1.0);
-                        let label = if registered_path
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .is_some_and(|e| e.eq_ignore_ascii_case("mlmodelc"))
-                        {
-                            "Ready (Apple ANE)"
-                        } else if q.sing_backend().to_string() == "onnx_cpu" {
-                            "Ready (ONNX CPU)"
-                        } else {
-                            "Ready (ONNX GPU)"
-                        };
-                        q.as_mut().set_sing_status(QString::from(label));
+                        q.as_mut().set_sing_status(QString::from(ready_label));
                     }
                     Err(err) => {
                         q.as_mut().set_sing_available(false);
@@ -4164,11 +4177,12 @@ impl qobject::PlayerBridge {
             let cache_dir = sing_cache_dir();
             let _ = std::fs::remove_dir_all(cache_dir.join("htdemucs_fp16_v2.mlmodelc"));
             let _ = std::fs::remove_file(cache_dir.join("htdemucs_fp16_v2.onnx"));
+            let _ = std::fs::remove_dir_all(cache_dir.join(SING_UVR_COREML_DIRNAME));
+            let _ = std::fs::remove_file(cache_dir.join(SING_UVR_ONNX_FILENAME));
             self.as_mut()
-                .set_sing_status(QString::from("Disabled (cache removed)"));
+                .set_sing_status(QString::from("Off (data removed)"));
         } else {
-            self.as_mut()
-                .set_sing_status(QString::from("Disabled (0 MB)"));
+            self.as_mut().set_sing_status(QString::from("Off"));
         }
     }
 
@@ -4181,7 +4195,7 @@ impl qobject::PlayerBridge {
         if !next {
             self.as_mut().set_sing_enabled(false);
             self.as_mut()
-                .set_sing_status(QString::from("Ready (on-demand)"));
+                .set_sing_status(QString::from("Ready"));
             if self.audio_badge().to_string() == "Sing" {
                 self.as_mut().set_audio_badge(QString::default());
             }
@@ -4192,7 +4206,7 @@ impl qobject::PlayerBridge {
         }
 
         self.as_mut()
-            .set_sing_status(QString::from("Loading model..."));
+            .set_sing_status(QString::from("Turning on..."));
         let qt_thread = self.qt_thread();
         shared_runtime().spawn(async move {
             let eng_bg = Arc::clone(&eng);
@@ -4218,7 +4232,7 @@ impl qobject::PlayerBridge {
                     }
                 } else {
                     q.as_mut()
-                        .set_sing_status(QString::from("Failed to load model"));
+                        .set_sing_status(QString::from("Could not start Sing Mode"));
                 }
             });
         });
@@ -4287,6 +4301,18 @@ pub fn init_sing_model(path: &std::path::Path) {
 const SING_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.onnx";
 #[cfg(target_os = "macos")]
 const SING_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.mlmodelc.zip";
+const SING_UVR_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.onnx";
+#[cfg(target_os = "macos")]
+const SING_UVR_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.mlmodelc.zip";
+const SING_UVR_ONNX_FILENAME: &str = "UVR-MDX-NET-Voc_FT.onnx";
+const SING_UVR_COREML_DIRNAME: &str = "UVR-MDX-NET-Voc_FT.mlmodelc";
+
+fn friendly_sing_ready_label(kind: amuseic_playback::SingModelKind) -> &'static str {
+    match kind {
+        amuseic_playback::SingModelKind::UvrMdxNet => "Ready (UVR)",
+        amuseic_playback::SingModelKind::HtDemucs => "Ready (HTDemucs)",
+    }
+}
 
 fn sing_cache_dir() -> std::path::PathBuf {
     #[cfg(target_os = "macos")]
@@ -4350,6 +4376,7 @@ async fn prewarm_mlmodelc_subprocess(mlmodelc_dir: &std::path::Path) -> Result<(
 async fn download_sing_model(
     cache_dir: &std::path::Path,
     qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
+    model_kind: amuseic_playback::SingModelKind,
     want_ane: bool,
 ) -> Result<std::path::PathBuf, String> {
     std::fs::create_dir_all(cache_dir).map_err(|e| format!("create cache dir: {e}"))?;
@@ -4360,10 +4387,18 @@ async fn download_sing_model(
 
     #[cfg(target_os = "macos")]
     if want_ane {
-        let zip_part = cache_dir.join("htdemucs_fp16_v2.mlmodelc.zip.part");
-        let zip_dst = cache_dir.join("htdemucs_fp16_v2.mlmodelc.zip");
-        let mlmodelc_dir = cache_dir.join("htdemucs_fp16_v2.mlmodelc");
-        if let Ok(resp) = http.get(SING_COREML_ZIP_URL).send().await {
+        let (zip_url, mlmodelc_name) = match model_kind {
+            amuseic_playback::SingModelKind::UvrMdxNet => {
+                (SING_UVR_COREML_ZIP_URL, SING_UVR_COREML_DIRNAME)
+            }
+            amuseic_playback::SingModelKind::HtDemucs => {
+                (SING_COREML_ZIP_URL, "htdemucs_fp16_v2.mlmodelc")
+            }
+        };
+        let zip_part = cache_dir.join(format!("{mlmodelc_name}.zip.part"));
+        let zip_dst = cache_dir.join(format!("{mlmodelc_name}.zip"));
+        let mlmodelc_dir = cache_dir.join(mlmodelc_name);
+        if let Ok(resp) = http.get(zip_url).send().await {
             if resp.status().is_success() {
                 stream_response_to_file(resp, &zip_part, qt_thread).await?;
                 std::fs::rename(&zip_part, &zip_dst).map_err(|e| format!("rename zip: {e}"))?;
@@ -4385,9 +4420,8 @@ async fn download_sing_model(
                 if ok && mlmodelc_dir.is_dir() {
                     let _ = qt_thread.queue(|mut q| {
                         q.as_mut().set_sing_download_progress(0.95);
-                        q.as_mut().set_sing_status(QString::from(
-                            "Compiling for Apple Neural Engine (first-time setup)...",
-                        ));
+                        q.as_mut()
+                            .set_sing_status(QString::from("Setting up for first use..."));
                     });
                     prewarm_mlmodelc_subprocess(&mlmodelc_dir).await?;
                     return Ok(mlmodelc_dir);
@@ -4396,10 +4430,14 @@ async fn download_sing_model(
         }
     }
 
-    let onnx_part = cache_dir.join("htdemucs_fp16_v2.onnx.part");
-    let onnx_dst = cache_dir.join("htdemucs_fp16_v2.onnx");
+    let (onnx_url, onnx_name) = match model_kind {
+        amuseic_playback::SingModelKind::UvrMdxNet => (SING_UVR_ONNX_URL, SING_UVR_ONNX_FILENAME),
+        amuseic_playback::SingModelKind::HtDemucs => (SING_ONNX_URL, "htdemucs_fp16_v2.onnx"),
+    };
+    let onnx_part = cache_dir.join(format!("{onnx_name}.part"));
+    let onnx_dst = cache_dir.join(onnx_name);
     let resp = http
-        .get(SING_ONNX_URL)
+        .get(onnx_url)
         .send()
         .await
         .map_err(|e| format!("request failed: {e}"))?;

@@ -273,3 +273,109 @@ extern "C" int amuseic_coreml_run(
         return 0;
     }
 }
+
+extern "C" int amuseic_coreml_input_count(void *handle) {
+    if (!handle) return 0;
+    @autoreleasepool {
+        MLModel *model = (__bridge MLModel *)handle;
+        return static_cast<int>(model.modelDescription.inputDescriptionsByName.count);
+    }
+}
+
+extern "C" int amuseic_coreml_run_mdx(
+    void *handle,
+    const float *spec_in,
+    size_t dim_f,
+    size_t dim_t,
+    float *out_spec,
+    size_t out_spec_len,
+    char *err_buf,
+    size_t err_len
+) {
+    @autoreleasepool {
+        if (!handle) {
+            write_err(err_buf, err_len, @"CoreML model not loaded");
+            return -1;
+        }
+        MLModel *model = (__bridge MLModel *)handle;
+        NSDictionary<NSString *, MLFeatureDescription *> *inDescs = model.modelDescription.inputDescriptionsByName;
+        NSString *inName = inDescs[@"input"] ? @"input" : inDescs.allKeys.firstObject;
+        if (!inName) {
+            write_err(err_buf, err_len, @"CoreML MDX model has no input feature");
+            return -2;
+        }
+
+        MLMultiArrayDataType specDtype = MLMultiArrayDataTypeFloat32;
+        if (MLFeatureDescription *d = inDescs[inName]) {
+            if (d.multiArrayConstraint && d.multiArrayConstraint.dataType == MLMultiArrayDataTypeFloat16) {
+                specDtype = MLMultiArrayDataTypeFloat16;
+            }
+        }
+
+        const size_t total = 4 * dim_f * dim_t;
+        NSError *err = nil;
+        MLMultiArray *specArr = make_input_array(
+            @[@1, @4, @(dim_f), @(dim_t)],
+            specDtype,
+            spec_in,
+            total,
+            &err
+        );
+        if (!specArr) {
+            write_err(err_buf, err_len, err ? err.localizedDescription : @"failed to alloc MDX spec array");
+            return -3;
+        }
+
+        MLDictionaryFeatureProvider *provider = [[MLDictionaryFeatureProvider alloc]
+            initWithDictionary:@{
+                inName: [MLFeatureValue featureValueWithMultiArray:specArr],
+            }
+            error:&err];
+        if (!provider) {
+            write_err(err_buf, err_len, err ? err.localizedDescription : @"failed to create MDX feature provider");
+            return -4;
+        }
+
+        id<MLFeatureProvider> out = [model predictionFromFeatures:provider error:&err];
+        if (!out) {
+            write_err(err_buf, err_len, err ? err.localizedDescription : @"CoreML MDX prediction failed");
+            return -5;
+        }
+
+        MLMultiArray *specOut = [out featureValueForName:@"output"].multiArrayValue;
+        if (!specOut) {
+            for (NSString *name in out.featureNames) {
+                MLMultiArray *ma = [out featureValueForName:name].multiArrayValue;
+                if (ma && ma.shape.count == 4) {
+                    specOut = ma;
+                    break;
+                }
+            }
+        }
+        if (!specOut || specOut.shape.count != 4) {
+            write_err(err_buf, err_len, @"missing 4D CoreML MDX output tensor");
+            return -6;
+        }
+
+        NSArray<NSNumber *> *strides = specOut.strides;
+        const size_t s1 = strides[1].unsignedLongValue;
+        const size_t s2 = strides[2].unsignedLongValue;
+        const size_t s3 = strides[3].unsignedLongValue;
+        const size_t outC = specOut.shape[1].unsignedLongValue;
+        const size_t outF = specOut.shape[2].unsignedLongValue;
+        const size_t outT = specOut.shape[3].unsignedLongValue;
+        if (outC * outF * outT != out_spec_len) {
+            write_err(err_buf, err_len, @"unexpected CoreML MDX output dimensions");
+            return -7;
+        }
+
+        for (size_t c = 0; c < outC; ++c) {
+            for (size_t f = 0; f < outF; ++f) {
+                const size_t base = c * s1 + f * s2;
+                float *dst_row = out_spec + (c * outF + f) * outT;
+                read_strided_row(specOut, base, s3, dst_row, outT);
+            }
+        }
+        return 0;
+    }
+}

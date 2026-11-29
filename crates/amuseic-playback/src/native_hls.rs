@@ -950,7 +950,7 @@ fn spawn_sing_worker(shared: Arc<SharedAudio>) {
                             continue;
                         }
 
-                        let needed_samples = DEMUCS_SEGMENT_SAMPLES * 2;
+                        let needed_samples = shared.sing.segment_samples() * 2;
 
                         if pipe.pcm_44100.len() < needed_samples && !pipe.eof {
                             let Ok((g, _)) = shared
@@ -2047,6 +2047,10 @@ impl NativeHlsBackend {
 
     pub fn set_sing_backend_mode(&self, mode: crate::sing::SingBackendMode) {
         self.shared.sing.set_backend_mode(mode);
+    }
+
+    pub fn set_sing_model_kind(&self, kind: crate::sing::SingModelKind) {
+        self.shared.sing.set_model_kind(kind);
     }
 
     pub fn set_vocal_level(&self, level: f32) {

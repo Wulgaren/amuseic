@@ -272,6 +272,9 @@ ApplicationWindow {
             if (Theme.audioQuality && Theme.audioQuality !== "aac") {
                 playerBridge.select_audio_quality(Theme.audioQuality)
             }
+            if (Theme.singModel) {
+                playerBridge.select_sing_model(Theme.singModel)
+            }
             if (Theme.singBackend) {
                 playerBridge.select_sing_backend(Theme.singBackend)
             }
@@ -2607,6 +2610,7 @@ ApplicationWindow {
             singDownloadProgress: playerBridge.sing_download_progress
             singStatus: playerBridge.sing_status
             singBackend: playerBridge.sing_backend
+            singModel: playerBridge.sing_model
             onOpenLocaleRequested: localeModal.open()
             onOpenAccountRequested: authModal.open()
             onClearCacheRequested: appBridge.clear_cache()
@@ -2625,6 +2629,10 @@ ApplicationWindow {
             onSingBackendSelected: function(b) {
                 Theme.singBackend = b
                 playerBridge.select_sing_backend(b)
+            }
+            onSingModelSelected: function(m) {
+                Theme.singModel = m
+                playerBridge.select_sing_model(m)
             }
         }
 

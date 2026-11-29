@@ -54,6 +54,46 @@ impl SingBackendMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SingModelKind {
+    HtDemucs = 0,
+    UvrMdxNet = 1,
+}
+
+impl Default for SingModelKind {
+    fn default() -> Self {
+        Self::default_for_platform()
+    }
+}
+
+impl SingModelKind {
+    pub fn default_for_platform() -> Self {
+        Self::HtDemucs
+    }
+
+    pub fn from_str_key(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "uvr" | "uvr_mdx" | "mdx" | "fast" => Self::UvrMdxNet,
+            _ => Self::HtDemucs,
+        }
+    }
+
+    pub fn as_str_key(self) -> &'static str {
+        match self {
+            Self::HtDemucs => "htdemucs",
+            Self::UvrMdxNet => "uvr",
+        }
+    }
+
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::UvrMdxNet,
+            _ => Self::HtDemucs,
+        }
+    }
+}
+
 pub const DEMUCS_SAMPLE_RATE: u32 = 44_100;
 pub const DEMUCS_SEGMENT_SAMPLES: usize = 343_980;
 pub const DEMUCS_N_FFT: usize = 4_096;
@@ -63,6 +103,72 @@ pub const DEMUCS_SPEC_FRAMES: usize = 336;
 const DEMUCS_PAD_LEFT: usize = 1_536;
 const DEMUCS_PAD_RIGHT: usize = 1_620;
 const DEMUCS_VOCAL_STEM_IDX: usize = 3;
+
+// UVR-MDX-NET-Voc_FT.onnx parameters (44.1 kHz, primary stem = Vocals)
+pub const MDX_N_FFT: usize = 7_680;
+pub const MDX_HOP_LENGTH: usize = 1_024;
+pub const MDX_DIM_F: usize = 3_072;
+pub const MDX_DIM_T: usize = 256;
+pub const MDX_SEGMENT_SAMPLES: usize = MDX_HOP_LENGTH * (MDX_DIM_T - 1);
+const MDX_PAD: usize = MDX_N_FFT / 2;
+const MDX_COMPENSATE: f32 = 1.021;
+
+struct MdxNetRuntime {
+    input_name: String,
+    output_name: String,
+    n_fft: usize,
+    hop_length: usize,
+    dim_f: usize,
+    dim_t: usize,
+    segment_samples: usize,
+    compensate: f32,
+    hann_window: Vec<f32>,
+    istft_win_sum: Vec<f32>,
+    fft_fwd: Arc<dyn Fft<f32>>,
+    fft_inv: Arc<dyn Fft<f32>>,
+}
+
+impl MdxNetRuntime {
+    fn new(input_name: String, output_name: String) -> Self {
+        let n_fft = MDX_N_FFT;
+        let hop_length = MDX_HOP_LENGTH;
+        let dim_f = MDX_DIM_F;
+        let dim_t = MDX_DIM_T;
+        let segment_samples = MDX_SEGMENT_SAMPLES;
+        let hann_window: Vec<f32> = (0..n_fft)
+            .map(|i| {
+                let phase = (2.0 * std::f64::consts::PI * (i as f64)) / (n_fft as f64);
+                (0.5 * (1.0 - phase.cos())) as f32
+            })
+            .collect();
+        let padded_len = (dim_t - 1) * hop_length + n_fft;
+        let mut istft_win_sum = vec![0.0f32; padded_len];
+        for frame in 0..dim_t {
+            let start = frame * hop_length;
+            for k in 0..n_fft {
+                let w = hann_window[k];
+                istft_win_sum[start + k] += w * w;
+            }
+        }
+        let mut planner = FftPlanner::<f32>::new();
+        let fft_fwd = planner.plan_fft_forward(n_fft);
+        let fft_inv = planner.plan_fft_inverse(n_fft);
+        Self {
+            input_name,
+            output_name,
+            n_fft,
+            hop_length,
+            dim_f,
+            dim_t,
+            segment_samples,
+            compensate: MDX_COMPENSATE,
+            hann_window,
+            istft_win_sum,
+            fft_fwd,
+            fft_inv,
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
@@ -82,6 +188,17 @@ unsafe extern "C" {
         out_spec_len: usize,
         out_time: *mut f32,
         out_time_len: usize,
+        err_buf: *mut std::ffi::c_char,
+        err_len: usize,
+    ) -> i32;
+    fn amuseic_coreml_input_count(handle: *mut std::ffi::c_void) -> i32;
+    fn amuseic_coreml_run_mdx(
+        handle: *mut std::ffi::c_void,
+        spec_in: *const f32,
+        dim_f: usize,
+        dim_t: usize,
+        out_spec: *mut f32,
+        out_spec_len: usize,
         err_buf: *mut std::ffi::c_char,
         err_len: usize,
     ) -> i32;
@@ -118,11 +235,13 @@ struct SingScratch {
 pub struct SingModeEngine {
     model_path: Mutex<Option<PathBuf>>,
     session: Mutex<Option<Session>>,
+    mdx_runtime: Mutex<Option<MdxNetRuntime>>,
     #[cfg(target_os = "macos")]
     coreml_model: Mutex<Option<CoreMlModelHandle>>,
     available: AtomicBool,
     enabled: AtomicBool,
     backend_mode: AtomicU8,
+    model_kind: AtomicU8,
     active_backend: Mutex<String>,
     vocal_level: AtomicU32,
     hann_window: Vec<f32>,
@@ -161,11 +280,13 @@ impl SingModeEngine {
         Self {
             model_path: Mutex::new(None),
             session: Mutex::new(None),
+            mdx_runtime: Mutex::new(None),
             #[cfg(target_os = "macos")]
             coreml_model: Mutex::new(None),
             available: AtomicBool::new(false),
             enabled: AtomicBool::new(false),
             backend_mode: AtomicU8::new(SingBackendMode::OnnxGpu as u8),
+            model_kind: AtomicU8::new(SingModelKind::default_for_platform() as u8),
             active_backend: Mutex::new(String::new()),
             vocal_level: AtomicU32::new(0.15f32.to_bits()),
             hann_window,
@@ -252,6 +373,20 @@ impl SingModeEngine {
                     path.display()
                 )));
             }
+            let is_mdx = unsafe { amuseic_coreml_input_count(handle) == 1 };
+            if is_mdx {
+                if let Ok(mut m) = self.mdx_runtime.lock() {
+                    *m = Some(MdxNetRuntime::new("input".into(), "output".into()));
+                }
+                self.model_kind
+                    .store(SingModelKind::UvrMdxNet as u8, Ordering::SeqCst);
+            } else {
+                if let Ok(mut m) = self.mdx_runtime.lock() {
+                    *m = None;
+                }
+                self.model_kind
+                    .store(SingModelKind::HtDemucs as u8, Ordering::SeqCst);
+            }
             if let Ok(mut g) = self.coreml_model.lock() {
                 *g = Some(CoreMlModelHandle(handle));
             }
@@ -259,8 +394,9 @@ impl SingModeEngine {
                 *b = "Apple ANE".into();
             }
             self.available.store(true, Ordering::SeqCst);
+            let arch_name = if is_mdx { "UVR-MDX-NET" } else { "HTDemucs" };
             eprintln!(
-                "[amuseic-sing] loaded HTDemucs native CoreML model (ANE/GPU): {}",
+                "[amuseic-sing] loaded {arch_name} native CoreML model (ANE/GPU): {}",
                 path.display()
             );
             return Ok(());
@@ -456,6 +592,31 @@ impl SingModeEngine {
             (s, "CPU")
         };
 
+        let is_mdx = session.inputs().len() == 1;
+        if is_mdx {
+            let in_name = session
+                .inputs()
+                .first()
+                .map(|o| o.name().to_owned())
+                .unwrap_or_else(|| "input".to_owned());
+            let out_name = session
+                .outputs()
+                .first()
+                .map(|o| o.name().to_owned())
+                .unwrap_or_else(|| "output".to_owned());
+            if let Ok(mut m) = self.mdx_runtime.lock() {
+                *m = Some(MdxNetRuntime::new(in_name, out_name));
+            }
+            self.model_kind
+                .store(SingModelKind::UvrMdxNet as u8, Ordering::SeqCst);
+        } else {
+            if let Ok(mut m) = self.mdx_runtime.lock() {
+                *m = None;
+            }
+            self.model_kind
+                .store(SingModelKind::HtDemucs as u8, Ordering::SeqCst);
+        }
+
         if let Ok(mut g) = self.session.lock() {
             *g = Some(session);
         }
@@ -463,8 +624,9 @@ impl SingModeEngine {
             *b = backend_label.to_owned();
         }
         self.available.store(true, Ordering::SeqCst);
+        let arch_name = if is_mdx { "UVR-MDX-NET" } else { "HTDemucs" };
         eprintln!(
-            "[amuseic-sing] loaded HTDemucs ONNX model ({backend_label}): {}",
+            "[amuseic-sing] loaded {arch_name} ONNX model ({backend_label}): {}",
             path.display()
         );
         Ok(())
@@ -483,8 +645,11 @@ impl SingModeEngine {
                 unloaded = true;
             }
         }
+        if let Ok(mut m) = self.mdx_runtime.lock() {
+            m.take();
+        }
         if unloaded {
-            eprintln!("[amuseic-sing] offloaded HTDemucs model from RAM");
+            eprintln!("[amuseic-sing] offloaded Sing Mode model from RAM");
             if let Ok(mut s) = self.scratch.lock() {
                 *s = SingScratch::default();
             }
@@ -516,6 +681,27 @@ impl SingModeEngine {
 
     pub fn set_backend_mode(&self, mode: SingBackendMode) {
         self.backend_mode.store(mode as u8, Ordering::SeqCst);
+    }
+
+    pub fn model_kind(&self) -> SingModelKind {
+        SingModelKind::from_u8(self.model_kind.load(Ordering::Relaxed))
+    }
+
+    pub fn set_model_kind(&self, kind: SingModelKind) {
+        self.model_kind.store(kind as u8, Ordering::SeqCst);
+    }
+
+    pub fn segment_samples(&self) -> usize {
+        if let Ok(g) = self.mdx_runtime.lock() {
+            if let Some(rt) = g.as_ref() {
+                return rt.segment_samples;
+            }
+        }
+        if self.model_kind() == SingModelKind::UvrMdxNet {
+            MDX_SEGMENT_SAMPLES
+        } else {
+            DEMUCS_SEGMENT_SAMPLES
+        }
     }
 
     pub fn active_backend_label(&self) -> String {
@@ -561,6 +747,14 @@ impl SingModeEngine {
         &self,
         stereo_in: &[f32],
     ) -> Result<(Vec<f32>, Vec<f32>), PlaybackError> {
+        let has_mdx = self
+            .mdx_runtime
+            .lock()
+            .map(|g| g.is_some())
+            .unwrap_or(false);
+        if has_mdx {
+            return self.separate_chunk_mdx_44100(stereo_in);
+        }
         let in_frames = (stereo_in.len() / 2).min(DEMUCS_SEGMENT_SAMPLES);
         if in_frames == 0 {
             return Ok((Vec::new(), Vec::new()));
@@ -819,6 +1013,215 @@ impl SingModeEngine {
         }
         (out_l, out_r)
     }
+
+    fn separate_chunk_mdx_44100(
+        &self,
+        stereo_in: &[f32],
+    ) -> Result<(Vec<f32>, Vec<f32>), PlaybackError> {
+        let mdx_guard = self
+            .mdx_runtime
+            .lock()
+            .map_err(|_| PlaybackError::Decode("MDX runtime lock poisoned".into()))?;
+        let Some(mdx) = mdx_guard.as_ref() else {
+            return Err(PlaybackError::Decode("MDX runtime not loaded".into()));
+        };
+
+        let in_frames = (stereo_in.len() / 2).min(mdx.segment_samples);
+        if in_frames == 0 {
+            return Ok((Vec::new(), Vec::new()));
+        }
+
+        let mut scratch = self
+            .scratch
+            .lock()
+            .map_err(|_| PlaybackError::Decode("Sing scratch lock poisoned".into()))?;
+        scratch.left.resize(mdx.segment_samples, 0.0);
+        scratch.right.resize(mdx.segment_samples, 0.0);
+        if in_frames < mdx.segment_samples {
+            scratch.left[in_frames..].fill(0.0);
+            scratch.right[in_frames..].fill(0.0);
+        }
+        for i in 0..in_frames {
+            scratch.left[i] = stereo_in[i * 2];
+            scratch.right[i] = stereo_in[i * 2 + 1];
+        }
+
+        let spec_data = Self::compute_mdx_stft_with(mdx, &mut scratch);
+        let expected = 4 * mdx.dim_f * mdx.dim_t;
+
+        #[cfg(target_os = "macos")]
+        let coreml_vocal_spec: Option<Vec<f32>> = {
+            let guard = self
+                .coreml_model
+                .lock()
+                .map_err(|_| PlaybackError::Decode("CoreML model lock poisoned".into()))?;
+            if let Some(handle) = guard.as_ref() {
+                let mut out_spec = vec![0.0f32; expected];
+                let mut err_buf = vec![0i8; 512];
+                let rc = unsafe {
+                    amuseic_coreml_run_mdx(
+                        handle.0,
+                        spec_data.as_ptr(),
+                        mdx.dim_f,
+                        mdx.dim_t,
+                        out_spec.as_mut_ptr(),
+                        out_spec.len(),
+                        err_buf.as_mut_ptr(),
+                        err_buf.len(),
+                    )
+                };
+                if rc != 0 {
+                    let msg = unsafe { std::ffi::CStr::from_ptr(err_buf.as_ptr()) }
+                        .to_string_lossy()
+                        .into_owned();
+                    return Err(PlaybackError::Decode(format!(
+                        "CoreML MDX inference failed ({rc}): {msg}"
+                    )));
+                }
+                Some(out_spec)
+            } else {
+                None
+            }
+        };
+        #[cfg(not(target_os = "macos"))]
+        let coreml_vocal_spec: Option<Vec<f32>> = None;
+
+        let vocal_spec = if let Some(out) = coreml_vocal_spec {
+            out
+        } else {
+            let spec_tensor = Tensor::from_array(([1usize, 4, mdx.dim_f, mdx.dim_t], spec_data))
+                .map_err(|e| PlaybackError::Decode(format!("MDX ONNX input tensor error: {e}")))?;
+            let mut guard = self
+                .session
+                .lock()
+                .map_err(|_| PlaybackError::Decode("ONNX session lock poisoned".into()))?;
+            let Some(session) = guard.as_mut() else {
+                return Err(PlaybackError::Decode("Sing model not loaded".into()));
+            };
+            let outputs = session
+                .run(ort::inputs![mdx.input_name.as_str() => spec_tensor])
+                .map_err(|e| PlaybackError::Decode(format!("MDX ONNX inference failed: {e}")))?;
+
+            let (out_shape, out_slice) = outputs[mdx.output_name.as_str()]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| PlaybackError::Decode(format!("MDX ONNX output extract: {e}")))?;
+            if out_shape.len() != 4 || out_slice.len() < expected {
+                return Err(PlaybackError::Decode(format!(
+                    "unexpected MDX ONNX output shape: {:?}",
+                    &**out_shape
+                )));
+            }
+            out_slice[..expected].to_vec()
+        };
+
+        let (spec_l, spec_r) = Self::compute_mdx_istft_with(mdx, &vocal_spec, &mut scratch);
+        let comp = mdx.compensate;
+
+        let mut vocals = Vec::with_capacity(in_frames * 2);
+        let mut instrumental = Vec::with_capacity(in_frames * 2);
+        for i in 0..in_frames {
+            let raw_vl = spec_l[i] * comp;
+            let raw_vr = spec_r[i] * comp;
+            let vl = if raw_vl.is_finite() { raw_vl } else { 0.0 };
+            let vr = if raw_vr.is_finite() { raw_vr } else { 0.0 };
+            vocals.push(vl);
+            vocals.push(vr);
+            instrumental.push(scratch.left[i] - vl);
+            instrumental.push(scratch.right[i] - vr);
+        }
+        Ok((vocals, instrumental))
+    }
+
+    fn compute_mdx_stft_with(mdx: &MdxNetRuntime, scratch: &mut SingScratch) -> Vec<f32> {
+        let plane = mdx.dim_f * mdx.dim_t;
+        let mut out = vec![0.0f32; 4 * plane];
+
+        reflect_pad_into(&scratch.left, MDX_PAD, MDX_PAD, &mut scratch.padded_l);
+        reflect_pad_into(&scratch.right, MDX_PAD, MDX_PAD, &mut scratch.padded_r);
+        let min_len = (mdx.dim_t - 1) * mdx.hop_length + mdx.n_fft;
+        if scratch.padded_l.len() < min_len {
+            scratch.padded_l.resize(min_len, 0.0);
+            scratch.padded_r.resize(min_len, 0.0);
+        }
+
+        scratch.buf_l.resize(mdx.n_fft, Complex32::default());
+        scratch.buf_r.resize(mdx.n_fft, Complex32::default());
+
+        for frame in 0..mdx.dim_t {
+            let start = frame * mdx.hop_length;
+            for k in 0..mdx.n_fft {
+                let w = mdx.hann_window[k];
+                scratch.buf_l[k] = Complex32::new(scratch.padded_l[start + k] * w, 0.0);
+                scratch.buf_r[k] = Complex32::new(scratch.padded_r[start + k] * w, 0.0);
+            }
+            mdx.fft_fwd.process(&mut scratch.buf_l);
+            mdx.fft_fwd.process(&mut scratch.buf_r);
+
+            for bin in 0..mdx.dim_f {
+                let idx = bin * mdx.dim_t + frame;
+                out[idx] = scratch.buf_l[bin].re;
+                out[plane + idx] = scratch.buf_l[bin].im;
+                out[2 * plane + idx] = scratch.buf_r[bin].re;
+                out[3 * plane + idx] = scratch.buf_r[bin].im;
+            }
+        }
+        out
+    }
+
+    fn compute_mdx_istft_with(
+        mdx: &MdxNetRuntime,
+        spec: &[f32],
+        scratch: &mut SingScratch,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let scale = 1.0f32 / (mdx.n_fft as f32);
+        let plane = mdx.dim_f * mdx.dim_t;
+        let padded_len = (mdx.dim_t - 1) * mdx.hop_length + mdx.n_fft;
+
+        scratch.acc_l.resize(padded_len, 0.0);
+        scratch.acc_r.resize(padded_len, 0.0);
+        scratch.acc_l.fill(0.0);
+        scratch.acc_r.fill(0.0);
+
+        scratch.buf_l.resize(mdx.n_fft, Complex32::default());
+        scratch.buf_r.resize(mdx.n_fft, Complex32::default());
+
+        for frame in 0..mdx.dim_t {
+            scratch.buf_l.fill(Complex32::default());
+            scratch.buf_r.fill(Complex32::default());
+
+            for bin in 0..mdx.dim_f {
+                let idx = bin * mdx.dim_t + frame;
+                let cl = Complex32::new(spec[idx], spec[plane + idx]);
+                let cr = Complex32::new(spec[2 * plane + idx], spec[3 * plane + idx]);
+                scratch.buf_l[bin] = cl;
+                scratch.buf_r[bin] = cr;
+                if bin > 0 {
+                    scratch.buf_l[mdx.n_fft - bin] = cl.conj();
+                    scratch.buf_r[mdx.n_fft - bin] = cr.conj();
+                }
+            }
+
+            mdx.fft_inv.process(&mut scratch.buf_l);
+            mdx.fft_inv.process(&mut scratch.buf_r);
+
+            let start = frame * mdx.hop_length;
+            for k in 0..mdx.n_fft {
+                let w = mdx.hann_window[k];
+                scratch.acc_l[start + k] += scratch.buf_l[k].re * scale * w;
+                scratch.acc_r[start + k] += scratch.buf_r[k].re * scale * w;
+            }
+        }
+
+        let mut out_l = vec![0.0f32; mdx.segment_samples];
+        let mut out_r = vec![0.0f32; mdx.segment_samples];
+        for i in 0..mdx.segment_samples {
+            let p = MDX_PAD + i;
+            let denom = mdx.istft_win_sum[p].max(1e-8);
+            out_l[i] = scratch.acc_l[p] / denom;
+            out_r[i] = scratch.acc_r[p] / denom;
+        }
+        (out_l, out_r)
+    }
 }
 
 fn reflect_pad_into(src: &[f32], pad_left: usize, pad_right: usize, out: &mut Vec<f32>) {
@@ -865,5 +1268,32 @@ mod tests {
         eng.set_enabled(false);
         assert!(!eng.is_enabled());
         let _ = std::fs::remove_file(&fake_model);
+    }
+
+    #[test]
+    fn mdx_stft_istft_roundtrip_reconstructs_signal() {
+        use super::{MDX_SEGMENT_SAMPLES, MdxNetRuntime, SingScratch};
+        let rt = MdxNetRuntime::new("input".into(), "output".into());
+        let mut scratch = SingScratch::default();
+        scratch.left.resize(MDX_SEGMENT_SAMPLES, 0.0);
+        scratch.right.resize(MDX_SEGMENT_SAMPLES, 0.0);
+        for i in 0..MDX_SEGMENT_SAMPLES {
+            let t = (i as f32) / 44_100.0;
+            scratch.left[i] = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.5;
+            scratch.right[i] = (2.0 * std::f32::consts::PI * 880.0 * t).cos() * 0.4;
+        }
+        let spec = SingModeEngine::compute_mdx_stft_with(&rt, &mut scratch);
+        let (out_l, out_r) = SingModeEngine::compute_mdx_istft_with(&rt, &spec, &mut scratch);
+        assert_eq!(out_l.len(), MDX_SEGMENT_SAMPLES);
+        assert_eq!(out_r.len(), MDX_SEGMENT_SAMPLES);
+        // Check interior samples away from boundary padding
+        let max_err_l = (4_096..MDX_SEGMENT_SAMPLES - 4_096)
+            .map(|i| (out_l[i] - scratch.left[i]).abs())
+            .fold(0.0f32, f32::max);
+        let max_err_r = (4_096..MDX_SEGMENT_SAMPLES - 4_096)
+            .map(|i| (out_r[i] - scratch.right[i]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(max_err_l < 1e-3, "MDX left STFT/ISTFT error too large: {max_err_l}");
+        assert!(max_err_r < 1e-3, "MDX right STFT/ISTFT error too large: {max_err_r}");
     }
 }

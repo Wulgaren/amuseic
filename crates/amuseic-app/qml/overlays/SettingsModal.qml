@@ -25,6 +25,7 @@ Item {
     property real singDownloadProgress: 0.0
     property string singStatus: Strings.t("Amuseic.Settings.Audio.SingDefaultStatus")
     property string singBackend: "onnx_gpu"
+    property string singModel: "htdemucs"
     property string activeSection: "general"
     property string cacheFeedback: ""
 
@@ -35,6 +36,7 @@ Item {
     signal enableSingRequested()
     signal disableSingRequested(bool deleteCache)
     signal singBackendSelected(string backend)
+    signal singModelSelected(string model)
     signal clearCacheRequested()
 
     readonly property color sheetBg: Theme.isDark ? "#e6242428" : "#f2f5f5f7"
@@ -649,6 +651,76 @@ Item {
                                             opacity: root.singDownloading ? 0.6 : 1.0
 
                                             Text {
+                                                text: Strings.t("Amuseic.Settings.Audio.SingStyle")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                Repeater {
+                                                    model: [
+                                                        { id: "htdemucs", label: Strings.t("Amuseic.Settings.Audio.SingStyleStudio") },
+                                                        { id: "uvr", label: Strings.t("Amuseic.Settings.Audio.SingStyleFast") }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        readonly property bool selected: root.singModel === modelData.id
+                                                        Layout.fillWidth: true
+                                                        height: 28
+                                                        radius: 6
+                                                        color: selected
+                                                            ? Theme.accentColor
+                                                            : (Theme.isDark ? "#18ffffff" : "#10000000")
+                                                        border.width: 1
+                                                        border.color: selected ? "transparent" : root.groupBorder
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData.label
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: 11
+                                                            font.weight: selected ? Font.DemiBold : Font.Normal
+                                                            color: selected ? "#ffffff" : Theme.systemPrimary
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: root.singModelSelected(modelData.id)
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: root.singModel === "uvr"
+                                                    ? Strings.t("Amuseic.Settings.Audio.SingStyleFastHint")
+                                                    : Strings.t("Amuseic.Settings.Audio.SingStyleStudioHint")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 11
+                                                color: Theme.systemTertiary
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        RowSep {}
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 8
+                                            enabled: !root.singDownloading
+                                            opacity: root.singDownloading ? 0.6 : 1.0
+
+                                            Text {
                                                 text: Strings.t("Amuseic.Settings.Audio.ComputeBackend")
                                                 font.family: Typography.fontFamily
                                                 font.pixelSize: 13
@@ -698,6 +770,15 @@ Item {
                                                         }
                                                     }
                                                 }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Audio.ComputeBackendHint")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 11
+                                                color: Theme.systemTertiary
+                                                wrapMode: Text.WordWrap
                                             }
                                         }
 
