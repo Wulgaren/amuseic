@@ -640,11 +640,16 @@ Item {
                                                 spacing: 6
 
                                                 Repeater {
-                                                    model: [
-                                                        { id: "onnx_gpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxGpu") },
-                                                        { id: "onnx_cpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxCpu") },
-                                                        { id: "ane", label: Strings.t("Amuseic.Settings.Audio.BackendAne") }
-                                                    ]
+                                                    model: Qt.platform.os === "osx"
+                                                        ? [
+                                                            { id: "onnx_gpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxGpu") },
+                                                            { id: "onnx_cpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxCpu") },
+                                                            { id: "ane", label: Strings.t("Amuseic.Settings.Audio.BackendAne") }
+                                                        ]
+                                                        : [
+                                                            { id: "onnx_gpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxGpu") },
+                                                            { id: "onnx_cpu", label: Strings.t("Amuseic.Settings.Audio.BackendOnnxCpu") }
+                                                        ]
                                                     delegate: Rectangle {
                                                         required property var modelData
                                                         readonly property bool selected: root.singBackend === modelData.id

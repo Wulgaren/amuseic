@@ -32,7 +32,7 @@ ort = { version = "2.0.0-rc.15", features = ["half", "coreml"] }
 cc = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "2.0.0-rc.15", features = ["half", "directml"] }
+ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "directml", "lax-feature-matching"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino", "lax-feature-matching"] }

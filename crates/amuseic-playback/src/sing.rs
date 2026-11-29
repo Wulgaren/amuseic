@@ -123,6 +123,7 @@ pub struct SingModeEngine {
     available: AtomicBool,
     enabled: AtomicBool,
     backend_mode: AtomicU8,
+    active_backend: Mutex<String>,
     vocal_level: AtomicU32,
     hann_window: Vec<f32>,
     istft_win_sum: Vec<f32>,
@@ -165,6 +166,7 @@ impl SingModeEngine {
             available: AtomicBool::new(false),
             enabled: AtomicBool::new(false),
             backend_mode: AtomicU8::new(SingBackendMode::OnnxGpu as u8),
+            active_backend: Mutex::new(String::new()),
             vocal_level: AtomicU32::new(0.15f32.to_bits()),
             hann_window,
             istft_win_sum,
@@ -253,6 +255,9 @@ impl SingModeEngine {
             if let Ok(mut g) = self.coreml_model.lock() {
                 *g = Some(CoreMlModelHandle(handle));
             }
+            if let Ok(mut b) = self.active_backend.lock() {
+                *b = "Apple ANE".into();
+            }
             self.available.store(true, Ordering::SeqCst);
             eprintln!(
                 "[amuseic-sing] loaded HTDemucs native CoreML model (ANE/GPU): {}",
@@ -323,10 +328,21 @@ impl SingModeEngine {
                 })?;
                 (s, "ONNX CPU")
             } else {
-                // DirectML requires sequential execution (with_parallel_execution(false))
-                // and disabled memory pattern to avoid D3D command-queue stalls and UI lag.
-                let ep = ort::ep::DirectML::default().build().error_on_failure();
+                let try_cuda = || -> ort::Result<Session> {
+                    let ep = ort::ep::CUDA::default().build().error_on_failure();
+                    Session::builder(&env)?
+                        .with_optimization_level(
+                            ort::session::builder::GraphOptimizationLevel::Level3,
+                        )?
+                        .with_parallel_execution(false)?
+                        .with_memory_pattern(true)?
+                        .with_execution_providers([ep])?
+                        .with_inter_threads(1)?
+                        .with_intra_threads(cpu_threads)?
+                        .commit_from_file(path)
+                };
                 let try_dml = || -> ort::Result<Session> {
+                    let ep = ort::ep::DirectML::default().build().error_on_failure();
                     Session::builder(&env)?
                         .with_optimization_level(
                             ort::session::builder::GraphOptimizationLevel::Level3,
@@ -338,14 +354,25 @@ impl SingModeEngine {
                         .with_intra_threads(cpu_threads)?
                         .commit_from_file(path)
                 };
-                match try_dml() {
-                    Ok(s) => (s, "DirectML (GPU)"),
-                    Err(err) => {
-                        eprintln!("[amuseic-sing] DirectML EP unavailable ({err}), using CPU");
-                        let s = build_cpu().map_err(|e| {
-                            PlaybackError::Decode(format!("Failed to load {}: {e}", path.display()))
-                        })?;
-                        (s, "ONNX CPU")
+                match try_cuda() {
+                    Ok(s) => (s, "CUDA (GPU)"),
+                    Err(cuda_err) => {
+                        eprintln!("[amuseic-sing] CUDA EP unavailable ({cuda_err}), trying DirectML");
+                        match try_dml() {
+                            Ok(s) => (s, "DirectML (GPU)"),
+                            Err(dml_err) => {
+                                eprintln!(
+                                    "[amuseic-sing] DirectML EP unavailable ({dml_err}), using CPU"
+                                );
+                                let s = build_cpu().map_err(|e| {
+                                    PlaybackError::Decode(format!(
+                                        "Failed to load {}: {e}",
+                                        path.display()
+                                    ))
+                                })?;
+                                (s, "ONNX CPU")
+                            }
+                        }
                     }
                 }
             }
@@ -398,6 +425,9 @@ impl SingModeEngine {
 
         if let Ok(mut g) = self.session.lock() {
             *g = Some(session);
+        }
+        if let Ok(mut b) = self.active_backend.lock() {
+            *b = backend_label.to_owned();
         }
         self.available.store(true, Ordering::SeqCst);
         eprintln!(
@@ -453,6 +483,13 @@ impl SingModeEngine {
 
     pub fn set_backend_mode(&self, mode: SingBackendMode) {
         self.backend_mode.store(mode as u8, Ordering::SeqCst);
+    }
+
+    pub fn active_backend_label(&self) -> String {
+        self.active_backend
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     pub fn is_available(&self) -> bool {

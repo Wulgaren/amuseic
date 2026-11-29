@@ -51,9 +51,12 @@ Copy-Item -LiteralPath $AppBin    -Destination (Join-Path $BundleDir "AMuseic.ex
 Copy-Item -LiteralPath $HelperBin -Destination (Join-Path $BundleDir "amuseic-auth-helper.exe")
 
 # Copy any ONNX Runtime / DirectML / companion DLLs emitted next to the binaries
-foreach ($pattern in @("onnxruntime*.dll", "DirectML.dll", "WebView2Loader.dll")) {
-    Get-ChildItem -Path $BinDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $BundleDir $_.Name) -Force
+foreach ($searchDir in @($BinDir, (Join-Path $BinDir "deps"))) {
+    if (-not (Test-Path -LiteralPath $searchDir -PathType Container)) { continue }
+    foreach ($pattern in @("onnxruntime*.dll", "DirectML.dll", "WebView2Loader.dll")) {
+        Get-ChildItem -Path $searchDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $BundleDir $_.Name) -Force
+        }
     }
 }
 

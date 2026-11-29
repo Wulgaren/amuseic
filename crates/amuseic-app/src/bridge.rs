@@ -3967,6 +3967,7 @@ impl qobject::PlayerBridge {
 
     pub fn select_sing_backend(mut self: Pin<&mut Self>, backend: &QString) {
         let key = match backend.to_string().trim().to_ascii_lowercase().as_str() {
+            #[cfg(target_os = "macos")]
             "ane" => "ane",
             "onnx_cpu" | "cpu" => "onnx_cpu",
             _ => "onnx_gpu",
@@ -4001,12 +4002,17 @@ impl qobject::PlayerBridge {
         let eng = shared_hls_backend().sing_engine();
         if eng.is_available() {
             self.as_mut().set_sing_available(true);
-            let label = match mode {
-                amuseic_playback::SingBackendMode::Ane => "Ready (Apple ANE)",
-                amuseic_playback::SingBackendMode::OnnxGpu => "Ready (ONNX GPU)",
-                amuseic_playback::SingBackendMode::OnnxCpu => "Ready (ONNX CPU)",
+            let active = eng.active_backend_label();
+            let label = if !active.is_empty() {
+                format!("Ready ({active})")
+            } else {
+                match mode {
+                    amuseic_playback::SingBackendMode::Ane => "Ready (Apple ANE)".into(),
+                    amuseic_playback::SingBackendMode::OnnxGpu => "Ready (ONNX GPU)".into(),
+                    amuseic_playback::SingBackendMode::OnnxCpu => "Ready (ONNX CPU)".into(),
+                }
             };
-            self.as_mut().set_sing_status(QString::from(label));
+            self.as_mut().set_sing_status(QString::from(&label));
             return;
         }
 
