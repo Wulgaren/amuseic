@@ -1202,6 +1202,7 @@ Item {
                             readonly property string badgeText: root.playerBridge ? root.playerBridge.audio_badge : ""
                             readonly property string detailText: root.playerBridge ? root.playerBridge.audio_detail : ""
                             readonly property bool isLossless: badgeText === "Lossless" || badgeText === "Hi-Res Lossless"
+                            readonly property bool isDolby: badgeText.toLowerCase().indexOf("dolby") !== -1
                             readonly property bool isSingBadge: badgeText === "Sing"
                             visible: badgeText.length > 0 && !root.isLiveStream
                             anchors.centerIn: parent
@@ -1219,12 +1220,12 @@ Item {
                                     spacing: 4
 
                                     SvgIcon {
-                                        visible: fsQualityBadgeAnchor.isLossless
+                                        visible: fsQualityBadgeAnchor.isLossless || fsQualityBadgeAnchor.isDolby
                                         Layout.preferredWidth: 14
-                                        Layout.preferredHeight: 9
+                                        Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 10 : 9
                                         iconWidth: 14
-                                        iconHeight: 9
-                                        source: "qrc:/icons/lossless.svg"
+                                        iconHeight: fsQualityBadgeAnchor.isDolby ? 10 : 9
+                                        source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
                                         iconColor: "#ccffffff"
                                     }
 
@@ -1345,13 +1346,13 @@ Item {
                                         spacing: 6
 
                                         SvgIcon {
-                                            visible: fsQualityBadgeAnchor.isLossless
+                                            visible: fsQualityBadgeAnchor.isLossless || fsQualityBadgeAnchor.isDolby
                                             Layout.alignment: Qt.AlignHCenter
-                                            Layout.preferredWidth: 32
-                                            Layout.preferredHeight: 20
-                                            iconWidth: 32
-                                            iconHeight: 20
-                                            source: "qrc:/icons/lossless.svg"
+                                            Layout.preferredWidth: fsQualityBadgeAnchor.isDolby ? 30 : 32
+                                            Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 21 : 20
+                                            iconWidth: Layout.preferredWidth
+                                            iconHeight: Layout.preferredHeight
+                                            source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
                                             iconColor: "#ffffff"
                                         }
 

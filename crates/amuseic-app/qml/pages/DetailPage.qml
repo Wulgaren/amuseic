@@ -1342,6 +1342,7 @@ ColumnLayout {
                                 Rectangle {
                                     required property string modelData
                                     readonly property bool isLosslessChip: modelData.toLowerCase().indexOf("lossless") !== -1
+                                    readonly property bool isDolbyChip: modelData.toLowerCase().indexOf("dolby") !== -1
                                     width: chipRow.implicitWidth + 20
                                     height: 28
                                     radius: 8
@@ -1355,13 +1356,13 @@ ColumnLayout {
                                         spacing: 6
 
                                         SvgIcon {
-                                            visible: parent.parent.isLosslessChip
+                                            visible: parent.parent.isLosslessChip || parent.parent.isDolbyChip
                                             Layout.alignment: Qt.AlignVCenter
-                                            width: 16
+                                            width: parent.parent.isDolbyChip ? 15 : 16
                                             height: 11
-                                            iconWidth: 16
-                                            iconHeight: 11
-                                            source: "qrc:/icons/lossless.svg"
+                                            iconWidth: width
+                                            iconHeight: height
+                                            source: parent.parent.isDolbyChip ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
                                             iconColor: root.fgPrimary
                                         }
 

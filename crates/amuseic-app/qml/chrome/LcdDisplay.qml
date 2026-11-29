@@ -138,6 +138,7 @@ Item {
                 Rectangle {
                     visible: root.audioBadge.length > 0
                     readonly property bool isLosslessBadge: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+                    readonly property bool isDolbyBadge: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
                     Layout.preferredWidth: badgeRow.implicitWidth + 8
                     Layout.preferredHeight: 13
                     Layout.alignment: Qt.AlignVCenter
@@ -150,12 +151,12 @@ Item {
                         spacing: 3
 
                         SvgIcon {
-                            visible: parent.parent.isLosslessBadge
+                            visible: parent.parent.isLosslessBadge || parent.parent.isDolbyBadge
                             Layout.preferredWidth: 11
-                            Layout.preferredHeight: 7
+                            Layout.preferredHeight: parent.parent.isDolbyBadge ? 8 : 7
                             iconWidth: 11
-                            iconHeight: 7
-                            source: "qrc:/icons/lossless.svg"
+                            iconHeight: parent.parent.isDolbyBadge ? 8 : 7
+                            source: parent.parent.isDolbyBadge ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
                             iconColor: root.fgSecondary
                         }
 
