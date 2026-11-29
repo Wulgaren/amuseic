@@ -49,6 +49,19 @@ QtObject {
     property string appLanguage: "auto"
     property string authStorefront: ""
 
+    property int windowWidth: 1280
+    property int windowHeight: 800
+    property int windowX: -1
+    property int windowY: -1
+    property bool windowHasPosition: false
+    property bool windowMaximized: false
+    property bool fullscreenOpen: false
+    property string fullscreenRightPaneMode: "lyrics"
+    property bool lyricsDrawerOpen: false
+    property bool queueDrawerOpen: false
+    property bool lyricsShowTranslation: false
+    property bool lyricsShowTransliteration: false
+
     function eqConfigJson() {
         return JSON.stringify({
             enabled: eqEnabled,
@@ -115,6 +128,18 @@ QtObject {
             if (typeof s.singBackend === "string") singBackend = s.singBackend
             if (typeof s.appLanguage === "string") appLanguage = s.appLanguage
             if (typeof s.authStorefront === "string") authStorefront = s.authStorefront
+            if (typeof s.windowWidth === "number" && s.windowWidth >= 320) windowWidth = Math.round(s.windowWidth)
+            if (typeof s.windowHeight === "number" && s.windowHeight >= 480) windowHeight = Math.round(s.windowHeight)
+            if (typeof s.windowX === "number") windowX = Math.round(s.windowX)
+            if (typeof s.windowY === "number") windowY = Math.round(s.windowY)
+            if (typeof s.windowHasPosition === "boolean") windowHasPosition = s.windowHasPosition
+            if (typeof s.windowMaximized === "boolean") windowMaximized = s.windowMaximized
+            if (typeof s.fullscreenOpen === "boolean") fullscreenOpen = s.fullscreenOpen
+            if (s.fullscreenRightPaneMode === "lyrics" || s.fullscreenRightPaneMode === "queue" || s.fullscreenRightPaneMode === "clean") fullscreenRightPaneMode = s.fullscreenRightPaneMode
+            if (typeof s.lyricsDrawerOpen === "boolean") lyricsDrawerOpen = s.lyricsDrawerOpen
+            if (typeof s.queueDrawerOpen === "boolean") queueDrawerOpen = s.queueDrawerOpen
+            if (typeof s.lyricsShowTranslation === "boolean") lyricsShowTranslation = s.lyricsShowTranslation
+            if (typeof s.lyricsShowTransliteration === "boolean") lyricsShowTransliteration = s.lyricsShowTransliteration
         } catch (e) {
             console.warn("Failed to parse saved settings:", e)
         }
@@ -171,9 +196,26 @@ QtObject {
             singFeatureEnabled: singFeatureEnabled,
             singBackend: singBackend,
             appLanguage: appLanguage,
-            authStorefront: authStorefront
+            authStorefront: authStorefront,
+            windowWidth: windowWidth,
+            windowHeight: windowHeight,
+            windowX: windowX,
+            windowY: windowY,
+            windowHasPosition: windowHasPosition,
+            windowMaximized: windowMaximized,
+            fullscreenOpen: fullscreenOpen,
+            fullscreenRightPaneMode: fullscreenRightPaneMode,
+            lyricsDrawerOpen: lyricsDrawerOpen,
+            queueDrawerOpen: queueDrawerOpen,
+            lyricsShowTranslation: lyricsShowTranslation,
+            lyricsShowTransliteration: lyricsShowTransliteration
         }
         _appBridge.save_settings_json(JSON.stringify(payload))
+    }
+
+    function flushSaveNow() {
+        _savePending = false
+        _flushSaveSettings()
     }
 
     function resetDefaults() {
@@ -251,6 +293,24 @@ QtObject {
     onAuthStorefrontChanged: saveSettings()
     onSingFeatureEnabledChanged: saveSettings()
     onSingBackendChanged: saveSettings()
+    onLyricsLargerTextModeChanged: saveSettings()
+    onLyricsOfflineRomanizationChanged: saveSettings()
+    onLyricsExternalEnabledChanged: saveSettings()
+    onLyricsPreferExternalChanged: saveSettings()
+    onLyricsPreferredProviderChanged: saveSettings()
+    onLyricsCustomKpoeUrlChanged: saveSettings()
+    onWindowWidthChanged: saveSettings()
+    onWindowHeightChanged: saveSettings()
+    onWindowXChanged: saveSettings()
+    onWindowYChanged: saveSettings()
+    onWindowHasPositionChanged: saveSettings()
+    onWindowMaximizedChanged: saveSettings()
+    onFullscreenOpenChanged: saveSettings()
+    onFullscreenRightPaneModeChanged: saveSettings()
+    onLyricsDrawerOpenChanged: saveSettings()
+    onQueueDrawerOpenChanged: saveSettings()
+    onLyricsShowTranslationChanged: saveSettings()
+    onLyricsShowTransliterationChanged: saveSettings()
 
     readonly property bool systemIsDark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
     readonly property bool isDark: colorMode === "dark" ? true : (colorMode === "light" ? false : systemIsDark)

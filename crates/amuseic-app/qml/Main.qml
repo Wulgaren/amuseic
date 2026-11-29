@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Window
 import com.amuseic.app 1.0
 import "singletons"
 import "chrome"
@@ -91,6 +92,73 @@ ApplicationWindow {
         }
     }
     title: bridge.app_title
+    property bool _windowStateReady: false
+    property bool _pendingRestoreFullscreen: false
+    readonly property bool _isOverlayLaunch: Qt.application.arguments.some(a => a.startsWith("--overlay="))
+
+    function captureWindowState() {
+        if (!_windowStateReady || _isOverlayLaunch) return
+        if (root.visibility === Window.Maximized) {
+            Theme.windowMaximized = true
+        } else if (root.visibility === Window.Windowed) {
+            Theme.windowMaximized = false
+            if (root.width >= root.minimumWidth && root.height >= root.minimumHeight) {
+                Theme.windowWidth = Math.round(root.width)
+                Theme.windowHeight = Math.round(root.height)
+                Theme.windowX = Math.round(root.x)
+                Theme.windowY = Math.round(root.y)
+                Theme.windowHasPosition = true
+            }
+        }
+    }
+
+    function restoreWindowState() {
+        if (_isOverlayLaunch) return
+        const maxW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 3840
+        const maxH = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 2160
+        const w = Math.max(root.minimumWidth, Math.min(Theme.windowWidth, maxW))
+        const h = Math.max(root.minimumHeight, Math.min(Theme.windowHeight, maxH))
+        root.width = w
+        root.height = h
+        if (Theme.windowHasPosition) {
+            const minX = Screen.virtualX - w + 80
+            const maxX = Screen.virtualX + Screen.desktopAvailableWidth - 80
+            const minY = Screen.virtualY
+            const maxY = Screen.virtualY + Screen.desktopAvailableHeight - 80
+            if (Theme.windowX >= minX && Theme.windowX <= maxX && Theme.windowY >= minY && Theme.windowY <= maxY) {
+                root.x = Theme.windowX
+                root.y = Theme.windowY
+            }
+        }
+        if (Theme.windowMaximized) {
+            root.showMaximized()
+        }
+    }
+
+    Timer {
+        id: windowSaveTimer
+        interval: 250
+        repeat: false
+        onTriggered: root.captureWindowState()
+    }
+
+    onWidthChanged: if (_windowStateReady) windowSaveTimer.restart()
+    onHeightChanged: if (_windowStateReady) windowSaveTimer.restart()
+    onXChanged: if (_windowStateReady) windowSaveTimer.restart()
+    onYChanged: if (_windowStateReady) windowSaveTimer.restart()
+    onVisibilityChanged: if (_windowStateReady) windowSaveTimer.restart()
+    onClosing: {
+        windowSaveTimer.stop()
+        root.captureWindowState()
+        if (!_isOverlayLaunch) {
+            Theme.fullscreenOpen = fullscreenPlayer.isOpen
+            Theme.fullscreenRightPaneMode = fullscreenPlayer.rightPaneMode
+            Theme.lyricsDrawerOpen = playerBridge.lyrics_open
+            Theme.queueDrawerOpen = playerBridge.queue_open
+            Theme.flushSaveNow()
+            playerBridge.save_playback_state()
+        }
+    }
     onVisibleChanged: if (visible) bridge.configure_window()
 
     readonly property bool fullscreenCoversMain: fullscreenPlayer.isOpen
@@ -170,6 +238,18 @@ ApplicationWindow {
             Strings.bridge = bridge
             Router.bridge = bridge
             Theme.loadFromBridge(bridge)
+            root.restoreWindowState()
+            if (!root._isOverlayLaunch) {
+                if (Theme.lyricsDrawerOpen) {
+                    playerBridge.queue_open = false
+                    playerBridge.lyrics_open = true
+                } else if (Theme.queueDrawerOpen) {
+                    playerBridge.lyrics_open = false
+                    playerBridge.queue_open = true
+                }
+                root._pendingRestoreFullscreen = Theme.fullscreenOpen
+            }
+            Qt.callLater(() => { root._windowStateReady = true })
             root.applyAppLanguage(false)
             if (Theme.audioQuality && Theme.audioQuality !== "aac") {
                 playerBridge.select_audio_quality(Theme.audioQuality)
@@ -393,8 +473,20 @@ ApplicationWindow {
                 lyricsBridge.load_for_track(track_id)
             }
         }
+        onHas_trackChanged: {
+            if (has_track && root._pendingRestoreFullscreen) {
+                root._pendingRestoreFullscreen = false
+                fullscreenPlayer.open(Theme.fullscreenRightPaneMode)
+            }
+        }
         onPosition_msChanged: lyricsBridge.update_playback_position(position_ms)
-        onLyrics_openChanged: lyricsBridge.set_drawer_open(lyrics_open)
+        onLyrics_openChanged: {
+            lyricsBridge.set_drawer_open(lyrics_open)
+            if (root._windowStateReady && !root._isOverlayLaunch) Theme.lyricsDrawerOpen = lyrics_open
+        }
+        onQueue_openChanged: {
+            if (root._windowStateReady && !root._isOverlayLaunch) Theme.queueDrawerOpen = queue_open
+        }
         onPlayback_errorChanged: {
             if (playback_error.length > 0) {
                 console.error("[amuseic][playback]", playback_error)
@@ -406,10 +498,18 @@ ApplicationWindow {
         id: lyricsBridge
         Component.onCompleted: {
             set_offline_romanizer_enabled(Theme.lyricsOfflineRomanization)
+            set_translation_enabled(Theme.lyricsShowTranslation)
+            set_transliteration_enabled(Theme.lyricsShowTransliteration)
             external_lyrics_enabled = Theme.lyricsExternalEnabled
             prefer_external_lyrics = Theme.lyricsPreferExternal
             preferred_provider = Theme.lyricsPreferredProvider
             custom_kpoe_url = Theme.lyricsCustomKpoeUrl
+        }
+        onShow_translationChanged: {
+            if (root._windowStateReady && !root._isOverlayLaunch) Theme.lyricsShowTranslation = show_translation
+        }
+        onShow_transliterationChanged: {
+            if (root._windowStateReady && !root._isOverlayLaunch) Theme.lyricsShowTransliteration = show_transliteration
         }
     }
 
@@ -2027,7 +2127,7 @@ ApplicationWindow {
             anchors.rightMargin: root.dockedRightInset
             z: Theme.zPlayerBar
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
-            onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : "lyrics")
+            onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : Theme.fullscreenRightPaneMode)
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
             onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
             onFavoriteRequested: {
@@ -2150,6 +2250,12 @@ ApplicationWindow {
             id: fullscreenPlayer
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
+            onIsOpenChanged: {
+                if (root._windowStateReady && !root._isOverlayLaunch) Theme.fullscreenOpen = isOpen
+            }
+            onRightPaneModeChanged: {
+                if (root._windowStateReady && !root._isOverlayLaunch) Theme.fullscreenRightPaneMode = rightPaneMode
+            }
             onMiniPlayerRequested: {
                 miniPlayerWindow.visible = true
                 miniPlayerWindow.raise()

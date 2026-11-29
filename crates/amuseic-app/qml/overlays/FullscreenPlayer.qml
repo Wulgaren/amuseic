@@ -34,7 +34,7 @@ Item {
     }
 
     property bool isOpen: false
-    property string rightPaneMode: "lyrics"
+    property string rightPaneMode: Theme.fullscreenRightPaneMode
     property var playerBridge: null
     property var lyricsBridge: null
 
@@ -57,6 +57,8 @@ Item {
     function open(mode) {
         if (mode !== undefined && mode.length > 0) {
             rightPaneMode = mode
+        } else if (Theme.fullscreenRightPaneMode && Theme.fullscreenRightPaneMode.length > 0) {
+            rightPaneMode = Theme.fullscreenRightPaneMode
         } else if (lyricsBridge && lyricsBridge.has_lyrics) {
             rightPaneMode = "lyrics"
         } else {

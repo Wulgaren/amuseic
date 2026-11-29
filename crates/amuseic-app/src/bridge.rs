@@ -350,6 +350,9 @@ pub mod qobject {
         fn init_player(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
+        fn save_playback_state(self: &PlayerBridge);
+
+        #[qinvokable]
         fn play_tracks_json(
             self: Pin<&mut PlayerBridge>,
             tracks_json: &QString,
@@ -569,7 +572,7 @@ use amuseic_api::pins::{self, PinResultStatus, PollConfig};
 use amuseic_core::i18n::I18nCatalog;
 use amuseic_core::models::{LockupItem, PageData, PinItem, ShelfSection, TrackItem};
 use amuseic_core::router::Route;
-use amuseic_musickit::controller::{MusicKitController, PlaybackSnapshot};
+use amuseic_musickit::controller::{MusicKitController, PersistedPlaybackState, PlaybackSnapshot};
 use amuseic_musickit::instance::{MusicKitConfig, MusicKitInstance};
 use amuseic_musickit::storekit::{
     AuthorizationStatus, CredentialStore, KeychainWithFallbackStore, StoreKit,
@@ -1038,6 +1041,28 @@ fn settings_file_path() -> Option<std::path::PathBuf> {
     })
 }
 
+
+fn playback_state_file_path() -> Option<std::path::PathBuf> {
+    settings_file_path().map(|p| p.with_file_name("playback_state.json"))
+}
+
+fn load_persisted_playback_state() -> Option<PersistedPlaybackState> {
+    let path = playback_state_file_path()?;
+    let raw = std::fs::read_to_string(&path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_persisted_playback_state(state: &PersistedPlaybackState) {
+    let Some(path) = playback_state_file_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string(state) {
+        let _ = std::fs::write(&path, json);
+    }
+}
 
 pub struct AppBridgeRust {
     app_title: QString,
@@ -3517,6 +3542,7 @@ impl qobject::PlayerBridge {
         let ctrl_pos = Arc::clone(&ctrl);
         shared_runtime().spawn(async move {
             let mut pos_rx = ctrl_pos.subscribe_position_ticks();
+            let mut last_persisted = std::time::Instant::now();
             loop {
                 match pos_rx.recv().await {
                     Ok(tick) => {
@@ -3527,6 +3553,11 @@ impl qobject::PlayerBridge {
                             }
                             qobj.as_mut().set_progress(tick.progress);
                         });
+                        if last_persisted.elapsed() >= std::time::Duration::from_secs(5) {
+                            last_persisted = std::time::Instant::now();
+                            let state = ctrl_pos.export_persisted_state().await;
+                            save_persisted_playback_state(&state);
+                        }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -3536,17 +3567,30 @@ impl qobject::PlayerBridge {
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
             ctrl.set_locale(&sf, &lang).await;
+            if let Some(saved) = load_persisted_playback_state() {
+                ctrl.restore_persisted_state(saved).await;
+            }
             push_snapshot_to_qt(&qt_thread, ctrl.snapshot().await);
 
             let mut rx = ctrl.subscribe_snapshots();
             loop {
                 match rx.recv().await {
-                    Ok(snap) => push_snapshot_to_qt(&qt_thread, snap),
+                    Ok(snap) => {
+                        push_snapshot_to_qt(&qt_thread, snap);
+                        let state = ctrl.export_persisted_state().await;
+                        save_persisted_playback_state(&state);
+                    }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
             }
         });
+    }
+
+    pub fn save_playback_state(&self) {
+        let ctrl = Arc::clone(shared_controller());
+        let state = shared_runtime().block_on(async move { ctrl.export_persisted_state().await });
+        save_persisted_playback_state(&state);
     }
 
     pub fn play_tracks_json(

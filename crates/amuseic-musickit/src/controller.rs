@@ -61,6 +61,42 @@ pub struct PlaybackSnapshot {
     pub video_seek_ms: u64,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_volume() -> f32 {
+    0.8
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersistedPlaybackState {
+    #[serde(default)]
+    pub items: Vec<MediaItem>,
+    #[serde(default)]
+    pub unshuffled_items: Vec<MediaItem>,
+    #[serde(default)]
+    pub history: Vec<MediaItem>,
+    #[serde(default)]
+    pub current_index: Option<usize>,
+    #[serde(default)]
+    pub shuffle_mode: PlayerShuffleMode,
+    #[serde(default)]
+    pub repeat_mode: PlayerRepeatMode,
+    #[serde(default = "default_true")]
+    pub autoplay_enabled: bool,
+    #[serde(default)]
+    pub context_container_id: Option<String>,
+    #[serde(default = "default_volume")]
+    pub volume: f32,
+    #[serde(default)]
+    pub muted: bool,
+    #[serde(default = "default_volume")]
+    pub saved_volume: f32,
+    #[serde(default)]
+    pub position_ms: u64,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PositionTick {
     pub position_ms: u64,
@@ -93,6 +129,7 @@ struct ControllerInner {
     crossfade_config: CrossfadeConfig,
     prefetched_for_seq: Option<u64>,
     timed_metadata: Option<TimedMetadata>,
+    pending_resume_position_ms: Option<u64>,
 }
 
 pub struct MusicKitController {
@@ -152,6 +189,7 @@ impl MusicKitController {
             crossfade_config: CrossfadeConfig::default(),
             prefetched_for_seq: None,
             timed_metadata: None,
+            pending_resume_position_ms: None,
         }));
 
         let ctrl = Arc::new(Self {
@@ -661,6 +699,101 @@ impl MusicKitController {
         self.emit_snapshot().await;
     }
 
+    pub async fn export_persisted_state(&self) -> PersistedPlaybackState {
+        let g = self.inner.read().await;
+        let history_len = g.queue.history.len();
+        let history = if history_len > 100 {
+            g.queue.history[history_len - 100..].to_vec()
+        } else {
+            g.queue.history.clone()
+        };
+        PersistedPlaybackState {
+            items: g.queue.items.clone(),
+            unshuffled_items: g.queue.unshuffled_items.clone(),
+            history,
+            current_index: g.queue.current_index,
+            shuffle_mode: g.queue.shuffle_mode,
+            repeat_mode: g.queue.repeat_mode,
+            autoplay_enabled: g.queue.autoplay_enabled,
+            context_container_id: g.queue.context_container_id.clone(),
+            volume: g.volume,
+            muted: g.muted,
+            saved_volume: g.saved_volume,
+            position_ms: g.position_ms,
+        }
+    }
+
+    pub async fn restore_persisted_state(&self, state: PersistedPlaybackState) {
+        let volume = state.volume.clamp(0.0, 1.0);
+        let saved_volume = if state.saved_volume > 0.0 {
+            state.saved_volume.clamp(0.0, 1.0)
+        } else {
+            0.8
+        };
+        let effective_vol = if state.muted { 0.0 } else { volume };
+        let _ = self.backend.set_volume(effective_vol).await;
+
+        let valid_idx = state
+            .current_index
+            .filter(|&idx| idx < state.items.len());
+        let restored_meta = {
+            let mut g = self.inner.write().await;
+            g.volume = volume;
+            g.muted = state.muted;
+            g.saved_volume = saved_volume;
+            g.queue.shuffle_mode = state.shuffle_mode;
+            g.queue.repeat_mode = state.repeat_mode;
+            g.queue.autoplay_enabled = state.autoplay_enabled;
+            g.queue.context_container_id = state.context_container_id;
+            g.queue.items = state.items;
+            g.queue.unshuffled_items = if state.unshuffled_items.is_empty() {
+                g.queue.items.clone()
+            } else {
+                state.unshuffled_items
+            };
+            g.queue.history = state.history;
+            g.queue.current_index = valid_idx;
+
+            if let Some(cur) = g.queue.current_item().cloned() {
+                g.state = PlaybackStates::Stopped;
+                g.duration_ms = cur.duration_ms;
+                let pos = if cur.is_live {
+                    0
+                } else if cur.duration_ms > 0 {
+                    state.position_ms.min(cur.duration_ms.saturating_sub(1000))
+                } else {
+                    state.position_ms
+                };
+                g.position_ms = pos;
+                g.pending_resume_position_ms = (pos > 0 && !cur.is_live).then_some(pos);
+                let art_url = format_artwork_url(&cur.artwork_url, 600, 600, ArtworkFormat::Jpg);
+                Some((
+                    MediaMetadata {
+                        id: cur.id.clone(),
+                        title: cur.title.clone(),
+                        artist: cur.artist_name.clone(),
+                        album: cur.album_name.clone(),
+                        artwork_url: art_url,
+                        duration_ms: cur.duration_ms,
+                    },
+                    pos,
+                ))
+            } else {
+                g.state = PlaybackStates::None;
+                g.position_ms = 0;
+                g.duration_ms = 0;
+                g.pending_resume_position_ms = None;
+                None
+            }
+        };
+
+        if let Some((meta, pos)) = restored_meta {
+            self.media_controls.update_metadata(&meta);
+            self.media_controls.update_playback(false, true, pos);
+        }
+        self.emit_snapshot().await;
+    }
+
     pub async fn play_tracks(
         &self,
         tracks: Vec<TrackItem>,
@@ -689,10 +822,10 @@ impl MusicKitController {
         self.send_play_end_async(PlayActivityEndReasonType::ManuallySelectedDifferentItem)
             .await;
 
-        let shuffle_mode = if shuffled {
-            PlayerShuffleMode::On
+        let shuffle_override = if shuffled {
+            Some(PlayerShuffleMode::On)
         } else {
-            PlayerShuffleMode::Off
+            None
         };
         let station_seed_id = container_id
             .as_ref()
@@ -700,8 +833,9 @@ impl MusicKitController {
             .cloned();
         let queue_len = {
             let mut g = self.inner.write().await;
+            g.pending_resume_position_ms = None;
             g.queue
-                .replace_queue(items, start_index, Some(shuffle_mode), None, container_id);
+                .replace_queue(items, start_index, shuffle_override, None, container_id);
             if let Some(sid) = station_seed_id {
                 g.queue.continuous_station_id = Some(sid);
             }
@@ -964,9 +1098,10 @@ impl MusicKitController {
     async fn start_current_item(&self) -> Result<(), String> {
         let my_seq = self.play_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         let _ = self.backend.stop().await;
-        let (mut item, lang, cur_idx) = {
+        let (mut item, lang, cur_idx, resume_pos) = {
             let mut g = self.inner.write().await;
-            g.position_ms = 0;
+            let resume_pos = g.pending_resume_position_ms.take();
+            g.position_ms = resume_pos.unwrap_or(0);
             g.timed_metadata = None;
             g.state = PlaybackStates::Loading;
             g.status_notice.clear();
@@ -983,6 +1118,7 @@ impl MusicKitController {
                 g.queue.current_item().cloned(),
                 g.locale_lang.clone(),
                 g.queue.current_index,
+                resume_pos,
             )
         };
 
@@ -1243,6 +1379,22 @@ impl MusicKitController {
         }
 
         self.backend.play().await.map_err(|e| e.to_string())?;
+        let mut effective_pos = 0u64;
+        if let Some(resume_ms) = resume_pos {
+            if resume_ms > 0 && !media_item.is_live {
+                let target = if be_dur > 0 {
+                    resume_ms.min(be_dur.saturating_sub(1000))
+                } else {
+                    resume_ms
+                };
+                if target > 0 && self.backend.seek(target).await.is_ok() {
+                    effective_pos = target;
+                    let mut g = self.inner.write().await;
+                    g.position_ms = target;
+                    g.active_play_started_ms = Some(target);
+                }
+            }
+        }
         if self.sound_check_enabled.load(Ordering::Relaxed) && !media_item.id.is_empty() {
             let client = self.client.clone();
             let backend = Arc::clone(&self.backend);
@@ -1274,7 +1426,7 @@ impl MusicKitController {
             let mut g = self.inner.write().await;
             g.state = PlaybackStates::Playing;
         }
-        self.media_controls.update_playback(true, true, 0);
+        self.media_controls.update_playback(true, true, effective_pos);
         self.send_play_start_async().await;
         self.emit_snapshot().await;
         self.autoplay_notify.notify_one();
@@ -1487,6 +1639,7 @@ impl MusicKitController {
             .await;
         let outcome = {
             let mut g = self.inner.write().await;
+            g.pending_resume_position_ms = None;
             g.queue.next()
         };
         match outcome {
@@ -1513,6 +1666,7 @@ impl MusicKitController {
             .await;
         let prev_idx = {
             let mut g = self.inner.write().await;
+            g.pending_resume_position_ms = None;
             g.queue.previous()
         };
         if prev_idx.is_some() {
@@ -1523,7 +1677,7 @@ impl MusicKitController {
     }
 
     pub async fn seek_ms(&self, position_ms: u64) -> Result<(), String> {
-        let (clamped_ms, had_active, is_video) = {
+        let (clamped_ms, had_active, is_video, is_stopped) = {
             let g = self.inner.read().await;
             let d = g.duration_ms;
             let clamped = if d > 0 {
@@ -1531,13 +1685,18 @@ impl MusicKitController {
             } else {
                 position_ms
             };
-            (clamped, g.active_play_started_ms.is_some(), g.is_video)
+            (
+                clamped,
+                g.active_play_started_ms.is_some(),
+                g.is_video,
+                matches!(g.state, PlaybackStates::Stopped | PlaybackStates::None),
+            )
         };
         if had_active {
             self.send_play_end_async(PlayActivityEndReasonType::ScrubBegin)
                 .await;
         }
-        if !is_video {
+        if !is_video && !is_stopped {
             self.backend
                 .seek(clamped_ms)
                 .await
@@ -1546,6 +1705,9 @@ impl MusicKitController {
         let (dur, progress, is_playing) = {
             let mut g = self.inner.write().await;
             g.position_ms = clamped_ms;
+            if is_stopped {
+                g.pending_resume_position_ms = (clamped_ms > 0).then_some(clamped_ms);
+            }
             if g.is_video {
                 g.video_seek_seq = g.video_seek_seq.wrapping_add(1);
                 g.video_seek_ms = clamped_ms;
@@ -1680,6 +1842,7 @@ impl MusicKitController {
         let valid = {
             let mut g = self.inner.write().await;
             if index < g.queue.items.len() {
+                g.pending_resume_position_ms = None;
                 g.queue.record_current_in_history();
                 g.queue.current_index = Some(index);
                 true
