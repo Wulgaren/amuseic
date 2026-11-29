@@ -1,9 +1,17 @@
 #include "macos_window.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QIODevice>
+#include <QtCore/QMetaObject>
+#include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <algorithm>
+#include <cmath>
 
 #ifdef __APPLE__
 #import <Cocoa/Cocoa.h>
@@ -429,6 +437,158 @@ static void amuseic_apply_app_metadata() {
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
 }
 
+
+static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &scenePos) {
+    if (!item || !item->isVisible() || !item->isEnabled()) {
+        return false;
+    }
+    const QPointF local = item->mapFromScene(scenePos);
+    if (item->clip() && !item->contains(local)) {
+        return false;
+    }
+    const QList<QQuickItem *> children = item->childItems();
+    for (int i = children.size() - 1; i >= 0; --i) {
+        if (amuseic_item_can_scroll_left(children[i], scenePos)) {
+            return true;
+        }
+    }
+    if (item->contains(local)) {
+        const QVariant cw = item->property("contentWidth");
+        const QVariant cx = item->property("contentX");
+        if (cw.isValid() && cx.isValid()) {
+            const qreal contentW = cw.toReal();
+            const qreal contentX = cx.toReal();
+            if (contentW > item->width() + 2.0 && contentX > 1.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+class AmuseicSwipeBackFilter : public QObject {
+public:
+    explicit AmuseicSwipeBackFilter(QQuickWindow *win)
+        : QObject(win), m_window(win) {}
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        if (obj != m_window || ev->type() != QEvent::Wheel || !m_window) {
+            return false;
+        }
+        auto *we = static_cast<QWheelEvent *>(ev);
+        const Qt::ScrollPhase phase = we->phase();
+        if (phase == Qt::NoScrollPhase) {
+            return false;
+        }
+
+        if (phase == Qt::ScrollMomentum) {
+            if (m_absorbMomentum) {
+                we->accept();
+                return true;
+            }
+            return false;
+        }
+
+        if (phase == Qt::ScrollBegin) {
+            m_absorbMomentum = false;
+            m_accumX = 0.0;
+            m_accumY = 0.0;
+            m_swipeOffset = 0.0;
+            const bool enabled = m_window->property("amuseicSwipeBackEnabled").toBool();
+            const qreal minX = m_window->property("amuseicSwipeMinX").toReal();
+            if (!enabled || we->position().x() < minX) {
+                m_state = State::ScrollLocked;
+                return false;
+            }
+            if (amuseic_item_can_scroll_left(m_window->contentItem(), we->position())) {
+                m_state = State::ScrollLocked;
+                return false;
+            }
+            m_state = State::Pending;
+            return false;
+        }
+
+        if (phase == Qt::ScrollUpdate) {
+            if (m_state == State::ScrollLocked || m_state == State::Idle) {
+                return false;
+            }
+            const QPoint pd = we->pixelDelta();
+            const qreal dx = pd.x();
+            const qreal dy = pd.y();
+
+            if (m_state == State::Pending) {
+                m_accumX += dx;
+                m_accumY += dy;
+                const qreal ax = std::abs(m_accumX);
+                const qreal ay = std::abs(m_accumY);
+                if (ay >= 6.0 || m_accumX <= -6.0) {
+                    m_state = State::ScrollLocked;
+                    return false;
+                }
+                if (m_accumX >= 10.0 && ax > ay * 2.0) {
+                    m_state = State::SwipeLocked;
+                    m_swipeOffset = std::max<qreal>(0.0, m_accumX - 10.0);
+                    invokeQml(0, m_swipeOffset);
+                    we->accept();
+                    return true;
+                }
+                return false;
+            }
+
+            if (m_state == State::SwipeLocked) {
+                m_swipeOffset = std::max<qreal>(0.0, m_swipeOffset + dx);
+                invokeQml(1, m_swipeOffset);
+                we->accept();
+                return true;
+            }
+            return false;
+        }
+
+        if (phase == Qt::ScrollEnd) {
+            const bool wasSwipe = (m_state == State::SwipeLocked);
+            const qreal finalOffset = m_swipeOffset;
+            m_state = State::Idle;
+            m_accumX = 0.0;
+            m_accumY = 0.0;
+            m_swipeOffset = 0.0;
+            if (wasSwipe) {
+                m_absorbMomentum = true;
+                invokeQml(2, finalOffset);
+                we->accept();
+                return true;
+            }
+            m_absorbMomentum = false;
+            return false;
+        }
+
+        return false;
+    }
+
+private:
+    enum class State { Idle, Pending, SwipeLocked, ScrollLocked };
+
+    void invokeQml(int phase, qreal offset) {
+        if (!m_window) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            m_window,
+            "handleNativeSwipeBack",
+            Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant(phase)),
+            Q_ARG(QVariant, QVariant(offset))
+        );
+    }
+
+    QQuickWindow *m_window = nullptr;
+    State m_state = State::Idle;
+    bool m_absorbMomentum = false;
+    qreal m_accumX = 0.0;
+    qreal m_accumY = 0.0;
+    qreal m_swipeOffset = 0.0;
+};
+
 void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
 
@@ -472,6 +632,12 @@ void amuseic_configure_macos_windows() {
                 view.layer.masksToBounds = YES;
             }
             continue;
+        }
+        if (auto *qwin = qobject_cast<QQuickWindow *>(win)) {
+            if (!qwin->property("_amuseicSwipeFilterInstalled").toBool()) {
+                qwin->setProperty("_amuseicSwipeFilterInstalled", true);
+                qwin->installEventFilter(new AmuseicSwipeBackFilter(qwin));
+            }
         }
 
         nsWin.opaque = YES;

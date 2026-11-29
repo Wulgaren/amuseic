@@ -50,6 +50,11 @@ ApplicationWindow {
             Router.navigate(shelfPayload.see_all_route, pageFlickable.contentY)
             return
         }
+        if (root._pageSnapshots[Router.currentPath]) {
+            const snaps = Object.assign({}, root._pageSnapshots)
+            snaps["__see_all_parent__"] = snaps[Router.currentPath]
+            root._pageSnapshots = snaps
+        }
         root._savedSeeAllScrollY = pageFlickable.contentY
         root.activeSeeAllShelf = shelfPayload
         pageFlickable.contentY = 0
@@ -160,6 +165,23 @@ ApplicationWindow {
         }
     }
     onVisibleChanged: if (visible) bridge.configure_window()
+
+    readonly property bool amuseicSwipeBackEnabled: scrollViewportContainer.canSwipeBack()
+    readonly property real amuseicSwipeMinX: scrollViewportContainer.swipeContentLeft
+
+    function handleNativeSwipeBack(phase, offset) {
+        if (phase === 0) {
+            if (scrollViewportContainer.swipeAnimating) return
+            scrollViewportContainer.prepareSwipePreview()
+            scrollViewportContainer.swipeActive = true
+            scrollViewportContainer.swipeOffset = Math.max(0, Math.min(scrollViewportContainer.swipeContentWidth, offset))
+        } else if (phase === 1) {
+            if (!scrollViewportContainer.swipeActive || scrollViewportContainer.swipeAnimating) return
+            scrollViewportContainer.swipeOffset = Math.max(0, Math.min(scrollViewportContainer.swipeContentWidth, offset))
+        } else if (phase === 2) {
+            scrollViewportContainer.finishSwipeGesture()
+        }
+    }
 
     readonly property bool fullscreenCoversMain: fullscreenPlayer.isOpen
         && fullscreenPlayer.opacity >= 0.999
@@ -651,6 +673,15 @@ ApplicationWindow {
 
     PageModel {
         id: pageModel
+        onLoadingChanged: {
+            if (!loading) {
+                pageSnapshotTimer.restart()
+                pageArtworkSnapshotTimer.restart()
+            } else {
+                pageSnapshotTimer.stop()
+                pageArtworkSnapshotTimer.stop()
+            }
+        }
         onResolved_route: (route) => {
             if (route && route.length > 0) {
                 if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
@@ -962,11 +993,152 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
+            clip: true
             z: Theme.zDefault
+
+            property real swipeOffset: 0
+            property bool swipeActive: false
+            property bool swipeAnimating: false
+            property var swipePrevSnap: null
+            property string swipePrevTitle: ""
+
+            readonly property real swipeContentLeft: root.isMobileLayout ? 0 : root.sidebarWidth
+            readonly property real swipeContentWidth: Math.max(240, width - swipeContentLeft)
+            readonly property real swipeProgress: Math.max(0, Math.min(1, swipeOffset / Math.max(1, swipeContentWidth)))
+
+            function canSwipeBack() {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.newPlaylistModalOpen) {
+                    return false
+                }
+                return root.activeSeeAllShelf !== null || Router.canGoBack
+            }
+
+            function prepareSwipePreview() {
+                const key = root.activeSeeAllShelf !== null
+                    ? "__see_all_parent__"
+                    : (Router.backStack.length > 0 ? Router.backStack[Router.backStack.length - 1] : "")
+                swipePrevSnap = (key.length > 0 && root._pageSnapshots[key]) ? root._pageSnapshots[key] : null
+                swipePrevTitle = key === "__see_all_parent__" ? root.routeTitleFor(Router.currentPath) : root.routeTitleFor(key)
+            }
+
+            function finishSwipeGesture() {
+                if (!swipeActive && swipeOffset <= 0.5) {
+                    return
+                }
+                swipeActive = false
+                const threshold = Math.min(160, Math.max(96, swipeContentWidth * 0.16))
+                if (swipeOffset >= threshold && canSwipeBack()) {
+                    swipeAnimating = true
+                    swipeCommitAnim.to = swipeContentWidth
+                    swipeCommitAnim.restart()
+                } else {
+                    swipeAnimating = true
+                    swipeCancelAnim.restart()
+                }
+            }
+
+            NumberAnimation {
+                id: swipeCancelAnim
+                target: scrollViewportContainer
+                property: "swipeOffset"
+                to: 0
+                duration: Theme.reducedMotion ? 0 : 200
+                easing.type: Easing.OutCubic
+                onFinished: {
+                    scrollViewportContainer.swipeAnimating = false
+                    scrollViewportContainer.swipePrevSnap = null
+                }
+            }
+
+            NumberAnimation {
+                id: swipeCommitAnim
+                target: scrollViewportContainer
+                property: "swipeOffset"
+                duration: Theme.reducedMotion ? 0 : 180
+                easing.type: Easing.OutCubic
+                onFinished: {
+                    root._skipNextRouteAnim = true
+                    if (root.activeSeeAllShelf !== null) {
+                        root.closeSeeAllShelf()
+                    } else if (Router.canGoBack) {
+                        Router.goBack(pageFlickable.contentY)
+                    }
+                    scrollViewportContainer.swipeOffset = 0
+                    scrollViewportContainer.swipeAnimating = false
+                    scrollViewportContainer.swipePrevSnap = null
+                }
+            }
+
+            Item {
+                id: swipePrevLayer
+                visible: scrollViewportContainer.swipeOffset > 0.5
+                anchors.fill: parent
+                clip: true
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: Theme.pageBg
+                }
+
+                Image {
+                    visible: scrollViewportContainer.swipePrevSnap !== null
+                    x: -Math.round((1.0 - scrollViewportContainer.swipeProgress) * Math.min(96, scrollViewportContainer.swipeContentWidth * 0.14))
+                    y: 0
+                    width: parent.width
+                    height: parent.height
+                    source: scrollViewportContainer.swipePrevSnap ? scrollViewportContainer.swipePrevSnap.url : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: false
+                    cache: false
+                }
+
+                Text {
+                    visible: scrollViewportContainer.swipePrevSnap === null && scrollViewportContainer.swipePrevTitle.length > 0
+                    x: scrollViewportContainer.swipeContentLeft + 32
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: scrollViewportContainer.swipePrevTitle
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                    color: Theme.systemTertiary
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#000000"
+                    opacity: 0.24 * (1.0 - scrollViewportContainer.swipeProgress)
+                }
+            }
+
+            Rectangle {
+                visible: scrollViewportContainer.swipeOffset > 0.5
+                x: scrollViewportContainer.swipeContentLeft + scrollViewportContainer.swipeOffset - 24
+                y: 0
+                width: 24
+                height: parent.height
+                z: 2
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#00000000" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.28 * (1.0 - scrollViewportContainer.swipeProgress * 0.5)) }
+                }
+            }
+
+            Item {
+                id: scrollViewportSwipeHost
+                x: scrollViewportContainer.swipeOffset > 0.5 ? (scrollViewportContainer.swipeContentLeft + scrollViewportContainer.swipeOffset) : 0
+                y: 0
+                width: scrollViewportContainer.swipeOffset > 0.5 ? scrollViewportContainer.swipeContentWidth : scrollViewportContainer.width
+                height: scrollViewportContainer.height
+                clip: scrollViewportContainer.swipeOffset > 0.5
+                z: 1
 
         Rectangle {
             id: scrollViewport
-            anchors.fill: parent
+            x: scrollViewportContainer.swipeOffset > 0.5 ? -scrollViewportContainer.swipeContentLeft : 0
+            y: 0
+            width: scrollViewportContainer.width
+            height: scrollViewportContainer.height
             color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
 
             Item {
@@ -1342,6 +1514,11 @@ ApplicationWindow {
                 contentWidth: width
                 contentHeight: Math.max(pageContent.implicitHeight + 112, height)
                 clip: true
+                onContentYChanged: {
+                    if (!pageModel.loading && !scrollViewportContainer.swipeActive && !scrollViewportContainer.swipeAnimating && root.activeSeeAllShelf === null) {
+                        pageSnapshotTimer.restart()
+                    }
+                }
 
                 ScrollBar.vertical: ScrollBar {
                     id: mainVScrollBar
@@ -1400,6 +1577,12 @@ ApplicationWindow {
                     Connections {
                         target: Router
                         function onRouteChanged(newPath, restoredScrollY) {
+                            if (root._skipNextRouteAnim) {
+                                root._skipNextRouteAnim = false
+                                pageContent.opacity = 1.0
+                                pageContent.routeSlideOffset = 0
+                                return
+                            }
                             routeTransitionAnim.restart()
                         }
                     }
@@ -1873,6 +2056,7 @@ ApplicationWindow {
 
             }
         }
+            }
 
         RowLayout {
             visible: root.isMobileLayout && root.artistHeroFlush && (Router.canGoBack || Router.canGoForward)
@@ -2854,6 +3038,45 @@ ApplicationWindow {
         else if (actionId === "add_to_playlist" && id && extra && extra.id) {
             authBridge.add_to_playlist(extra.id, id, kind)
         }
+    }
+
+    property var _pageSnapshots: ({})
+    property var _pageSnapshotOrder: []
+    property bool _skipNextRouteAnim: false
+
+    Timer {
+        id: pageSnapshotTimer
+        interval: 320
+        repeat: false
+        onTriggered: root.capturePageSnapshot(Router.currentPath)
+    }
+
+    Timer {
+        id: pageArtworkSnapshotTimer
+        interval: 1000
+        repeat: false
+        onTriggered: root.capturePageSnapshot(Router.currentPath)
+    }
+
+    function capturePageSnapshot(pathKey) {
+        if (!pathKey || pathKey.length === 0 || pageModel.loading || root.fullscreenCoversMain || root.activeSeeAllShelf !== null) return
+        if (!scrollViewport || !scrollViewport.visible || scrollViewport.width <= 0 || scrollViewport.height <= 0) return
+        if (scrollViewportContainer.swipeActive || scrollViewportContainer.swipeAnimating || scrollViewportContainer.swipeOffset > 0.5) return
+        if (pageContent.opacity < 0.99) return
+        const targetPath = pathKey
+        scrollViewport.grabToImage(function(result) {
+            if (!result) return
+            const snaps = Object.assign({}, root._pageSnapshots)
+            snaps[targetPath] = result
+            const order = root._pageSnapshotOrder.filter(k => k !== targetPath)
+            order.push(targetPath)
+            while (order.length > 10) {
+                const oldest = order.shift()
+                delete snaps[oldest]
+            }
+            root._pageSnapshots = snaps
+            root._pageSnapshotOrder = order
+        }, Qt.size(Math.round(scrollViewport.width), Math.round(scrollViewport.height)))
     }
 
     function safeJsonArray(str) {

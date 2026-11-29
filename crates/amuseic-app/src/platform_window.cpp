@@ -1,11 +1,20 @@
 #include "macos_window.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QLibrary>
 #include <QtCore/QLocale>
+#include <QtCore/QMetaObject>
+#include <QtCore/QTimer>
+#include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QStyleHints>
+#include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <algorithm>
+#include <cmath>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -94,11 +103,215 @@ static void amuseic_apply_windows_dwm() {
 }
 #endif
 
+
+static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &scenePos) {
+    if (!item || !item->isVisible() || !item->isEnabled()) {
+        return false;
+    }
+    const QPointF local = item->mapFromScene(scenePos);
+    if (item->clip() && !item->contains(local)) {
+        return false;
+    }
+    const QList<QQuickItem *> children = item->childItems();
+    for (int i = children.size() - 1; i >= 0; --i) {
+        if (amuseic_item_can_scroll_left(children[i], scenePos)) {
+            return true;
+        }
+    }
+    if (item->contains(local)) {
+        const QVariant cw = item->property("contentWidth");
+        const QVariant cx = item->property("contentX");
+        if (cw.isValid() && cx.isValid()) {
+            const qreal contentW = cw.toReal();
+            const qreal contentX = cx.toReal();
+            if (contentW > item->width() + 2.0 && contentX > 1.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+class AmuseicPlatformSwipeBackFilter : public QObject {
+public:
+    explicit AmuseicPlatformSwipeBackFilter(QQuickWindow *win)
+        : QObject(win), m_window(win) {
+        m_idleTimer.setSingleShot(true);
+        m_idleTimer.setInterval(140);
+        QObject::connect(&m_idleTimer, &QTimer::timeout, this, [this]() {
+            finishGesture();
+        });
+        m_cooldownTimer.setSingleShot(true);
+        m_cooldownTimer.setInterval(360);
+        QObject::connect(&m_cooldownTimer, &QTimer::timeout, this, [this]() {
+            m_inCooldown = false;
+        });
+    }
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        if (obj != m_window || ev->type() != QEvent::Wheel || !m_window) {
+            return false;
+        }
+        auto *we = static_cast<QWheelEvent *>(ev);
+        const Qt::ScrollPhase phase = we->phase();
+
+        if (phase == Qt::ScrollMomentum) {
+            if (m_inCooldown) {
+                we->accept();
+                return true;
+            }
+            return false;
+        }
+
+        if (m_inCooldown) {
+            if (phase == Qt::ScrollBegin) {
+                m_inCooldown = false;
+                m_cooldownTimer.stop();
+            } else {
+                we->accept();
+                return true;
+            }
+        }
+
+        const QPoint pd = we->pixelDelta();
+        const QPoint ad = we->angleDelta();
+        const qreal dx = !pd.isNull() ? static_cast<qreal>(pd.x()) : (static_cast<qreal>(ad.x()) * 0.5);
+        const qreal dy = !pd.isNull() ? static_cast<qreal>(pd.y()) : (static_cast<qreal>(ad.y()) * 0.5);
+
+        if (phase == Qt::ScrollBegin || (phase == Qt::NoScrollPhase && m_state == State::Idle)) {
+            m_accumX = 0.0;
+            m_accumY = 0.0;
+            m_swipeOffset = 0.0;
+            const bool enabled = m_window->property("amuseicSwipeBackEnabled").toBool();
+            const qreal minX = m_window->property("amuseicSwipeMinX").toReal();
+            if (!enabled || we->position().x() < minX || amuseic_item_can_scroll_left(m_window->contentItem(), we->position())) {
+                m_state = State::ScrollLocked;
+                if (phase == Qt::NoScrollPhase) {
+                    m_idleTimer.start();
+                }
+                return false;
+            }
+            m_state = State::Pending;
+            if (phase == Qt::ScrollBegin) {
+                return false;
+            }
+        }
+
+        if (phase == Qt::ScrollEnd) {
+            m_idleTimer.stop();
+            const bool wasSwipe = (m_state == State::SwipeLocked);
+            finishGesture();
+            if (wasSwipe) {
+                we->accept();
+                return true;
+            }
+            return false;
+        }
+
+        if (phase == Qt::NoScrollPhase) {
+            m_idleTimer.start();
+        }
+
+        if (m_state == State::ScrollLocked || m_state == State::Idle) {
+            return false;
+        }
+
+        if (m_state == State::Pending) {
+            m_accumX += dx;
+            m_accumY += dy;
+            const qreal ax = std::abs(m_accumX);
+            const qreal ay = std::abs(m_accumY);
+            if (ay >= 6.0 || m_accumX <= -6.0) {
+                m_state = State::ScrollLocked;
+                return false;
+            }
+            if (m_accumX >= 14.0 && ax > ay * 2.0) {
+                m_state = State::SwipeLocked;
+                m_swipeOffset = std::max<qreal>(0.0, m_accumX - 14.0);
+                invokeQml(0, m_swipeOffset);
+                we->accept();
+                return true;
+            }
+            return false;
+        }
+
+        if (m_state == State::SwipeLocked) {
+            m_swipeOffset = std::max<qreal>(0.0, m_swipeOffset + dx);
+            invokeQml(1, m_swipeOffset);
+            we->accept();
+            return true;
+        }
+
+        return false;
+    }
+
+private:
+    enum class State { Idle, Pending, SwipeLocked, ScrollLocked };
+
+    void finishGesture() {
+        const bool wasSwipe = (m_state == State::SwipeLocked);
+        const qreal finalOffset = m_swipeOffset;
+        m_state = State::Idle;
+        m_accumX = 0.0;
+        m_accumY = 0.0;
+        m_swipeOffset = 0.0;
+        if (wasSwipe) {
+            m_inCooldown = true;
+            m_cooldownTimer.start();
+            invokeQml(2, finalOffset);
+        }
+    }
+
+    void invokeQml(int phase, qreal offset) {
+        if (!m_window) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            m_window,
+            "handleNativeSwipeBack",
+            Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant(phase)),
+            Q_ARG(QVariant, QVariant(offset))
+        );
+    }
+
+    QQuickWindow *m_window = nullptr;
+    QTimer m_idleTimer;
+    QTimer m_cooldownTimer;
+    State m_state = State::Idle;
+    bool m_inCooldown = false;
+    qreal m_accumX = 0.0;
+    qreal m_accumY = 0.0;
+    qreal m_swipeOffset = 0.0;
+};
+
+static void amuseic_install_platform_swipe_filter() {
+    for (QWindow *win : QGuiApplication::topLevelWindows()) {
+        auto *qwin = qobject_cast<QQuickWindow *>(win);
+        if (!qwin) {
+            continue;
+        }
+        const bool isAudioMiniPlayer = (qwin->title() == QStringLiteral("AMuseic MiniPlayer") || qwin->title() == QStringLiteral("Amuseic MiniPlayer"));
+        const bool isFloatingFrameless = !isAudioMiniPlayer
+            && (qwin->flags() & Qt::WindowStaysOnTopHint)
+            && (qwin->flags() & Qt::FramelessWindowHint);
+        if (isAudioMiniPlayer || isFloatingFrameless) {
+            continue;
+        }
+        if (!qwin->property("_amuseicSwipeFilterInstalled").toBool()) {
+            qwin->setProperty("_amuseicSwipeFilterInstalled", true);
+            qwin->installEventFilter(new AmuseicPlatformSwipeBackFilter(qwin));
+        }
+    }
+}
+
 void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
 #ifdef _WIN32
     amuseic_apply_windows_dwm();
 #endif
+    amuseic_install_platform_swipe_filter();
 }
 
 void amuseic_update_macos_menu_state(

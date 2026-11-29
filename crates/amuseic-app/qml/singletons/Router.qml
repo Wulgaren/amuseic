@@ -11,6 +11,7 @@ QtObject {
     readonly property bool canGoBack: backStack.length > 0
     readonly property bool canGoForward: forwardStack.length > 0
 
+    signal beforeNavigate(string fromPath)
     signal routeChanged(string newPath, real restoredScrollY)
     signal sameRouteClicked(string path)
 
@@ -28,6 +29,7 @@ QtObject {
             sameRouteClicked(resolved)
             return
         }
+        beforeNavigate(currentPath)
         const mem = Object.assign({}, scrollMemory)
         mem[currentPath] = currentScrollY || 0
         scrollMemory = mem
