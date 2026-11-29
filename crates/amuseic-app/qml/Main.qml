@@ -675,6 +675,9 @@ ApplicationWindow {
         id: pageModel
         onLoadingChanged: {
             if (!loading) {
+                if (scrollViewportContainer.swipeHoldingReveal) {
+                    Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
+                }
                 pageSnapshotTimer.restart()
                 pageArtworkSnapshotTimer.restart()
             } else {
@@ -999,6 +1002,7 @@ ApplicationWindow {
             property real swipeOffset: 0
             property bool swipeActive: false
             property bool swipeAnimating: false
+            property bool swipeHoldingReveal: false
             property var swipePrevSnap: null
             property string swipePrevTitle: ""
 
@@ -1019,6 +1023,22 @@ ApplicationWindow {
                     : (Router.backStack.length > 0 ? Router.backStack[Router.backStack.length - 1] : "")
                 swipePrevSnap = (key.length > 0 && root._pageSnapshots[key]) ? root._pageSnapshots[key] : null
                 swipePrevTitle = key === "__see_all_parent__" ? root.routeTitleFor(Router.currentPath) : root.routeTitleFor(key)
+            }
+
+            function releaseSwipeReveal() {
+                swipeHoldSafetyTimer.stop()
+                if (!swipeHoldingReveal) return
+                swipeHoldingReveal = false
+                swipeOffset = 0
+                swipeAnimating = false
+                swipePrevSnap = null
+            }
+
+            Timer {
+                id: swipeHoldSafetyTimer
+                interval: 2500
+                repeat: false
+                onTriggered: scrollViewportContainer.releaseSwipeReveal()
             }
 
             function finishSwipeGesture() {
@@ -1058,14 +1078,20 @@ ApplicationWindow {
                 easing.type: Easing.OutCubic
                 onFinished: {
                     root._skipNextRouteAnim = true
+                    scrollViewportContainer.swipeHoldingReveal = true
                     if (root.activeSeeAllShelf !== null) {
                         root.closeSeeAllShelf()
+                        Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
                     } else if (Router.canGoBack) {
                         Router.goBack(pageFlickable.contentY)
+                        if (!pageModel.loading) {
+                            Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
+                        } else {
+                            swipeHoldSafetyTimer.restart()
+                        }
+                    } else {
+                        scrollViewportContainer.releaseSwipeReveal()
                     }
-                    scrollViewportContainer.swipeOffset = 0
-                    scrollViewportContainer.swipeAnimating = false
-                    scrollViewportContainer.swipePrevSnap = null
                 }
             }
 

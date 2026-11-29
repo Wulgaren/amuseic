@@ -2264,19 +2264,89 @@ impl Default for PageModelRust {
     }
 }
 
+#[derive(Clone)]
+struct CachedRouteEntry {
+    stored_at: std::time::Instant,
+    data: PageData,
+    shelves_json: String,
+    tracks_json: String,
+}
+
+fn route_page_cache() -> &'static StdRwLock<HashMap<String, CachedRouteEntry>> {
+    static CACHE: OnceLock<StdRwLock<HashMap<String, CachedRouteEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| StdRwLock::new(HashMap::new()))
+}
+
+fn invalidate_route_page_cache() {
+    if let Ok(mut m) = route_page_cache().write() {
+        m.clear();
+    }
+}
+
+fn apply_page_data_to_qt(
+    mut qobj: Pin<&mut qobject::PageModel>,
+    data: &PageData,
+    shelves: &str,
+    tracks: &str,
+) {
+    qobj.as_mut().set_title(QString::from(&data.title));
+    qobj.as_mut().set_subtitle(QString::from(&data.subtitle));
+    qobj.as_mut().set_artist_id(QString::from(&data.artist_id));
+    qobj.as_mut().set_artwork_url(QString::from(&data.artwork_url));
+    qobj.as_mut().set_hero_artwork_url(QString::from(&data.hero_artwork_url));
+    qobj.as_mut().set_logo_artwork_url(QString::from(&data.logo_artwork_url));
+    qobj.as_mut().set_video_url(QString::from(&data.video_url));
+    qobj.as_mut().set_video_url_mobile(QString::from(&data.video_url_mobile));
+    qobj.as_mut().set_bg_color(QString::from(&data.bg_color));
+    qobj.as_mut().set_key_color(QString::from(&data.key_color));
+    qobj.as_mut().set_is_dark_ambient(data.is_dark_ambient);
+    qobj.as_mut().set_editorial_notes(QString::from(&data.editorial_notes));
+    qobj.as_mut().set_genre(QString::from(&data.genre));
+    qobj.as_mut().set_release_date(QString::from(&data.release_date));
+    qobj.as_mut().set_copyright(QString::from(&data.copyright));
+    qobj.as_mut().set_resource_id(QString::from(&data.resource_id));
+    qobj.as_mut().set_resource_kind(QString::from(&data.resource_kind));
+    qobj.as_mut().set_catalog_id(QString::from(&data.catalog_id));
+    qobj.as_mut().set_share_url(QString::from(&data.share_url));
+    qobj.as_mut().set_in_library(data.in_library);
+    qobj.as_mut().set_is_favorited(data.is_favorited);
+    qobj.as_mut().set_shelves_json(QString::from(shelves));
+    qobj.as_mut().set_tracks_json(QString::from(tracks));
+}
+
 impl qobject::PageModel {
     pub fn load_route(mut self: Pin<&mut Self>, path: &QString) {
-        let route = Route::parse(&path.to_string());
+        let path_str = path.to_string();
+        let route = Route::parse(&path_str);
         let next_id = self.active_request_id.wrapping_add(1);
         let next_sug_id = self.active_suggestion_id.wrapping_add(1);
         self.as_mut().rust_mut().active_request_id = next_id;
         self.as_mut().rust_mut().active_suggestion_id = next_sug_id;
-        self.as_mut().set_loading(true);
         self.as_mut().set_error_message(QString::default());
         self.as_mut().set_suggestions_json(QString::from("[]"));
         self.as_mut()
             .set_route_kind(QString::from(route_kind_name(&route)));
 
+        let (sf_now, lang_now) = current_locale();
+        let is_mock_now = *mock_auth_state().read().unwrap();
+        let cache_key = format!("{path_str}|{sf_now}|{lang_now}|{is_mock_now}");
+        let cached = route_page_cache().read().ok().and_then(|m| {
+            m.get(&cache_key)
+                .filter(|e| e.stored_at.elapsed() < std::time::Duration::from_secs(180))
+                .cloned()
+        });
+        if let Some(entry) = cached {
+            apply_page_data_to_qt(
+                self.as_mut(),
+                &entry.data,
+                &entry.shelves_json,
+                &entry.tracks_json,
+            );
+            self.as_mut().set_loading(false);
+            return;
+        }
+
+        self.as_mut().set_loading(true);
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
 
@@ -2285,6 +2355,7 @@ impl qobject::PageModel {
             let (sf, lang) = current_locale();
             let is_mock = *mock_auth_state().read().unwrap();
             let has_user = client.has_user_token().await;
+            let store_key = format!("{path_str}|{sf}|{lang}|{is_mock}");
 
             let res: Result<PageData, String> = match route {
                 Route::Home => {
@@ -2565,6 +2636,26 @@ impl qobject::PageModel {
             let prepared = res.map(|data| {
                 let shelves = serde_json::to_string(&data.shelves).unwrap_or_else(|_| "[]".into());
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
+                if let Ok(mut cache) = route_page_cache().write() {
+                    if cache.len() >= 24 && !cache.contains_key(&store_key) {
+                        if let Some(oldest_k) = cache
+                            .iter()
+                            .min_by_key(|(_, v)| v.stored_at)
+                            .map(|(k, _)| k.clone())
+                        {
+                            cache.remove(&oldest_k);
+                        }
+                    }
+                    cache.insert(
+                        store_key,
+                        CachedRouteEntry {
+                            stored_at: std::time::Instant::now(),
+                            data: data.clone(),
+                            shelves_json: shelves.clone(),
+                            tracks_json: tracks.clone(),
+                        },
+                    );
+                }
                 (data, shelves, tracks)
             });
 
@@ -2575,38 +2666,7 @@ impl qobject::PageModel {
                 qobj.as_mut().set_loading(false);
                 match prepared {
                     Ok((data, shelves, tracks)) => {
-                        qobj.as_mut().set_title(QString::from(&data.title));
-                        qobj.as_mut().set_subtitle(QString::from(&data.subtitle));
-                        qobj.as_mut().set_artist_id(QString::from(&data.artist_id));
-                        qobj.as_mut()
-                            .set_artwork_url(QString::from(&data.artwork_url));
-                        qobj.as_mut()
-                            .set_hero_artwork_url(QString::from(&data.hero_artwork_url));
-                        qobj.as_mut()
-                            .set_logo_artwork_url(QString::from(&data.logo_artwork_url));
-                        qobj.as_mut().set_video_url(QString::from(&data.video_url));
-                        qobj.as_mut()
-                            .set_video_url_mobile(QString::from(&data.video_url_mobile));
-                        qobj.as_mut().set_bg_color(QString::from(&data.bg_color));
-                        qobj.as_mut().set_key_color(QString::from(&data.key_color));
-                        qobj.as_mut().set_is_dark_ambient(data.is_dark_ambient);
-                        qobj.as_mut()
-                            .set_editorial_notes(QString::from(&data.editorial_notes));
-                        qobj.as_mut().set_genre(QString::from(&data.genre));
-                        qobj.as_mut()
-                            .set_release_date(QString::from(&data.release_date));
-                        qobj.as_mut().set_copyright(QString::from(&data.copyright));
-                        qobj.as_mut()
-                            .set_resource_id(QString::from(&data.resource_id));
-                        qobj.as_mut()
-                            .set_resource_kind(QString::from(&data.resource_kind));
-                        qobj.as_mut()
-                            .set_catalog_id(QString::from(&data.catalog_id));
-                        qobj.as_mut().set_share_url(QString::from(&data.share_url));
-                        qobj.as_mut().set_in_library(data.in_library);
-                        qobj.as_mut().set_is_favorited(data.is_favorited);
-                        qobj.as_mut().set_shelves_json(QString::from(&shelves));
-                        qobj.as_mut().set_tracks_json(QString::from(&tracks));
+                        apply_page_data_to_qt(qobj.as_mut(), &data, &shelves, &tracks);
                     }
                     Err(err) => {
                         log_error("page", &err);
@@ -2624,10 +2684,12 @@ impl qobject::PageModel {
     }
 
     pub fn set_header_favorited(mut self: Pin<&mut Self>, favorited: bool) {
+        invalidate_route_page_cache();
         self.as_mut().set_is_favorited(favorited);
     }
 
     pub fn set_header_in_library(mut self: Pin<&mut Self>, in_lib: bool) {
+        invalidate_route_page_cache();
         self.as_mut().set_in_library(in_lib);
     }
 
