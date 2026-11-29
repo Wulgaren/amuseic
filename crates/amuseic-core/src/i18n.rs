@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn loads_all_en_gb_keys() {
         let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 1244);
+        assert_eq!(cat.len(), 1246);
         assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
         assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
         assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
@@ -423,7 +423,7 @@ mod tests {
 
         let en_gb_raw: HashMap<String, LocaleEntry> =
             serde_json::from_str(EN_GB_JSON).expect("en-GB.json must parse");
-        assert_eq!(en_gb_raw.len(), 1244);
+        assert_eq!(en_gb_raw.len(), 1246);
 
         let mut en_gb_info: HashMap<String, (String, String)> = HashMap::new();
         for (key, entry) in en_gb_raw {

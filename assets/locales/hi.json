@@ -2707,6 +2707,14 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "dolby atmos"
   },
+  "Amuseic.Settings.Audio.DolbyPassthrough": {
+    "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
+    "value": "Dolby पासथ्रू (HDMI)"
+  },
+  "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
+    "value": "Dolby Atmos / E-AC-3 को HDMI के ज़रिए बिना बदले अपने रिसीवर तक भेजें। वॉल्यूम और EQ बायपास हो जाते हैं; सिस्टम वॉल्यूम को 100% पर सेट करें।"
+  },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
     "value": "समर्थित ट्रैक उपलब्ध होने पर बहुआयामी ध्वनि के साथ स्थानिक ऑडियो (E-AC-3)।"
