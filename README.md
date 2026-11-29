@@ -13,7 +13,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 >
 > **Terms of Service warning:** Using AMuseic may violate Apple's Terms of Service, including the Apple Media Services Terms and Conditions. Your Apple account could be restricted or suspended. You use it at your own risk, and the maintainers accept no responsibility for any consequences.
 >
-> **Limitation:** Lossless playback is unavailable due to DRM restriction (well only 10s at beginning). The quality selectors exist in the UI but only AAC works.
+> **Limitation:** Lossless playback is unavailable due to DRM restriction (well only play lossless 10s at beginning). The quality selectors exist in the UI but only AAC & Spatial Audio works.
 
 ## Features
 
