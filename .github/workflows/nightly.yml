@@ -184,9 +184,9 @@ jobs:
           done
           # Fixed asset names so latest-nightly download links never change.
           mkdir -p nightly-assets
-          cp "${macos_zips[0]}" nightly-assets/Amuseic-macos-arm64.zip
-          cp "${linux_tarballs[0]}" nightly-assets/Amuseic-linux-x86_64.tar.gz
-          cp "${windows_zips[0]}" nightly-assets/Amuseic-windows-x64.zip
+          cp "${macos_zips[0]}" nightly-assets/AMuseic-macos-arm64.zip
+          cp "${linux_tarballs[0]}" nightly-assets/AMuseic-linux-x86_64.tar.gz
+          cp "${windows_zips[0]}" nightly-assets/AMuseic-windows-x64.zip
 
       - name: Publish nightly prerelease
         shell: bash
@@ -202,9 +202,9 @@ jobs:
             done < "$RUNNER_TEMP/old-nightly-assets.txt"
           else
             gh release create nightly --target "$GITHUB_SHA" \
-              --title "Amuseic Nightly" --draft --prerelease --latest=false
+              --title "AMuseic Nightly" --draft --prerelease --latest=false
           fi
           gh release upload nightly nightly-assets/* --clobber
           gh release edit nightly --target "$GITHUB_SHA" \
-            --title "Amuseic Nightly" --notes-file artifacts/notes/nightly-notes.md \
+            --title "AMuseic Nightly" --notes-file artifacts/notes/nightly-notes.md \
             --draft=false --prerelease --latest=false

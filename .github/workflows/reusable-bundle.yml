@@ -46,7 +46,7 @@ jobs:
         if: inputs.platform == 'macos-arm64'
         run: |
           bash scripts/bundle-macos.sh release
-          ditto -c -k --sequesterRsrc --keepParent target/Amuseic.app target/Amuseic-macos-arm64.zip
+          ditto -c -k --sequesterRsrc --keepParent target/AMuseic.app target/AMuseic-macos-arm64.zip
 
       - name: Bundle Linux archive
         if: inputs.platform == 'linux-x86_64'
@@ -57,14 +57,14 @@ jobs:
         shell: pwsh
         run: |
           .\scripts\bundle-windows.ps1 -Profile release
-          Move-Item -Force target\Amuseic-windows.zip target\Amuseic-windows-x64.zip
+          Move-Item -Force target\AMuseic-windows.zip target\AMuseic-windows-x64.zip
 
       - name: Upload macOS artifact
         if: inputs.platform == 'macos-arm64'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/Amuseic-macos-arm64.zip
+          path: target/AMuseic-macos-arm64.zip
           if-no-files-found: error
 
       - name: Upload Linux artifact
@@ -72,7 +72,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/Amuseic-linux-*.tar.gz
+          path: target/AMuseic-linux-*.tar.gz
           if-no-files-found: error
 
       - name: Upload Windows artifact
@@ -80,5 +80,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/Amuseic-windows-x64.zip
+          path: target/AMuseic-windows-x64.zip
           if-no-files-found: error
