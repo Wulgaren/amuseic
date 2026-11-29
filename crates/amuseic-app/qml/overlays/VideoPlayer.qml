@@ -440,11 +440,16 @@ Window {
         color: "#000000"
         clip: true
 
+        MediaDevices {
+            id: mediaDevices
+        }
+
         MediaPlayer {
             id: videoMedia
             source: root.activeVideo ? (playerBridge.video_url || "") : ""
             autoPlay: true
             audioOutput: AudioOutput {
+                device: mediaDevices.defaultAudioOutput
                 volume: playerBridge ? (playerBridge.is_muted ? 0.0 : playerBridge.volume) : 0.8
             }
             videoOutput: videoOutput
