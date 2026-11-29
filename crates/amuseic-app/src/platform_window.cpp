@@ -157,6 +157,12 @@ protected:
         const Qt::ScrollPhase phase = we->phase();
 
         if (phase == Qt::ScrollMomentum) {
+            if (m_state == State::SwipeLocked) {
+                m_idleTimer.stop();
+                finishGesture();
+                we->accept();
+                return true;
+            }
             if (m_inCooldown) {
                 we->accept();
                 return true;

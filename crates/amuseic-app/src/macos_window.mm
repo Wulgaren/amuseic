@@ -483,6 +483,17 @@ protected:
         }
 
         if (phase == Qt::ScrollMomentum) {
+            if (m_state == State::SwipeLocked) {
+                const qreal finalOffset = m_swipeOffset;
+                m_state = State::Idle;
+                m_accumX = 0.0;
+                m_accumY = 0.0;
+                m_swipeOffset = 0.0;
+                m_absorbMomentum = true;
+                invokeQml(2, finalOffset);
+                we->accept();
+                return true;
+            }
             if (m_absorbMomentum) {
                 we->accept();
                 return true;

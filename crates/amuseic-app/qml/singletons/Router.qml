@@ -11,29 +11,34 @@ QtObject {
     readonly property bool canGoBack: backStack.length > 0
     readonly property bool canGoForward: forwardStack.length > 0
 
-    signal beforeNavigate(string fromPath)
+    signal stackPushed(string newPath)
+    signal stackPopped(string targetPath)
+    signal stackForwarded(string targetPath)
+    signal stackReset(string newPath)
     signal routeChanged(string newPath, real restoredScrollY)
     signal sameRouteClicked(string path)
-    signal historyReset()
 
     function replaceInitial(rawPath) {
         const resolved = bridge ? bridge.resolve_route(rawPath) : rawPath
         backStack = []
         forwardStack = []
         currentPath = resolved
+        stackReset(resolved)
         routeChanged(resolved, 0)
     }
 
     function switchRoot(rawPath) {
         const resolved = bridge ? bridge.resolve_route(rawPath) : rawPath
+        const hadHistory = backStack.length > 0 || forwardStack.length > 0
         backStack = []
         forwardStack = []
-        historyReset()
         if (resolved === currentPath) {
+            if (hadHistory) stackReset(resolved)
             sameRouteClicked(resolved)
             return
         }
         currentPath = resolved
+        stackReset(resolved)
         routeChanged(resolved, 0)
     }
 
@@ -43,7 +48,6 @@ QtObject {
             sameRouteClicked(resolved)
             return
         }
-        beforeNavigate(currentPath)
         const mem = Object.assign({}, scrollMemory)
         mem[currentPath] = currentScrollY || 0
         scrollMemory = mem
@@ -53,6 +57,7 @@ QtObject {
         backStack = b
         forwardStack = []
         currentPath = resolved
+        stackPushed(resolved)
         routeChanged(resolved, mem[resolved] || 0)
     }
 
@@ -71,6 +76,7 @@ QtObject {
         forwardStack = f
 
         currentPath = prev
+        stackPopped(prev)
         routeChanged(prev, mem[prev] || 0)
     }
 
@@ -89,6 +95,7 @@ QtObject {
         backStack = b
 
         currentPath = next
+        stackForwarded(next)
         routeChanged(next, mem[next] || 0)
     }
 }

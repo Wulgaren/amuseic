@@ -30,8 +30,12 @@ ApplicationWindow {
     bottomPadding: 0
     leftPadding: 0
     rightPadding: 0
-    readonly property string effectiveBgHex: (Theme.ambientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
-    readonly property bool effectiveDarkAmbient: Theme.ambientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
+    readonly property var activeEntry: scrollViewportContainer.activeEntry
+    readonly property var pageModel: activeEntry ? activeEntry.model : fallbackPageModel
+    readonly property var pageFlickable: activeEntry ? activeEntry.flickable : fallbackFlickable
+    readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
+    readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
+    readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
     property var activeSeeAllShelf: null
     property real _savedSeeAllScrollY: 0
     property bool artistBioOpen: false
@@ -39,8 +43,8 @@ ApplicationWindow {
     property var newPlaylistItem: ({})
     property string artistBioTitle: ""
     property string artistBioNotes: ""
-    property string artistBioArtwork: "" 
-    readonly property bool artistHeroFlush: !root.isMobileLayout && root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0 && pageModel.route_kind === "artist"
+    property string artistBioArtwork: ""
+    readonly property bool artistHeroFlush: activeEntry ? activeEntry.artistHeroFlush : false
     readonly property int artistHeroHeight: Math.min(580, Math.max(360, Math.round((width - sidebarWidth - dockedRightInset) / 2.0)))
     color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
 
@@ -49,11 +53,6 @@ ApplicationWindow {
         if (shelfPayload.see_all_route && shelfPayload.see_all_route.length > 0) {
             Router.navigate(shelfPayload.see_all_route, pageFlickable.contentY)
             return
-        }
-        if (root._pageSnapshots[Router.currentPath]) {
-            const snaps = Object.assign({}, root._pageSnapshots)
-            snaps["__see_all_parent__"] = snaps[Router.currentPath]
-            root._pageSnapshots = snaps
         }
         root._savedSeeAllScrollY = pageFlickable.contentY
         root.activeSeeAllShelf = shelfPayload
@@ -197,9 +196,9 @@ ApplicationWindow {
     }
     property bool mobileDrawerOpen: false
 
-    readonly property var parsedShelves: safeJsonArray(pageModel.shelves_json)
-    readonly property var parsedTracks: safeJsonArray(pageModel.tracks_json)
-    readonly property var parsedSuggestions: safeJsonArray(pageModel.suggestions_json)
+    readonly property var parsedShelves: activeEntry ? activeEntry.parsedShelves : []
+    readonly property var parsedTracks: activeEntry ? activeEntry.parsedTracks : []
+    readonly property var parsedSuggestions: activeEntry ? activeEntry.parsedSuggestions : []
     readonly property var parsedPins: safeJsonArray(authBridge.pins_json)
     readonly property var parsedPlaylists: safeJsonArray(authBridge.playlists_json)
 
@@ -335,7 +334,7 @@ ApplicationWindow {
             if (!Router.currentPath.startsWith("/search")) {
                 Router.navigate("/search", pageFlickable.contentY)
             }
-            Qt.callLater(searchPage.focusInput)
+            Qt.callLater(() => { if (root.searchPage) root.searchPage.focusInput() })
         } else if (actionId === "toggle_favorite") {
             if (!authBridge.is_authenticated) {
                 authModal.open()
@@ -612,7 +611,7 @@ ApplicationWindow {
             if (!Router.currentPath.startsWith("/search")) {
                 Router.navigate("/search", pageFlickable.contentY)
             }
-            Qt.callLater(searchPage.focusInput)
+            Qt.callLater(() => { if (root.searchPage) root.searchPage.focusInput() })
         }
     }
     Shortcut {
@@ -663,45 +662,12 @@ ApplicationWindow {
     }
 
     PageModel {
-        id: pageModel
-        onLoadingChanged: {
-            if (!loading) {
-                if (scrollViewportContainer.swipeHoldingReveal) {
-                    Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
-                }
-                pageSnapshotTimer.restart()
-                pageArtworkSnapshotTimer.restart()
-            } else {
-                pageSnapshotTimer.stop()
-                pageArtworkSnapshotTimer.stop()
-            }
-        }
-        onResolved_route: (route) => {
-            if (route && route.length > 0) {
-                if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
-                Router.navigate(route, pageFlickable.contentY)
-            }
-        }
-        Component.onCompleted: {
-            const args = Qt.application.arguments
-            if (args.indexOf("--fullscreen") !== -1) {
-                Qt.callLater(() => fullscreenPlayer.open("lyrics"))
-            }
-            if (args.length > 1 && args[1].startsWith("/")) {
-                Qt.callLater(function() {
-                    if (Router.currentPath === args[1]) {
-                        pageModel.load_route(Router.currentPath)
-                    } else {
-                        Router.replaceInitial(args[1])
-                    }
-                })
-            } else if (authBridge.is_authenticated && !root._initialHomeRedirected && Router.currentPath === "/new" && Router.backStack.length === 0) {
-                root._initialHomeRedirected = true
-                Router.replaceInitial("/home")
-            } else {
-                pageModel.load_route(Router.currentPath)
-            }
-        }
+        id: fallbackPageModel
+    }
+
+    Flickable {
+        id: fallbackFlickable
+        visible: false
     }
 
     Timer {
@@ -859,30 +825,29 @@ ApplicationWindow {
 
     Connections {
         target: Router
-        function onHistoryReset() {
-            root._pageSnapshots = ({})
-            root._pageSnapshotOrder = []
-            pageModel.clear_route_cache()
-        }
-        function onRouteChanged(newPath, restoredScrollY) {
+        function onStackReset(newPath) {
             root.activeSeeAllShelf = null
             suggestionTimer.stop()
-            pageModel.clear_suggestions()
             scrollTopAnim.stop()
-            pageFlickable.contentY = restoredScrollY
-            pageModel.load_route(newPath)
-            if (newPath.startsWith("/search?term=")) {
-                const raw = newPath.slice(13)
-                const ampIdx = raw.indexOf("&")
-                const termPart = ampIdx >= 0 ? raw.slice(0, ampIdx) : raw
-                let decoded = termPart.replace(/\+/g, " ")
-                try { decoded = decodeURIComponent(decoded) } catch (e) {}
-                searchPage.setQuery(decoded)
-                searchPage.setScope(newPath.indexOf("scope=library") !== -1 ? "library" : "apple_music")
-            } else if (newPath === "/search") {
-                searchPage.setQuery("")
-                Qt.callLater(searchPage.focusInput)
-            }
+            scrollViewportContainer.resetStack(newPath)
+        }
+        function onStackPushed(newPath) {
+            root.activeSeeAllShelf = null
+            suggestionTimer.stop()
+            scrollTopAnim.stop()
+            scrollViewportContainer.pushRoute(newPath)
+        }
+        function onStackPopped(targetPath) {
+            root.activeSeeAllShelf = null
+            suggestionTimer.stop()
+            scrollTopAnim.stop()
+            scrollViewportContainer.popRoute(targetPath)
+        }
+        function onStackForwarded(targetPath) {
+            root.activeSeeAllShelf = null
+            suggestionTimer.stop()
+            scrollTopAnim.stop()
+            scrollViewportContainer.forwardRoute(targetPath)
         }
         function onSameRouteClicked(path) {
             scrollTopAnim.to = 0
@@ -956,7 +921,7 @@ ApplicationWindow {
             canGoBack: Router.canGoBack
             canGoForward: Router.canGoForward
             hasLeftTrafficLights: root.isMacChrome
-            backdropSource: scrollViewport
+            backdropSource: scrollViewportContainer
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
             onGoForwardRequested: Router.goForward(pageFlickable.contentY)
             onSearchEdited: (term) => {
@@ -995,46 +960,133 @@ ApplicationWindow {
             clip: true
             z: Theme.zDefault
 
+            property var _backEntries: []
+            property var _forwardEntries: []
+            property var activeEntry: null
+            property var peekEntry: null
+
             property real swipeOffset: 0
             property bool swipeActive: false
             property bool swipeAnimating: false
-            property bool swipeHoldingReveal: false
-            property var swipePrevSnap: null
-            property string swipePrevTitle: ""
 
             readonly property real swipeContentLeft: root.isMobileLayout ? 0 : root.sidebarWidth
             readonly property real swipeContentWidth: Math.max(240, width - swipeContentLeft)
             readonly property real swipeProgress: Math.max(0, Math.min(1, swipeOffset / Math.max(1, swipeContentWidth)))
+            readonly property real swipeThreshold: Math.min(160, Math.max(96, swipeContentWidth * 0.16))
+
+            function _clearEntries(list) {
+                for (let i = 0; i < list.length; i++) {
+                    if (list[i]) list[i].destroy()
+                }
+            }
+
+            function _createEntry(path) {
+                const obj = pageStackEntryComp.createObject(scrollViewportContainer, {
+                    routePath: path,
+                    isActive: true,
+                    isPeeking: false
+                })
+                if (obj) obj.initForPath(path)
+                return obj
+            }
+
+            function resetStack(path) {
+                swipeCancelAnim.stop()
+                swipeCommitAnim.stop()
+                swipeActive = false
+                swipeAnimating = false
+                swipeOffset = 0
+                peekEntry = null
+                _clearEntries(_backEntries)
+                _clearEntries(_forwardEntries)
+                const entry = _createEntry(path)
+                _backEntries = entry ? [entry] : []
+                _forwardEntries = []
+                activeEntry = entry
+            }
+
+            function pushRoute(path) {
+                _clearEntries(_forwardEntries)
+                _forwardEntries = []
+                const b = _backEntries.slice()
+                if (b.length > 0 && b[b.length - 1]) {
+                    b[b.length - 1].isActive = false
+                    b[b.length - 1].isPeeking = false
+                }
+                const entry = _createEntry(path)
+                if (entry) {
+                    b.push(entry)
+                    while (b.length > 12) {
+                        const oldest = b.shift()
+                        if (oldest) oldest.destroy()
+                    }
+                    entry.playEnterAnim()
+                }
+                _backEntries = b
+                activeEntry = entry
+            }
+
+            function popRoute(targetPath) {
+                const b = _backEntries.slice()
+                if (b.length <= 1) {
+                    resetStack(targetPath)
+                    return
+                }
+                const popped = b.pop()
+                if (popped) {
+                    popped.isActive = false
+                    popped.isPeeking = false
+                }
+                const f = _forwardEntries.slice()
+                if (popped) f.push(popped)
+                const prev = b[b.length - 1]
+                if (prev) {
+                    prev.isPeeking = false
+                    prev.isActive = true
+                }
+                _backEntries = b
+                _forwardEntries = f
+                peekEntry = null
+                activeEntry = prev || null
+            }
+
+            function forwardRoute(targetPath) {
+                const f = _forwardEntries.slice()
+                if (f.length === 0) {
+                    pushRoute(targetPath)
+                    return
+                }
+                const next = f.pop()
+                const b = _backEntries.slice()
+                if (b.length > 0 && b[b.length - 1]) {
+                    b[b.length - 1].isActive = false
+                    b[b.length - 1].isPeeking = false
+                }
+                if (next) {
+                    next.isPeeking = false
+                    next.isActive = true
+                    b.push(next)
+                }
+                _backEntries = b
+                _forwardEntries = f
+                activeEntry = next || null
+            }
 
             function canSwipeBack() {
                 if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.newPlaylistModalOpen) {
                     return false
                 }
-                return root.activeSeeAllShelf !== null || Router.canGoBack
+                return root.activeSeeAllShelf !== null || (Router.canGoBack && _backEntries.length >= 2)
             }
 
             function prepareSwipePreview() {
-                const key = root.activeSeeAllShelf !== null
-                    ? "__see_all_parent__"
-                    : (Router.backStack.length > 0 ? Router.backStack[Router.backStack.length - 1] : "")
-                swipePrevSnap = (key.length > 0 && root._pageSnapshots[key]) ? root._pageSnapshots[key] : null
-                swipePrevTitle = key === "__see_all_parent__" ? root.routeTitleFor(Router.currentPath) : root.routeTitleFor(key)
-            }
-
-            function releaseSwipeReveal() {
-                swipeHoldSafetyTimer.stop()
-                if (!swipeHoldingReveal) return
-                swipeHoldingReveal = false
-                swipeOffset = 0
-                swipeAnimating = false
-                swipePrevSnap = null
-            }
-
-            Timer {
-                id: swipeHoldSafetyTimer
-                interval: 2500
-                repeat: false
-                onTriggered: scrollViewportContainer.releaseSwipeReveal()
+                if (root.activeSeeAllShelf !== null) {
+                    peekEntry = null
+                    return
+                }
+                const prev = _backEntries.length >= 2 ? _backEntries[_backEntries.length - 2] : null
+                peekEntry = prev
+                if (prev) prev.isPeeking = true
             }
 
             function finishSwipeGesture() {
@@ -1042,8 +1094,7 @@ ApplicationWindow {
                     return
                 }
                 swipeActive = false
-                const threshold = Math.min(160, Math.max(96, swipeContentWidth * 0.16))
-                if (swipeOffset >= threshold && canSwipeBack()) {
+                if (swipeOffset >= swipeThreshold && canSwipeBack()) {
                     swipeAnimating = true
                     swipeCommitAnim.to = swipeContentWidth
                     swipeCommitAnim.restart()
@@ -1061,8 +1112,11 @@ ApplicationWindow {
                 duration: Theme.reducedMotion ? 0 : 200
                 easing.type: Easing.OutCubic
                 onFinished: {
+                    if (scrollViewportContainer.peekEntry) {
+                        scrollViewportContainer.peekEntry.isPeeking = false
+                        scrollViewportContainer.peekEntry = null
+                    }
                     scrollViewportContainer.swipeAnimating = false
-                    scrollViewportContainer.swipePrevSnap = null
                 }
             }
 
@@ -1073,62 +1127,14 @@ ApplicationWindow {
                 duration: Theme.reducedMotion ? 0 : 180
                 easing.type: Easing.OutCubic
                 onFinished: {
-                    root._skipNextRouteAnim = true
-                    scrollViewportContainer.swipeHoldingReveal = true
                     if (root.activeSeeAllShelf !== null) {
                         root.closeSeeAllShelf()
-                        Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
                     } else if (Router.canGoBack) {
                         Router.goBack(pageFlickable.contentY)
-                        if (!pageModel.loading) {
-                            Qt.callLater(scrollViewportContainer.releaseSwipeReveal)
-                        } else {
-                            swipeHoldSafetyTimer.restart()
-                        }
-                    } else {
-                        scrollViewportContainer.releaseSwipeReveal()
                     }
-                }
-            }
-
-            Item {
-                id: swipePrevLayer
-                visible: scrollViewportContainer.swipeOffset > 0.5
-                anchors.fill: parent
-                clip: true
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: Theme.pageBg
-                }
-
-                Image {
-                    visible: scrollViewportContainer.swipePrevSnap !== null
-                    x: -Math.round((1.0 - scrollViewportContainer.swipeProgress) * Math.min(96, scrollViewportContainer.swipeContentWidth * 0.14))
-                    y: 0
-                    width: parent.width
-                    height: parent.height
-                    source: scrollViewportContainer.swipePrevSnap ? scrollViewportContainer.swipePrevSnap.url : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: false
-                    cache: false
-                }
-
-                Text {
-                    visible: scrollViewportContainer.swipePrevSnap === null && scrollViewportContainer.swipePrevTitle.length > 0
-                    x: scrollViewportContainer.swipeContentLeft + 32
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: scrollViewportContainer.swipePrevTitle
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 22
-                    font.weight: Font.DemiBold
-                    color: Theme.systemTertiary
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: "#000000"
-                    opacity: 0.24 * (1.0 - scrollViewportContainer.swipeProgress)
+                    scrollViewportContainer.swipeOffset = 0
+                    scrollViewportContainer.swipeAnimating = false
+                    scrollViewportContainer.peekEntry = null
                 }
             }
 
@@ -1138,7 +1144,7 @@ ApplicationWindow {
                 y: 0
                 width: 24
                 height: parent.height
-                z: 2
+                z: 10
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0.0; color: "#00000000" }
@@ -1146,33 +1152,84 @@ ApplicationWindow {
                 }
             }
 
-            Item {
-                id: scrollViewportSwipeHost
-                x: scrollViewportContainer.swipeOffset > 0.5 ? (scrollViewportContainer.swipeContentLeft + scrollViewportContainer.swipeOffset) : 0
-                y: 0
-                width: scrollViewportContainer.swipeOffset > 0.5 ? scrollViewportContainer.swipeContentWidth : scrollViewportContainer.width
-                height: scrollViewportContainer.height
-                clip: scrollViewportContainer.swipeOffset > 0.5
-                z: 1
+            Component {
+                id: pageStackEntryComp
 
-        Rectangle {
-            id: scrollViewport
-            x: scrollViewportContainer.swipeOffset > 0.5 ? -scrollViewportContainer.swipeContentLeft : 0
-            y: 0
-            width: scrollViewportContainer.width
-            height: scrollViewportContainer.height
-            color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
+                Item {
+                    id: entryHost
+                    property string routePath: ""
+                    property bool isActive: false
+                    property bool isPeeking: false
+                    readonly property alias model: pageModel
+                    readonly property alias flickable: pageFlickable
+                    readonly property alias searchPageItem: searchPage
+                    readonly property var parsedShelves: root.safeJsonArray(pageModel.shelves_json)
+                    readonly property var parsedTracks: root.safeJsonArray(pageModel.tracks_json)
+                    readonly property var parsedSuggestions: root.safeJsonArray(pageModel.suggestions_json)
+                    readonly property string effectiveBgHex: (Theme.ambientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
+                    readonly property bool effectiveDarkAmbient: Theme.ambientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
+                    readonly property bool artistHeroFlush: !root.isMobileLayout && root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0 && pageModel.route_kind === "artist"
+
+                    visible: isActive || isPeeking
+                    enabled: isActive && !scrollViewportContainer.swipeActive && !scrollViewportContainer.swipeAnimating
+                    z: isActive ? 2 : (isPeeking ? 0 : -1)
+                    x: (isActive && scrollViewportContainer.swipeOffset > 0.5)
+                        ? (scrollViewportContainer.swipeContentLeft + scrollViewportContainer.swipeOffset)
+                        : (isPeeking ? -Math.round((1.0 - scrollViewportContainer.swipeProgress) * Math.min(84, scrollViewportContainer.swipeContentWidth * 0.12)) : 0)
+                    y: 0
+                    width: (isActive && scrollViewportContainer.swipeOffset > 0.5) ? scrollViewportContainer.swipeContentWidth : scrollViewportContainer.width
+                    height: scrollViewportContainer.height
+                    clip: (isActive && scrollViewportContainer.swipeOffset > 0.5) || isPeeking
+
+                    function initForPath(path) {
+                        routePath = path
+                        pageModel.load_route(path)
+                        if (path.startsWith("/search?term=")) {
+                            const raw = path.slice(13)
+                            const ampIdx = raw.indexOf("&")
+                            const termPart = ampIdx >= 0 ? raw.slice(0, ampIdx) : raw
+                            let decoded = termPart.replace(/\+/g, " ")
+                            try { decoded = decodeURIComponent(decoded) } catch (e) {}
+                            searchPage.setQuery(decoded)
+                            searchPage.setScope(path.indexOf("scope=library") !== -1 ? "library" : "apple_music")
+                        } else if (path === "/search") {
+                            searchPage.setQuery("")
+                            Qt.callLater(() => { if (searchPage) searchPage.focusInput() })
+                        }
+                    }
+
+                    function playEnterAnim() {
+                        routeTransitionAnim.restart()
+                    }
+
+                    PageModel {
+                        id: pageModel
+                        onResolved_route: (route) => {
+                            if (route && route.length > 0) {
+                                if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
+                                Router.navigate(route, pageFlickable.contentY)
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        id: entryViewport
+                        x: (entryHost.isActive && scrollViewportContainer.swipeOffset > 0.5) ? -scrollViewportContainer.swipeContentLeft : 0
+                        y: 0
+                        width: scrollViewportContainer.width
+                        height: scrollViewportContainer.height
+                        color: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveBgHex : Theme.pageBg
 
             Item {
                 id: artistViewportBackdrop
-                visible: root.artistHeroFlush
+                visible: entryHost.artistHeroFlush
                 anchors.fill: parent
                 clip: true
 
                 readonly property bool hasVisual: pageModel.hero_artwork_url.length > 0 || pageModel.video_url.length > 0
-                readonly property color pageBaseColor: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
+                readonly property color pageBaseColor: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveBgHex : Theme.pageBg
                 readonly property int heroH: root.artistHeroHeight
-                readonly property real scrollP: root.artistHeroFlush
+                readonly property real scrollP: entryHost.artistHeroFlush
                     ? Math.min(1.0, Math.max(0.0, pageFlickable.contentY / Math.max(1.0, heroH)))
                     : 0.0
                 readonly property real scrollBlur: scrollP <= 0.08 ? 0.0 : Math.min(1.0, (scrollP - 0.08) / 0.55)
@@ -1220,9 +1277,9 @@ ApplicationWindow {
                                 verticalAlign: 0.0
                                 videoCover: true
                                 paused: artistViewportBackdrop.artworkOpacity <= 0.20
-                                sourceUrl: (root.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.hero_artwork_url : ""
-                                videoUrl: (root.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url : ""
-                                videoUrlMobile: (root.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url_mobile : ""
+                                sourceUrl: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.hero_artwork_url : ""
+                                videoUrl: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url : ""
+                                videoUrlMobile: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url_mobile : ""
                             }
 
                             Item {
@@ -1482,7 +1539,7 @@ ApplicationWindow {
                     width: parent.width
                     height: 620
                     visible: false
-                    source: (root.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
+                    source: (entryHost.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
                     sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
@@ -1495,7 +1552,7 @@ ApplicationWindow {
                     width: parent.width
                     height: 620
                     clip: true
-                    opacity: (root.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
+                    opacity: (entryHost.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
 
                     MultiEffect {
                         id: artistNoHeroBlurPass
@@ -1536,11 +1593,7 @@ ApplicationWindow {
                 contentWidth: width
                 contentHeight: Math.max(pageContent.implicitHeight + 112, height)
                 clip: true
-                onContentYChanged: {
-                    if (!pageModel.loading && !scrollViewportContainer.swipeActive && !scrollViewportContainer.swipeAnimating && root.activeSeeAllShelf === null) {
-                        pageSnapshotTimer.restart()
-                    }
-                }
+
 
                 ScrollBar.vertical: ScrollBar {
                     id: mainVScrollBar
@@ -1548,7 +1601,7 @@ ApplicationWindow {
                     topPadding: 6
                     bottomPadding: 88
                     rightPadding: root.dockedRightInset + 3
-                    readonly property bool sbDark: (root.pageAmbientBg && root.pageAmbientBg.length > 0) ? root.pageAmbientIsDark : Theme.isDark
+                    readonly property bool sbDark: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveDarkAmbient : Theme.isDark
                     hoverEnabled: true
                     padding: 2
                     background: Item {}
@@ -1596,26 +1649,15 @@ ApplicationWindow {
                         }
                     }
 
-                    Connections {
-                        target: Router
-                        function onRouteChanged(newPath, restoredScrollY) {
-                            if (root._skipNextRouteAnim) {
-                                root._skipNextRouteAnim = false
-                                pageContent.opacity = 1.0
-                                pageContent.routeSlideOffset = 0
-                                return
-                            }
-                            routeTransitionAnim.restart()
-                        }
-                    }
+
 
                     Item {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.artistHeroFlush ? 0 : (pageModel.route_kind === "search" ? (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 36 : 0) : 44)
+                        Layout.preferredHeight: entryHost.artistHeroFlush ? 0 : (pageModel.route_kind === "search" ? (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 36 : 0) : 44)
                         Layout.leftMargin: Theme.bodyGutterFor(root.width)
                         Layout.rightMargin: Theme.bodyGutterFor(root.width)
-                        Layout.topMargin: root.artistHeroFlush ? 0 : (root.isMobileLayout ? 12 : 16)
-                        visible: !root.artistHeroFlush && Layout.preferredHeight > 0
+                        Layout.topMargin: entryHost.artistHeroFlush ? 0 : (root.isMobileLayout ? 12 : 16)
+                        visible: !entryHost.artistHeroFlush && Layout.preferredHeight > 0
 
                         RowLayout {
                             anchors.fill: parent
@@ -1680,7 +1722,7 @@ ApplicationWindow {
                             Text {
                                 Layout.fillWidth: true
                                 visible: pageModel.route_kind !== "album" && pageModel.route_kind !== "playlist" && pageModel.route_kind !== "artist" && pageModel.route_kind !== "search" && pageModel.route_kind !== "music-video"
-                                text: pageModel.title.length > 0 ? pageModel.title : routeTitleFor(Router.currentPath)
+                                text: pageModel.title.length > 0 ? pageModel.title : routeTitleFor(entryHost.routePath)
                                 font.family: Typography.fontFamily
                                 font.pixelSize: Typography.largeTitleSize
                                 font.weight: Font.Bold
@@ -1744,13 +1786,14 @@ ApplicationWindow {
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: pageModel.load_route(Router.currentPath)
+                                    onClicked: pageModel.load_route(entryHost.routePath)
                                 }
                             }
                         }
                     }
 
                     HomePage {
+                        id: homePage
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && pageModel.route_kind === "home"
@@ -1758,8 +1801,8 @@ ApplicationWindow {
                         subtitle: pageModel.subtitle
                         editorialNotes: pageModel.editorial_notes
                         heroArtworkUrl: pageModel.hero_artwork_url
-                        shelves: visible ? root.parsedShelves : []
-                        tracks: visible ? root.parsedTracks : []
+                        shelves: entryHost.parsedShelves
+                        tracks: entryHost.parsedTracks
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
@@ -1772,11 +1815,12 @@ ApplicationWindow {
                     }
 
                     CatalogPage {
+                        id: catalogPage
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && (pageModel.route_kind === "new" || pageModel.route_kind === "radio")
-                        shelves: visible ? root.parsedShelves : []
-                        tracks: visible ? root.parsedTracks : []
+                        shelves: entryHost.parsedShelves
+                        tracks: entryHost.parsedTracks
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
@@ -1794,10 +1838,10 @@ ApplicationWindow {
                                  && pageModel.route_kind === "search"
                         loading: pageModel.loading
                         isAuthenticated: authBridge.is_authenticated
-                        hasActiveQuery: Router.currentPath.startsWith("/search?term=")
-                        shelves: (visible && !pageModel.loading) ? root.parsedShelves : []
-                        tracks: (visible && !pageModel.loading) ? root.parsedTracks : []
-                        suggestions: visible ? root.parsedSuggestions : []
+                        hasActiveQuery: entryHost.routePath.startsWith("/search?term=")
+                        shelves: entryHost.parsedShelves
+                        tracks: entryHost.parsedTracks
+                        suggestions: visible ? entryHost.parsedSuggestions : []
                         gutter: Theme.bodyGutterFor(root.width)
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSuggestionClicked: (term) => {
@@ -1827,7 +1871,7 @@ ApplicationWindow {
                         onSearchCleared: {
                             suggestionTimer.stop()
                             pageModel.clear_suggestions()
-                            if (Router.currentPath !== "/search") {
+                            if (entryHost.routePath !== "/search") {
                                 Router.navigate("/search", 0)
                             }
                         }
@@ -1837,7 +1881,7 @@ ApplicationWindow {
                             if (term.length > 0) {
                                 const suffix = scope === "library" ? "&scope=library" : ""
                                 Router.navigate("/search?term=" + encodeURIComponent(term) + suffix, pageFlickable.contentY)
-                            } else if (Router.currentPath !== "/search") {
+                            } else if (entryHost.routePath !== "/search") {
                                 Router.navigate("/search", 0)
                             }
                         }
@@ -1852,7 +1896,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && (pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits")
-                        externalHeroBackdrop: root.artistHeroFlush
+                        externalHeroBackdrop: entryHost.artistHeroFlush
                         heroHeight: root.artistHeroHeight
                         routeKind: pageModel.route_kind
                         title: pageModel.title
@@ -1863,9 +1907,9 @@ ApplicationWindow {
                         logoArtworkUrl: pageModel.logo_artwork_url
                         videoUrl: pageModel.video_url
                         videoUrlMobile: pageModel.video_url_mobile
-                        bgColor: root.effectiveBgHex
+                        bgColor: entryHost.effectiveBgHex
                         keyColor: pageModel.key_color
-                        isDarkAmbient: root.effectiveDarkAmbient
+                        isDarkAmbient: entryHost.effectiveDarkAmbient
                         editorialNotes: pageModel.editorial_notes
                         genre: pageModel.genre
                         releaseDate: pageModel.release_date
@@ -1876,8 +1920,8 @@ ApplicationWindow {
                         shareUrl: pageModel.share_url
                         inLibrary: pageModel.in_library
                         isFavorited: pageModel.is_favorited
-                        shelves: visible ? root.parsedShelves : []
-                        tracks: visible ? root.parsedTracks : []
+                        shelves: entryHost.parsedShelves
+                        tracks: entryHost.parsedTracks
                         activeTrackId: playerBridge.track_id
                         highlightedTrackId: root.highlightedTrackId
                         isPlaying: playerBridge.is_playing
@@ -1888,7 +1932,7 @@ ApplicationWindow {
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                         onPlayRequested: (payload, shuffled) => {
-                            if (payload && payload.id && payload.id === pageModel.resource_id && root.parsedTracks.length > 0) {
+                            if (payload && payload.id && payload.id === pageModel.resource_id && entryHost.parsedTracks.length > 0) {
                                 playerBridge.play_tracks_json(pageModel.tracks_json, 0, shuffled, pageModel.resource_id)
                             } else {
                                 playerBridge.play_payload_json(JSON.stringify(payload), shuffled)
@@ -1917,15 +1961,16 @@ ApplicationWindow {
                     }
 
                     LibraryPage {
+                        id: libraryPage
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && pageModel.route_kind === "library"
                         isAuthenticated: authBridge.is_authenticated
-                        currentPath: Router.currentPath
+                        currentPath: entryHost.routePath
                         title: pageModel.title
                         subtitle: pageModel.subtitle
-                        shelves: visible ? root.parsedShelves : []
-                        tracks: visible ? root.parsedTracks : []
+                        shelves: entryHost.parsedShelves
+                        tracks: entryHost.parsedTracks
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
@@ -1953,7 +1998,7 @@ ApplicationWindow {
                         readonly property var shelfItems: (root.activeSeeAllShelf && root.activeSeeAllShelf.items) ? root.activeSeeAllShelf.items : []
                         readonly property var shelfTracks: (root.activeSeeAllShelf && root.activeSeeAllShelf.tracks) ? root.activeSeeAllShelf.tracks : []
                         readonly property bool isWideGrid: shelfItems.length > 0 && ((root.activeSeeAllShelf.kind || "") === "wide" || (shelfItems[0].aspect_ratio || "") === "wide")
-                        readonly property color seeAllFg: root.effectiveBgHex.length > 0 ? (root.effectiveDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
+                        readonly property color seeAllFg: entryHost.effectiveBgHex.length > 0 ? (entryHost.effectiveDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -2033,8 +2078,8 @@ ApplicationWindow {
                                         required property var modelData
                                         itemData: modelData
                                         cardWidth: seeAllFlow.cardW
-                                        hasAmbientBg: root.effectiveBgHex.length > 0
-                                        isDarkAmbient: root.effectiveDarkAmbient
+                                        hasAmbientBg: entryHost.effectiveBgHex.length > 0
+                                        isDarkAmbient: entryHost.effectiveDarkAmbient
                                         onActivated: (path) => {
                                             root.activeSeeAllShelf = null
                                             Router.navigate(path, root._savedSeeAllScrollY)
@@ -2061,8 +2106,8 @@ ApplicationWindow {
                                     rowIndex: index
                                     showNumber: true
                                     showArtwork: true
-                                    hasAmbientBg: root.effectiveBgHex.length > 0
-                                    isDarkAmbient: root.effectiveDarkAmbient
+                                    hasAmbientBg: entryHost.effectiveBgHex.length > 0
+                                    isDarkAmbient: entryHost.effectiveDarkAmbient
                                     activeTrackId: playerBridge.track_id
                                     isPlaying: playerBridge.is_playing
                                     onPlayRequested: (td, idx) => playerBridge.play_tracks_json(JSON.stringify(seeAllCol.shelfTracks), idx, false, pageModel.resource_id)
@@ -2077,7 +2122,32 @@ ApplicationWindow {
                 }
 
             }
-        }
+
+                    }
+
+                    Rectangle {
+                        visible: entryHost.isPeeking
+                        anchors.fill: parent
+                        color: "#000000"
+                        opacity: 0.24 * (1.0 - scrollViewportContainer.swipeProgress)
+                        z: 50
+                    }
+                }
+            }
+
+            Component.onCompleted: {
+                const args = Qt.application.arguments
+                if (args.indexOf("--fullscreen") !== -1) {
+                    Qt.callLater(() => fullscreenPlayer.open("lyrics"))
+                }
+                if (args.length > 1 && args[1].startsWith("/")) {
+                    Qt.callLater(() => Router.replaceInitial(args[1]))
+                } else if (authBridge.is_authenticated && !root._initialHomeRedirected && Router.currentPath === "/new" && Router.backStack.length === 0) {
+                    root._initialHomeRedirected = true
+                    Router.replaceInitial("/home")
+                } else {
+                    resetStack(Router.currentPath)
+                }
             }
 
         RowLayout {
@@ -2336,7 +2406,7 @@ ApplicationWindow {
             playerBridge: playerBridge
             lyricsAvailable: lyricsBridge.has_lyrics
             darkAmbient: root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient
-            backdropSource: scrollViewport
+            backdropSource: scrollViewportContainer
             anchors.bottom: parent.bottom
             anchors.bottomMargin: root.isMobileLayout ? 8 : 20
             anchors.left: root.isMobileLayout ? parent.left : sidebar.right
@@ -2386,7 +2456,7 @@ ApplicationWindow {
             docked: root.dockedSidePanel
             topWindowInset: root.topWindowControlsHeight
             playerBridge: playerBridge
-            backdropSource: scrollViewport
+            backdropSource: scrollViewportContainer
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(340, parent.width - 24)
@@ -2427,7 +2497,7 @@ ApplicationWindow {
             docked: root.dockedSidePanel
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
-            backdropSource: scrollViewport
+            backdropSource: scrollViewportContainer
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(390, parent.width - 24)
@@ -2525,7 +2595,7 @@ ApplicationWindow {
 
         SettingsModal {
             id: settingsModal
-            backdropSource: scrollViewport
+            backdropSource: scrollViewportContainer
             currentStorefront: authBridge.storefront
             currentLanguage: authBridge.language
             isAuthenticated: authBridge.is_authenticated
@@ -3057,45 +3127,6 @@ ApplicationWindow {
         else if (actionId === "add_to_playlist" && id && extra && extra.id) {
             authBridge.add_to_playlist(extra.id, id, kind)
         }
-    }
-
-    property var _pageSnapshots: ({})
-    property var _pageSnapshotOrder: []
-    property bool _skipNextRouteAnim: false
-
-    Timer {
-        id: pageSnapshotTimer
-        interval: 320
-        repeat: false
-        onTriggered: root.capturePageSnapshot(Router.currentPath)
-    }
-
-    Timer {
-        id: pageArtworkSnapshotTimer
-        interval: 1000
-        repeat: false
-        onTriggered: root.capturePageSnapshot(Router.currentPath)
-    }
-
-    function capturePageSnapshot(pathKey) {
-        if (!pathKey || pathKey.length === 0 || pageModel.loading || root.fullscreenCoversMain || root.activeSeeAllShelf !== null) return
-        if (!scrollViewport || !scrollViewport.visible || scrollViewport.width <= 0 || scrollViewport.height <= 0) return
-        if (scrollViewportContainer.swipeActive || scrollViewportContainer.swipeAnimating || scrollViewportContainer.swipeOffset > 0.5) return
-        if (pageContent.opacity < 0.99) return
-        const targetPath = pathKey
-        scrollViewport.grabToImage(function(result) {
-            if (!result) return
-            const snaps = Object.assign({}, root._pageSnapshots)
-            snaps[targetPath] = result
-            const order = root._pageSnapshotOrder.filter(k => k !== targetPath)
-            order.push(targetPath)
-            while (order.length > 10) {
-                const oldest = order.shift()
-                delete snaps[oldest]
-            }
-            root._pageSnapshots = snaps
-            root._pageSnapshotOrder = order
-        }, Qt.size(Math.round(scrollViewport.width), Math.round(scrollViewport.height)))
     }
 
     function safeJsonArray(str) {

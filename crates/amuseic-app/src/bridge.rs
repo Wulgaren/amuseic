@@ -274,9 +274,6 @@ pub mod qobject {
         fn clear_suggestions(self: Pin<&mut PageModel>);
 
         #[qinvokable]
-        fn clear_route_cache(self: &PageModel);
-
-        #[qinvokable]
         fn set_header_favorited(self: Pin<&mut PageModel>, favorited: bool);
 
         #[qinvokable]
@@ -2267,25 +2264,6 @@ impl Default for PageModelRust {
     }
 }
 
-#[derive(Clone)]
-struct CachedRouteEntry {
-    stored_at: std::time::Instant,
-    data: PageData,
-    shelves_json: String,
-    tracks_json: String,
-}
-
-fn route_page_cache() -> &'static StdRwLock<HashMap<String, CachedRouteEntry>> {
-    static CACHE: OnceLock<StdRwLock<HashMap<String, CachedRouteEntry>>> = OnceLock::new();
-    CACHE.get_or_init(|| StdRwLock::new(HashMap::new()))
-}
-
-fn invalidate_route_page_cache() {
-    if let Ok(mut m) = route_page_cache().write() {
-        m.clear();
-    }
-}
-
 fn apply_page_data_to_qt(
     mut qobj: Pin<&mut qobject::PageModel>,
     data: &PageData,
@@ -2330,25 +2308,6 @@ impl qobject::PageModel {
         self.as_mut()
             .set_route_kind(QString::from(route_kind_name(&route)));
 
-        let (sf_now, lang_now) = current_locale();
-        let is_mock_now = *mock_auth_state().read().unwrap();
-        let cache_key = format!("{path_str}|{sf_now}|{lang_now}|{is_mock_now}");
-        let cached = route_page_cache().read().ok().and_then(|m| {
-            m.get(&cache_key)
-                .filter(|e| e.stored_at.elapsed() < std::time::Duration::from_secs(180))
-                .cloned()
-        });
-        if let Some(entry) = cached {
-            apply_page_data_to_qt(
-                self.as_mut(),
-                &entry.data,
-                &entry.shelves_json,
-                &entry.tracks_json,
-            );
-            self.as_mut().set_loading(false);
-            return;
-        }
-
         self.as_mut().set_loading(true);
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
@@ -2358,7 +2317,6 @@ impl qobject::PageModel {
             let (sf, lang) = current_locale();
             let is_mock = *mock_auth_state().read().unwrap();
             let has_user = client.has_user_token().await;
-            let store_key = format!("{path_str}|{sf}|{lang}|{is_mock}");
 
             let res: Result<PageData, String> = match route {
                 Route::Home => {
@@ -2639,26 +2597,6 @@ impl qobject::PageModel {
             let prepared = res.map(|data| {
                 let shelves = serde_json::to_string(&data.shelves).unwrap_or_else(|_| "[]".into());
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
-                if let Ok(mut cache) = route_page_cache().write() {
-                    if cache.len() >= 8 && !cache.contains_key(&store_key) {
-                        if let Some(oldest_k) = cache
-                            .iter()
-                            .min_by_key(|(_, v)| v.stored_at)
-                            .map(|(k, _)| k.clone())
-                        {
-                            cache.remove(&oldest_k);
-                        }
-                    }
-                    cache.insert(
-                        store_key,
-                        CachedRouteEntry {
-                            stored_at: std::time::Instant::now(),
-                            data: data.clone(),
-                            shelves_json: shelves.clone(),
-                            tracks_json: tracks.clone(),
-                        },
-                    );
-                }
                 (data, shelves, tracks)
             });
 
@@ -2666,7 +2604,6 @@ impl qobject::PageModel {
                 if qobj.as_ref().active_request_id != next_id {
                     return;
                 }
-                qobj.as_mut().set_loading(false);
                 match prepared {
                     Ok((data, shelves, tracks)) => {
                         apply_page_data_to_qt(qobj.as_mut(), &data, &shelves, &tracks);
@@ -2676,6 +2613,7 @@ impl qobject::PageModel {
                         qobj.as_mut().set_error_message(QString::from(&err));
                     }
                 }
+                qobj.as_mut().set_loading(false);
             });
         });
     }
@@ -2686,17 +2624,11 @@ impl qobject::PageModel {
         self.as_mut().set_suggestions_json(QString::from("[]"));
     }
 
-    pub fn clear_route_cache(&self) {
-        invalidate_route_page_cache();
-    }
-
     pub fn set_header_favorited(mut self: Pin<&mut Self>, favorited: bool) {
-        invalidate_route_page_cache();
         self.as_mut().set_is_favorited(favorited);
     }
 
     pub fn set_header_in_library(mut self: Pin<&mut Self>, in_lib: bool) {
-        invalidate_route_page_cache();
         self.as_mut().set_in_library(in_lib);
     }
 

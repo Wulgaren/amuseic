@@ -59,11 +59,16 @@ ColumnLayout {
         recentSearches = next.slice(0, 4)
     }
 
+    property var _cachedCategoryShelf: null
     readonly property var categoryShelf: {
         for (let i = 0; i < shelves.length; i++) {
             if ((shelves[i].kind || "") === "category_grid") return shelves[i]
         }
         return null
+    }
+    readonly property var effectiveCategoryShelf: categoryShelf !== null ? categoryShelf : _cachedCategoryShelf
+    onCategoryShelfChanged: {
+        if (categoryShelf !== null) _cachedCategoryShelf = categoryShelf
     }
     readonly property var regularShelves: {
         const out = []
@@ -492,11 +497,11 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
-        visible: !root.loading && root.categoryShelf !== null && root.regularShelves.length === 0 && root.tracks.length === 0
+        visible: !root.loading && !root.hasActiveQuery && root.effectiveCategoryShelf !== null && root.regularShelves.length === 0 && root.tracks.length === 0
         spacing: 14
 
         Text {
-            text: root.categoryShelf ? (root.categoryShelf.title || Strings.t("Amuseic.Search.BrowseCategories")) : ""
+            text: root.effectiveCategoryShelf ? (root.effectiveCategoryShelf.title || Strings.t("Amuseic.Search.BrowseCategories")) : ""
             font.family: Typography.fontFamily
             font.pixelSize: Typography.title2Size
             font.weight: Font.Bold
@@ -513,7 +518,7 @@ ColumnLayout {
                 spacing: 16
 
                 Repeater {
-                    model: root.categoryShelf ? (root.categoryShelf.items || []) : []
+                    model: root.effectiveCategoryShelf ? (root.effectiveCategoryShelf.items || []) : []
                     delegate: Item {
                         required property var modelData
                         width: Math.max(170, Math.floor((categoryFlow.width - 48) / 4))
