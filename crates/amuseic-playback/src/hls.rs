@@ -1137,6 +1137,15 @@ pub struct PreparedSegment {
 }
 
 #[derive(Debug, Clone)]
+pub struct HlsFallbackStream {
+    pub init_plain: Vec<u8>,
+    pub segments: Vec<PreparedSegment>,
+    pub total_duration_ms: u64,
+    pub format: AudioFormat,
+    pub encryption: Option<HlsStreamEncryption>,
+}
+
+#[derive(Debug, Clone)]
 pub enum PreparedAudioStream {
     Progressive {
         bytes: Vec<u8>,
@@ -1152,6 +1161,8 @@ pub enum PreparedAudioStream {
         user_token: Option<String>,
         media_playlist_url: String,
         is_live: bool,
+        prefetched_seg0: Option<Vec<u8>>,
+        fallback: Option<Box<HlsFallbackStream>>,
     },
     LiveIcy {
         stream_url: String,
@@ -1440,7 +1451,7 @@ pub async fn prepare_audio_stream_with_drm(
             source,
             cdm,
             fairplay,
-            sub_playlist,
+            sub_playlist.clone(),
             chosen.uri.clone(),
             chosen.audio_format,
             bearer_token,
@@ -1455,11 +1466,6 @@ pub async fn prepare_audio_stream_with_drm(
                 if let Some(aac) =
                     select_hls_variant(&variants, AudioQuality::Aac).filter(|v| v.uri != chosen.uri)
                 {
-                    eprintln!(
-                        "[amuseic-drm] Apple refused Widevine license for ALAC (status=-1002); falling back to {:?} ({:?})",
-                        aac.audio_format,
-                        aac.audio_group.as_deref().unwrap_or(&aac.codecs)
-                    );
                     let fb_bytes = fetch_url_bytes_with_range(
                         client,
                         &aac.uri,
@@ -1471,7 +1477,7 @@ pub async fn prepare_audio_stream_with_drm(
                     let fb_text = String::from_utf8(fb_bytes)
                         .map_err(|e| PlaybackError::HlsParse(e.to_string()))?;
                     let fb_playlist = parse_m3u8(&aac.uri, &fb_text)?;
-                    return prepare_media_playlist_with_cdm(
+                    let fb_stream = prepare_media_playlist_with_cdm(
                         client,
                         source,
                         cdm,
@@ -1482,7 +1488,33 @@ pub async fn prepare_audio_stream_with_drm(
                         bearer_token,
                         user_token,
                     )
-                    .await;
+                    .await?;
+
+                    if let Some(hybrid) = try_prepare_alac_prefetch_with_fallback(
+                        client,
+                        source,
+                        sub_playlist,
+                        chosen.uri.clone(),
+                        &fb_stream,
+                        bearer_token,
+                        user_token,
+                    )
+                    .await
+                    {
+                        eprintln!(
+                            "[amuseic-drm] Apple refused Widevine license for ALAC (status=-1002); playing unencrypted/prefetch ALAC then falling back to {:?} ({:?})",
+                            aac.audio_format,
+                            aac.audio_group.as_deref().unwrap_or(&aac.codecs)
+                        );
+                        return Ok(hybrid);
+                    }
+
+                    eprintln!(
+                        "[amuseic-drm] Apple refused Widevine license for ALAC (status=-1002); falling back to {:?} ({:?})",
+                        aac.audio_format,
+                        aac.audio_group.as_deref().unwrap_or(&aac.codecs)
+                    );
+                    return Ok(fb_stream);
                 }
                 Err(PlaybackError::DrmRequired(msg.clone()))
             }
@@ -1504,18 +1536,26 @@ pub async fn prepare_audio_stream_with_drm(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn prepare_media_playlist_with_cdm(
+struct MediaPlaylistParts {
+    init_raw: Option<Vec<u8>>,
+    init_plain: Vec<u8>,
+    tenc_defaults: Option<cenc::TrackEncryptionDefaults>,
+    prepared_segments: Vec<PreparedSegment>,
+    time_cursor_ms: u64,
+    is_encrypted: bool,
+    key_method: Option<String>,
+    key_uri: Option<String>,
+    keys: Vec<HlsKeyEntry>,
+    is_live: bool,
+    needs_drm: bool,
+}
+
+async fn parse_media_playlist_parts(
     client: &Client,
-    source: &LoadSource,
-    cdm: &WidevineCdmManager,
-    fairplay: &FairPlayCdmManager,
     playlist: HlsPlaylist,
-    media_playlist_url: String,
-    detected_format: AudioFormat,
     bearer_token: Option<&str>,
     user_token: Option<&str>,
-) -> Result<PreparedAudioStream, PlaybackError> {
+) -> Result<MediaPlaylistParts, PlaybackError> {
     match playlist {
         HlsPlaylist::Media {
             init_uri,
@@ -1528,12 +1568,6 @@ async fn prepare_media_playlist_with_cdm(
             is_live,
             ..
         } => {
-            if is_encrypted && !cdm.is_loaded() {
-                return Err(PlaybackError::DrmRequired(
-                    key_method.unwrap_or_else(|| "encrypted HLS segment".into()),
-                ));
-            }
-
             let resolved_init_range = init_byterange.map(|(len, off)| (off.unwrap_or(0), len));
             let init_raw = match init_uri {
                 Some(ref iu) => Some(
@@ -1576,41 +1610,6 @@ async fn prepare_media_playlist_with_cdm(
                 time_cursor_ms = time_cursor_ms.saturating_add(dur_ms);
             }
 
-            if prepared_segments.is_empty() {
-                let raw = init_raw.unwrap_or_default();
-                if !is_encrypted {
-                    return Ok(PreparedAudioStream::Progressive {
-                        bytes: raw,
-                        format: detected_format,
-                    });
-                }
-                let (_, tenc_defaults) = cenc::parse_and_unencrypt_init(&raw)?;
-                let enc = acquire_hls_encryption(
-                    cdm,
-                    fairplay,
-                    client,
-                    &keys,
-                    key_uri.as_deref(),
-                    key_method.as_deref(),
-                    Some(&raw),
-                    tenc_defaults,
-                    source,
-                    bearer_token,
-                    user_token,
-                )
-                .await?;
-                let plain = cenc::decrypt_fragment_buffer_with_temari(
-                    &raw,
-                    enc.defaults.as_ref(),
-                    &enc.keys,
-                    &enc.fairplay_templates,
-                )?;
-                return Ok(PreparedAudioStream::Progressive {
-                    bytes: plain,
-                    format: detected_format,
-                });
-            }
-
             let mut init_plain = init_raw.clone().unwrap_or_default();
             let mut tenc_defaults = None;
             let mut init_protected = false;
@@ -1627,43 +1626,200 @@ async fn prepare_media_playlist_with_cdm(
             }
 
             let needs_drm = is_encrypted || init_protected;
-            let encryption = if needs_drm {
-                Some(
-                    acquire_hls_encryption(
-                        cdm,
-                        fairplay,
-                        client,
-                        &keys,
-                        key_uri.as_deref(),
-                        key_method.as_deref(),
-                        init_raw.as_deref(),
-                        tenc_defaults,
-                        source,
-                        bearer_token,
-                        user_token,
-                    )
-                    .await?,
-                )
-            } else {
-                None
-            };
-
-            Ok(PreparedAudioStream::SegmentedHls {
+            Ok(MediaPlaylistParts {
+                init_raw,
                 init_plain,
-                segments: prepared_segments,
-                total_duration_ms: if is_live { 0 } else { time_cursor_ms },
-                format: detected_format,
-                encryption,
-                bearer_token: source.bearer_token.clone(),
-                user_token: source.user_token.clone(),
-                media_playlist_url,
+                tenc_defaults,
+                prepared_segments,
+                time_cursor_ms,
+                is_encrypted,
+                key_method,
+                key_uri,
+                keys,
                 is_live,
+                needs_drm,
             })
         }
         HlsPlaylist::Master { .. } => Err(PlaybackError::HlsParse(
             "unexpected nested master playlist".into(),
         )),
     }
+}
+
+/// Attempts to prepare an ALAC stream using only clear/prefetch-key segments
+/// (no Widevine content key) paired with an already-prepared AAC fallback.
+/// Returns `None` if segment 0 cannot be decrypted without a Widevine key.
+async fn try_prepare_alac_prefetch_with_fallback(
+    client: &Client,
+    source: &LoadSource,
+    alac_playlist: HlsPlaylist,
+    alac_playlist_url: String,
+    fb_stream: &PreparedAudioStream,
+    bearer_token: Option<&str>,
+    user_token: Option<&str>,
+) -> Option<PreparedAudioStream> {
+    let PreparedAudioStream::SegmentedHls {
+        init_plain: fb_init,
+        segments: fb_segments,
+        total_duration_ms: fb_dur,
+        format: fb_format,
+        encryption: fb_enc,
+        ..
+    } = fb_stream
+    else {
+        return None;
+    };
+
+    let parts = parse_media_playlist_parts(client, alac_playlist, bearer_token, user_token)
+        .await
+        .ok()?;
+    if parts.prepared_segments.is_empty() || parts.is_live {
+        return None;
+    }
+
+    let prefetch_enc = if parts.needs_drm {
+        Some(HlsStreamEncryption {
+            defaults: parts.tenc_defaults,
+            keys: HashMap::new(),
+            fairplay_templates: HashMap::new(),
+        })
+    } else {
+        None
+    };
+
+    let seg0 = fetch_and_decrypt_hls_segment(
+        client,
+        &parts.prepared_segments[0],
+        prefetch_enc.as_ref(),
+        bearer_token,
+        user_token,
+    )
+    .await
+    .ok()?;
+
+    Some(PreparedAudioStream::SegmentedHls {
+        init_plain: parts.init_plain,
+        segments: parts.prepared_segments,
+        total_duration_ms: parts.time_cursor_ms.max(*fb_dur),
+        format: AudioFormat::Alac,
+        encryption: prefetch_enc,
+        bearer_token: source.bearer_token.clone(),
+        user_token: source.user_token.clone(),
+        media_playlist_url: alac_playlist_url,
+        is_live: false,
+        prefetched_seg0: Some(seg0),
+        fallback: Some(Box::new(HlsFallbackStream {
+            init_plain: fb_init.clone(),
+            segments: fb_segments.clone(),
+            total_duration_ms: *fb_dur,
+            format: *fb_format,
+            encryption: fb_enc.clone(),
+        })),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn prepare_media_playlist_with_cdm(
+    client: &Client,
+    source: &LoadSource,
+    cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
+    playlist: HlsPlaylist,
+    media_playlist_url: String,
+    detected_format: AudioFormat,
+    bearer_token: Option<&str>,
+    user_token: Option<&str>,
+) -> Result<PreparedAudioStream, PlaybackError> {
+    if let HlsPlaylist::Media {
+        is_encrypted: true,
+        ref key_method,
+        ..
+    } = playlist
+    {
+        if !cdm.is_loaded() {
+            return Err(PlaybackError::DrmRequired(
+                key_method
+                    .clone()
+                    .unwrap_or_else(|| "encrypted HLS segment".into()),
+            ));
+        }
+    }
+
+    let parts = parse_media_playlist_parts(client, playlist, bearer_token, user_token).await?;
+
+    if parts.prepared_segments.is_empty() {
+        let raw = parts.init_raw.unwrap_or_default();
+        if !parts.is_encrypted {
+            return Ok(PreparedAudioStream::Progressive {
+                bytes: raw,
+                format: detected_format,
+            });
+        }
+        let (_, tenc_defaults) = cenc::parse_and_unencrypt_init(&raw)?;
+        let enc = acquire_hls_encryption(
+            cdm,
+            fairplay,
+            client,
+            &parts.keys,
+            parts.key_uri.as_deref(),
+            parts.key_method.as_deref(),
+            Some(&raw),
+            tenc_defaults,
+            source,
+            bearer_token,
+            user_token,
+        )
+        .await?;
+        let plain = cenc::decrypt_fragment_buffer_with_temari(
+            &raw,
+            enc.defaults.as_ref(),
+            &enc.keys,
+            &enc.fairplay_templates,
+        )?;
+        return Ok(PreparedAudioStream::Progressive {
+            bytes: plain,
+            format: detected_format,
+        });
+    }
+
+    let encryption = if parts.needs_drm {
+        Some(
+            acquire_hls_encryption(
+                cdm,
+                fairplay,
+                client,
+                &parts.keys,
+                parts.key_uri.as_deref(),
+                parts.key_method.as_deref(),
+                parts.init_raw.as_deref(),
+                parts.tenc_defaults,
+                source,
+                bearer_token,
+                user_token,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    Ok(PreparedAudioStream::SegmentedHls {
+        init_plain: parts.init_plain,
+        segments: parts.prepared_segments,
+        total_duration_ms: if parts.is_live {
+            0
+        } else {
+            parts.time_cursor_ms
+        },
+        format: detected_format,
+        encryption,
+        bearer_token: source.bearer_token.clone(),
+        user_token: source.user_token.clone(),
+        media_playlist_url,
+        is_live: parts.is_live,
+        prefetched_seg0: None,
+        fallback: None,
+    })
 }
 
 pub async fn refresh_live_hls_segments(

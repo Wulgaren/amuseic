@@ -2,9 +2,9 @@ use crate::eac3::{Eac3Decoder, extract_fmp4_audio_samples};
 use crate::eq::{EqAudioProcessor, MuseicEqConfig, SharedEqEngine};
 use crate::fairplay::{FairPlayCdmManager, FairPlayKeyProvider};
 use crate::hls::{
-    HlsStreamEncryption, PreparedAudioStream, PreparedSegment, ResolvedVideoPlayback,
-    fetch_and_decrypt_hls_segment, fetch_playable_video_with_cdm, inspect_fmp4_segment,
-    prepare_audio_stream_with_cdm, refresh_live_hls_segments,
+    HlsFallbackStream, HlsStreamEncryption, PreparedAudioStream, PreparedSegment,
+    ResolvedVideoPlayback, fetch_and_decrypt_hls_segment, fetch_playable_video_with_cdm,
+    inspect_fmp4_segment, prepare_audio_stream_with_cdm, refresh_live_hls_segments,
 };
 use crate::resampler::StereoResampler;
 use crate::sing::{DEMUCS_SAMPLE_RATE, DEMUCS_SEGMENT_SAMPLES, SharedSingEngine, SingModeEngine};
@@ -222,9 +222,25 @@ fn u8_to_state(v: u8) -> BackendState {
     }
 }
 
+struct SegmentedFallbackState {
+    init_plain: Arc<Vec<u8>>,
+    segments: Vec<PreparedSegment>,
+    encryption: Option<HlsStreamEncryption>,
+    format: AudioFormat,
+    cache: Mutex<HashMap<usize, Arc<Vec<u8>>>>,
+}
+
+struct FetchedHlsSegment {
+    init_plain: Arc<Vec<u8>>,
+    seg_bytes: Arc<Vec<u8>>,
+    use_fallback: bool,
+    seg_idx: usize,
+    intra_seek_ms: u64,
+}
+
 struct SegmentedStreamState {
     http: Client,
-    init_plain: Vec<u8>,
+    init_plain: Arc<Vec<u8>>,
     segments: Mutex<Vec<PreparedSegment>>,
     encryption: Option<HlsStreamEncryption>,
     bearer_token: Option<String>,
@@ -232,27 +248,92 @@ struct SegmentedStreamState {
     media_playlist_url: String,
     is_live: AtomicBool,
     cache: Mutex<HashMap<usize, Arc<Vec<u8>>>>,
+    fallback: Option<SegmentedFallbackState>,
+    drm_cutoff_ms: AtomicU64,
+}
+
+fn segment_index_for_slice(segs: &[PreparedSegment], target_ms: u64) -> (usize, u64) {
+    if segs.is_empty() {
+        return (0, 0);
+    }
+    for (idx, seg) in segs.iter().enumerate() {
+        let end_ms = seg.start_ms.saturating_add(seg.duration_ms);
+        if target_ms < end_ms || idx + 1 == segs.len() {
+            return (idx, target_ms.saturating_sub(seg.start_ms));
+        }
+    }
+    (0, 0)
 }
 
 impl SegmentedStreamState {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        http: Client,
+        init_plain: Vec<u8>,
+        segments: Vec<PreparedSegment>,
+        encryption: Option<HlsStreamEncryption>,
+        bearer_token: Option<String>,
+        user_token: Option<String>,
+        media_playlist_url: String,
+        is_live: bool,
+        prefetched_seg0: Option<Vec<u8>>,
+        fallback: Option<Box<HlsFallbackStream>>,
+    ) -> Arc<Self> {
+        let mut init_cache = HashMap::new();
+        if let Some(seg0) = prefetched_seg0 {
+            init_cache.insert(0, Arc::new(seg0));
+        }
+        let fb_state = fallback.map(|fb| SegmentedFallbackState {
+            init_plain: Arc::new(fb.init_plain),
+            segments: fb.segments,
+            encryption: fb.encryption,
+            format: fb.format,
+            cache: Mutex::new(HashMap::new()),
+        });
+        Arc::new(Self {
+            http,
+            init_plain: Arc::new(init_plain),
+            segments: Mutex::new(segments),
+            encryption,
+            bearer_token,
+            user_token,
+            media_playlist_url,
+            is_live: AtomicBool::new(is_live),
+            cache: Mutex::new(init_cache),
+            fallback: fb_state,
+            drm_cutoff_ms: AtomicU64::new(u64::MAX),
+        })
+    }
+
+    fn active_segment_count(&self, use_fallback: bool) -> usize {
+        if use_fallback {
+            self.fallback.as_ref().map(|f| f.segments.len()).unwrap_or(0)
+        } else {
+            self.segment_count()
+        }
+    }
+
     fn segment_count(&self) -> usize {
         self.segments.lock().map(|s| s.len()).unwrap_or(0)
+    }
+
+    fn segment_index_for_cursor(&self, target_ms: u64) -> (bool, usize, u64) {
+        if let Some(ref fb) = self.fallback {
+            let cutoff = self.drm_cutoff_ms.load(Ordering::Relaxed);
+            if target_ms >= cutoff {
+                let (idx, intra) = segment_index_for_slice(&fb.segments, target_ms);
+                return (true, idx, intra);
+            }
+        }
+        let (idx, intra) = self.segment_index_for_ms(target_ms);
+        (false, idx, intra)
     }
 
     fn segment_index_for_ms(&self, target_ms: u64) -> (usize, u64) {
         let Ok(segs) = self.segments.lock() else {
             return (0, 0);
         };
-        if segs.is_empty() {
-            return (0, 0);
-        }
-        for (idx, seg) in segs.iter().enumerate() {
-            let end_ms = seg.start_ms.saturating_add(seg.duration_ms);
-            if target_ms < end_ms || idx + 1 == segs.len() {
-                return (idx, target_ms.saturating_sub(seg.start_ms));
-            }
-        }
-        (0, 0)
+        segment_index_for_slice(&segs, target_ms)
     }
 
     async fn refresh_live_segments(&self) -> Result<usize, PlaybackError> {
@@ -321,6 +402,119 @@ impl SegmentedStreamState {
             cache.insert(idx, Arc::clone(&arc));
         }
         Ok(arc)
+    }
+
+    async fn get_fallback_segment(
+        &self,
+        fb: &SegmentedFallbackState,
+        idx: usize,
+    ) -> Result<Arc<Vec<u8>>, PlaybackError> {
+        if let Ok(cache) = fb.cache.lock() {
+            if let Some(hit) = cache.get(&idx) {
+                return Ok(Arc::clone(hit));
+            }
+        }
+        let seg = fb
+            .segments
+            .get(idx)
+            .ok_or_else(|| PlaybackError::Io(format!("fallback segment index {idx} out of bounds")))?;
+        let decrypted = fetch_and_decrypt_hls_segment(
+            &self.http,
+            seg,
+            fb.encryption.as_ref(),
+            self.bearer_token.as_deref(),
+            self.user_token.as_deref(),
+        )
+        .await?;
+        let arc = Arc::new(decrypted);
+        if let Ok(mut cache) = fb.cache.lock() {
+            if cache.len() >= 24 {
+                if let Some(&evict_key) = cache.keys().min() {
+                    if evict_key != idx {
+                        cache.remove(&evict_key);
+                    }
+                }
+            }
+            cache.insert(idx, Arc::clone(&arc));
+        }
+        Ok(arc)
+    }
+
+    async fn get_segment_with_fallback(
+        &self,
+        use_fallback: bool,
+        idx: usize,
+        intra_seek_ms: u64,
+    ) -> Result<FetchedHlsSegment, PlaybackError> {
+        if use_fallback {
+            let fb = self
+                .fallback
+                .as_ref()
+                .ok_or_else(|| PlaybackError::Io("missing HLS fallback stream".into()))?;
+            let seg_bytes = self.get_fallback_segment(fb, idx).await?;
+            return Ok(FetchedHlsSegment {
+                init_plain: Arc::clone(&fb.init_plain),
+                seg_bytes,
+                use_fallback: true,
+                seg_idx: idx,
+                intra_seek_ms,
+            });
+        }
+
+        match self.get_segment(idx).await {
+            Ok(seg_bytes) => Ok(FetchedHlsSegment {
+                init_plain: Arc::clone(&self.init_plain),
+                seg_bytes,
+                use_fallback: false,
+                seg_idx: idx,
+                intra_seek_ms,
+            }),
+            Err(PlaybackError::DrmRequired(_)) if self.fallback.is_some() => {
+                let fb = self.fallback.as_ref().unwrap();
+                let seg_start_ms = self
+                    .segments
+                    .lock()
+                    .ok()
+                    .and_then(|s| s.get(idx).map(|x| x.start_ms))
+                    .unwrap_or(0);
+                let prev_cutoff = self.drm_cutoff_ms.fetch_min(seg_start_ms, Ordering::Relaxed);
+                if prev_cutoff == u64::MAX {
+                    eprintln!(
+                        "[amuseic-drm] ALAC DRM reached at {}ms (seg {}); continuing on {:?}",
+                        seg_start_ms, idx, fb.format
+                    );
+                }
+                let switch_ms = seg_start_ms.saturating_add(intra_seek_ms);
+                let (fb_idx, fb_intra_ms) = segment_index_for_slice(&fb.segments, switch_ms);
+                let seg_bytes = self.get_fallback_segment(fb, fb_idx).await?;
+                Ok(FetchedHlsSegment {
+                    init_plain: Arc::clone(&fb.init_plain),
+                    seg_bytes,
+                    use_fallback: true,
+                    seg_idx: fb_idx,
+                    intra_seek_ms: fb_intra_ms,
+                })
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    async fn prefetch_segment(&self, use_fallback: bool, idx: usize) {
+        if use_fallback {
+            if let Some(ref fb) = self.fallback {
+                let _ = self.get_fallback_segment(fb, idx).await;
+            }
+        } else {
+            let past_cutoff = self
+                .segments
+                .lock()
+                .ok()
+                .and_then(|s| s.get(idx).map(|seg| seg.start_ms))
+                .is_some_and(|start| start >= self.drm_cutoff_ms.load(Ordering::Relaxed));
+            if !past_cutoff {
+                let _ = self.get_segment(idx).await;
+            }
+        }
     }
 }
 
@@ -2331,7 +2525,6 @@ fn run_next_track_decoder(
         }
         ActiveDecodeSource::LiveIcy { .. } => return,
         ActiveDecodeSource::Segmented(stream) => {
-            let seg_count = stream.segment_count();
             let mut resampler = StereoResampler::new();
             let mut sbuf_opt: Option<SampleBuffer<f32>> = None;
             let mut stereo_scratch = Vec::new();
@@ -2340,9 +2533,15 @@ fn run_next_track_decoder(
                 u32,
                 Box<dyn symphonia::core::codecs::Decoder>,
             )> = None;
-            for seg_idx in 0..seg_count {
+            let mut use_fallback = false;
+            let mut seg_idx = 0usize;
+            loop {
                 if !still_valid() {
                     return;
+                }
+                let seg_count = stream.active_segment_count(use_fallback);
+                if seg_idx >= seg_count {
+                    break;
                 }
                 loop {
                     if !still_valid() {
@@ -2358,11 +2557,17 @@ fn run_next_track_decoder(
                     }
                     std::thread::sleep(Duration::from_millis(25));
                 }
-                let Ok(seg_bytes) = rt_handle.block_on(stream.get_segment(seg_idx)) else {
+                let Ok(fetched) =
+                    rt_handle.block_on(stream.get_segment_with_fallback(use_fallback, seg_idx, 0))
+                else {
                     break;
                 };
-                let mut combined = Vec::with_capacity(stream.init_plain.len() + seg_bytes.len());
-                combined.extend_from_slice(&stream.init_plain);
+                use_fallback = fetched.use_fallback;
+                seg_idx = fetched.seg_idx + 1;
+                let active_init = fetched.init_plain;
+                let seg_bytes = fetched.seg_bytes;
+                let mut combined = Vec::with_capacity(active_init.len() + seg_bytes.len());
+                combined.extend_from_slice(&active_init);
                 combined.extend_from_slice(&seg_bytes);
                 let cursor = Cursor::new(combined);
                 let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
@@ -2378,8 +2583,27 @@ fn run_next_track_decoder(
                     continue;
                 };
                 let track_id = track.id;
-                let params = track.codec_params.clone();
+                let mut params = track.codec_params.clone();
+                if params.codec == CODEC_TYPE_ALAC {
+                    if let Some(cfg) = crate::alac::extract_alac_config_from_init(&active_init) {
+                        params.sample_rate = Some(cfg.sample_rate);
+                    }
+                }
+                if is_promoted() {
+                    let detected = codec_to_audio_format(params.codec);
+                    if let Ok(mut f) = shared.current_format.lock() {
+                        if *f != detected {
+                            *f = detected;
+                            let _ = shared.events.send(PlaybackEvent::FormatDetected(*f));
+                        }
+                    }
+                }
                 let src_rate = params.sample_rate.unwrap_or(44_100).max(1);
+                let mut skip_src_frames = if fetched.intra_seek_ms > 0 {
+                    (fetched.intra_seek_ms.saturating_mul(u64::from(src_rate))) / 1000
+                } else {
+                    0
+                };
                 let reuse_ok = persistent_decoder
                     .as_ref()
                     .is_some_and(|(c, sr, _)| *c == params.codec && *sr == src_rate);
@@ -2405,16 +2629,37 @@ fn run_next_track_decoder(
                                 let sbuf =
                                     ensure_sample_buffer(&mut sbuf_opt, decoded.frames(), spec);
                                 sbuf.copy_interleaved_ref(decoded);
-                                push_interleaved_to_target(
-                                    sbuf.samples(),
-                                    ch,
-                                    rate,
-                                    out_rate,
-                                    &mut resampler,
-                                    &mut stereo_scratch,
-                                    next_gen,
-                                    &shared,
-                                );
+                                let raw = sbuf.samples();
+                                if skip_src_frames > 0 {
+                                    let frames = (raw.len() / ch.max(1)) as u64;
+                                    if skip_src_frames >= frames {
+                                        skip_src_frames -= frames;
+                                        continue;
+                                    }
+                                    let offset = (skip_src_frames as usize) * ch.max(1);
+                                    skip_src_frames = 0;
+                                    push_interleaved_to_target(
+                                        &raw[offset..],
+                                        ch,
+                                        rate,
+                                        out_rate,
+                                        &mut resampler,
+                                        &mut stereo_scratch,
+                                        next_gen,
+                                        &shared,
+                                    );
+                                } else {
+                                    push_interleaved_to_target(
+                                        raw,
+                                        ch,
+                                        rate,
+                                        out_rate,
+                                        &mut resampler,
+                                        &mut stereo_scratch,
+                                        next_gen,
+                                        &shared,
+                                    );
+                                }
                             }
                         }
                         Err(SymphoniaError::IoError(ref e))
@@ -2547,7 +2792,8 @@ fn run_streaming_hls_decoder(
     start_ms: u64,
     rt_handle: tokio::runtime::Handle,
 ) {
-    let (mut seg_idx, mut intra_seek_ms) = stream.segment_index_for_ms(start_ms);
+    let (mut use_fallback, mut seg_idx, mut intra_seek_ms) =
+        stream.segment_index_for_cursor(start_ms);
     let mut local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
     let mut pending_cue_ms: Option<u64> = if start_ms > 0 { Some(start_ms) } else { None };
     let mut resampler = StereoResampler::new();
@@ -2569,7 +2815,8 @@ fn run_streaming_hls_decoder(
         if let Ok(mut seek_opt) = shared.seek_request_ms.lock() {
             if let Some(target_ms) = seek_opt.take() {
                 local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
-                let (next_idx, next_intra) = stream.segment_index_for_ms(target_ms);
+                let (next_fb, next_idx, next_intra) = stream.segment_index_for_cursor(target_ms);
+                use_fallback = next_fb;
                 seg_idx = next_idx;
                 intra_seek_ms = next_intra;
                 pending_cue_ms = Some(target_ms);
@@ -2581,9 +2828,9 @@ fn run_streaming_hls_decoder(
             }
         }
 
-        let seg_count = stream.segment_count();
+        let seg_count = stream.active_segment_count(use_fallback);
         if seg_idx >= seg_count {
-            if stream.is_live.load(Ordering::Relaxed) {
+            if !use_fallback && stream.is_live.load(Ordering::Relaxed) {
                 match rt_handle.block_on(stream.refresh_live_segments()) {
                     Ok(added) if added > 0 => {
                         live_empty_polls = 0;
@@ -2608,13 +2855,18 @@ fn run_streaming_hls_decoder(
             if seg_idx + ahead < seg_count {
                 let prefetch_stream = Arc::clone(&stream);
                 let next_idx = seg_idx + ahead;
+                let fb = use_fallback;
                 rt_handle.spawn(async move {
-                    let _ = prefetch_stream.get_segment(next_idx).await;
+                    prefetch_stream.prefetch_segment(fb, next_idx).await;
                 });
             }
         }
 
-        let seg_bytes = match rt_handle.block_on(stream.get_segment(seg_idx)) {
+        let fetched = match rt_handle.block_on(stream.get_segment_with_fallback(
+            use_fallback,
+            seg_idx,
+            intra_seek_ms,
+        )) {
             Ok(b) => b,
             Err(err) => {
                 if shared.generation.load(Ordering::SeqCst) == gen_id {
@@ -2628,6 +2880,11 @@ fn run_streaming_hls_decoder(
                 return;
             }
         };
+        use_fallback = fetched.use_fallback;
+        seg_idx = fetched.seg_idx;
+        intra_seek_ms = fetched.intra_seek_ms;
+        let active_init = fetched.init_plain;
+        let seg_bytes = fetched.seg_bytes;
 
         if shared.generation.load(Ordering::SeqCst) != gen_id {
             return;
@@ -2647,8 +2904,8 @@ fn run_streaming_hls_decoder(
             }
         }
 
-        let mut combined_vec = Vec::with_capacity(stream.init_plain.len() + seg_bytes.len());
-        combined_vec.extend_from_slice(&stream.init_plain);
+        let mut combined_vec = Vec::with_capacity(active_init.len() + seg_bytes.len());
+        combined_vec.extend_from_slice(&active_init);
         combined_vec.extend_from_slice(&seg_bytes);
         let combined = Arc::new(combined_vec);
 
@@ -2667,9 +2924,7 @@ fn run_streaming_hls_decoder(
                 let track_id = track.id;
                 let mut params = track.codec_params.clone();
                 if params.codec == CODEC_TYPE_ALAC {
-                    if let Some(cfg) =
-                        crate::alac::extract_alac_config_from_init(&stream.init_plain)
-                    {
+                    if let Some(cfg) = crate::alac::extract_alac_config_from_init(&active_init) {
                         params.sample_rate = Some(cfg.sample_rate);
                     }
                 }
@@ -2689,7 +2944,9 @@ fn run_streaming_hls_decoder(
                         if let Ok(mut seek_opt) = shared.seek_request_ms.lock() {
                             if let Some(target_ms) = seek_opt.take() {
                                 local_seek_seq = shared.seek_seq.load(Ordering::SeqCst);
-                                let (next_idx, next_intra) = stream.segment_index_for_ms(target_ms);
+                                let (next_fb, next_idx, next_intra) =
+                                    stream.segment_index_for_cursor(target_ms);
+                                use_fallback = next_fb;
                                 seg_idx = next_idx;
                                 intra_seek_ms = next_intra;
                                 pending_cue_ms = Some(target_ms);
@@ -2720,7 +2977,7 @@ fn run_streaming_hls_decoder(
                                 intra_seek_ms = 0;
                             }
                             if let Ok(mut f) = shared.current_format.lock() {
-                                if *f == AudioFormat::Unknown {
+                                if *f != AudioFormat::Ec3 {
                                     *f = AudioFormat::Ec3;
                                     let _ = shared.events.send(PlaybackEvent::FormatDetected(*f));
                                 }
@@ -2759,7 +3016,7 @@ fn run_streaming_hls_decoder(
 
         let detected = codec_to_audio_format(params.codec);
         if let Ok(mut f) = shared.current_format.lock() {
-            if *f == AudioFormat::Unknown {
+            if *f != detected {
                 *f = detected;
                 let _ = shared.events.send(PlaybackEvent::FormatDetected(*f));
             }
@@ -3554,18 +3811,21 @@ impl PlaybackBackend for NativeHlsBackend {
                     user_token,
                     media_playlist_url,
                     is_live,
+                    prefetched_seg0,
+                    fallback,
                 } => {
-                    let seg_state = Arc::new(SegmentedStreamState {
-                        http: self.http.clone(),
+                    let seg_state = SegmentedStreamState::new(
+                        self.http.clone(),
                         init_plain,
-                        segments: Mutex::new(segments),
+                        segments,
                         encryption,
                         bearer_token,
                         user_token,
                         media_playlist_url,
-                        is_live: AtomicBool::new(is_live),
-                        cache: Mutex::new(HashMap::new()),
-                    });
+                        is_live,
+                        prefetched_seg0,
+                        fallback,
+                    );
                     let seg0 = match seg_state.get_segment(0).await {
                         Ok(s) => s,
                         Err(e) => {
@@ -3927,18 +4187,21 @@ impl PlaybackBackend for NativeHlsBackend {
                     user_token,
                     media_playlist_url,
                     is_live,
+                    prefetched_seg0,
+                    fallback,
                 } => {
-                    let seg_state = Arc::new(SegmentedStreamState {
-                        http: self.http.clone(),
+                    let seg_state = SegmentedStreamState::new(
+                        self.http.clone(),
                         init_plain,
-                        segments: Mutex::new(segments),
+                        segments,
                         encryption,
                         bearer_token,
                         user_token,
                         media_playlist_url,
-                        is_live: AtomicBool::new(is_live),
-                        cache: Mutex::new(HashMap::new()),
-                    });
+                        is_live,
+                        prefetched_seg0,
+                        fallback,
+                    );
                     let seg0 = seg_state.get_segment(0).await?;
                     if self.shared.generation.load(Ordering::SeqCst) != active_gen
                         || self.shared.next_gen.load(Ordering::SeqCst) != my_next_gen
