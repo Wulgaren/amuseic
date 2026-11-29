@@ -55,7 +55,6 @@ Item {
         _lockedH = 0
         _imageRequested = nearViewport || !lazyLoad || forceAnimation
         _updateBucket()
-        _attachWatchers()
         scheduleViewportCheck()
     }
     onDprChanged: _updateBucket()
@@ -102,9 +101,6 @@ Item {
 
     property bool inViewport: false
     property bool nearViewport: false
-    property var _watchedFlickables: []
-    property var _watchedAncestors: []
-    property var _watchedWindow: null
 
     readonly property bool windowActive: Window.window !== null
         && Window.window.visible
@@ -123,81 +119,9 @@ Item {
             && root.inViewport
         ))
 
-    function _disconnectWatchers() {
-        for (let i = 0; i < _watchedFlickables.length; i++) {
-            const f = _watchedFlickables[i]
-            if (!f) continue
-            try {
-                f.contentXChanged.disconnect(scheduleViewportCheck)
-                f.contentYChanged.disconnect(scheduleViewportCheck)
-                f.widthChanged.disconnect(scheduleViewportCheck)
-                f.heightChanged.disconnect(scheduleViewportCheck)
-            } catch (e) {}
-        }
-        _watchedFlickables = []
-
-        for (let i = 0; i < _watchedAncestors.length; i++) {
-            const a = _watchedAncestors[i]
-            if (!a) continue
-            try {
-                a.opacityChanged.disconnect(scheduleViewportCheck)
-                a.visibleChanged.disconnect(scheduleViewportCheck)
-            } catch (e) {}
-        }
-        _watchedAncestors = []
-
-        if (_watchedWindow) {
-            try {
-                _watchedWindow.widthChanged.disconnect(scheduleViewportCheck)
-                _watchedWindow.heightChanged.disconnect(scheduleViewportCheck)
-                _watchedWindow.activeChanged.disconnect(scheduleViewportCheck)
-            } catch (e) {}
-            _watchedWindow = null
-        }
-    }
-
     function _needsViewportTracking() {
-        return root.effectiveVideoUrl.length > 0 || (root.lazyLoad && !root._imageRequested && !root.forceAnimation)
-    }
-
-    function _attachWatchers() {
-        _disconnectWatchers()
-        if ((root.effectiveVideoUrl.length === 0 && root.sourceUrl.length === 0) || !root._needsViewportTracking()) return
-
-        const flickList = []
-        const ancList = []
-        let p = root.parent
-        while (p) {
-            if ("contentX" in p && "contentY" in p) {
-                try {
-                    p.contentXChanged.connect(scheduleViewportCheck)
-                    p.contentYChanged.connect(scheduleViewportCheck)
-                    p.widthChanged.connect(scheduleViewportCheck)
-                    p.heightChanged.connect(scheduleViewportCheck)
-                    flickList.push(p)
-                } catch (e) {}
-            }
-            if ("opacity" in p && "visible" in p) {
-                try {
-                    p.opacityChanged.connect(scheduleViewportCheck)
-                    p.visibleChanged.connect(scheduleViewportCheck)
-                    ancList.push(p)
-                } catch (e) {}
-            }
-            p = p.parent
-        }
-        _watchedFlickables = flickList
-        _watchedAncestors = ancList
-
-        const w = root.Window.window
-        if (w) {
-            try {
-                w.widthChanged.connect(scheduleViewportCheck)
-                w.heightChanged.connect(scheduleViewportCheck)
-                w.activeChanged.connect(scheduleViewportCheck)
-                _watchedWindow = w
-            } catch (e) {}
-        }
+        return (root.effectiveVideoUrl.length > 0 || root.sourceUrl.length > 0)
+            && (root.effectiveVideoUrl.length > 0 || (root.lazyLoad && !root._imageRequested && !root.forceAnimation))
     }
 
     function scheduleViewportCheck() {
@@ -307,12 +231,17 @@ Item {
         onTriggered: root.updateViewportVisibility()
     }
 
+    Timer {
+        id: viewportPollTimer
+        interval: 180
+        repeat: true
+        running: root.visible && root.Window.window !== null && root._needsViewportTracking()
+        onTriggered: root.updateViewportVisibility()
+    }
+
     onNearViewportChanged: {
         if (nearViewport && root.sourceUrl.length > 0 && !root._imageRequested) {
             root._imageRequested = true
-            if (root.effectiveVideoUrl.length === 0) {
-                root._disconnectWatchers()
-            }
         }
     }
     onVisibleChanged: {
@@ -320,7 +249,6 @@ Item {
         if (visible && (effectiveVideoUrl.length > 0 || sourceUrl.length > 0)) Qt.callLater(updateViewportVisibility)
     }
     onEffectiveVideoUrlChanged: {
-        _attachWatchers()
         updateViewportVisibility()
         if (effectiveVideoUrl.length > 0) Qt.callLater(updateViewportVisibility)
     }
@@ -331,21 +259,13 @@ Item {
     onPausedChanged: updateViewportVisibility()
     onForceAnimationChanged: updateViewportVisibility()
     onWindowActiveChanged: updateViewportVisibility()
-    onParentChanged: {
-        _attachWatchers()
-        scheduleViewportCheck()
-    }
-    Window.onWindowChanged: {
-        _attachWatchers()
-        scheduleViewportCheck()
-    }
+    onParentChanged: scheduleViewportCheck()
+    Window.onWindowChanged: scheduleViewportCheck()
     Component.onCompleted: {
         _updateBucket()
-        _attachWatchers()
         updateViewportVisibility()
         if (effectiveVideoUrl.length > 0 || sourceUrl.length > 0) Qt.callLater(updateViewportVisibility)
     }
-    Component.onDestruction: _disconnectWatchers()
 
     Rectangle {
         id: bg
