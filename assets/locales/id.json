@@ -2681,7 +2681,7 @@
   },
   "Amuseic.Settings.Audio.CrossfadeAutoDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Auto'",
-    "value": "Mengatur durasi crossfade secara otomatis menggunakan analisis audio Apple Music"
+    "value": "Awal dan akhir lagu berpadu secara mulus."
   },
   "Amuseic.Settings.Audio.CrossfadeAutomatic": {
     "description": "Amuseic Settings (Audio) — 'Crossfade Automatic' label",
@@ -2697,11 +2697,11 @@
   },
   "Amuseic.Settings.Audio.CrossfadeManualDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Manual'",
-    "value": "Mengatur durasi crossfade yang sama untuk semua lagu"
+    "value": "Mengatur durasi crossfade yang sama untuk semua lagu."
   },
   "Amuseic.Settings.Audio.CrossfadeOffDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Off'",
-    "value": "Lagu tidak akan melakukan crossfade satu sama lain"
+    "value": "Lagu diputar tanpa transisi."
   },
   "Amuseic.Settings.Audio.DolbyAtmos": {
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
@@ -2709,15 +2709,15 @@
   },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
-    "value": "Audio spasial dengan suara multidimensi saat lagu yang didukung tersedia (E-AC-3)."
+    "value": "Putar lagu yang didukung dalam Dolby Atmos dan format Dolby Audio lainnya."
   },
   "Amuseic.Settings.Audio.DolbyPassthrough": {
     "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
-    "value": "Passthrough Dolby (HDMI)"
+    "value": "HDMI Passthrough"
   },
   "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
-    "value": "Kirim Dolby Atmos / E-AC-3 tanpa perubahan ke penerima melalui HDMI. Volume dan EQ dilewati; atur volume sistem ke 100%."
+    "value": "Putar audio yang didukung dalam Dolby Atmos dan format Dolby Audio lainnya menggunakan HDMI Passthrough saat terhubung ke perangkat yang didukung. Volume dan EQ dilewati; atur volume sistem ke 100%."
   },
   "Amuseic.Settings.Audio.EnableLossless": {
     "description": "Amuseic Settings (Audio) — 'Enable Lossless' label",
@@ -2725,7 +2725,7 @@
   },
   "Amuseic.Settings.Audio.EnableLosslessDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Enable Lossless'",
-    "value": "Pertahankan setiap detail rekaman studio asli (ALAC). Menggunakan data jauh lebih banyak."
+    "value": "File lossless mempertahankan setiap detail audio asli. Mengaktifkan ini akan memakai data jauh lebih banyak."
   },
   "Amuseic.Settings.Audio.EnableSingMode": {
     "description": "Amuseic Settings (Audio) — 'Enable Sing Mode' label",
@@ -2749,15 +2749,15 @@
   },
   "Amuseic.Settings.Audio.GaplessDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Gapless'",
-    "value": "Putar lagu berikutnya secara langsung tanpa jeda antar lagu"
+    "value": "Putar lagu berikutnya secara langsung tanpa jeda antar lagu."
   },
   "Amuseic.Settings.Audio.HiResLabel": {
     "description": "Amuseic Settings (Audio) — Hi-Res Lossless quality option",
-    "value": "Lossless Resolusi Tinggi (ALAC 24-bit/192 kHz)"
+    "value": "Lossless Resolusi Tinggi (ALAC hingga 24-bit/192 kHz)"
   },
   "Amuseic.Settings.Audio.LosslessLabel": {
     "description": "Amuseic Settings (Audio) — Lossless quality option",
-    "value": "Lossless (ALAC 24-bit/48 kHz)"
+    "value": "Lossless (ALAC hingga 24-bit/48 kHz)"
   },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Amuseic Settings (Audio) — 'Remove Cached Model' label",
@@ -2765,7 +2765,7 @@
   },
   "Amuseic.Settings.Audio.SectionTitle": {
     "description": "Amuseic Settings (Audio) — 'Section Title' label",
-    "value": "Kualitas Audio"
+    "value": "Audio Lossless"
   },
   "Amuseic.Settings.Audio.SingDefaultStatus": {
     "description": "Amuseic Settings (Audio) — 'Sing Default Status' label",
@@ -2805,15 +2805,15 @@
   },
   "Amuseic.Settings.Audio.SoundCheckDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Sound Check'",
-    "value": "Samakan tingkat kenyaringan pemutaran antar lagu secara otomatis (target -16 LUFS)"
+    "value": "Menyesuaikan volume pemutaran lagu secara otomatis ke tingkat yang sama."
   },
   "Amuseic.Settings.Audio.StreamingQuality": {
     "description": "Amuseic Settings (Audio) — 'Streaming Quality' label",
-    "value": "Kualitas Streaming"
+    "value": "Streaming"
   },
   "Amuseic.Settings.Audio.TransitionsSection": {
     "description": "Amuseic Settings (Audio) — 'Transitions Section' label",
-    "value": "TRANSISI PEMUTARAN"
+    "value": "Transisi Lagu"
   },
   "Amuseic.Settings.Button.Open": {
     "description": "Amuseic Settings (Button) — 'Open' label",
@@ -2841,11 +2841,11 @@
   },
   "Amuseic.Settings.Eq.Enhancements": {
     "description": "Amuseic Settings (Equalizer) — 'Enhancements' label",
-    "value": "PENINGKATAN AUDIO"
+    "value": "Peningkatan Audio"
   },
   "Amuseic.Settings.Eq.GraphicEq": {
     "description": "Amuseic Settings (Equalizer) — 'Graphic EQ' label",
-    "value": "EQUALIZER GRAFIS 10-BAND"
+    "value": "Equalizer Grafis 10-Band"
   },
   "Amuseic.Settings.Eq.Preamp": {
     "description": "Amuseic Settings (Equalizer) — 'Preamp' label",
@@ -2853,7 +2853,7 @@
   },
   "Amuseic.Settings.Eq.Presets": {
     "description": "Amuseic Settings (Equalizer) — 'Presets' label",
-    "value": "PRESET"
+    "value": "Preset"
   },
   "Amuseic.Settings.Eq.ResetFlat": {
     "description": "Amuseic Settings (Equalizer) — 'Reset Flat' label",
@@ -2873,7 +2873,7 @@
   },
   "Amuseic.Settings.General.AnimatedArtDesc": {
     "description": "Amuseic Settings (General) — helper description for 'Animated Art'",
-    "value": "Putar otomatis sampul bergerak di tampilan album, artis, dan Sedang Diputar"
+    "value": "Halaman daftar putar, album, artis, sampul album di Sedang Diputar, dan sampul bergerak lainnya akan diputar otomatis."
   },
   "Amuseic.Settings.General.AppleAccountAndDrm": {
     "description": "Amuseic Settings (General) — Apple Account & DRM section label",
@@ -2969,7 +2969,7 @@
   },
   "Amuseic.Settings.General.WindowAndAccessibility": {
     "description": "Amuseic Settings (General) — 'Window And Accessibility' label",
-    "value": "Jendela & Aksesibilitas"
+    "value": "Jendela"
   },
   "Amuseic.Settings.Integrations.DiscordActivityType": {
     "description": "Amuseic Settings (Integrations) — Discord activity type selector label",
@@ -3085,11 +3085,11 @@
   },
   "Amuseic.Settings.Lyrics.ExternalLyrics": {
     "description": "Amuseic Settings (Lyrics) — 'External Lyrics' label",
-    "value": ""
+    "value": "Cadangan Lirik Eksternal"
   },
   "Amuseic.Settings.Lyrics.ExternalLyricsDesc": {
     "description": "Amuseic Settings (Lyrics) — helper description for 'External Lyrics'",
-    "value": ""
+    "value": "Ambil lirik dari penyedia eksternal (Lyrics+, lrc.red, Unison, LRCLIB) saat lirik Apple Music tidak tersedia"
   },
   "Amuseic.Settings.Lyrics.FullscreenFontSize": {
     "description": "Amuseic Settings (Lyrics) — 'Fullscreen Font Size' label",
@@ -3101,7 +3101,7 @@
   },
   "Amuseic.Settings.Lyrics.LargerTextDesc": {
     "description": "Amuseic Settings (Lyrics) — helper description for 'Larger Text'",
-    "value": "Pilih apakah lirik asli atau pelafalan ditampilkan lebih besar"
+    "value": "Pilih apakah lirik atau pelafalan ditampilkan lebih besar saat keduanya muncul."
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Amuseic Settings (Lyrics) — 'Offline Romanization' label",
@@ -3113,15 +3113,15 @@
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Amuseic Settings (Lyrics) — 'Original' label",
-    "value": "Asli"
+    "value": "Lirik"
   },
   "Amuseic.Settings.Lyrics.PreferExternal": {
     "description": "Amuseic Settings (Lyrics) — 'Prefer External' label",
-    "value": ""
+    "value": "Utamakan Lirik Eksternal Per Kata"
   },
   "Amuseic.Settings.Lyrics.PreferExternalDesc": {
     "description": "Amuseic Settings (Lyrics) — helper description for 'Prefer External'",
-    "value": ""
+    "value": "Ganti lirik Apple Music yang per baris atau statis jika lirik eksternal tersinkronisasi per kata tersedia"
   },
   "Amuseic.Settings.Lyrics.RelaxedScroll": {
     "description": "Amuseic Settings (Lyrics) — 'Relaxed Scroll' label",
@@ -5090,5 +5090,73 @@
   "Station.Description": {
     "description": "Radio station page — Default curated station description; Placeholders (do not translate): @@name@@",
     "value": ""
+  },
+  "Amuseic.Settings.Audio.SpatialAudioSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Audio.SpatialAudioSection",
+    "value": "Audio Spasial"
+  },
+  "Amuseic.Settings.Audio.SingTechnicalOptions": {
+    "description": "Amuseic Settings — Amuseic.Settings.Audio.SingTechnicalOptions",
+    "value": "Pemrosesan & Data"
+  },
+  "Amuseic.Settings.Lyrics.TextSizeSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Lyrics.TextSizeSection",
+    "value": "Ukuran Teks"
+  },
+  "Amuseic.Settings.Lyrics.ReadingSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Lyrics.ReadingSection",
+    "value": "Tampilan & Pelafalan"
+  },
+  "Amuseic.Settings.Lyrics.SourcesSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Lyrics.SourcesSection",
+    "value": "Lirik Eksternal"
+  },
+  "Amuseic.Settings.Appearance.ThemeSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Appearance.ThemeSection",
+    "value": "Tema & Aksen"
+  },
+  "Amuseic.Settings.Appearance.ThemeMode": {
+    "description": "Amuseic Settings — Amuseic.Settings.Appearance.ThemeMode",
+    "value": "Tampilan"
+  },
+  "Amuseic.Settings.Appearance.VisualEffectsSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Appearance.VisualEffectsSection",
+    "value": "Efek Visual"
+  },
+  "Amuseic.Settings.Appearance.AccessibilitySection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Appearance.AccessibilitySection",
+    "value": "Aksesibilitas"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomizeSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.DiscordCustomizeSection",
+    "value": "Sesuaikan Teks & ID Aplikasi"
+  },
+  "Amuseic.Settings.Integrations.WrapperSection": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.WrapperSection",
+    "value": "Android Client Wrapper (Kunci Pemutaran)"
+  },
+  "Amuseic.Settings.Integrations.WrapperDescription": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.WrapperDescription",
+    "value": "Hubungkan ke Android Apple Music Wrapper lokal agar AMuseic dapat mengambil kunci pemutaran (/key) untuk memutar audio."
+  },
+  "Amuseic.Settings.Integrations.WrapperUrl": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.WrapperUrl",
+    "value": "URL Wrapper"
+  },
+  "Amuseic.Settings.Integrations.WrapperUrlPlaceholder": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.WrapperUrlPlaceholder",
+    "value": "http://127.0.0.1:12340"
+  },
+  "Amuseic.Settings.Integrations.WrapperUrlHint": {
+    "description": "Amuseic Settings — Amuseic.Settings.Integrations.WrapperUrlHint",
+    "value": "Biarkan kosong untuk memakai AMUSEIC_WRAPPER_URL atau menonaktifkan pengambilan kunci dari wrapper."
+  },
+  "Amuseic.Settings.Integrations.WrapperEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Android Client Wrapper toggle",
+    "value": "Aktifkan Android Client Wrapper"
+  },
+  "Amuseic.Settings.Integrations.WrapperDisabled": {
+    "description": "Amuseic Settings (Integrations) — Wrapper disabled status label",
+    "value": "Nonaktif"
   }
 }

@@ -2681,7 +2681,7 @@
   },
   "Amuseic.Settings.Audio.CrossfadeAutoDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Auto'",
-    "value": "Automatically sets crossfade length using Apple Music audio analysis"
+    "value": "Beginnings and endings of songs blend together seamlessly."
   },
   "Amuseic.Settings.Audio.CrossfadeAutomatic": {
     "description": "Amuseic Settings (Audio) — 'Crossfade Automatic' label",
@@ -2697,11 +2697,11 @@
   },
   "Amuseic.Settings.Audio.CrossfadeManualDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Manual'",
-    "value": "Sets the same crossfade length for all songs"
+    "value": "Sets the same crossfade length for all songs."
   },
   "Amuseic.Settings.Audio.CrossfadeOffDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Crossfade Off'",
-    "value": "Songs will not crossfade into each other"
+    "value": "Songs play without transitions."
   },
   "Amuseic.Settings.Audio.DolbyAtmos": {
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
@@ -2709,15 +2709,15 @@
   },
   "Amuseic.Settings.Audio.DolbyAtmosDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
-    "value": "Spatial audio with multidimensional sound when supported tracks are available (E-AC-3)."
+    "value": "Play supported songs in Dolby Atmos and other Dolby Audio formats."
   },
   "Amuseic.Settings.Audio.DolbyPassthrough": {
     "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
-    "value": "Dolby Passthrough (HDMI)"
+    "value": "HDMI Passthrough"
   },
   "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
-    "value": "Send Dolby Atmos / E-AC-3 untouched to your receiver over HDMI. Volume and EQ are bypassed; set system volume to 100%."
+    "value": "Play supported audio in Dolby Atmos and other Dolby Audio formats using HDMI Passthrough when connected to a supported device. Volume and EQ are bypassed; set system volume to 100%."
   },
   "Amuseic.Settings.Audio.EnableLossless": {
     "description": "Amuseic Settings (Audio) — 'Enable Lossless' label",
@@ -2725,7 +2725,7 @@
   },
   "Amuseic.Settings.Audio.EnableLosslessDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Enable Lossless'",
-    "value": "Preserve every detail of the original studio recording (ALAC). Uses significantly more data."
+    "value": "Lossless files preserve every detail of the original audio. Turning this on will consume significantly more data."
   },
   "Amuseic.Settings.Audio.EnableSingMode": {
     "description": "Amuseic Settings (Audio) — 'Enable Sing Mode' label",
@@ -2749,15 +2749,15 @@
   },
   "Amuseic.Settings.Audio.GaplessDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Gapless'",
-    "value": "Play the next song seamlessly without any pause between tracks"
+    "value": "Play the next song seamlessly without any pause between tracks."
   },
   "Amuseic.Settings.Audio.HiResLabel": {
     "description": "Amuseic Settings (Audio) — Hi-Res Lossless quality option",
-    "value": "Hi-Res Lossless (ALAC 24-bit/192 kHz)"
+    "value": "Hi-Res Lossless (ALAC up to 24-bit/192 kHz)"
   },
   "Amuseic.Settings.Audio.LosslessLabel": {
     "description": "Amuseic Settings (Audio) — Lossless quality option",
-    "value": "Lossless (ALAC 24-bit/48 kHz)"
+    "value": "Lossless (ALAC up to 24-bit/48 kHz)"
   },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Amuseic Settings (Audio) — 'Remove Cached Model' label",
@@ -2765,7 +2765,7 @@
   },
   "Amuseic.Settings.Audio.SectionTitle": {
     "description": "Amuseic Settings (Audio) — 'Section Title' label",
-    "value": "Audio Quality"
+    "value": "Lossless Audio"
   },
   "Amuseic.Settings.Audio.SingDefaultStatus": {
     "description": "Amuseic Settings (Audio) — 'Sing Default Status' label",
@@ -2805,15 +2805,15 @@
   },
   "Amuseic.Settings.Audio.SoundCheckDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Sound Check'",
-    "value": "Automatically adjust song playback volume to the same level (-16 LUFS)"
+    "value": "Automatically adjusts song playback volume to the same level."
   },
   "Amuseic.Settings.Audio.StreamingQuality": {
     "description": "Amuseic Settings (Audio) — 'Streaming Quality' label",
-    "value": "Streaming Quality"
+    "value": "Streaming"
   },
   "Amuseic.Settings.Audio.TransitionsSection": {
     "description": "Amuseic Settings (Audio) — 'Transitions Section' label",
-    "value": "PLAYBACK TRANSITIONS"
+    "value": "Song Transitions"
   },
   "Amuseic.Settings.Button.Open": {
     "description": "Amuseic Settings (Button) — 'Open' label",
@@ -2841,11 +2841,11 @@
   },
   "Amuseic.Settings.Eq.Enhancements": {
     "description": "Amuseic Settings (Equalizer) — 'Enhancements' label",
-    "value": "AUDIO ENHANCEMENTS"
+    "value": "Audio Enhancements"
   },
   "Amuseic.Settings.Eq.GraphicEq": {
     "description": "Amuseic Settings (Equalizer) — 'Graphic EQ' label",
-    "value": "10-BAND GRAPHIC EQUALIZER"
+    "value": "10-Band Graphic Equalizer"
   },
   "Amuseic.Settings.Eq.Preamp": {
     "description": "Amuseic Settings (Equalizer) — 'Preamp' label",
@@ -2853,7 +2853,7 @@
   },
   "Amuseic.Settings.Eq.Presets": {
     "description": "Amuseic Settings (Equalizer) — 'Presets' label",
-    "value": "PRESETS"
+    "value": "Presets"
   },
   "Amuseic.Settings.Eq.ResetFlat": {
     "description": "Amuseic Settings (Equalizer) — 'Reset Flat' label",
@@ -2873,7 +2873,7 @@
   },
   "Amuseic.Settings.General.AnimatedArtDesc": {
     "description": "Amuseic Settings (General) — helper description for 'Animated Art'",
-    "value": "Automatically play animated cover art on album, artist, and Now Playing views"
+    "value": "Playlist, album, and artist pages, album art in now playing, and other animated cover art will automatically play."
   },
   "Amuseic.Settings.General.AppleAccountAndDrm": {
     "description": "Amuseic Settings (General) — Apple Account & DRM section label",
@@ -2969,7 +2969,7 @@
   },
   "Amuseic.Settings.General.WindowAndAccessibility": {
     "description": "Amuseic Settings (General) — 'Window And Accessibility' label",
-    "value": "Window & Accessibility"
+    "value": "Window"
   },
   "Amuseic.Settings.Integrations.DiscordActivityType": {
     "description": "Amuseic Settings (Integrations) — Discord activity type selector label",
@@ -3072,24 +3072,24 @@
     "value": "Scrobble Threshold"
   },
   "Amuseic.Settings.Integrations.WrapperSection": {
-    "description": "Amuseic Settings (Integrations) — Android Apple Music Client Wrapper section header",
-    "value": "Wrapper Integration"
+    "description": "Amuseic Settings (Integrations) — Android Client Wrapper section header",
+    "value": "Android Client Wrapper (Playback Key)"
   },
   "Amuseic.Settings.Integrations.WrapperDescription": {
-    "description": "Amuseic Settings (Integrations) — Android wrapper integration description",
-    "value": "Connect this client with Android Apple Music Client Wrapper to access Lossless for more than 10s audio."
+    "description": "Amuseic Settings (Integrations) — Description explaining the Android Apple Music Wrapper for playback keys",
+    "value": "Connect to a local Android Apple Music Wrapper so AMuseic can request playback keys (/key) needed for audio playback."
   },
   "Amuseic.Settings.Integrations.WrapperUrl": {
-    "description": "Amuseic Settings (Integrations) — Android wrapper URL field label",
+    "description": "Amuseic Settings (Integrations) — Wrapper base URL field label",
     "value": "Wrapper URL"
   },
   "Amuseic.Settings.Integrations.WrapperUrlPlaceholder": {
-    "description": "Amuseic Settings (Integrations) — Android wrapper URL field placeholder",
+    "description": "Amuseic Settings (Integrations) — Wrapper base URL placeholder",
     "value": "http://127.0.0.1:12340"
   },
   "Amuseic.Settings.Integrations.WrapperUrlHint": {
-    "description": "Amuseic Settings (Integrations) — Android wrapper URL field help text",
-    "value": "Optional. Enter the wrapper base URL; /key is added automatically. Leave blank to use AMUSEIC_WRAPPER_URL (legacy AMUSEIC_TEMARI_SERVER or TEMARI_SERVER are also supported)."
+    "description": "Amuseic Settings (Integrations) — Wrapper URL helper hint",
+    "value": "Leave blank to use AMUSEIC_WRAPPER_URL or disable wrapper key fetching."
   },
   "Amuseic.Settings.Integrations.StatusLabel": {
     "description": "Amuseic Settings (Integrations) — Status subtitle; Placeholders (do not translate): @@status@@",
@@ -3121,7 +3121,7 @@
   },
   "Amuseic.Settings.Lyrics.LargerTextDesc": {
     "description": "Amuseic Settings (Lyrics) — helper description for 'Larger Text'",
-    "value": "Choose whether original lyrics or pronunciation is shown larger"
+    "value": "Choose whether lyrics or pronunciation is shown larger when both appear."
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Amuseic Settings (Lyrics) — 'Offline Romanization' label",
@@ -3133,7 +3133,7 @@
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Amuseic Settings (Lyrics) — 'Original' label",
-    "value": "Original"
+    "value": "Lyrics"
   },
   "Amuseic.Settings.Lyrics.PreferExternal": {
     "description": "Amuseic Settings (Lyrics) — 'Prefer External' label",
@@ -5110,5 +5110,53 @@
   "Station.Description": {
     "description": "Radio station page — Default curated station description; Placeholders (do not translate): @@name@@",
     "value": "Listen to the best @@name@@ music, curated just for you."
+  },
+  "Amuseic.Settings.Audio.SpatialAudioSection": {
+    "description": "Amuseic Settings (Audio) — Spatial Audio section header",
+    "value": "Spatial Audio"
+  },
+  "Amuseic.Settings.Audio.SingTechnicalOptions": {
+    "description": "Amuseic Settings (Audio) — Collapsible Sing Mode processing & cache options header",
+    "value": "Processing & Data"
+  },
+  "Amuseic.Settings.Lyrics.TextSizeSection": {
+    "description": "Amuseic Settings (Lyrics) — Text Size section header",
+    "value": "Text Size"
+  },
+  "Amuseic.Settings.Lyrics.ReadingSection": {
+    "description": "Amuseic Settings (Lyrics) — Display & Pronunciation section header",
+    "value": "Display & Pronunciation"
+  },
+  "Amuseic.Settings.Lyrics.SourcesSection": {
+    "description": "Amuseic Settings (Lyrics) — External Lyrics section header",
+    "value": "External Lyrics"
+  },
+  "Amuseic.Settings.Appearance.ThemeSection": {
+    "description": "Amuseic Settings (Appearance) — Theme & Accent section header",
+    "value": "Theme & Accent"
+  },
+  "Amuseic.Settings.Appearance.ThemeMode": {
+    "description": "Amuseic Settings (Appearance) — Appearance mode label",
+    "value": "Appearance"
+  },
+  "Amuseic.Settings.Appearance.VisualEffectsSection": {
+    "description": "Amuseic Settings (Appearance) — Visual Effects section header",
+    "value": "Visual Effects"
+  },
+  "Amuseic.Settings.Appearance.AccessibilitySection": {
+    "description": "Amuseic Settings (Appearance) — Accessibility section header",
+    "value": "Accessibility"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomizeSection": {
+    "description": "Amuseic Settings (Integrations) — Collapsible Discord text & App ID header",
+    "value": "Customize Text & App ID"
+  },
+  "Amuseic.Settings.Integrations.WrapperEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Android Client Wrapper toggle",
+    "value": "Enable Android Client Wrapper"
+  },
+  "Amuseic.Settings.Integrations.WrapperDisabled": {
+    "description": "Amuseic Settings (Integrations) — Wrapper disabled status label",
+    "value": "Disabled"
   }
 }

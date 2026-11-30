@@ -36,6 +36,8 @@ Item {
     property string currentTrackArtwork: ""
     property string activeSection: "general"
     property string cacheFeedback: ""
+    property bool singTechnicalExpanded: false
+    property bool discordAdvancedExpanded: false
 
     signal closeRequested()
     signal openLocaleRequested()
@@ -167,7 +169,7 @@ Item {
                 spacing: 0
 
                 Rectangle {
-                    Layout.preferredWidth: sheet.width < 520 ? 144 : 176
+                    Layout.preferredWidth: sheet.width < 520 ? 144 : 180
                     Layout.fillHeight: true
                     color: root.railBg
 
@@ -252,10 +254,9 @@ Item {
                                 text: {
                                     if (root.activeSection === "audio") return Strings.t("Amuseic.Settings.Nav.Playback")
                                     if (root.activeSection === "eq") return Strings.t("Amuseic.Settings.Nav.Equalizer")
+                                    if (root.activeSection === "lyrics") return Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
                                     if (root.activeSection === "appearance") return Strings.t("Amuseic.Settings.Nav.Appearance")
                                     if (root.activeSection === "integrations") return Strings.t("Amuseic.Settings.Nav.Integrations")
-                                    if (root.activeSection === "glass") return Strings.t("Amuseic.Settings.Nav.Glass")
-                                    if (root.activeSection === "lyrics") return Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
                                     if (root.activeSection === "advanced") return Strings.t("Amuseic.Settings.Nav.Advanced")
                                     return Strings.t("Amuseic.Settings.Nav.General")
                                 }
@@ -336,247 +337,84 @@ Item {
                                 x: 20
                                 y: 16
                                 width: parent.width - 40
-                                spacing: 14
+                                spacing: 12
 
+                                // 1. GENERAL (Account & Region, Library & History, Window, Keyboard Shortcuts)
                                 ColumnLayout {
-                                    visible: root.activeSection === "appearance"
+                                    visible: root.activeSection === "general"
                                     Layout.fillWidth: true
-                                    spacing: 14
+                                    spacing: 10
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.AccountAndRegion") }
 
                                     InsetGroup {
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 14
-                                            Layout.rightMargin: 14
-                                            Layout.topMargin: 10
-                                            Layout.bottomMargin: 10
-                                            spacing: 12
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: Strings.t("Amuseic.Settings.Nav.Appearance")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: 13
-                                                color: Theme.systemPrimary
-                                            }
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 186
-                                                Layout.preferredHeight: 26
-                                                radius: 7
-                                                color: Theme.isDark ? "#1affffff" : "#12000000"
-
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 2
-                                                    spacing: 2
-
-                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Auto"); value: "auto" }
-                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Light"); value: "light" }
-                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Dark"); value: "dark" }
-                                                }
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.General.AppleAccountAndDrm")
+                                            subtitle: root.isAuthenticated
+                                                ? ((root.userDisplayName.length > 0 ? root.userDisplayName : Strings.t("Amuseic.Settings.General.SignedIn")) + (root.drmLoaded ? (" · " + Strings.t("Amuseic.Settings.General.WidevineReady")) : ""))
+                                                : Strings.t("Amuseic.Settings.General.NotSignedIn")
+                                            buttonText: Strings.t("Amuseic.Settings.General.Manage")
+                                            onTriggered: {
+                                                root.close()
+                                                root.openAccountRequested()
                                             }
                                         }
-
                                         RowSep {}
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 14
-                                            Layout.rightMargin: 14
-                                            Layout.topMargin: 10
-                                            Layout.bottomMargin: 10
-                                            spacing: 12
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: Strings.t("Amuseic.Settings.Appearance.AccentColor")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: 13
-                                                color: Theme.systemPrimary
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.General.StorefrontAndRegion")
+                                            subtitle: root.currentStorefront.toUpperCase() + " · " + root.currentLanguage
+                                            buttonText: Strings.t("Amuseic.Settings.General.Change")
+                                            onTriggered: {
+                                                root.close()
+                                                root.openLocaleRequested()
                                             }
-
-                                            RowLayout {
-                                                spacing: 8
-                                                SwatchDot { preset: "blue"; dotColor: "#0a84ff" }
-                                                SwatchDot { preset: "pink"; dotColor: "#fa233b" }
-                                                SwatchDot { preset: "purple"; dotColor: "#af52de" }
-                                                SwatchDot { preset: "orange"; dotColor: "#ff9500" }
-                                                SwatchDot { preset: "green"; dotColor: "#34c759" }
-                                                SwatchDot { preset: "teal"; dotColor: "#30b0c7" }
-                                            }
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.General.Language")
+                                            currentValue: Theme.appLanguage
+                                            options: Strings.availableLanguages()
+                                            onOptionSelected: (val) => Theme.appLanguage = val
                                         }
                                     }
 
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.LibraryAndHistory"); topGap: 6 }
+
                                     InsetGroup {
                                         SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Appearance.AmbientTint")
-                                            subtitle: Strings.t("Amuseic.Settings.Appearance.AmbientTintDesc")
-                                            checked: Theme.ambientPageTint
-                                            onToggled: (v) => Theme.ambientPageTint = v
+                                            title: Strings.t("Amuseic.Settings.General.UseListeningHistory")
+                                            subtitle: Strings.t("Amuseic.Settings.General.UseListeningHistoryDesc")
+                                            checked: Theme.useListeningHistory
+                                            onToggled: (v) => Theme.useListeningHistory = v
                                         }
-                                        RowSep {}
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.WindowAndAccessibility"); topGap: 6 }
+
+                                    InsetGroup {
                                         SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Appearance.IncreaseContrast")
-                                            subtitle: Strings.t("Amuseic.Settings.Appearance.IncreaseContrastDesc")
-                                            checked: Theme.increasedContrast
-                                            onToggled: (v) => Theme.increasedContrast = v
+                                            title: Strings.t("Amuseic.Settings.General.MiniPlayerOnTop")
+                                            checked: Theme.miniPlayerOnTop
+                                            onToggled: (v) => Theme.miniPlayerOnTop = v
                                         }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.KeyboardShortcuts"); topGap: 6 }
+
+                                    InsetGroup {
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutPlayPause"); keys: "Space" }
                                         RowSep {}
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
-                                            subtitle: Strings.t("Amuseic.Settings.Appearance.ReduceMotionDesc")
-                                            checked: Theme.reducedMotion
-                                            onToggled: (v) => Theme.reducedMotion = v
-                                        }
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutLyrics"); keys: "L" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutQueue"); keys: "Q" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutFullscreen"); keys: "F" }
+                                        RowSep {}
+                                        ShortcutRow { label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.Settings"); keys: "⌘ ," }
                                     }
                                 }
 
-                                ColumnLayout {
-                                    visible: root.activeSection === "lyrics"
-                                    Layout.fillWidth: true
-                                    spacing: 14
-
-                                    InsetGroup {
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.SidebarFontSize")
-                                            valueText: Theme.lyricsFontSize + " px"
-                                            from: 18
-                                            to: 36
-                                            stepSize: 1
-                                            value: Theme.lyricsFontSize
-                                            onMovedValue: (v) => Theme.lyricsFontSize = Math.round(v)
-                                        }
-                                        RowSep {}
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.FullscreenFontSize")
-                                            valueText: Theme.fullscreenLyricsFontSize + " px"
-                                            from: 28
-                                            to: 56
-                                            stepSize: 1
-                                            value: Theme.fullscreenLyricsFontSize
-                                            onMovedValue: (v) => Theme.fullscreenLyricsFontSize = Math.round(v)
-                                        }
-                                    }
-
-                                    InsetGroup {
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.BlurInactive")
-                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.BlurInactiveDesc")
-                                            checked: Theme.lyricsBlurInactive
-                                            onToggled: (v) => Theme.lyricsBlurInactive = v
-                                        }
-                                        RowSep {}
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.RelaxedScroll")
-                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.RelaxedScrollDesc")
-                                            checked: Theme.lyricsRelaxScroll
-                                            onToggled: (v) => Theme.lyricsRelaxScroll = v
-                                        }
-                                    }
-
-                                    InsetGroup {
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 14
-                                            Layout.rightMargin: 14
-                                            Layout.topMargin: 10
-                                            Layout.bottomMargin: 10
-                                            spacing: 12
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerText")
-                                                    font.family: Typography.fontFamily
-                                                    font.pixelSize: 13
-                                                    color: Theme.systemPrimary
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerTextDesc")
-                                                    font.family: Typography.fontFamily
-                                                    font.pixelSize: 11
-                                                    color: Theme.systemSecondary
-                                                    wrapMode: Text.WordWrap
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 196
-                                                Layout.preferredHeight: 26
-                                                radius: 7
-                                                color: Theme.isDark ? "#1affffff" : "#12000000"
-
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 2
-                                                    spacing: 2
-
-                                                    Repeater {
-                                                        model: [
-                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Original"), value: "lyrics" },
-                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Romanization"), value: "romanization" }
-                                                        ]
-                                                        Rectangle {
-                                                            required property var modelData
-                                                            readonly property bool selected: Theme.lyricsLargerTextMode === modelData.value
-                                                            Layout.fillWidth: true
-                                                            Layout.fillHeight: true
-                                                            radius: 5
-                                                            color: selected ? (Theme.isDark ? "#40ffffff" : "#ffffff") : "transparent"
-
-                                                            Text {
-                                                                anchors.centerIn: parent
-                                                                text: modelData.label
-                                                                font.family: Typography.fontFamily
-                                                                font.pixelSize: 11
-                                                                font.weight: selected ? Font.DemiBold : Font.Normal
-                                                                color: Theme.systemPrimary
-                                                            }
-
-                                                            MouseArea {
-                                                                anchors.fill: parent
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: Theme.lyricsLargerTextMode = modelData.value
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        RowSep {}
-
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanization")
-                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanizationDesc")
-                                            checked: Theme.lyricsOfflineRomanization
-                                            onToggled: (v) => Theme.lyricsOfflineRomanization = v
-                                        }
-                                    }
-
-                                    InsetGroup {
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.ExternalLyrics")
-                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.ExternalLyricsDesc")
-                                            checked: Theme.lyricsExternalEnabled
-                                            onToggled: (v) => Theme.lyricsExternalEnabled = v
-                                        }
-                                        RowSep {}
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Lyrics.PreferExternal")
-                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.PreferExternalDesc")
-                                            checked: Theme.lyricsPreferExternal
-                                            onToggled: (v) => Theme.lyricsPreferExternal = v
-                                        }
-                                    }
-                                }
-
+                                // 2. PLAYBACK (Audio Quality, Playback Transitions, Sing Mode)
                                 ColumnLayout {
                                     visible: root.activeSection === "audio"
                                     Layout.fillWidth: true
@@ -607,8 +445,11 @@ Item {
                                             onOptionSelected: (val) => root.audioQualitySelected(val)
                                         }
 
-                                        RowSep {}
+                                    }
 
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SpatialAudioSection"); topGap: 6 }
+
+                                    InsetGroup {
                                         SwitchRow {
                                             title: Strings.t("Amuseic.Settings.Audio.DolbyAtmos")
                                             subtitle: Strings.t("Amuseic.Settings.Audio.DolbyAtmosDesc")
@@ -627,7 +468,133 @@ Item {
                                         }
                                     }
 
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SingMode"); topGap: 8 }
+                                    Text {
+                                        text: root.audioQuality === "aac"
+                                            ? Strings.t("Amuseic.Settings.Audio.FootnoteAac")
+                                            : (root.audioQuality === "atmos"
+                                                ? Strings.t("Amuseic.Settings.Audio.FootnoteAtmos")
+                                                : Strings.t("Amuseic.Settings.Audio.FootnoteLossless"))
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 11
+                                        color: Theme.systemTertiary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 4
+                                        Layout.rightMargin: 4
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.TransitionsSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.SoundCheck")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.SoundCheckDesc")
+                                            checked: Theme.soundCheck
+                                            onToggled: (v) => Theme.soundCheck = v
+                                        }
+
+                                        RowSep {}
+
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.Gapless")
+                                            subtitle: Strings.t("Amuseic.Settings.Audio.GaplessDesc")
+                                            checked: Theme.gaplessPlayback
+                                            onToggled: (v) => Theme.gaplessPlayback = v
+                                        }
+
+                                        RowSep {}
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 10
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Audio.Crossfade")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 13
+                                                    color: Theme.systemPrimary
+                                                }
+
+                                                Text {
+                                                    text: Theme.crossfadeMode === "automatic"
+                                                        ? Strings.t("Amuseic.Settings.Audio.CrossfadeAutoDesc")
+                                                        : (Theme.crossfadeMode === "manual"
+                                                            ? Strings.t("Amuseic.Settings.Audio.CrossfadeManualDesc")
+                                                            : Strings.t("Amuseic.Settings.Audio.CrossfadeOffDesc"))
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.systemTertiary
+                                                    wrapMode: Text.WordWrap
+                                                    Layout.fillWidth: true
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+
+                                                Repeater {
+                                                    model: [
+                                                        { id: "off", label: Strings.t("ASE.Web.IPod.Settings.Value.Off") },
+                                                        { id: "automatic", label: Strings.t("Amuseic.Settings.Audio.CrossfadeAutomatic") },
+                                                        { id: "manual", label: Strings.t("Amuseic.Settings.Audio.CrossfadeManual") }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        readonly property bool selected: Theme.crossfadeMode === modelData.id
+                                                        Layout.fillWidth: true
+                                                        height: 30
+                                                        radius: 8
+                                                        color: selected
+                                                            ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.18)
+                                                            : (cfMouse.containsMouse ? Theme.systemQuinary : "transparent")
+                                                        border.width: 1
+                                                        border.color: selected ? Theme.accentColor : Theme.navigationBorderColor
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData.label
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: 12
+                                                            font.weight: selected ? Font.DemiBold : Font.Normal
+                                                            color: selected ? Theme.accentColor : Theme.systemPrimary
+                                                        }
+
+                                                        MouseArea {
+                                                            id: cfMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: Theme.crossfadeMode = modelData.id
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.crossfadeMode === "manual" }
+
+                                        InlineSliderRow {
+                                            visible: Theme.crossfadeMode === "manual"
+                                            title: Strings.t("Amuseic.Settings.Audio.CrossfadeDuration")
+                                            value: Theme.crossfadeDurationSec
+                                            from: 1
+                                            to: 12
+                                            stepSize: 1
+                                            valueText: Theme.crossfadeDurationSec + "s"
+                                            onMovedValue: (v) => Theme.crossfadeDurationSec = Math.round(v)
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Audio.SingMode"); topGap: 6 }
 
                                     InsetGroup {
                                         SwitchRow {
@@ -734,7 +701,16 @@ Item {
 
                                         RowSep {}
 
+                                        ExpandRow {
+                                            title: Strings.t("Amuseic.Settings.Audio.SingTechnicalOptions")
+                                            expanded: root.singTechnicalExpanded
+                                            onToggled: root.singTechnicalExpanded = !root.singTechnicalExpanded
+                                        }
+
+                                        RowSep { visible: root.singTechnicalExpanded }
+
                                         ColumnLayout {
+                                            visible: root.singTechnicalExpanded
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 14
                                             Layout.rightMargin: 14
@@ -807,7 +783,7 @@ Item {
                                         }
 
                                         Rectangle {
-                                            visible: root.singAvailable && !root.singDownloading
+                                            visible: root.singTechnicalExpanded && root.singAvailable && !root.singDownloading
                                             Layout.fillWidth: true
                                             height: 36
                                             color: "transparent"
@@ -831,148 +807,14 @@ Item {
                                             }
                                         }
                                     }
-
-                                    Text {
-                                        text: root.audioQuality === "aac"
-                                            ? Strings.t("Amuseic.Settings.Audio.FootnoteAac")
-                                            : (root.audioQuality === "atmos"
-                                                ? Strings.t("Amuseic.Settings.Audio.FootnoteAtmos")
-                                                : Strings.t("Amuseic.Settings.Audio.FootnoteLossless"))
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 11
-                                        color: Theme.systemTertiary
-                                        wrapMode: Text.WordWrap
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: 6
-                                        Layout.rightMargin: 6
-                                    }
-
-                                    Text {
-                                        text: Strings.t("Amuseic.Settings.Audio.TransitionsSection")
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
-                                        color: Theme.systemTertiary
-                                        Layout.topMargin: 8
-                                        Layout.leftMargin: 6
-                                    }
-
-                                    InsetGroup {
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Audio.SoundCheck")
-                                            subtitle: Strings.t("Amuseic.Settings.Audio.SoundCheckDesc")
-                                            checked: Theme.soundCheck
-                                            onToggled: (v) => Theme.soundCheck = v
-                                        }
-
-                                        RowSep {}
-
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Audio.Gapless")
-                                            subtitle: Strings.t("Amuseic.Settings.Audio.GaplessDesc")
-                                            checked: Theme.gaplessPlayback
-                                            onToggled: (v) => Theme.gaplessPlayback = v
-                                        }
-
-                                        RowSep {}
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 16
-                                            Layout.rightMargin: 16
-                                            Layout.topMargin: 12
-                                            Layout.bottomMargin: 12
-                                            spacing: 10
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-
-                                                Text {
-                                                    text: Strings.t("Amuseic.Settings.Audio.Crossfade")
-                                                    font.family: Typography.fontFamily
-                                                    font.pixelSize: 13
-                                                    font.weight: Font.Medium
-                                                    color: Theme.systemPrimary
-                                                }
-
-                                                Text {
-                                                    text: Theme.crossfadeMode === "automatic"
-                                                        ? Strings.t("Amuseic.Settings.Audio.CrossfadeAutoDesc")
-                                                        : (Theme.crossfadeMode === "manual"
-                                                            ? Strings.t("Amuseic.Settings.Audio.CrossfadeManualDesc")
-                                                            : Strings.t("Amuseic.Settings.Audio.CrossfadeOffDesc"))
-                                                    font.family: Typography.fontFamily
-                                                    font.pixelSize: 11
-                                                    color: Theme.systemSecondary
-                                                    wrapMode: Text.WordWrap
-                                                    Layout.fillWidth: true
-                                                }
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 8
-
-                                                Repeater {
-                                                    model: [
-                                                        { id: "off", label: Strings.t("ASE.Web.IPod.Settings.Value.Off") },
-                                                        { id: "automatic", label: Strings.t("Amuseic.Settings.Audio.CrossfadeAutomatic") },
-                                                        { id: "manual", label: Strings.t("Amuseic.Settings.Audio.CrossfadeManual") }
-                                                    ]
-                                                    delegate: Rectangle {
-                                                        required property var modelData
-                                                        readonly property bool selected: Theme.crossfadeMode === modelData.id
-                                                        Layout.fillWidth: true
-                                                        height: 32
-                                                        radius: 8
-                                                        color: selected
-                                                            ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.18)
-                                                            : (cfMouse.containsMouse ? Theme.systemQuinary : "transparent")
-                                                        border.width: 1
-                                                        border.color: selected ? Theme.accentColor : Theme.navigationBorderColor
-
-                                                        Text {
-                                                            anchors.centerIn: parent
-                                                            text: modelData.label
-                                                            font.family: Typography.fontFamily
-                                                            font.pixelSize: 12
-                                                            font.weight: selected ? Font.DemiBold : Font.Normal
-                                                            color: selected ? Theme.accentColor : Theme.systemPrimary
-                                                        }
-
-                                                        MouseArea {
-                                                            id: cfMouse
-                                                            anchors.fill: parent
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: Theme.crossfadeMode = modelData.id
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        RowSep { visible: Theme.crossfadeMode === "manual" }
-
-                                        InlineSliderRow {
-                                            visible: Theme.crossfadeMode === "manual"
-                                            title: Strings.t("Amuseic.Settings.Audio.CrossfadeDuration")
-                                            value: Theme.crossfadeDurationSec
-                                            from: 1
-                                            to: 12
-                                            stepSize: 1
-                                            valueText: Theme.crossfadeDurationSec + "s"
-                                            onMovedValue: (v) => Theme.crossfadeDurationSec = Math.round(v)
-                                        }
-                                    }
                                 }
 
+                                // 3. EQUALIZER (Master Toggle, Presets, Audio Enhancements, 10-Band EQ)
                                 ColumnLayout {
                                     id: eqSection
                                     visible: root.activeSection === "eq"
                                     Layout.fillWidth: true
-                                    spacing: 12
+                                    spacing: 10
 
                                     readonly property var eqPresets: [
                                         { name: "Flat",           bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -1008,14 +850,7 @@ Item {
                                         }
                                     }
 
-                                    Text {
-                                        text: Strings.t("Amuseic.Settings.Eq.Presets")
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
-                                        color: Theme.systemTertiary
-                                        Layout.leftMargin: 6
-                                    }
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Eq.Presets"); topGap: 4 }
 
                                     InsetGroup {
                                         Flow {
@@ -1061,17 +896,68 @@ Item {
                                         }
                                     }
 
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Eq.Enhancements"); topGap: 4 }
+
+                                    InsetGroup {
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.BassBoost")
+                                            value: Theme.eqBassBoost
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqBassBoost * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqBassBoost = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Clarity")
+                                            value: Theme.eqClarity
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqClarity * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqClarity = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Spatializer")
+                                            value: Theme.eqSpatializer
+                                            from: 0
+                                            to: 1
+                                            stepSize: 0.05
+                                            valueText: Math.round(Theme.eqSpatializer * 100) + "%"
+                                            onMovedValue: (v) => { Theme.eqSpatializer = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+
+                                        RowSep {}
+
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Eq.Preamp")
+                                            value: Theme.eqPreampDb
+                                            from: -12
+                                            to: 6
+                                            stepSize: 0.5
+                                            valueText: (Theme.eqPreampDb > 0 ? "+" : "") + Theme.eqPreampDb.toFixed(1) + " dB"
+                                            onMovedValue: (v) => { Theme.eqPreampDb = Math.round(v * 2) / 2; if (!Theme.eqEnabled) Theme.eqEnabled = true }
+                                        }
+                                    }
+
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: 6
-                                        Layout.rightMargin: 6
+                                        Layout.leftMargin: 4
+                                        Layout.rightMargin: 4
+                                        Layout.topMargin: 4
 
                                         Text {
                                             text: Strings.t("Amuseic.Settings.Eq.GraphicEq")
                                             font.family: Typography.fontFamily
-                                            font.pixelSize: 10
-                                            font.weight: Font.Bold
-                                            color: Theme.systemTertiary
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: Theme.systemSecondary
                                         }
 
                                         Item { Layout.fillWidth: true }
@@ -1187,63 +1073,6 @@ Item {
                                                 }
                                             }
                                         }
-                                    }
-
-                                    Text {
-                                        text: Strings.t("Amuseic.Settings.Eq.Enhancements")
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
-                                        color: Theme.systemTertiary
-                                        Layout.leftMargin: 6
-                                    }
-
-                                    InsetGroup {
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Eq.Preamp")
-                                            value: Theme.eqPreampDb
-                                            from: -12
-                                            to: 6
-                                            stepSize: 0.5
-                                            valueText: (Theme.eqPreampDb > 0 ? "+" : "") + Theme.eqPreampDb.toFixed(1) + " dB"
-                                            onMovedValue: (v) => { Theme.eqPreampDb = Math.round(v * 2) / 2; if (!Theme.eqEnabled) Theme.eqEnabled = true }
-                                        }
-
-                                        RowSep {}
-
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Eq.Spatializer")
-                                            value: Theme.eqSpatializer
-                                            from: 0
-                                            to: 1
-                                            stepSize: 0.05
-                                            valueText: Math.round(Theme.eqSpatializer * 100) + "%"
-                                            onMovedValue: (v) => { Theme.eqSpatializer = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
-                                        }
-
-                                        RowSep {}
-
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Eq.BassBoost")
-                                            value: Theme.eqBassBoost
-                                            from: 0
-                                            to: 1
-                                            stepSize: 0.05
-                                            valueText: Math.round(Theme.eqBassBoost * 100) + "%"
-                                            onMovedValue: (v) => { Theme.eqBassBoost = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
-                                        }
-
-                                        RowSep {}
-
-                                        InlineSliderRow {
-                                            title: Strings.t("Amuseic.Settings.Eq.Clarity")
-                                            value: Theme.eqClarity
-                                            from: 0
-                                            to: 1
-                                            stepSize: 0.05
-                                            valueText: Math.round(Theme.eqClarity * 100) + "%"
-                                            onMovedValue: (v) => { Theme.eqClarity = v; if (!Theme.eqEnabled) Theme.eqEnabled = true }
-                                        }
 
                                         RowSep {}
 
@@ -1262,62 +1091,236 @@ Item {
                                     }
                                 }
 
+                                // 4. LYRICS (Text Size, Display & Pronunciation, External Lyrics)
                                 ColumnLayout {
-                                    visible: root.activeSection === "general"
+                                    visible: root.activeSection === "lyrics"
                                     Layout.fillWidth: true
                                     spacing: 10
 
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.AccountAndRegion") }
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Lyrics.TextSizeSection") }
 
                                     InsetGroup {
-                                        ButtonRow {
-                                            title: Strings.t("Amuseic.Settings.General.StorefrontAndRegion")
-                                            subtitle: root.currentStorefront.toUpperCase() + " · " + root.currentLanguage
-                                            buttonText: Strings.t("Amuseic.Settings.General.Change")
-                                            onTriggered: {
-                                                root.close()
-                                                root.openLocaleRequested()
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.SidebarFontSize")
+                                            valueText: Theme.lyricsFontSize + " px"
+                                            from: 18
+                                            to: 36
+                                            stepSize: 1
+                                            value: Theme.lyricsFontSize
+                                            onMovedValue: (v) => Theme.lyricsFontSize = Math.round(v)
+                                        }
+                                        RowSep {}
+                                        InlineSliderRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.FullscreenFontSize")
+                                            valueText: Theme.fullscreenLyricsFontSize + " px"
+                                            from: 28
+                                            to: 56
+                                            stepSize: 1
+                                            value: Theme.fullscreenLyricsFontSize
+                                            onMovedValue: (v) => Theme.fullscreenLyricsFontSize = Math.round(v)
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Lyrics.ReadingSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.BlurInactive")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.BlurInactiveDesc")
+                                            checked: Theme.lyricsBlurInactive
+                                            onToggled: (v) => Theme.lyricsBlurInactive = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.RelaxedScroll")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.RelaxedScrollDesc")
+                                            checked: Theme.lyricsRelaxScroll
+                                            onToggled: (v) => Theme.lyricsRelaxScroll = v
+                                        }
+                                        RowSep {}
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerText")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 13
+                                                    color: Theme.systemPrimary
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.LargerTextDesc")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.systemTertiary
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 196
+                                                Layout.preferredHeight: 26
+                                                radius: 7
+                                                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    Repeater {
+                                                        model: [
+                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Original"), value: "lyrics" },
+                                                            { label: Strings.t("Amuseic.Settings.Lyrics.Romanization"), value: "romanization" }
+                                                        ]
+                                                        Rectangle {
+                                                            required property var modelData
+                                                            readonly property bool selected: Theme.lyricsLargerTextMode === modelData.value
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            radius: 5
+                                                            color: selected ? (Theme.isDark ? "#40ffffff" : "#ffffff") : "transparent"
+
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: modelData.label
+                                                                font.family: Typography.fontFamily
+                                                                font.pixelSize: 11
+                                                                font.weight: selected ? Font.DemiBold : Font.Normal
+                                                                color: Theme.systemPrimary
+                                                            }
+
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: Theme.lyricsLargerTextMode = modelData.value
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                         RowSep {}
-                                        PopupSelectRow {
-                                            title: Strings.t("Amuseic.Settings.General.Language")
-                                            currentValue: Theme.appLanguage
-                                            options: Strings.availableLanguages()
-                                            onOptionSelected: (val) => Theme.appLanguage = val
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanization")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanizationDesc")
+                                            checked: Theme.lyricsOfflineRomanization
+                                            onToggled: (v) => Theme.lyricsOfflineRomanization = v
                                         }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Lyrics.SourcesSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.ExternalLyrics")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.ExternalLyricsDesc")
+                                            checked: Theme.lyricsExternalEnabled
+                                            onToggled: (v) => Theme.lyricsExternalEnabled = v
+                                        }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        SwitchRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.PreferExternal")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.PreferExternalDesc")
+                                            checked: Theme.lyricsPreferExternal
+                                            onToggled: (v) => Theme.lyricsPreferExternal = v
+                                        }
+                                    }
+                                }
+
+                                // 5. APPEARANCE (Theme & Accent, Visual Effects, Accessibility)
+                                ColumnLayout {
+                                    visible: root.activeSection === "appearance"
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Appearance.ThemeSection") }
+
+                                    InsetGroup {
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Appearance.ThemeMode")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 186
+                                                Layout.preferredHeight: 26
+                                                radius: 7
+                                                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Auto"); value: "auto" }
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Light"); value: "light" }
+                                                    SegmentBtn { label: Strings.t("Amuseic.Settings.Appearance.Dark"); value: "dark" }
+                                                }
+                                            }
+                                        }
+
                                         RowSep {}
-                                        ButtonRow {
-                                            title: Strings.t("Amuseic.Settings.General.AppleAccountAndDrm")
-                                            subtitle: root.isAuthenticated
-                                                ? ((root.userDisplayName.length > 0 ? root.userDisplayName : Strings.t("Amuseic.Settings.General.SignedIn")) + (root.drmLoaded ? (" · " + Strings.t("Amuseic.Settings.General.WidevineReady")) : ""))
-                                                : Strings.t("Amuseic.Settings.General.NotSignedIn")
-                                            buttonText: Strings.t("Amuseic.Settings.General.Manage")
-                                            onTriggered: {
-                                                root.close()
-                                                root.openAccountRequested()
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Appearance.AccentColor")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+
+                                            RowLayout {
+                                                spacing: 8
+                                                SwatchDot { preset: "blue"; dotColor: "#0a84ff" }
+                                                SwatchDot { preset: "pink"; dotColor: "#fa233b" }
+                                                SwatchDot { preset: "purple"; dotColor: "#af52de" }
+                                                SwatchDot { preset: "orange"; dotColor: "#ff9500" }
+                                                SwatchDot { preset: "green"; dotColor: "#34c759" }
+                                                SwatchDot { preset: "teal"; dotColor: "#30b0c7" }
                                             }
                                         }
                                     }
 
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.LibraryAndHistory"); topGap: 6 }
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Appearance.VisualEffectsSection"); topGap: 6 }
 
                                     InsetGroup {
                                         SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.General.UseListeningHistory")
-                                            subtitle: Strings.t("Amuseic.Settings.General.UseListeningHistoryDesc")
-                                            checked: Theme.useListeningHistory
-                                            onToggled: (v) => Theme.useListeningHistory = v
-                                        }
-                                    }
-
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.WindowAndAccessibility"); topGap: 6 }
-
-                                    InsetGroup {
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.General.MiniPlayerOnTop")
-                                            checked: Theme.miniPlayerOnTop
-                                            onToggled: (v) => Theme.miniPlayerOnTop = v
+                                            title: Strings.t("Amuseic.Settings.Appearance.AmbientTint")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.AmbientTintDesc")
+                                            checked: Theme.ambientPageTint
+                                            onToggled: (v) => Theme.ambientPageTint = v
                                         }
                                         RowSep {}
                                         SwitchRow {
@@ -1326,42 +1329,33 @@ Item {
                                             checked: Theme.animatedArt
                                             onToggled: (v) => Theme.animatedArt = v
                                         }
-                                        RowSep {}
-                                        SwitchRow {
-                                            title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
-                                            subtitle: Strings.t("Amuseic.Settings.General.ReduceMotionDesc")
-                                            checked: Theme.reducedMotion
-                                            onToggled: (v) => Theme.reducedMotion = v
-                                        }
-                                        RowSep {}
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Appearance.AccessibilitySection"); topGap: 6 }
+
+                                    InsetGroup {
                                         SwitchRow {
                                             title: Strings.t("Amuseic.Settings.Appearance.IncreaseContrast")
-                                            subtitle: Strings.t("Amuseic.Settings.General.IncreaseContrastDesc")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.IncreaseContrastDesc")
                                             checked: Theme.increasedContrast
                                             onToggled: (v) => Theme.increasedContrast = v
                                         }
-                                    }
-
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.KeyboardShortcuts"); topGap: 6 }
-
-                                    InsetGroup {
-                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutPlayPause"); keys: "Space" }
                                         RowSep {}
-                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutLyrics"); keys: "L" }
-                                        RowSep {}
-                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutQueue"); keys: "Q" }
-                                        RowSep {}
-                                        ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutFullscreen"); keys: "F" }
-                                        RowSep {}
-                                        ShortcutRow { label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.Settings"); keys: "⌘ ," }
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
+                                            subtitle: Strings.t("Amuseic.Settings.Appearance.ReduceMotionDesc")
+                                            checked: Theme.reducedMotion
+                                            onToggled: (v) => Theme.reducedMotion = v
+                                        }
                                     }
                                 }
 
+                                // 6. INTEGRATIONS (Discord Rich Presence, Last.fm Scrobbling, Android Client Wrapper)
                                 ColumnLayout {
                                     id: integrationsCol
                                     visible: root.activeSection === "integrations"
                                     Layout.fillWidth: true
-                                    spacing: 12
+                                    spacing: 10
 
                                     function previewLine(tpl) {
                                         const t = root.currentTrackTitle.length > 0 ? root.currentTrackTitle : "Blinding Lights"
@@ -1452,10 +1446,49 @@ Item {
 
                                         RowSep { visible: Theme.discordRpcEnabled }
 
-                                        ColumnLayout {
+                                        SwitchRow {
                                             visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowArtwork")
+                                            checked: Theme.discordShowArtwork
+                                            onToggled: (v) => { Theme.discordShowArtwork = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowTimestamps")
+                                            checked: Theme.discordShowTimestamps
+                                            onToggled: (v) => { Theme.discordShowTimestamps = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowButton")
+                                            checked: Theme.discordShowButton
+                                            onToggled: (v) => { Theme.discordShowButton = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowWhenPaused")
+                                            checked: Theme.discordShowWhenPaused
+                                            onToggled: (v) => { Theme.discordShowWhenPaused = v; root.integrationsChanged() }
+                                        }
+
+                                        RowSep { visible: Theme.discordRpcEnabled }
+
+                                        ExpandRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordCustomizeSection")
+                                            expanded: root.discordAdvancedExpanded
+                                            onToggled: root.discordAdvancedExpanded = !root.discordAdvancedExpanded
+                                        }
+
+                                        RowSep { visible: Theme.discordRpcEnabled && root.discordAdvancedExpanded }
+
+                                        ColumnLayout {
+                                            visible: Theme.discordRpcEnabled && root.discordAdvancedExpanded
                                             Layout.fillWidth: true
-                                            Layout.margins: 12
+                                            Layout.margins: 14
                                             spacing: 10
 
                                             Text {
@@ -1597,139 +1630,40 @@ Item {
                                                     }
                                                 }
                                             }
-                                        }
 
-                                        RowSep { visible: Theme.discordRpcEnabled }
-
-                                        SwitchRow {
-                                            visible: Theme.discordRpcEnabled
-                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowArtwork")
-                                            checked: Theme.discordShowArtwork
-                                            onToggled: (v) => { Theme.discordShowArtwork = v; root.integrationsChanged() }
-                                        }
-                                        RowSep { visible: Theme.discordRpcEnabled }
-                                        SwitchRow {
-                                            visible: Theme.discordRpcEnabled
-                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowTimestamps")
-                                            checked: Theme.discordShowTimestamps
-                                            onToggled: (v) => { Theme.discordShowTimestamps = v; root.integrationsChanged() }
-                                        }
-                                        RowSep { visible: Theme.discordRpcEnabled }
-                                        SwitchRow {
-                                            visible: Theme.discordRpcEnabled
-                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowButton")
-                                            checked: Theme.discordShowButton
-                                            onToggled: (v) => { Theme.discordShowButton = v; root.integrationsChanged() }
-                                        }
-                                        RowSep { visible: Theme.discordRpcEnabled }
-                                        SwitchRow {
-                                            visible: Theme.discordRpcEnabled
-                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowWhenPaused")
-                                            checked: Theme.discordShowWhenPaused
-                                            onToggled: (v) => { Theme.discordShowWhenPaused = v; root.integrationsChanged() }
-                                        }
-                                        RowSep { visible: Theme.discordRpcEnabled }
-
-                                        ColumnLayout {
-                                            visible: Theme.discordRpcEnabled
-                                            Layout.fillWidth: true
-                                            Layout.margins: 12
-                                            spacing: 4
-                                            Text {
-                                                text: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppId")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.subheadSize
-                                                font.weight: Font.Medium
-                                                color: Theme.systemSecondary
-                                            }
-                                            TextField {
+                                            ColumnLayout {
                                                 Layout.fillWidth: true
-                                                text: Theme.discordClientId
-                                                placeholderText: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.calloutSize
-                                                color: Theme.systemPrimary
-                                                onTextEdited: {
-                                                    Theme.discordClientId = text
-                                                    root.integrationsChanged()
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppId")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
                                                 }
-                                                background: Rectangle {
-                                                    radius: 7
-                                                    color: Theme.systemQuinary
-                                                    border.width: 1
-                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.discordClientId
+                                                    placeholderText: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.discordClientId = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.WrapperSection"); topGap: 8 }
-
-                                    InsetGroup {
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            Layout.margins: 12
-                                            spacing: 8
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperDescription")
-                                                wrapMode: Text.Wrap
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.caption1Size
-                                                color: Theme.systemTertiary
-                                            }
-
-                                            Text {
-                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrl")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.subheadSize
-                                                font.weight: Font.Medium
-                                                color: Theme.systemSecondary
-                                            }
-
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: Theme.wrapperUrl
-                                                placeholderText: Strings.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.calloutSize
-                                                color: Theme.systemPrimary
-                                                onTextEdited: {
-                                                    Theme.wrapperUrl = text
-                                                    root.integrationsChanged()
-                                                }
-                                                background: Rectangle {
-                                                    radius: 7
-                                                    color: Theme.systemQuinary
-                                                    border.width: 1
-                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
-                                                }
-                                            }
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrlHint")
-                                                wrapMode: Text.Wrap
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.caption1Size
-                                                color: Theme.systemTertiary
-                                            }
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: root.wrapperStatus
-                                                wrapMode: Text.Wrap
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: Typography.caption1Size
-                                                color: root.wrapperStatus.startsWith("Configuration error")
-                                                    ? Theme.destructiveColor
-                                                    : Theme.systemTertiary
-                                            }
-                                        }
-                                    }
-
-                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.LastfmSection"); topGap: 8 }
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.LastfmSection"); topGap: 6 }
 
                                     InsetGroup {
                                         SwitchRow {
@@ -1747,7 +1681,7 @@ Item {
                                         ColumnLayout {
                                             visible: Theme.lastfmEnabled
                                             Layout.fillWidth: true
-                                            Layout.margins: 12
+                                            Layout.margins: 14
                                             spacing: 10
 
                                             ColumnLayout {
@@ -1924,8 +1858,91 @@ Item {
                                             }
                                         }
                                     }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.WrapperSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Integrations.WrapperEnable")
+                                            subtitle: Strings.t("Amuseic.Settings.Integrations.StatusLabel", {
+                                                status: Theme.wrapperEnabled
+                                                    ? root.wrapperStatus
+                                                    : Strings.t("Amuseic.Settings.Integrations.WrapperDisabled")
+                                            })
+                                            checked: Theme.wrapperEnabled
+                                            onToggled: (v) => {
+                                                Theme.wrapperEnabled = v
+                                                root.integrationsChanged()
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.wrapperEnabled }
+
+                                        ColumnLayout {
+                                            visible: Theme.wrapperEnabled
+                                            Layout.fillWidth: true
+                                            Layout.margins: 14
+                                            spacing: 8
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperDescription")
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.systemTertiary
+                                            }
+
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrl")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.subheadSize
+                                                font.weight: Font.Medium
+                                                color: Theme.systemSecondary
+                                            }
+
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.wrapperUrl
+                                                placeholderText: Strings.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: {
+                                                    Theme.wrapperUrl = text
+                                                    root.integrationsChanged()
+                                                }
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrlHint")
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.systemTertiary
+                                            }
+
+                                            Text {
+                                                visible: root.wrapperStatus.startsWith("Configuration error")
+                                                Layout.fillWidth: true
+                                                text: root.wrapperStatus
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.destructiveColor
+                                            }
+                                        }
+                                    }
                                 }
 
+                                // 7. ADVANCED (Storage & Cache, Reset)
                                 ColumnLayout {
                                     visible: root.activeSection === "advanced"
                                     Layout.fillWidth: true
@@ -2015,6 +2032,47 @@ Item {
         color: Theme.systemSecondary
         Layout.leftMargin: 4
         Layout.topMargin: topGap
+    }
+
+    component ExpandRow: Rectangle {
+        property string title: ""
+        property bool expanded: false
+        signal toggled()
+        Layout.fillWidth: true
+        Layout.preferredHeight: 36
+        color: expMouse.containsMouse ? (Theme.isDark ? "#0affffff" : "#06000000") : "transparent"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: title
+                font.family: Typography.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: Theme.systemSecondary
+            }
+
+            Text {
+                text: expanded ? "⌄" : "›"
+                font.family: Typography.fontFamily
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                color: Theme.systemTertiary
+            }
+        }
+
+        MouseArea {
+            id: expMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: toggled()
+        }
     }
 
     component NavTab: Rectangle {
