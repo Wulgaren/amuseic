@@ -487,6 +487,38 @@ Item {
             readonly property bool draggingOrHovered: singEnabled && (singPlatterMouse.pressed || singPlatterMouse.containsMouse)
             readonly property real vocLevel: root.playerBridge ? Math.max(0.0, Math.min(1.0, root.playerBridge.vocal_level)) : 0.15
             readonly property real currentRadius: !singEnabled ? 12 : (draggingOrHovered ? 20 : 12)
+            property real overscrollPx: 0.0
+            property bool rubberDragging: false
+
+            function rubberBand(rawOverflow, maxStretch) {
+                var sign = rawOverflow < 0 ? -1 : 1;
+                var absVal = Math.abs(rawOverflow);
+                return sign * (maxStretch * absVal) / (absVal + maxStretch * 2.2);
+            }
+
+            onSingEnabledChanged: {
+                if (!singEnabled) {
+                    rubberDragging = false;
+                    overscrollPx = 0.0;
+                }
+            }
+
+            Behavior on overscrollPx {
+                enabled: !Theme.reducedMotion && !fsSingPlatter.rubberDragging
+                SpringAnimation { spring: 4.5; damping: 0.28; epsilon: 0.05 }
+            }
+
+            Timer {
+                id: singWheelBounceTimer
+                interval: 140
+                repeat: false
+                onTriggered: {
+                    if (!fsSingPlatter.rubberDragging) {
+                        fsSingPlatter.overscrollPx = 0.0;
+                    }
+                }
+            }
+
             visible: root.rightPaneMode === "lyrics"
             opacity: singAvailable ? 1.0 : 0.38
             Layout.alignment: Qt.AlignBottom
@@ -502,64 +534,60 @@ Item {
                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
             }
 
-            Rectangle {
-                id: singPlatterMask
-                anchors.fill: parent
-                radius: fsSingPlatter.currentRadius
-                opacity: fsSingPlatter.singLoading ? 0.55 : 1.0
-                Behavior on opacity { NumberAnimation { duration: 180 } }
-                color: "#ffffff"
-                visible: false
-                layer.enabled: true
-
-                Behavior on radius {
-                    enabled: !Theme.reducedMotion
-                    SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
-                }
-            }
-
             Item {
-                id: singPlatterContent
+                id: singPlatterVisual
                 anchors.fill: parent
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    maskEnabled: true
-                    maskSource: singPlatterMask
-                    maskThresholdMin: 0.5
-                    maskSpreadAtMin: 1.0
-                }
+                readonly property real stretchRatio: Math.abs(fsSingPlatter.overscrollPx) / Math.max(1, height)
+                readonly property real scaleYVal: 1.0 + stretchRatio
+                readonly property real scaleXVal: 1.0 / Math.sqrt(scaleYVal)
 
-                readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
-                readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
+                transform: [
+                    Scale {
+                        origin.x: singPlatterVisual.width / 2
+                        origin.y: singPlatterVisual.height / 2
+                        xScale: singPlatterVisual.scaleXVal
+                        yScale: singPlatterVisual.scaleYVal
+                    },
+                    Translate {
+                        y: -fsSingPlatter.overscrollPx * 0.65
+                    }
+                ]
 
                 Rectangle {
+                    id: singPlatterMask
                     anchors.fill: parent
-                    color: (!fsSingPlatter.singEnabled && singPlatterMouse.containsMouse) ? "#38ffffff" : "#2bffffff"
-                    Behavior on color { ColorAnimation { duration: 110 } }
+                    radius: fsSingPlatter.currentRadius
+                    opacity: fsSingPlatter.singLoading ? 0.55 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
+                    color: "#ffffff"
+                    visible: false
+                    layer.enabled: true
+
+                    Behavior on radius {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
                 }
 
-                SvgIcon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: fsSingPlatter.singEnabled
-                        ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                        : Math.round((parent.height - height) / 2)
-                    width: singPlatterContent.iconSizePx
-                    height: singPlatterContent.iconSizePx
-                    iconWidth: singPlatterContent.iconSizePx
-                    iconHeight: singPlatterContent.iconSizePx
-                    source: "qrc:/icons/sing.svg"
-                    iconColor: "#ffffff"
-                }
+                Item {
+                    id: singPlatterContent
+                    anchors.fill: parent
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: singPlatterMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                    }
 
-                Rectangle {
-                    id: singLevelFill
-                    visible: fsSingPlatter.singEnabled
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: Math.max(0, Math.min(parent.height, parent.height * fsSingPlatter.vocLevel))
-                    color: "#ebffffff"
-                    clip: true
+                    readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
+                    readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: (!fsSingPlatter.singEnabled && singPlatterMouse.containsMouse) ? "#38ffffff" : "#2bffffff"
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                    }
 
                     SvgIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -571,17 +599,41 @@ Item {
                         iconWidth: singPlatterContent.iconSizePx
                         iconHeight: singPlatterContent.iconSizePx
                         source: "qrc:/icons/sing.svg"
-                        iconColor: "#1c1c1e"
+                        iconColor: "#ffffff"
+                    }
+
+                    Rectangle {
+                        id: singLevelFill
+                        visible: fsSingPlatter.singEnabled
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: Math.max(0, Math.min(parent.height, parent.height * fsSingPlatter.vocLevel))
+                        color: "#ebffffff"
+                        clip: true
+
+                        SvgIcon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: fsSingPlatter.singEnabled
+                                ? (parent.height - height - singPlatterContent.iconBottomMargin)
+                                : Math.round((parent.height - height) / 2)
+                            width: singPlatterContent.iconSizePx
+                            height: singPlatterContent.iconSizePx
+                            iconWidth: singPlatterContent.iconSizePx
+                            iconHeight: singPlatterContent.iconSizePx
+                            source: "qrc:/icons/sing.svg"
+                            iconColor: "#1c1c1e"
+                        }
                     }
                 }
-            }
 
-            Rectangle {
-                anchors.fill: parent
-                radius: singPlatterMask.radius
-                color: "transparent"
-                border.width: 1
-                border.color: "#24ffffff"
+                Rectangle {
+                    anchors.fill: parent
+                    radius: singPlatterMask.radius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: "#24ffffff"
+                }
             }
 
             MouseArea {
@@ -592,23 +644,49 @@ Item {
                 cursorShape: (root.playerBridge && root.playerBridge.sing_downloading) ? Qt.BusyCursor : Qt.PointingHandCursor
                 property real pressY: 0
                 property bool didDrag: false
+                property bool pendingDisable: false
                 onPressed: (mouse) => {
+                    singWheelBounceTimer.stop();
                     pressY = mouse.y;
                     didDrag = false;
+                    pendingDisable = false;
                 }
                 onPositionChanged: (mouse) => {
                     if (pressed && fsSingPlatter.singEnabled && root.playerBridge) {
                         if (Math.abs(mouse.y - pressY) > 4) {
                             didDrag = true;
+                            fsSingPlatter.rubberDragging = true;
                         }
                         if (didDrag) {
-                            var lvl = 1.0 - Math.max(0.0, Math.min(0.90, mouse.y / Math.max(1, height)));
-                            root.playerBridge.adjust_vocal_level(Math.max(0.10, lvl));
+                            var h = Math.max(1, height);
+                            var rawLevel = 1.0 - (mouse.y / h);
+                            var lvl = Math.max(0.10, Math.min(1.0, rawLevel));
+                            pendingDisable = (lvl >= 0.98);
+                            root.playerBridge.adjust_vocal_level(lvl);
+
+                            if (mouse.y < 0) {
+                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(-mouse.y, 22);
+                            } else if (mouse.y > h) {
+                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(h - mouse.y, 22);
+                            } else {
+                                fsSingPlatter.overscrollPx = 0.0;
+                            }
                         }
                     }
                 }
                 onReleased: {
-                    if (!didDrag && root.playerBridge) {
+                    var shouldDisable = didDrag && pendingDisable;
+                    var wasDrag = didDrag;
+                    didDrag = false;
+                    pendingDisable = false;
+                    fsSingPlatter.rubberDragging = false;
+                    fsSingPlatter.overscrollPx = 0.0;
+                    if (!root.playerBridge) return;
+                    if (wasDrag) {
+                        if (shouldDisable && fsSingPlatter.singEnabled) {
+                            root.playerBridge.toggle_sing_mode();
+                        }
+                    } else {
                         root.langMenuOpen = false;
                         if (!fsSingPlatter.singAvailable) {
                             root.playerBridge.enable_sing_on_the_fly();
@@ -617,11 +695,25 @@ Item {
                         }
                     }
                 }
+                onCanceled: {
+                    didDrag = false;
+                    pendingDisable = false;
+                    fsSingPlatter.rubberDragging = false;
+                    fsSingPlatter.overscrollPx = 0.0;
+                }
                 onWheel: (wheel) => {
                     if (fsSingPlatter.singEnabled && root.playerBridge) {
                         var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
-                        var next = Math.max(0.10, Math.min(1.0, fsSingPlatter.vocLevel + step));
+                        var rawNext = fsSingPlatter.vocLevel + step;
+                        var next = Math.max(0.10, Math.min(1.0, rawNext));
                         root.playerBridge.adjust_vocal_level(next);
+                        if (rawNext > 1.0) {
+                            fsSingPlatter.overscrollPx = Math.min(16.0, fsSingPlatter.overscrollPx + 8.0);
+                            singWheelBounceTimer.restart();
+                        } else if (rawNext < 0.10) {
+                            fsSingPlatter.overscrollPx = Math.max(-16.0, fsSingPlatter.overscrollPx - 8.0);
+                            singWheelBounceTimer.restart();
+                        }
                     }
                 }
             }

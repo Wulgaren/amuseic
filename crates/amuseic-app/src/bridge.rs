@@ -4244,18 +4244,6 @@ impl qobject::PlayerBridge {
     pub fn adjust_vocal_level(mut self: Pin<&mut Self>, level: f64) {
         let clamped = level.clamp(0.10, 1.0);
         let eng = shared_hls_backend().sing_engine();
-        if clamped >= 0.98 {
-            eng.set_vocal_level(1.0);
-            shared_runtime().spawn_blocking(move || {
-                shared_hls_backend().set_sing_enabled(false);
-            });
-            self.as_mut().set_vocal_level(1.0);
-            self.as_mut().set_sing_enabled(false);
-            if self.audio_badge().to_string() == "Sing" {
-                self.as_mut().set_audio_badge(QString::default());
-            }
-            return;
-        }
         eng.set_vocal_level(clamped as f32);
         self.as_mut().set_vocal_level(clamped);
     }
