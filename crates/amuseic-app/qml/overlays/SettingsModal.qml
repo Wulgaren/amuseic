@@ -26,12 +26,23 @@ Item {
     property string singStatus: Strings.t("Amuseic.Settings.Audio.SingDefaultStatus")
     property string singBackend: "onnx_gpu"
     property string singModel: "htdemucs"
+    property string discordRpcStatus: "Disabled"
+    property string lastfmStatus: "Disabled"
+    property string lastfmPendingToken: ""
+    property string currentTrackTitle: ""
+    property string currentTrackArtist: ""
+    property string currentTrackAlbum: ""
+    property string currentTrackArtwork: ""
     property string activeSection: "general"
     property string cacheFeedback: ""
 
     signal closeRequested()
     signal openLocaleRequested()
     signal openAccountRequested()
+    signal integrationsChanged()
+    signal startLastfmAuthRequested(string apiKey, string apiSecret)
+    signal completeLastfmAuthRequested(string apiKey, string apiSecret, string token)
+    signal disconnectLastfmRequested()
     signal audioQualitySelected(string quality)
     signal enableSingRequested()
     signal disableSingRequested(bool deleteCache)
@@ -182,6 +193,7 @@ Item {
                         NavTab { label: Strings.t("Amuseic.Settings.Nav.Equalizer"); sectionId: "eq"; iconSource: "qrc:/icons/volume.svg" }
                         NavTab { label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header"); sectionId: "lyrics"; iconSource: "qrc:/icons/lyrics.svg" }
                         NavTab { label: Strings.t("Amuseic.Settings.Nav.Appearance"); sectionId: "appearance"; iconSource: "qrc:/icons/app-icon.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Integrations"); sectionId: "integrations"; iconSource: "qrc:/icons/link.svg" }
                         NavTab { label: Strings.t("Amuseic.Settings.Nav.Advanced"); sectionId: "advanced"; iconSource: "qrc:/icons/folder.svg" }
 
                         Item { Layout.fillHeight: true }
@@ -240,6 +252,7 @@ Item {
                                     if (root.activeSection === "audio") return Strings.t("Amuseic.Settings.Nav.Playback")
                                     if (root.activeSection === "eq") return Strings.t("Amuseic.Settings.Nav.Equalizer")
                                     if (root.activeSection === "appearance") return Strings.t("Amuseic.Settings.Nav.Appearance")
+                                    if (root.activeSection === "integrations") return Strings.t("Amuseic.Settings.Nav.Integrations")
                                     if (root.activeSection === "glass") return Strings.t("Amuseic.Settings.Nav.Glass")
                                     if (root.activeSection === "lyrics") return Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header")
                                     if (root.activeSection === "advanced") return Strings.t("Amuseic.Settings.Nav.Advanced")
@@ -1340,6 +1353,509 @@ Item {
                                         ShortcutRow { label: Strings.t("Amuseic.Settings.General.ShortcutFullscreen"); keys: "F" }
                                         RowSep {}
                                         ShortcutRow { label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.Settings"); keys: "⌘ ," }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    id: integrationsCol
+                                    visible: root.activeSection === "integrations"
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    function previewLine(tpl) {
+                                        const t = root.currentTrackTitle.length > 0 ? root.currentTrackTitle : "Blinding Lights"
+                                        const a = root.currentTrackArtist.length > 0 ? root.currentTrackArtist : "The Weeknd"
+                                        const alb = root.currentTrackAlbum.length > 0 ? root.currentTrackAlbum : "After Hours"
+                                        return (tpl || "").replace(/\{title\}/g, t).replace(/\{artist\}/g, a).replace(/\{album\}/g, alb)
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.DiscordSection") }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordEnable")
+                                            subtitle: Strings.t("Amuseic.Settings.Integrations.StatusLabel", { status: root.discordRpcStatus })
+                                            checked: Theme.discordRpcEnabled
+                                            onToggled: (v) => {
+                                                Theme.discordRpcEnabled = v
+                                                root.integrationsChanged()
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.discordRpcEnabled }
+
+                                        // Live Discord RPC Preview Card
+                                        Item {
+                                            visible: Theme.discordRpcEnabled
+                                            Layout.fillWidth: true
+                                            implicitHeight: rpcPreviewBox.implicitHeight + 20
+
+                                            Rectangle {
+                                                id: rpcPreviewBox
+                                                anchors.fill: parent
+                                                anchors.margins: 10
+                                                implicitHeight: rpcPrevRow.implicitHeight + 20
+                                                radius: 10
+                                                color: Theme.isDark ? "#232428" : "#f2f3f5"
+                                                border.width: 1
+                                                border.color: Theme.glassMaterialInnerStroke
+
+                                                RowLayout {
+                                                    id: rpcPrevRow
+                                                    anchors.fill: parent
+                                                    anchors.margins: 10
+                                                    spacing: 12
+
+                                                    ArtworkImage {
+                                                        visible: Theme.discordShowArtwork
+                                                        Layout.preferredWidth: 52
+                                                        Layout.preferredHeight: 52
+                                                        cornerRadius: 8
+                                                        sourceUrl: root.currentTrackArtwork
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 2
+
+                                                        Text {
+                                                            text: (Theme.discordActivityType === 0 ? "PLAYING " : "LISTENING TO ") + "AMuseic"
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.Bold
+                                                            color: Theme.systemSecondary
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: integrationsCol.previewLine(Theme.discordDetailsFormat)
+                                                            elide: Text.ElideRight
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: Typography.bodySize
+                                                            font.weight: Font.DemiBold
+                                                            color: Theme.systemPrimary
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: integrationsCol.previewLine(Theme.discordStateFormat)
+                                                            elide: Text.ElideRight
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: Typography.subheadSize
+                                                            color: Theme.systemSecondary
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.discordRpcEnabled }
+
+                                        ColumnLayout {
+                                            visible: Theme.discordRpcEnabled
+                                            Layout.fillWidth: true
+                                            Layout.margins: 12
+                                            spacing: 10
+
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Integrations.DiscordVariablesHint")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.systemTertiary
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.DiscordDetailsLine")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
+                                                }
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.discordDetailsFormat
+                                                    placeholderText: "{title}"
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.discordDetailsFormat = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.DiscordStateLine")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
+                                                }
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.discordStateFormat
+                                                    placeholderText: "{artist} — {album}"
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.discordStateFormat = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.DiscordArtworkTooltip")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
+                                                }
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.discordLargeTextFormat
+                                                    placeholderText: "{album}"
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.discordLargeTextFormat = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Integrations.DiscordActivityType")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.bodySize
+                                                    color: Theme.systemPrimary
+                                                }
+                                                Repeater {
+                                                    model: [
+                                                        { id: 2, label: Strings.t("Amuseic.Settings.Integrations.DiscordListening") },
+                                                        { id: 0, label: Strings.t("Amuseic.Settings.Integrations.DiscordPlaying") }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        readonly property bool sel: Theme.discordActivityType === modelData.id
+                                                        width: actTxt.implicitWidth + 20
+                                                        height: 26
+                                                        radius: 13
+                                                        color: sel ? Theme.accentColor : Theme.systemQuinary
+                                                        Text {
+                                                            id: actTxt
+                                                            anchors.centerIn: parent
+                                                            text: modelData.label
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: Typography.subheadSize
+                                                            font.weight: sel ? Font.DemiBold : Font.Medium
+                                                            color: sel ? "#ffffff" : Theme.systemPrimary
+                                                        }
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                Theme.discordActivityType = modelData.id
+                                                                root.integrationsChanged()
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.discordRpcEnabled }
+
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowArtwork")
+                                            checked: Theme.discordShowArtwork
+                                            onToggled: (v) => { Theme.discordShowArtwork = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowTimestamps")
+                                            checked: Theme.discordShowTimestamps
+                                            onToggled: (v) => { Theme.discordShowTimestamps = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowButton")
+                                            checked: Theme.discordShowButton
+                                            onToggled: (v) => { Theme.discordShowButton = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+                                        SwitchRow {
+                                            visible: Theme.discordRpcEnabled
+                                            title: Strings.t("Amuseic.Settings.Integrations.DiscordShowWhenPaused")
+                                            checked: Theme.discordShowWhenPaused
+                                            onToggled: (v) => { Theme.discordShowWhenPaused = v; root.integrationsChanged() }
+                                        }
+                                        RowSep { visible: Theme.discordRpcEnabled }
+
+                                        ColumnLayout {
+                                            visible: Theme.discordRpcEnabled
+                                            Layout.fillWidth: true
+                                            Layout.margins: 12
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppId")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.subheadSize
+                                                font.weight: Font.Medium
+                                                color: Theme.systemSecondary
+                                            }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.discordClientId
+                                                placeholderText: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: {
+                                                    Theme.discordClientId = text
+                                                    root.integrationsChanged()
+                                                }
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.LastfmSection"); topGap: 8 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Integrations.LastfmEnable")
+                                            subtitle: Strings.t("Amuseic.Settings.Integrations.StatusLabel", { status: root.lastfmStatus })
+                                            checked: Theme.lastfmEnabled
+                                            onToggled: (v) => {
+                                                Theme.lastfmEnabled = v
+                                                root.integrationsChanged()
+                                            }
+                                        }
+
+                                        RowSep { visible: Theme.lastfmEnabled }
+
+                                        ColumnLayout {
+                                            visible: Theme.lastfmEnabled
+                                            Layout.fillWidth: true
+                                            Layout.margins: 12
+                                            spacing: 10
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.LastfmApiKey")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
+                                                }
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.lastfmApiKey
+                                                    placeholderText: Strings.t("Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.lastfmApiKey = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Text {
+                                                    text: Strings.t("Amuseic.Settings.Integrations.LastfmSharedSecret")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.subheadSize
+                                                    font.weight: Font.Medium
+                                                    color: Theme.systemSecondary
+                                                }
+                                                TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.lastfmApiSecret
+                                                    echoMode: TextInput.Password
+                                                    placeholderText: Strings.t("Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: {
+                                                        Theme.lastfmApiSecret = text
+                                                        root.integrationsChanged()
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+
+                                                Rectangle {
+                                                    visible: Theme.lastfmSessionKey.length === 0
+                                                    width: lfmConnTxt.implicitWidth + 24
+                                                    height: 30
+                                                    radius: 15
+                                                    color: Theme.systemRed
+                                                    Text {
+                                                        id: lfmConnTxt
+                                                        anchors.centerIn: parent
+                                                        text: Strings.t("Amuseic.Settings.Integrations.LastfmConnect")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: Typography.subheadSize
+                                                        font.weight: Font.DemiBold
+                                                        color: "#ffffff"
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.startLastfmAuthRequested(Theme.lastfmApiKey, Theme.lastfmApiSecret)
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    visible: root.lastfmPendingToken.length > 0 && Theme.lastfmSessionKey.length === 0
+                                                    width: lfmDoneTxt.implicitWidth + 24
+                                                    height: 30
+                                                    radius: 15
+                                                    color: Theme.accentColor
+                                                    Text {
+                                                        id: lfmDoneTxt
+                                                        anchors.centerIn: parent
+                                                        text: Strings.t("Amuseic.Settings.Integrations.LastfmCompleteAuth")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: Typography.subheadSize
+                                                        font.weight: Font.DemiBold
+                                                        color: "#ffffff"
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.completeLastfmAuthRequested(Theme.lastfmApiKey, Theme.lastfmApiSecret, root.lastfmPendingToken)
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    visible: Theme.lastfmSessionKey.length > 0
+                                                    width: lfmDiscTxt.implicitWidth + 24
+                                                    height: 30
+                                                    radius: 15
+                                                    color: Theme.systemQuinary
+                                                    Text {
+                                                        id: lfmDiscTxt
+                                                        anchors.centerIn: parent
+                                                        text: Strings.t("Amuseic.Settings.Integrations.LastfmDisconnect") + (Theme.lastfmUsername.length > 0 ? (" (" + Theme.lastfmUsername + ")") : "")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: Typography.subheadSize
+                                                        font.weight: Font.Medium
+                                                        color: Theme.destructiveColor
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.disconnectLastfmRequested()
+                                                    }
+                                                }
+
+                                                Item { Layout.fillWidth: true }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Integrations.LastfmThreshold")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.bodySize
+                                                    color: Theme.systemPrimary
+                                                }
+                                                Repeater {
+                                                    model: [50, 75, 90]
+                                                    delegate: Rectangle {
+                                                        required property int modelData
+                                                        readonly property bool sel: Theme.lastfmScrobblePercent === modelData
+                                                        width: 48
+                                                        height: 26
+                                                        radius: 13
+                                                        color: sel ? Theme.accentColor : Theme.systemQuinary
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData + "%"
+                                                            font.family: Typography.fontFamily
+                                                            font.pixelSize: Typography.subheadSize
+                                                            font.weight: sel ? Font.DemiBold : Font.Medium
+                                                            color: sel ? "#ffffff" : Theme.systemPrimary
+                                                        }
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                Theme.lastfmScrobblePercent = modelData
+                                                                root.integrationsChanged()
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

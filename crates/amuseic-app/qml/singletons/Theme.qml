@@ -48,6 +48,25 @@ QtObject {
     property bool singFeatureEnabled: false
     property string singBackend: "onnx_gpu"
     property string singModel: "htdemucs"
+
+    // Integrations (both disabled by default)
+    property bool discordRpcEnabled: false
+    property string discordClientId: ""
+    property string discordDetailsFormat: "{title}"
+    property string discordStateFormat: "{artist} — {album}"
+    property string discordLargeTextFormat: "{album}"
+    property bool discordShowTimestamps: true
+    property bool discordShowArtwork: true
+    property bool discordShowWhenPaused: false
+    property bool discordShowButton: true
+    property int discordActivityType: 2
+
+    property bool lastfmEnabled: false
+    property string lastfmApiKey: ""
+    property string lastfmApiSecret: ""
+    property string lastfmSessionKey: ""
+    property string lastfmUsername: ""
+    property int lastfmScrobblePercent: 50
     property string appLanguage: "auto"
     property string authStorefront: ""
 
@@ -62,6 +81,27 @@ QtObject {
     property bool queueDrawerOpen: false
     property bool lyricsShowTranslation: false
     property bool lyricsShowTransliteration: false
+
+    function integrationsConfigJson() {
+        return JSON.stringify({
+            discordRpcEnabled: discordRpcEnabled,
+            discordClientId: discordClientId,
+            discordDetailsFormat: discordDetailsFormat,
+            discordStateFormat: discordStateFormat,
+            discordLargeTextFormat: discordLargeTextFormat,
+            discordShowTimestamps: discordShowTimestamps,
+            discordShowArtwork: discordShowArtwork,
+            discordShowWhenPaused: discordShowWhenPaused,
+            discordShowButton: discordShowButton,
+            discordActivityType: discordActivityType,
+            lastfmEnabled: lastfmEnabled,
+            lastfmApiKey: lastfmApiKey,
+            lastfmApiSecret: lastfmApiSecret,
+            lastfmSessionKey: lastfmSessionKey,
+            lastfmUsername: lastfmUsername,
+            lastfmScrobblePercent: lastfmScrobblePercent
+        })
+    }
 
     function eqConfigJson() {
         return JSON.stringify({
@@ -157,6 +197,22 @@ QtObject {
             if (typeof s.singFeatureEnabled === "boolean") singFeatureEnabled = s.singFeatureEnabled
             if (typeof s.singBackend === "string") singBackend = s.singBackend
             if (typeof s.singModel === "string") singModel = s.singModel
+            if (typeof s.discordRpcEnabled === "boolean") discordRpcEnabled = s.discordRpcEnabled
+            if (typeof s.discordClientId === "string") discordClientId = s.discordClientId
+            if (typeof s.discordDetailsFormat === "string") discordDetailsFormat = s.discordDetailsFormat
+            if (typeof s.discordStateFormat === "string") discordStateFormat = s.discordStateFormat
+            if (typeof s.discordLargeTextFormat === "string") discordLargeTextFormat = s.discordLargeTextFormat
+            if (typeof s.discordShowTimestamps === "boolean") discordShowTimestamps = s.discordShowTimestamps
+            if (typeof s.discordShowArtwork === "boolean") discordShowArtwork = s.discordShowArtwork
+            if (typeof s.discordShowWhenPaused === "boolean") discordShowWhenPaused = s.discordShowWhenPaused
+            if (typeof s.discordShowButton === "boolean") discordShowButton = s.discordShowButton
+            if (typeof s.discordActivityType === "number") discordActivityType = (s.discordActivityType === 0 ? 0 : 2)
+            if (typeof s.lastfmEnabled === "boolean") lastfmEnabled = s.lastfmEnabled
+            if (typeof s.lastfmApiKey === "string") lastfmApiKey = s.lastfmApiKey
+            if (typeof s.lastfmApiSecret === "string") lastfmApiSecret = s.lastfmApiSecret
+            if (typeof s.lastfmSessionKey === "string") lastfmSessionKey = s.lastfmSessionKey
+            if (typeof s.lastfmUsername === "string") lastfmUsername = s.lastfmUsername
+            if (typeof s.lastfmScrobblePercent === "number") lastfmScrobblePercent = Math.max(25, Math.min(95, Math.round(s.lastfmScrobblePercent)))
             if (typeof s.appLanguage === "string") appLanguage = s.appLanguage
             if (typeof s.authStorefront === "string") authStorefront = s.authStorefront
             if (typeof s.windowWidth === "number" && s.windowWidth >= 320) windowWidth = Math.round(s.windowWidth)
@@ -227,6 +283,22 @@ QtObject {
             singFeatureEnabled: singFeatureEnabled,
             singBackend: singBackend,
             singModel: singModel,
+            discordRpcEnabled: discordRpcEnabled,
+            discordClientId: discordClientId,
+            discordDetailsFormat: discordDetailsFormat,
+            discordStateFormat: discordStateFormat,
+            discordLargeTextFormat: discordLargeTextFormat,
+            discordShowTimestamps: discordShowTimestamps,
+            discordShowArtwork: discordShowArtwork,
+            discordShowWhenPaused: discordShowWhenPaused,
+            discordShowButton: discordShowButton,
+            discordActivityType: discordActivityType,
+            lastfmEnabled: lastfmEnabled,
+            lastfmApiKey: lastfmApiKey,
+            lastfmApiSecret: lastfmApiSecret,
+            lastfmSessionKey: lastfmSessionKey,
+            lastfmUsername: lastfmUsername,
+            lastfmScrobblePercent: lastfmScrobblePercent,
             appLanguage: appLanguage,
             authStorefront: authStorefront,
             windowWidth: windowWidth,
@@ -326,6 +398,22 @@ QtObject {
     onSingFeatureEnabledChanged: saveSettings()
     onSingBackendChanged: saveSettings()
     onSingModelChanged: saveSettings()
+    onDiscordRpcEnabledChanged: saveSettings()
+    onDiscordClientIdChanged: saveSettings()
+    onDiscordDetailsFormatChanged: saveSettings()
+    onDiscordStateFormatChanged: saveSettings()
+    onDiscordLargeTextFormatChanged: saveSettings()
+    onDiscordShowTimestampsChanged: saveSettings()
+    onDiscordShowArtworkChanged: saveSettings()
+    onDiscordShowWhenPausedChanged: saveSettings()
+    onDiscordShowButtonChanged: saveSettings()
+    onDiscordActivityTypeChanged: saveSettings()
+    onLastfmEnabledChanged: saveSettings()
+    onLastfmApiKeyChanged: saveSettings()
+    onLastfmApiSecretChanged: saveSettings()
+    onLastfmSessionKeyChanged: saveSettings()
+    onLastfmUsernameChanged: saveSettings()
+    onLastfmScrobblePercentChanged: saveSettings()
     onLyricsLargerTextModeChanged: saveSettings()
     onLyricsOfflineRomanizationChanged: saveSettings()
     onLyricsExternalEnabledChanged: saveSettings()

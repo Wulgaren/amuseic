@@ -2,6 +2,7 @@
 
 mod bridge;
 mod external_lyrics;
+mod integrations;
 mod youly_bkg_ffi;
 
 unsafe extern "C" {

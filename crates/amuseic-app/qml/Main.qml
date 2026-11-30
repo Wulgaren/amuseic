@@ -427,6 +427,18 @@ ApplicationWindow {
         function onTrack_is_favoritedChanged() { root.syncMacMenuState() }
         function onTrack_album_idChanged() { root.syncMacMenuState() }
         function onTrack_artist_idChanged() { root.syncMacMenuState() }
+        function onLastfm_auth_urlChanged() {
+            if (playerBridge.lastfm_auth_url && playerBridge.lastfm_auth_url.length > 0) {
+                Qt.openUrlExternally(playerBridge.lastfm_auth_url)
+            }
+        }
+        function onLastfm_session_keyChanged() {
+            if (playerBridge.lastfm_session_key && playerBridge.lastfm_session_key.length > 0) {
+                Theme.lastfmSessionKey = playerBridge.lastfm_session_key
+                Theme.lastfmUsername = playerBridge.lastfm_username
+                playerBridge.update_integrations_config(Theme.integrationsConfigJson())
+            }
+        }
     }
     Connections {
         target: Router
@@ -482,6 +494,7 @@ ApplicationWindow {
                 Qt.callLater(function() {
                     root._eqSyncPending = false
                     playerBridge.set_museic_eq(Theme.eqConfigJson())
+        playerBridge.update_integrations_config(Theme.integrationsConfigJson())
                 })
             }
         }
@@ -2705,6 +2718,22 @@ ApplicationWindow {
             singStatus: playerBridge.sing_status
             singBackend: playerBridge.sing_backend
             singModel: playerBridge.sing_model
+            discordRpcStatus: playerBridge.discord_rpc_status
+            lastfmStatus: playerBridge.lastfm_status
+            lastfmPendingToken: playerBridge.lastfm_pending_token
+            currentTrackTitle: playerBridge.track_title
+            currentTrackArtist: playerBridge.track_artist
+            currentTrackAlbum: playerBridge.track_album
+            currentTrackArtwork: playerBridge.track_artwork_url
+            onIntegrationsChanged: playerBridge.update_integrations_config(Theme.integrationsConfigJson())
+            onStartLastfmAuthRequested: (k, s) => playerBridge.start_lastfm_auth(k, s)
+            onCompleteLastfmAuthRequested: (k, s, tok) => playerBridge.complete_lastfm_auth(k, s, tok)
+            onDisconnectLastfmRequested: {
+                Theme.lastfmSessionKey = ""
+                Theme.lastfmUsername = ""
+                playerBridge.disconnect_lastfm()
+                playerBridge.update_integrations_config(Theme.integrationsConfigJson())
+            }
             onOpenLocaleRequested: localeModal.open()
             onOpenAccountRequested: authModal.open()
             onClearCacheRequested: appBridge.clear_cache()

@@ -2672,8 +2672,8 @@
     "value": "Mode Pemrosesan"
   },
   "Amuseic.Settings.Audio.ComputeBackendHint": {
-    "value": "Grafis biasanya lebih cepat. Pindah ke Prosesor jika audio terasa tersendat.",
-    "description": "Helper text explaining how to choose between Graphics and Processor for Sing Mode"
+    "description": "Helper text explaining how to choose between Graphics and Processor for Sing Mode",
+    "value": "Grafis biasanya lebih cepat. Pindah ke Prosesor jika audio terasa tersendat."
   },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Amuseic Settings (Audio) — 'Crossfade' label",
@@ -2707,6 +2707,10 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "Dolby Atmos"
   },
+  "Amuseic.Settings.Audio.DolbyAtmosDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
+    "value": "Audio spasial dengan suara multidimensi saat lagu yang didukung tersedia (E-AC-3)."
+  },
   "Amuseic.Settings.Audio.DolbyPassthrough": {
     "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
     "value": "Passthrough Dolby (HDMI)"
@@ -2714,10 +2718,6 @@
   "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
     "value": "Kirim Dolby Atmos / E-AC-3 tanpa perubahan ke penerima melalui HDMI. Volume dan EQ dilewati; atur volume sistem ke 100%."
-  },
-  "Amuseic.Settings.Audio.DolbyAtmosDesc": {
-    "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
-    "value": "Audio spasial dengan suara multidimensi saat lagu yang didukung tersedia (E-AC-3)."
   },
   "Amuseic.Settings.Audio.EnableLossless": {
     "description": "Amuseic Settings (Audio) — 'Enable Lossless' label",
@@ -2780,24 +2780,24 @@
     "value": "Pelankan vokal agar Anda bisa ikut bernyanyi. Hanya memakai daya perangkat saat aktif. (@@status@@)"
   },
   "Amuseic.Settings.Audio.SingStyle": {
-    "value": "Model Pemisahan Vokal",
-    "description": "Label for choosing which vocal removal model to use for Sing Mode"
+    "description": "Label for choosing which vocal removal model to use for Sing Mode",
+    "value": "Model Pemisahan Vokal"
   },
   "Amuseic.Settings.Audio.SingStyleFast": {
-    "value": "UVR (Lebih ringan)",
-    "description": "Option label for the UVR vocal removal model that is lighter to run"
+    "description": "Option label for the UVR vocal removal model that is lighter to run",
+    "value": "UVR (Lebih ringan)"
   },
   "Amuseic.Settings.Audio.SingStyleFastHint": {
-    "value": "Menggunakan UVR-MDX-NET. Hasil sedikit di bawah, tapi sudah cukup bagus dan lebih ringan dijalankan.",
-    "description": "Helper text explaining the UVR-MDX-NET vocal removal model option"
+    "description": "Helper text explaining the UVR-MDX-NET vocal removal model option",
+    "value": "Menggunakan UVR-MDX-NET. Hasil sedikit di bawah, tapi sudah cukup bagus dan lebih ringan dijalankan."
   },
   "Amuseic.Settings.Audio.SingStyleStudio": {
-    "value": "HTDemucs (Hasil lebih bagus)",
-    "description": "Option label for the HTDemucs vocal removal model with better separation results"
+    "description": "Option label for the HTDemucs vocal removal model with better separation results",
+    "value": "HTDemucs (Hasil lebih bagus)"
   },
   "Amuseic.Settings.Audio.SingStyleStudioHint": {
-    "value": "Menggunakan HTDemucs. Hasil pemisahan vokal lebih bagus, tapi lebih berat di perangkat.",
-    "description": "Helper text explaining the HTDemucs vocal removal model option"
+    "description": "Helper text explaining the HTDemucs vocal removal model option",
+    "value": "Menggunakan HTDemucs. Hasil pemisahan vokal lebih bagus, tapi lebih berat di perangkat."
   },
   "Amuseic.Settings.Audio.SoundCheck": {
     "description": "Amuseic Settings (Audio) — 'Sound Check' label",
@@ -2971,6 +2971,110 @@
     "description": "Amuseic Settings (General) — 'Window And Accessibility' label",
     "value": "Jendela & Aksesibilitas"
   },
+  "Amuseic.Settings.Integrations.DiscordActivityType": {
+    "description": "Amuseic Settings (Integrations) — Discord activity type selector label",
+    "value": "Tipe Aktivitas"
+  },
+  "Amuseic.Settings.Integrations.DiscordArtworkTooltip": {
+    "description": "Amuseic Settings (Integrations) — Discord artwork hover tooltip field label",
+    "value": "Tooltip Sampul Album"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomAppId": {
+    "description": "Amuseic Settings (Integrations) — Custom Discord Application ID field label",
+    "value": "ID Aplikasi Discord Kustom (opsional)"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Custom Discord Application ID placeholder",
+    "value": "Biarkan kosong untuk memakai ID Aplikasi default AMuseic"
+  },
+  "Amuseic.Settings.Integrations.DiscordDetailsLine": {
+    "description": "Amuseic Settings (Integrations) — Discord Details format field label",
+    "value": "Baris Detail"
+  },
+  "Amuseic.Settings.Integrations.DiscordEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Discord Rich Presence toggle",
+    "value": "Aktifkan Discord Rich Presence"
+  },
+  "Amuseic.Settings.Integrations.DiscordListening": {
+    "description": "Amuseic Settings (Integrations) — Listening activity type option",
+    "value": "Mendengarkan"
+  },
+  "Amuseic.Settings.Integrations.DiscordPlaying": {
+    "description": "Amuseic Settings (Integrations) — Playing activity type option",
+    "value": "Memainkan"
+  },
+  "Amuseic.Settings.Integrations.DiscordSection": {
+    "description": "Amuseic Settings (Integrations) — Discord Rich Presence section header",
+    "value": "Discord Rich Presence"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowArtwork": {
+    "description": "Amuseic Settings (Integrations) — Show album artwork toggle",
+    "value": "Tampilkan Sampul Album"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowButton": {
+    "description": "Amuseic Settings (Integrations) — Show Listen on Apple Music button toggle",
+    "value": "Tampilkan Tombol \"Listen on Apple Music\""
+  },
+  "Amuseic.Settings.Integrations.DiscordShowTimestamps": {
+    "description": "Amuseic Settings (Integrations) — Show playback timestamps toggle",
+    "value": "Tampilkan Waktu Pemutaran"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowWhenPaused": {
+    "description": "Amuseic Settings (Integrations) — Keep presence visible when paused toggle",
+    "value": "Tetap Tampilkan Saat Dijeda"
+  },
+  "Amuseic.Settings.Integrations.DiscordStateLine": {
+    "description": "Amuseic Settings (Integrations) — Discord State format field label",
+    "value": "Baris Status"
+  },
+  "Amuseic.Settings.Integrations.DiscordVariablesHint": {
+    "description": "Amuseic Settings (Integrations) — Template variables hint",
+    "value": "Variabel: {title}, {artist}, {album}"
+  },
+  "Amuseic.Settings.Integrations.LastfmApiKey": {
+    "description": "Amuseic Settings (Integrations) — Last.fm API Key field label",
+    "value": "API Key Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Last.fm API Key placeholder",
+    "value": "Tempel API key Last.fm Anda"
+  },
+  "Amuseic.Settings.Integrations.LastfmCompleteAuth": {
+    "description": "Amuseic Settings (Integrations) — Complete Last.fm authorization button",
+    "value": "Selesaikan Otorisasi"
+  },
+  "Amuseic.Settings.Integrations.LastfmConnect": {
+    "description": "Amuseic Settings (Integrations) — Connect Last.fm button",
+    "value": "Hubungkan Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmDisconnect": {
+    "description": "Amuseic Settings (Integrations) — Disconnect Last.fm button",
+    "value": "Putuskan"
+  },
+  "Amuseic.Settings.Integrations.LastfmEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Last.fm scrobbling toggle",
+    "value": "Aktifkan Scrobbling Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmSection": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Scrobbling section header",
+    "value": "Scrobbling Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmSharedSecret": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Shared Secret field label",
+    "value": "Shared Secret Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Shared Secret placeholder",
+    "value": "Tempel shared secret Last.fm Anda"
+  },
+  "Amuseic.Settings.Integrations.LastfmThreshold": {
+    "description": "Amuseic Settings (Integrations) — Scrobble threshold selector label",
+    "value": "Batas Scrobble"
+  },
+  "Amuseic.Settings.Integrations.StatusLabel": {
+    "description": "Amuseic Settings (Integrations) — Status subtitle; Placeholders (do not translate): @@status@@",
+    "value": "Status: @@status@@"
+  },
   "Amuseic.Settings.Lyrics.BlurInactive": {
     "description": "Amuseic Settings (Lyrics) — 'Blur Inactive' label",
     "value": "Buramkan Baris Tidak Aktif"
@@ -3054,6 +3158,10 @@
   "Amuseic.Settings.Nav.Glass": {
     "description": "Amuseic Settings (Navigation) — 'Glass' label",
     "value": "Kaca & Bilah Sisi"
+  },
+  "Amuseic.Settings.Nav.Integrations": {
+    "description": "Amuseic Settings navigation — 'Integrations' tab label",
+    "value": "Integrasi"
   },
   "Amuseic.Settings.Nav.Playback": {
     "description": "Amuseic Settings (Navigation) — 'Playback' label",

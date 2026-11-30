@@ -2672,8 +2672,8 @@
     "value": "処理モード"
   },
   "Amuseic.Settings.Audio.ComputeBackendHint": {
-    "value": "Graphics is usually faster. Switch to Processor if audio stutters.",
-    "description": "Helper text explaining how to choose between Graphics and Processor for Sing Mode"
+    "description": "Helper text explaining how to choose between Graphics and Processor for Sing Mode",
+    "value": "Graphics is usually faster. Switch to Processor if audio stutters."
   },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Amuseic Settings (Audio) — 'Crossfade' label",
@@ -2707,6 +2707,10 @@
     "description": "Amuseic Settings (Audio) — 'Dolby Atmos' label",
     "value": "ドルビーアトモス"
   },
+  "Amuseic.Settings.Audio.DolbyAtmosDesc": {
+    "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
+    "value": "対応トラック利用時に立体的な空間オーディオで再生します (E-AC-3)。"
+  },
   "Amuseic.Settings.Audio.DolbyPassthrough": {
     "description": "Amuseic Settings (Audio) — 'Dolby passthrough' label",
     "value": "ドルビーパススルー（HDMI）"
@@ -2714,10 +2718,6 @@
   "Amuseic.Settings.Audio.DolbyPassthroughDesc": {
     "description": "Amuseic Settings (Audio) — helper description for 'Dolby passthrough'",
     "value": "Dolby Atmos / E-AC-3 を変更せずに HDMI 経由でレシーバーへ送信します。音量と EQ はバイパスされます。システム音量を 100% に設定してください。"
-  },
-  "Amuseic.Settings.Audio.DolbyAtmosDesc": {
-    "description": "Amuseic Settings (Audio) — helper description for 'Dolby Atmos'",
-    "value": "対応トラック利用時に立体的な空間オーディオで再生します (E-AC-3)。"
   },
   "Amuseic.Settings.Audio.EnableLossless": {
     "description": "Amuseic Settings (Audio) — 'Enable Lossless' label",
@@ -2780,24 +2780,24 @@
     "value": "ボーカルの音量を下げて歌いやすくします。オンの間のみデバイスのリソースを使用します。(@@status@@)"
   },
   "Amuseic.Settings.Audio.SingStyle": {
-    "value": "Vocal Removal Model",
-    "description": "Label for choosing which vocal removal model to use for Sing Mode"
+    "description": "Label for choosing which vocal removal model to use for Sing Mode",
+    "value": "Vocal Removal Model"
   },
   "Amuseic.Settings.Audio.SingStyleFast": {
-    "value": "UVR (Lighter)",
-    "description": "Option label for the UVR vocal removal model that is lighter to run"
+    "description": "Option label for the UVR vocal removal model that is lighter to run",
+    "value": "UVR (Lighter)"
   },
   "Amuseic.Settings.Audio.SingStyleFastHint": {
-    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run.",
-    "description": "Helper text explaining the UVR-MDX-NET vocal removal model option"
+    "description": "Helper text explaining the UVR-MDX-NET vocal removal model option",
+    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run."
   },
   "Amuseic.Settings.Audio.SingStyleStudio": {
-    "value": "HTDemucs (Better results)",
-    "description": "Option label for the HTDemucs vocal removal model with better separation results"
+    "description": "Option label for the HTDemucs vocal removal model with better separation results",
+    "value": "HTDemucs (Better results)"
   },
   "Amuseic.Settings.Audio.SingStyleStudioHint": {
-    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device.",
-    "description": "Helper text explaining the HTDemucs vocal removal model option"
+    "description": "Helper text explaining the HTDemucs vocal removal model option",
+    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device."
   },
   "Amuseic.Settings.Audio.SoundCheck": {
     "description": "Amuseic Settings (Audio) — 'Sound Check' label",
@@ -2971,6 +2971,110 @@
     "description": "Amuseic Settings (General) — 'Window And Accessibility' label",
     "value": "ウィンドウとアクセシビリティ"
   },
+  "Amuseic.Settings.Integrations.DiscordActivityType": {
+    "description": "Amuseic Settings (Integrations) — Discord activity type selector label",
+    "value": "Activity Type"
+  },
+  "Amuseic.Settings.Integrations.DiscordArtworkTooltip": {
+    "description": "Amuseic Settings (Integrations) — Discord artwork hover tooltip field label",
+    "value": "Artwork Hover Tooltip"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomAppId": {
+    "description": "Amuseic Settings (Integrations) — Custom Discord Application ID field label",
+    "value": "Custom Discord Application ID (optional)"
+  },
+  "Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Custom Discord Application ID placeholder",
+    "value": "Leave blank to use default AMuseic App ID"
+  },
+  "Amuseic.Settings.Integrations.DiscordDetailsLine": {
+    "description": "Amuseic Settings (Integrations) — Discord Details format field label",
+    "value": "Details Line"
+  },
+  "Amuseic.Settings.Integrations.DiscordEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Discord Rich Presence toggle",
+    "value": "Enable Discord Rich Presence"
+  },
+  "Amuseic.Settings.Integrations.DiscordListening": {
+    "description": "Amuseic Settings (Integrations) — Listening activity type option",
+    "value": "Listening"
+  },
+  "Amuseic.Settings.Integrations.DiscordPlaying": {
+    "description": "Amuseic Settings (Integrations) — Playing activity type option",
+    "value": "Playing"
+  },
+  "Amuseic.Settings.Integrations.DiscordSection": {
+    "description": "Amuseic Settings (Integrations) — Discord Rich Presence section header",
+    "value": "Discord Rich Presence"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowArtwork": {
+    "description": "Amuseic Settings (Integrations) — Show album artwork toggle",
+    "value": "Show Album Artwork"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowButton": {
+    "description": "Amuseic Settings (Integrations) — Show Listen on Apple Music button toggle",
+    "value": "Show \"Listen on Apple Music\" Button"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowTimestamps": {
+    "description": "Amuseic Settings (Integrations) — Show playback timestamps toggle",
+    "value": "Show Playback Timestamps"
+  },
+  "Amuseic.Settings.Integrations.DiscordShowWhenPaused": {
+    "description": "Amuseic Settings (Integrations) — Keep presence visible when paused toggle",
+    "value": "Keep Visible When Paused"
+  },
+  "Amuseic.Settings.Integrations.DiscordStateLine": {
+    "description": "Amuseic Settings (Integrations) — Discord State format field label",
+    "value": "State Line"
+  },
+  "Amuseic.Settings.Integrations.DiscordVariablesHint": {
+    "description": "Amuseic Settings (Integrations) — Template variables hint",
+    "value": "Variables: {title}, {artist}, {album}"
+  },
+  "Amuseic.Settings.Integrations.LastfmApiKey": {
+    "description": "Amuseic Settings (Integrations) — Last.fm API Key field label",
+    "value": "Last.fm API Key"
+  },
+  "Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Last.fm API Key placeholder",
+    "value": "Paste your Last.fm API key"
+  },
+  "Amuseic.Settings.Integrations.LastfmCompleteAuth": {
+    "description": "Amuseic Settings (Integrations) — Complete Last.fm authorization button",
+    "value": "Complete Authorization"
+  },
+  "Amuseic.Settings.Integrations.LastfmConnect": {
+    "description": "Amuseic Settings (Integrations) — Connect Last.fm button",
+    "value": "Connect Last.fm"
+  },
+  "Amuseic.Settings.Integrations.LastfmDisconnect": {
+    "description": "Amuseic Settings (Integrations) — Disconnect Last.fm button",
+    "value": "Disconnect"
+  },
+  "Amuseic.Settings.Integrations.LastfmEnable": {
+    "description": "Amuseic Settings (Integrations) — Enable Last.fm scrobbling toggle",
+    "value": "Enable Last.fm Scrobbling"
+  },
+  "Amuseic.Settings.Integrations.LastfmSection": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Scrobbling section header",
+    "value": "Last.fm Scrobbling"
+  },
+  "Amuseic.Settings.Integrations.LastfmSharedSecret": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Shared Secret field label",
+    "value": "Last.fm Shared Secret"
+  },
+  "Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Last.fm Shared Secret placeholder",
+    "value": "Paste your Last.fm shared secret"
+  },
+  "Amuseic.Settings.Integrations.LastfmThreshold": {
+    "description": "Amuseic Settings (Integrations) — Scrobble threshold selector label",
+    "value": "Scrobble Threshold"
+  },
+  "Amuseic.Settings.Integrations.StatusLabel": {
+    "description": "Amuseic Settings (Integrations) — Status subtitle; Placeholders (do not translate): @@status@@",
+    "value": "Status: @@status@@"
+  },
   "Amuseic.Settings.Lyrics.BlurInactive": {
     "description": "Amuseic Settings (Lyrics) — 'Blur Inactive' label",
     "value": "非アクティブ行をぼかす"
@@ -3054,6 +3158,10 @@
   "Amuseic.Settings.Nav.Glass": {
     "description": "Amuseic Settings (Navigation) — 'Glass' label",
     "value": "ガラスとサイドバー"
+  },
+  "Amuseic.Settings.Nav.Integrations": {
+    "description": "Amuseic Settings navigation — 'Integrations' tab label",
+    "value": "Integrations"
   },
   "Amuseic.Settings.Nav.Playback": {
     "description": "Amuseic Settings (Navigation) — 'Playback' label",

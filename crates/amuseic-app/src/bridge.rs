@@ -402,6 +402,12 @@ pub mod qobject {
         #[qproperty(bool, is_video)]
         #[qproperty(QString, video_url)]
         #[qproperty(QString, video_subtitles_json)]
+        #[qproperty(QString, discord_rpc_status)]
+        #[qproperty(QString, lastfm_status)]
+        #[qproperty(QString, lastfm_pending_token)]
+        #[qproperty(QString, lastfm_auth_url)]
+        #[qproperty(QString, lastfm_session_key)]
+        #[qproperty(QString, lastfm_username)]
         type PlayerBridge = super::PlayerBridgeRust;
 
         #[qinvokable]
@@ -542,6 +548,27 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_sound_check(self: &PlayerBridge, enabled: bool);
+
+        #[qinvokable]
+        fn update_integrations_config(self: Pin<&mut PlayerBridge>, config_json: &QString);
+
+        #[qinvokable]
+        fn start_lastfm_auth(
+            self: Pin<&mut PlayerBridge>,
+            api_key: &QString,
+            api_secret: &QString,
+        );
+
+        #[qinvokable]
+        fn complete_lastfm_auth(
+            self: Pin<&mut PlayerBridge>,
+            api_key: &QString,
+            api_secret: &QString,
+            token: &QString,
+        );
+
+        #[qinvokable]
+        fn disconnect_lastfm(self: Pin<&mut PlayerBridge>);
         #[qinvokable]
         fn set_dolby_passthrough(self: &PlayerBridge, enabled: bool);
     }
@@ -3711,6 +3738,12 @@ pub struct PlayerBridgeRust {
     is_video: bool,
     video_url: QString,
     video_subtitles_json: QString,
+    discord_rpc_status: QString,
+    lastfm_status: QString,
+    lastfm_pending_token: QString,
+    lastfm_auth_url: QString,
+    lastfm_session_key: QString,
+    lastfm_username: QString,
     last_video_seek_seq: u64,
 }
 
@@ -3762,6 +3795,12 @@ impl Default for PlayerBridgeRust {
             is_video: false,
             video_url: QString::default(),
             video_subtitles_json: QString::from("[]"),
+            discord_rpc_status: QString::from("Disabled"),
+            lastfm_status: QString::from("Disabled"),
+            lastfm_pending_token: QString::default(),
+            lastfm_auth_url: QString::default(),
+            lastfm_session_key: QString::default(),
+            lastfm_username: QString::default(),
             last_video_seek_seq: 0,
         }
     }
@@ -3784,6 +3823,43 @@ fn push_snapshot_to_qt(
     qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
     snap: PlaybackSnapshot,
 ) {
+    {
+        let (sf, _) = current_locale();
+        let track_snap = crate::integrations::TrackSnapshot {
+            has_track: snap.has_track,
+            is_playing: snap.is_playing,
+            track_id: snap.track_id.clone(),
+            title: snap.track_title.clone(),
+            artist: snap.track_artist.clone(),
+            album: snap.track_album.clone(),
+            artwork_url: snap.track_artwork_url.clone(),
+            position_ms: snap.position_ms,
+            duration_ms: snap.duration_ms,
+            storefront: sf,
+        };
+        let qt_int = qt_thread.clone();
+        shared_runtime().spawn(async move {
+            let (d_st, l_st) = crate::integrations::shared_integrations()
+                .on_playback_tick(track_snap)
+                .await;
+            if d_st.is_some() || l_st.is_some() {
+                let _ = qt_int.queue(move |mut qobj| {
+                    if let Some(ds) = d_st {
+                        let q = QString::from(&ds);
+                        if qobj.discord_rpc_status() != &q {
+                            qobj.as_mut().set_discord_rpc_status(q);
+                        }
+                    }
+                    if let Some(ls) = l_st {
+                        let q = QString::from(&ls);
+                        if qobj.lastfm_status() != &q {
+                            qobj.as_mut().set_lastfm_status(q);
+                        }
+                    }
+                });
+            }
+        });
+    }
     let queue_json = serde_json::to_string(&snap.queue).unwrap_or_else(|_| "[]".into());
     let history_json = serde_json::to_string(&snap.history).unwrap_or_else(|_| "[]".into());
     let qt_thread_fav = qt_thread.clone();
@@ -4722,6 +4798,102 @@ impl qobject::PlayerBridge {
         let eng = shared_hls_backend().sing_engine();
         eng.set_vocal_level(clamped as f32);
         self.as_mut().set_vocal_level(clamped);
+    }
+
+    pub fn update_integrations_config(self: Pin<&mut Self>, config_json: &QString) {
+        let raw = config_json.to_string();
+        let cfg: crate::integrations::IntegrationConfig =
+            serde_json::from_str(&raw).unwrap_or_default();
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn_blocking(move || {
+            let (d_st, l_st) = crate::integrations::shared_integrations().update_config(cfg);
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_discord_rpc_status(QString::from(&d_st));
+                qobj.as_mut().set_lastfm_status(QString::from(&l_st));
+            });
+        });
+    }
+
+    pub fn start_lastfm_auth(
+        mut self: Pin<&mut Self>,
+        api_key: &QString,
+        api_secret: &QString,
+    ) {
+        let key = api_key.to_string();
+        let secret = api_secret.to_string();
+        self.as_mut()
+            .set_lastfm_status(QString::from("Requesting Last.fm token..."));
+        self.as_mut().set_lastfm_auth_url(QString::default());
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn(async move {
+            match crate::integrations::shared_integrations()
+                .start_lastfm_auth(&key, &secret)
+                .await
+            {
+                Ok((tok, url)) => {
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut()
+                            .set_lastfm_pending_token(QString::from(&tok));
+                        qobj.as_mut().set_lastfm_auth_url(QString::from(&url));
+                        qobj.as_mut().set_lastfm_status(QString::from(
+                            "Approve in browser, then click Complete Authorization",
+                        ));
+                    });
+                }
+                Err(e) => {
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut()
+                            .set_lastfm_status(QString::from(&format!("Auth error: {e}")));
+                    });
+                }
+            }
+        });
+    }
+
+    pub fn complete_lastfm_auth(
+        mut self: Pin<&mut Self>,
+        api_key: &QString,
+        api_secret: &QString,
+        token: &QString,
+    ) {
+        let key = api_key.to_string();
+        let secret = api_secret.to_string();
+        let tok = token.to_string();
+        self.as_mut()
+            .set_lastfm_status(QString::from("Completing Last.fm authorization..."));
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn(async move {
+            match crate::integrations::shared_integrations()
+                .complete_lastfm_auth(&key, &secret, &tok)
+                .await
+            {
+                Ok((user, sk)) => {
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut().set_lastfm_session_key(QString::from(&sk));
+                        qobj.as_mut().set_lastfm_username(QString::from(&user));
+                        qobj.as_mut().set_lastfm_pending_token(QString::default());
+                        qobj.as_mut().set_lastfm_auth_url(QString::default());
+                        qobj.as_mut().set_lastfm_status(QString::from(&format!(
+                            "Connected as {user}"
+                        )));
+                    });
+                }
+                Err(e) => {
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut()
+                            .set_lastfm_status(QString::from(&format!("Auth error: {e}")));
+                    });
+                }
+            }
+        });
+    }
+
+    pub fn disconnect_lastfm(mut self: Pin<&mut Self>) {
+        self.as_mut().set_lastfm_session_key(QString::default());
+        self.as_mut().set_lastfm_username(QString::default());
+        self.as_mut().set_lastfm_pending_token(QString::default());
+        self.as_mut().set_lastfm_auth_url(QString::default());
+        self.as_mut().set_lastfm_status(QString::from("Disconnected"));
     }
 
     pub fn set_playback_transitions(
