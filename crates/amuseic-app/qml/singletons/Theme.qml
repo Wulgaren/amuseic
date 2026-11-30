@@ -67,6 +67,7 @@ QtObject {
     property string lastfmSessionKey: ""
     property string lastfmUsername: ""
     property int lastfmScrobblePercent: 50
+    property string wrapperUrl: ""
     property string appLanguage: "auto"
     property string authStorefront: ""
 
@@ -99,7 +100,8 @@ QtObject {
             lastfmApiSecret: lastfmApiSecret,
             lastfmSessionKey: lastfmSessionKey,
             lastfmUsername: lastfmUsername,
-            lastfmScrobblePercent: lastfmScrobblePercent
+            lastfmScrobblePercent: lastfmScrobblePercent,
+            wrapperUrl: wrapperUrl
         })
     }
 
@@ -213,6 +215,8 @@ QtObject {
             if (typeof s.lastfmSessionKey === "string") lastfmSessionKey = s.lastfmSessionKey
             if (typeof s.lastfmUsername === "string") lastfmUsername = s.lastfmUsername
             if (typeof s.lastfmScrobblePercent === "number") lastfmScrobblePercent = Math.max(25, Math.min(95, Math.round(s.lastfmScrobblePercent)))
+            if (typeof s.wrapperUrl === "string") wrapperUrl = s.wrapperUrl
+            else if (typeof s.temariServerUrl === "string") wrapperUrl = s.temariServerUrl
             if (typeof s.appLanguage === "string") appLanguage = s.appLanguage
             if (typeof s.authStorefront === "string") authStorefront = s.authStorefront
             if (typeof s.windowWidth === "number" && s.windowWidth >= 320) windowWidth = Math.round(s.windowWidth)
@@ -299,6 +303,7 @@ QtObject {
             lastfmSessionKey: lastfmSessionKey,
             lastfmUsername: lastfmUsername,
             lastfmScrobblePercent: lastfmScrobblePercent,
+            wrapperUrl: wrapperUrl,
             appLanguage: appLanguage,
             authStorefront: authStorefront,
             windowWidth: windowWidth,
@@ -414,6 +419,7 @@ QtObject {
     onLastfmSessionKeyChanged: saveSettings()
     onLastfmUsernameChanged: saveSettings()
     onLastfmScrobblePercentChanged: saveSettings()
+    onWrapperUrlChanged: saveSettings()
     onLyricsLargerTextModeChanged: saveSettings()
     onLyricsOfflineRomanizationChanged: saveSettings()
     onLyricsExternalEnabledChanged: saveSettings()

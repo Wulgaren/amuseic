@@ -2,6 +2,7 @@ use crate::cenc::ENHANCED_HLS_PREFETCH_KEY;
 use crate::traits::{BoxFuture, PlaybackError};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -36,7 +37,7 @@ pub struct FairPlayKeyRequest {
 pub enum FairPlayDecryptionMaterial {
     /// Raw 16-byte AES-128 content key.
     ContentKey([u8; 16]),
-    /// Temari FairPlay SAMPLE-AES decryption template (from a 40020-style key server).
+    /// FairPlay SAMPLE-AES decryption template returned by a key wrapper.
     TemariTemplate(Arc<Template>),
 }
 
@@ -70,35 +71,35 @@ pub trait FairPlayKeyProvider: Send + Sync {
     }
 }
 
-/// FairPlay key provider backed by a 40020-style Temari JSON key server.
-///
-/// The provider fetches `{server_url}/?adamId=<id>&uri=<skd_uri>` and parses
-/// the returned JSON context into a `temari::rounds::Template` for in-process
-/// `SAMPLE-AES` decryption.
-pub struct TemariKeyServerProvider {
+/// FairPlay key provider backed by the Android Apple Music Client Wrapper.
+pub struct WrapperKeyProvider {
     server_url: String,
+    abbel_wrapper_endpoint: bool,
     cache: Mutex<HashMap<(String, String), Arc<Template>>>,
 }
 
-impl TemariKeyServerProvider {
+impl WrapperKeyProvider {
     pub fn new(server_url: impl Into<String>) -> Result<Self, PlaybackError> {
         let raw = server_url.into();
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            return Err(PlaybackError::DrmRequired(
-                "Temari key server URL is empty".into(),
-            ));
+            return Err(PlaybackError::DrmRequired("Wrapper URL is empty".into()));
         }
         let normalized = if trimmed.contains("://") {
             trimmed.to_owned()
         } else {
             format!("http://{trimmed}")
         };
-        Url::parse(&normalized).map_err(|e| {
-            PlaybackError::DrmRequired(format!("invalid Temari key server URL '{normalized}': {e}"))
+        let parsed = Url::parse(&normalized).map_err(|e| {
+            PlaybackError::DrmRequired(format!("invalid wrapper URL '{normalized}': {e}"))
         })?;
+        let abbel_wrapper_endpoint = parsed
+            .path()
+            .trim_end_matches('/')
+            .ends_with("/wrapper/key");
         Ok(Self {
             server_url: normalized,
+            abbel_wrapper_endpoint,
             cache: Mutex::new(HashMap::new()),
         })
     }
@@ -108,19 +109,74 @@ impl TemariKeyServerProvider {
     }
 
     fn build_request_url(&self, adam_id: &str, key_uri: &str) -> Result<String, PlaybackError> {
-        let mut url = Url::parse(&self.server_url).map_err(|e| {
-            PlaybackError::DrmRequired(format!("invalid Temari key server URL: {e}"))
-        })?;
+        let mut url = Url::parse(&self.server_url)
+            .map_err(|e| PlaybackError::DrmRequired(format!("invalid wrapper URL: {e}")))?;
+        if !url.path().trim_end_matches('/').ends_with("/key") {
+            let path = url.path().trim_end_matches('/');
+            url.set_path(&format!("{path}/key"));
+        }
         url.query_pairs_mut()
             .append_pair("adamId", adam_id)
             .append_pair("uri", key_uri);
         Ok(url.into())
     }
+
+    fn extract_template(&self, body: &str) -> Result<String, PlaybackError> {
+        let response: Value = serde_json::from_str(body).map_err(|e| {
+            PlaybackError::DrmRequired(format!("invalid wrapper key response: {e}"))
+        })?;
+        let template = if self.abbel_wrapper_endpoint {
+            if response.get("ok").and_then(Value::as_bool) != Some(true) {
+                let reason = response
+                    .get("error")
+                    .or_else(|| response.get("message"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("key relay rejected the request");
+                return Err(PlaybackError::DrmRequired(format!(
+                    "Abbel wrapper key relay failed: {reason}"
+                )));
+            }
+            response.get("template").cloned()
+        } else {
+            if response.get("code").and_then(Value::as_i64) != Some(0) {
+                let reason = response
+                    .get("msg")
+                    .and_then(Value::as_str)
+                    .unwrap_or("wrapper rejected the request");
+                return Err(PlaybackError::DrmRequired(format!(
+                    "Android wrapper key request failed: {reason}"
+                )));
+            }
+            let data = response
+                .get("data")
+                .and_then(Value::as_object)
+                .ok_or_else(|| {
+                    PlaybackError::DrmRequired(
+                        "Android wrapper key response did not contain template data".into(),
+                    )
+                })?;
+            let fields = ["ctx", "state", "rcx", "rax", "rdx", "r9", "rbp"];
+            let template = fields
+                .into_iter()
+                .filter_map(|field| {
+                    data.get(field)
+                        .cloned()
+                        .map(|value| (field.to_owned(), value))
+                })
+                .collect::<serde_json::Map<_, _>>();
+            Some(Value::Object(template))
+        }
+        .ok_or_else(|| {
+            PlaybackError::DrmRequired("wrapper key response did not contain a template".into())
+        })?;
+        serde_json::to_string(&template)
+            .map_err(|e| PlaybackError::DrmRequired(format!("invalid wrapper template: {e}")))
+    }
 }
 
-impl FairPlayKeyProvider for TemariKeyServerProvider {
+impl FairPlayKeyProvider for WrapperKeyProvider {
     fn name(&self) -> &str {
-        "temari-40020"
+        "android-apple-music-client-wrapper"
     }
 
     fn acquire_content_key<'a>(
@@ -134,7 +190,8 @@ impl FairPlayKeyProvider for TemariKeyServerProvider {
                 return Ok(ENHANCED_HLS_PREFETCH_KEY);
             }
             Err(PlaybackError::DrmRequired(
-                "Temari provider produces a FairPlay Template rather than a raw AES-128 key".into(),
+                "Wrapper provider produces a FairPlay template rather than a raw AES-128 key"
+                    .into(),
             ))
         })
     }
@@ -159,20 +216,31 @@ impl FairPlayKeyProvider for TemariKeyServerProvider {
                 }
             }
 
-            let url = self.build_request_url(&req.adam_id, &req.key_uri)?;
-            let resp = http.get(&url).send().await.map_err(|e| {
-                PlaybackError::DrmRequired(format!("Temari key server request failed: {e}"))
+            let url = if self.abbel_wrapper_endpoint {
+                self.server_url.clone()
+            } else {
+                self.build_request_url(&req.adam_id, &req.key_uri)?
+            };
+            let request = if self.abbel_wrapper_endpoint {
+                http.post(&url)
+                    .json(&json!({"adamId": req.adam_id, "uri": req.key_uri}))
+            } else {
+                http.get(&url)
+            };
+            let resp = request.send().await.map_err(|e| {
+                PlaybackError::DrmRequired(format!("wrapper key request failed: {e}"))
             })?;
             let status = resp.status();
             let body = resp.text().await.map_err(|e| {
-                PlaybackError::DrmRequired(format!("Temari key server read failed: {e}"))
+                PlaybackError::DrmRequired(format!("wrapper key response read failed: {e}"))
             })?;
             if !status.is_success() {
                 return Err(PlaybackError::DrmRequired(format!(
-                    "Temari key server returned HTTP {status}: {body}"
+                    "wrapper key endpoint returned HTTP {status}: {body}"
                 )));
             }
-            let tmpl = template_from_json(&body).map_err(|e| {
+            let template_json = self.extract_template(&body)?;
+            let tmpl = template_from_json(&template_json).map_err(|e| {
                 PlaybackError::DrmRequired(format!("invalid Temari JSON template: {e}"))
             })?;
             let arc = Arc::new(tmpl);
@@ -188,6 +256,16 @@ pub struct FairPlayCdmManager {
     provider: Mutex<Option<Arc<dyn FairPlayKeyProvider>>>,
 }
 
+fn env_wrapper_provider() -> Option<Arc<dyn FairPlayKeyProvider>> {
+    std::env::var("AMUSEIC_WRAPPER_URL")
+        .ok()
+        .or_else(|| std::env::var("AMUSEIC_TEMARI_SERVER").ok())
+        .or_else(|| std::env::var("TEMARI_SERVER").ok())
+        .filter(|s| !s.trim().is_empty())
+        .and_then(|url| WrapperKeyProvider::new(url).ok())
+        .map(|p| Arc::new(p) as Arc<dyn FairPlayKeyProvider>)
+}
+
 impl Default for FairPlayCdmManager {
     fn default() -> Self {
         Self::new()
@@ -196,14 +274,8 @@ impl Default for FairPlayCdmManager {
 
 impl FairPlayCdmManager {
     pub fn new() -> Self {
-        let env_provider = std::env::var("AMUSEIC_TEMARI_SERVER")
-            .ok()
-            .or_else(|| std::env::var("TEMARI_SERVER").ok())
-            .filter(|s| !s.trim().is_empty())
-            .and_then(|url| TemariKeyServerProvider::new(url).ok())
-            .map(|p| Arc::new(p) as Arc<dyn FairPlayKeyProvider>);
         Self {
-            provider: Mutex::new(env_provider),
+            provider: Mutex::new(env_wrapper_provider()),
         }
     }
 
@@ -213,15 +285,15 @@ impl FairPlayCdmManager {
         }
     }
 
-    pub fn set_temari_server(&self, server_url: Option<&str>) -> Result<(), PlaybackError> {
-        match server_url.map(str::trim).filter(|s| !s.is_empty()) {
+    pub fn set_wrapper_url(&self, wrapper_url: Option<&str>) -> Result<(), PlaybackError> {
+        match wrapper_url.map(str::trim).filter(|s| !s.is_empty()) {
             Some(url) => {
-                let provider = Arc::new(TemariKeyServerProvider::new(url)?);
+                let provider = Arc::new(WrapperKeyProvider::new(url)?);
                 self.set_provider(Some(provider));
                 Ok(())
             }
             None => {
-                self.set_provider(None);
+                self.set_provider(env_wrapper_provider());
                 Ok(())
             }
         }
@@ -340,31 +412,57 @@ mod tests {
     }
 
     #[test]
-    fn temari_provider_normalizes_and_builds_query_url() {
-        assert!(TemariKeyServerProvider::new("   ").is_err());
-        let p = TemariKeyServerProvider::new("127.0.0.1:40020").expect("valid host:port");
-        assert_eq!(p.server_url(), "http://127.0.0.1:40020");
+    fn wrapper_provider_normalizes_and_builds_key_url() {
+        assert!(WrapperKeyProvider::new("   ").is_err());
+        let p = WrapperKeyProvider::new("127.0.0.1:12340").expect("valid host:port");
+        assert_eq!(p.server_url(), "http://127.0.0.1:12340");
         let req_url = p
             .build_request_url("1720704575", "skd://itunes.apple.com/p683167073/c23")
             .expect("build request url");
         assert_eq!(
             req_url,
-            "http://127.0.0.1:40020/?adamId=1720704575&uri=skd%3A%2F%2Fitunes.apple.com%2Fp683167073%2Fc23"
+            "http://127.0.0.1:12340/key?adamId=1720704575&uri=skd%3A%2F%2Fitunes.apple.com%2Fp683167073%2Fc23"
         );
+        let abbel = WrapperKeyProvider::new("http://127.0.0.1:12340/wrapper/key")
+            .expect("valid Abbel wrapper URL");
+        assert!(abbel.abbel_wrapper_endpoint);
+        assert_eq!(abbel.server_url(), "http://127.0.0.1:12340/wrapper/key");
     }
 
     #[tokio::test]
-    async fn temari_provider_fetches_caches_and_handles_prefetch() {
+    async fn wrapper_provider_fetches_caches_and_handles_prefetch() {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let addr = listener.local_addr().expect("addr");
         let hits = Arc::new(AtomicUsize::new(0));
         let hits_srv = Arc::clone(&hits);
-        let body = sample_temari_json();
+        let template: Value =
+            serde_json::from_str(&sample_temari_json()).expect("sample template JSON");
+        let body = json!({
+            "code": 0,
+            "msg": "SUCCESS",
+            "data": {
+                "adamId": "1720704575",
+                "keyUri": "skd://itunes.apple.com/p683167073/c23",
+                "contentKey": "not-used-by-template-decryption",
+                "ctx": template["ctx"],
+                "state": template["state"],
+                "rcx": template["rcx"],
+                "rax": template["rax"],
+                "rdx": template["rdx"],
+                "r9": template["r9"],
+                "rbp": template["rbp"]
+            }
+        })
+        .to_string();
 
         let server = tokio::spawn(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = [0u8; 1024];
-                let _ = sock.read(&mut buf).await;
+                let count = sock.read(&mut buf).await.expect("read request");
+                let request = String::from_utf8_lossy(&buf[..count]);
+                assert!(request.starts_with(
+                    "GET /key?adamId=1720704575&uri=skd%3A%2F%2Fitunes.apple.com%2Fp683167073%2Fc23 HTTP/1.1\r\n"
+                ));
                 hits_srv.fetch_add(1, Ordering::SeqCst);
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -377,8 +475,8 @@ mod tests {
         });
 
         let mgr = FairPlayCdmManager::new();
-        mgr.set_temari_server(Some(&format!("http://{addr}")))
-            .expect("set temari server");
+        mgr.set_wrapper_url(Some(&format!("http://{addr}")))
+            .expect("set wrapper URL");
         assert!(mgr.is_loaded());
 
         let client = Client::new();
@@ -418,5 +516,80 @@ mod tests {
         assert_eq!(hits.load(Ordering::SeqCst), 1);
 
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn wrapper_provider_keeps_abbel_relay_compatibility() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let template = sample_temari_json();
+        let body = format!(r#"{{"ok":true,"template":{template}}}"#);
+
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let count = socket.read(&mut chunk).await.expect("read request");
+                if count == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..count]);
+                if let Some(header_end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let headers = String::from_utf8_lossy(&request[..header_end]);
+                    let content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .expect("content length");
+                    if request.len() >= header_end + 4 + content_length {
+                        break;
+                    }
+                }
+            }
+
+            let request_text = String::from_utf8(request).expect("UTF-8 request");
+            assert!(request_text.starts_with("POST /wrapper/key HTTP/1.1\r\n"));
+            let (_, request_body) = request_text.split_once("\r\n\r\n").expect("body");
+            let parsed: Value = serde_json::from_str(request_body).expect("JSON request body");
+            assert_eq!(parsed["adamId"], "1720704575");
+            assert_eq!(parsed["uri"], "skd://itunes.apple.com/p683167073/c23");
+
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket
+                .write_all(response.as_bytes())
+                .await
+                .expect("write response");
+        });
+
+        let provider = WrapperKeyProvider::new(format!("http://{addr}/wrapper/key"))
+            .expect("valid Abbel wrapper URL");
+        let req = FairPlayKeyRequest {
+            key_uri: "skd://itunes.apple.com/p683167073/c23".to_owned(),
+            adam_id: "1720704575".to_owned(),
+            is_library: false,
+            is_prefetch: false,
+            key_server_url: String::new(),
+            cert_url: String::new(),
+            bearer_token: None,
+            user_token: None,
+        };
+        let material = provider
+            .acquire_decryption_material(&Client::new(), &req)
+            .await
+            .expect("acquire Abbel template");
+        assert!(matches!(
+            material,
+            FairPlayDecryptionMaterial::TemariTemplate(_)
+        ));
+        server.await.expect("Abbel test server");
     }
 }

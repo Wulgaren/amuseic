@@ -44,6 +44,8 @@ pub struct IntegrationConfig {
     pub lastfm_username: String,
     #[serde(default = "default_scrobble_percent")]
     pub lastfm_scrobble_percent: u32,
+    #[serde(default, alias = "temariServerUrl")]
+    pub wrapper_url: String,
 }
 
 fn default_details_fmt() -> String {
@@ -84,6 +86,7 @@ impl Default for IntegrationConfig {
             lastfm_session_key: String::new(),
             lastfm_username: String::new(),
             lastfm_scrobble_percent: 50,
+            wrapper_url: String::new(),
         }
     }
 }
@@ -819,4 +822,26 @@ fn md5_hex(input: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IntegrationConfig;
+
+    #[test]
+    fn wrapper_url_is_optional_and_reads_legacy_temari_setting() {
+        let configured: IntegrationConfig =
+            serde_json::from_str(r#"{"wrapperUrl":"http://127.0.0.1:12340"}"#)
+                .expect("deserialize wrapper URL");
+        assert_eq!(configured.wrapper_url, "http://127.0.0.1:12340");
+
+        let legacy: IntegrationConfig =
+            serde_json::from_str(r#"{"temariServerUrl":"http://127.0.0.1:12340"}"#)
+                .expect("deserialize legacy Temari URL");
+        assert_eq!(legacy.wrapper_url, "http://127.0.0.1:12340");
+
+        let legacy: IntegrationConfig =
+            serde_json::from_str("{}").expect("deserialize legacy integration config");
+        assert!(legacy.wrapper_url.is_empty());
+    }
 }

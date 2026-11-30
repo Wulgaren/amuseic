@@ -532,6 +532,7 @@ ApplicationWindow {
             init_player()
             set_playback_transitions(Theme.gaplessPlayback, Theme.crossfadeMode, Theme.crossfadeDurationSec)
             set_museic_eq(Theme.eqConfigJson())
+            update_integrations_config(Theme.integrationsConfigJson())
             set_listening_history(Theme.useListeningHistory)
             set_sound_check(Theme.soundCheck)
             set_dolby_passthrough(Theme.dolbyPassthrough)
@@ -2720,6 +2721,7 @@ ApplicationWindow {
             singModel: playerBridge.sing_model
             discordRpcStatus: playerBridge.discord_rpc_status
             lastfmStatus: playerBridge.lastfm_status
+            wrapperStatus: playerBridge.wrapper_status
             lastfmPendingToken: playerBridge.lastfm_pending_token
             currentTrackTitle: playerBridge.track_title
             currentTrackArtist: playerBridge.track_artist

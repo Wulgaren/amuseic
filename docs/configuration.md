@@ -11,9 +11,9 @@ AMuseic saves interface and playback preferences as JSON:
 | Other platforms otherwise | `~/.config/amuseic/settings.json` |
 
 Settings include appearance, lyrics, audio quality, Sing Mode backend,
-equalizer, transitions, language and accessibility preferences. They are
-updated automatically by the app. You normally do not need to edit this file
-by hand. Back it up before manual changes.
+equalizer, transitions, language, accessibility preferences and integration
+settings. They are updated automatically by the app. You normally do not need
+to edit this file by hand. Back it up before manual changes.
 
 ## Credentials
 
@@ -26,6 +26,14 @@ attach this file to a bug report.
 Artwork uses the app's cache and can be cleared from Settings → Advanced.
 External lyrics are cached for a limited time. The Sing Mode model is stored
 in the app's cache and can be removed from its settings.
+
+## Wrapper integration
+
+Connect AMuseic to the Android Apple Music Client Wrapper in Settings →
+Integrations. Enter the wrapper base URL (the default service listens on
+`http://127.0.0.1:12340`); AMuseic requests its `/key` endpoint. Leave the field
+blank to use `AMUSEIC_WRAPPER_URL`. Existing `AMUSEIC_TEMARI_SERVER` and
+`TEMARI_SERVER` environment settings remain supported as fallbacks.
 
 ## Build-tool overrides
 

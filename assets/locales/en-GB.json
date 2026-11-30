@@ -3071,6 +3071,26 @@
     "description": "Amuseic Settings (Integrations) — Scrobble threshold selector label",
     "value": "Scrobble Threshold"
   },
+  "Amuseic.Settings.Integrations.WrapperSection": {
+    "description": "Amuseic Settings (Integrations) — Android Apple Music Client Wrapper section header",
+    "value": "Wrapper Integration"
+  },
+  "Amuseic.Settings.Integrations.WrapperDescription": {
+    "description": "Amuseic Settings (Integrations) — Android wrapper integration description",
+    "value": "Connect this client with Android Apple Music Client Wrapper to access Lossless for more than 10s audio."
+  },
+  "Amuseic.Settings.Integrations.WrapperUrl": {
+    "description": "Amuseic Settings (Integrations) — Android wrapper URL field label",
+    "value": "Wrapper URL"
+  },
+  "Amuseic.Settings.Integrations.WrapperUrlPlaceholder": {
+    "description": "Amuseic Settings (Integrations) — Android wrapper URL field placeholder",
+    "value": "http://127.0.0.1:12340"
+  },
+  "Amuseic.Settings.Integrations.WrapperUrlHint": {
+    "description": "Amuseic Settings (Integrations) — Android wrapper URL field help text",
+    "value": "Optional. Enter the wrapper base URL; /key is added automatically. Leave blank to use AMUSEIC_WRAPPER_URL (legacy AMUSEIC_TEMARI_SERVER or TEMARI_SERVER are also supported)."
+  },
   "Amuseic.Settings.Integrations.StatusLabel": {
     "description": "Amuseic Settings (Integrations) — Status subtitle; Placeholders (do not translate): @@status@@",
     "value": "Status: @@status@@"

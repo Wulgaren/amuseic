@@ -28,6 +28,7 @@ Item {
     property string singModel: "htdemucs"
     property string discordRpcStatus: "Disabled"
     property string lastfmStatus: "Disabled"
+    property string wrapperStatus: "Not configured"
     property string lastfmPendingToken: ""
     property string currentTrackTitle: ""
     property string currentTrackArtist: ""
@@ -1658,6 +1659,72 @@ Item {
                                                     border.width: 1
                                                     border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Integrations.WrapperSection"); topGap: 8 }
+
+                                    InsetGroup {
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.margins: 12
+                                            spacing: 8
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperDescription")
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.systemTertiary
+                                            }
+
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrl")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.subheadSize
+                                                font.weight: Font.Medium
+                                                color: Theme.systemSecondary
+                                            }
+
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.wrapperUrl
+                                                placeholderText: Strings.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: {
+                                                    Theme.wrapperUrl = text
+                                                    root.integrationsChanged()
+                                                }
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Integrations.WrapperUrlHint")
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: Theme.systemTertiary
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: root.wrapperStatus
+                                                wrapMode: Text.Wrap
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.caption1Size
+                                                color: root.wrapperStatus.startsWith("Configuration error")
+                                                    ? Theme.destructiveColor
+                                                    : Theme.systemTertiary
                                             }
                                         }
                                     }

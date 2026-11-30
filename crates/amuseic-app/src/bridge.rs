@@ -404,6 +404,7 @@ pub mod qobject {
         #[qproperty(QString, video_subtitles_json)]
         #[qproperty(QString, discord_rpc_status)]
         #[qproperty(QString, lastfm_status)]
+        #[qproperty(QString, wrapper_status)]
         #[qproperty(QString, lastfm_pending_token)]
         #[qproperty(QString, lastfm_auth_url)]
         #[qproperty(QString, lastfm_session_key)]
@@ -3740,6 +3741,7 @@ pub struct PlayerBridgeRust {
     video_subtitles_json: QString,
     discord_rpc_status: QString,
     lastfm_status: QString,
+    wrapper_status: QString,
     lastfm_pending_token: QString,
     lastfm_auth_url: QString,
     lastfm_session_key: QString,
@@ -3797,6 +3799,7 @@ impl Default for PlayerBridgeRust {
             video_subtitles_json: QString::from("[]"),
             discord_rpc_status: QString::from("Disabled"),
             lastfm_status: QString::from("Disabled"),
+            wrapper_status: QString::from("Not configured"),
             lastfm_pending_token: QString::default(),
             lastfm_auth_url: QString::default(),
             lastfm_session_key: QString::default(),
@@ -4804,12 +4807,29 @@ impl qobject::PlayerBridge {
         let raw = config_json.to_string();
         let cfg: crate::integrations::IntegrationConfig =
             serde_json::from_str(&raw).unwrap_or_default();
+        let wrapper_url = cfg.wrapper_url.clone();
         let qt_thread = self.qt_thread();
         shared_runtime().spawn_blocking(move || {
+            let wrapper_status = match shared_hls_backend()
+                .fairplay_cdm()
+                .set_wrapper_url(Some(&wrapper_url))
+            {
+                Ok(()) if wrapper_url.trim().is_empty() => {
+                    if shared_hls_backend().fairplay_cdm().is_loaded() {
+                        "Using environment configuration".to_owned()
+                    } else {
+                        "Not configured".to_owned()
+                    }
+                }
+                Ok(()) => "Configured".to_owned(),
+                Err(err) => format!("Configuration error: {err}"),
+            };
             let (d_st, l_st) = crate::integrations::shared_integrations().update_config(cfg);
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_discord_rpc_status(QString::from(&d_st));
                 qobj.as_mut().set_lastfm_status(QString::from(&l_st));
+                qobj.as_mut()
+                    .set_wrapper_status(QString::from(&wrapper_status));
             });
         });
     }

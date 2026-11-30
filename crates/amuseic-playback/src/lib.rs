@@ -20,7 +20,7 @@ pub use eac3::Eac3Decoder;
 pub use eq::{EQ_BAND_COUNT, MuseicEqConfig, SharedEqEngine};
 pub use fairplay::{
     FairPlayCdmManager, FairPlayDecryptionMaterial, FairPlayKeyProvider, FairPlayKeyRequest,
-    FairPlayProtocol, TemariKeyServerProvider,
+    FairPlayProtocol, WrapperKeyProvider,
 };
 pub use media_controls::{OsMediaCommand, OsMediaControls};
 pub use native_hls::{NativeHlsBackend, decode_audio_bytes};
