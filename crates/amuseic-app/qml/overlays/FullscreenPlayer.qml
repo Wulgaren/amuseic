@@ -201,6 +201,7 @@ Item {
             artworkUrl: root.artworkUrl
             active: root.visible
             playing: root.playerBridge ? root.playerBridge.is_playing : false
+            pinchEnabled: root.rightPaneMode === "lyrics"
             reducedMotion: !root.visible || Theme.reducedMotion
         }
     }

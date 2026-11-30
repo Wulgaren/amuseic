@@ -18,6 +18,7 @@ Item {
     property real saturate: 1.0
     property real hueRotate: 0.0
     property real blurScale: 1.0
+    property bool pinchEnabled: true
     property real pinchStrength: 1.0
     property real meshWarpTimeScale: 1.0
     property int presetIndex: -1
@@ -40,6 +41,7 @@ Item {
         saturate: root.saturate
         hueRotate: root.hueRotate
         blurScale: root.blurScale
+        pinchEnabled: root.pinchEnabled
         pinchStrength: root.pinchStrength
         meshWarpTimeScale: root.meshWarpTimeScale
         presetIndex: root.presetIndex

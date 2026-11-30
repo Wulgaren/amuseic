@@ -27,6 +27,7 @@ class YouLyRhiBkg : public QQuickRhiItem {
     Q_PROPERTY(double hueRotate READ hueRotate WRITE setHueRotate NOTIFY paramsChanged)
     Q_PROPERTY(double opacityValue READ opacityValue WRITE setOpacityValue NOTIFY paramsChanged)
     Q_PROPERTY(double blurScale READ blurScale WRITE setBlurScale NOTIFY paramsChanged)
+    Q_PROPERTY(bool pinchEnabled READ pinchEnabled WRITE setPinchEnabled NOTIFY paramsChanged)
     Q_PROPERTY(double pinchStrength READ pinchStrength WRITE setPinchStrength NOTIFY paramsChanged)
     Q_PROPERTY(double meshWarpTimeScale READ meshWarpTimeScale WRITE setMeshWarpTimeScale NOTIFY paramsChanged)
     Q_PROPERTY(int presetIndex READ presetIndex WRITE setPresetIndex NOTIFY paramsChanged)
@@ -76,6 +77,9 @@ public:
     double blurScale() const { return m_blurScale; }
     void setBlurScale(double v);
 
+    bool pinchEnabled() const { return m_pinchEnabled; }
+    void setPinchEnabled(bool v);
+
     double pinchStrength() const { return m_pinchStrength; }
     void setPinchStrength(double v);
 
@@ -124,6 +128,7 @@ private:
     double m_hueRotate = 0.0;
     double m_opacityValue = 1.0;
     double m_blurScale = 1.0;
+    bool m_pinchEnabled = true;
     double m_pinchStrength = 1.0;
     double m_meshWarpTimeScale = 1.0;
     int m_presetIndex = 0;

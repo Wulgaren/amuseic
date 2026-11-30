@@ -238,6 +238,7 @@ public:
         m_hueRotate = bkg->hueRotate();
         m_opacity = bkg->opacityValue();
         m_blurScale = bkg->blurScale();
+        m_pinchEnabled = bkg->pinchEnabled();
         m_pinchStrength = bkg->pinchStrength();
         m_warpTimeScale = bkg->meshWarpTimeScale();
         const int requestedPreset = bkg->presetIndex();
@@ -304,29 +305,37 @@ public:
         }
 
         const double dt = std::clamp(m_elapsed.restart() / 1000.0, 1.0 / 240.0, 0.1);
+        const bool animating = !m_lightweight && m_playing;
+        const bool exciting = animating && m_pinchEnabled;
+        const double rate = dt / (kMeshTransitionDuration * 0.5);
+        const double speedTarget = animating ? 1.0 : 0.0;
+        if (!m_stateInit) {
+            m_playSpeed = speedTarget;
+        } else {
+            const double speedStep = dt / kMeshTransitionDuration;
+            m_playSpeed += std::clamp(speedTarget - m_playSpeed, -speedStep, speedStep);
+        }
+
         const double reduced = m_reducedMotion ? 0.1 : 1.0;
-        if (!m_lightweight) {
-            m_meshTime += dt * reduced * m_warpTimeScale;
+        if (!m_lightweight && m_playSpeed > 1e-4) {
+            m_meshTime += dt * reduced * m_warpTimeScale * m_playSpeed;
         }
 
         const double frames = dt * 60.0;
         const double d0 = std::pow(1.0 - 1.0 / 50.0, frames);
         const double d1 = std::pow(1.0 - 1.0 / 100.0, frames);
         const double d2 = std::pow(1.0 - 1.0 / 1000.0, frames);
-        m_specLevels[0] = std::max(m_specLevels[0] * d0, std::clamp(m_audioEnergy[0], 0.0, 1.0));
-        m_specLevels[1] = std::max(m_specLevels[1] * d1, std::clamp(m_audioEnergy[1], 0.0, 1.0));
-        m_specLevels[2] = std::max(m_specLevels[2] * d2, std::clamp(m_audioEnergy[3], 0.0, 1.0));
-        m_specLevels[3] = std::clamp(m_audioEnergy[2], 0.0, 1.0);
+        m_specLevels[0] = std::max(m_specLevels[0] * d0, m_playing ? std::clamp(m_audioEnergy[0], 0.0, 1.0) : 0.0);
+        m_specLevels[1] = std::max(m_specLevels[1] * d1, m_playing ? std::clamp(m_audioEnergy[1], 0.0, 1.0) : 0.0);
+        m_specLevels[2] = std::max(m_specLevels[2] * d2, m_playing ? std::clamp(m_audioEnergy[3], 0.0, 1.0) : 0.0);
+        m_specLevels[3] = m_playing ? std::clamp(m_audioEnergy[2], 0.0, 1.0) : 0.0;
         const double k = 1.0 - std::pow(0.5, frames);
-        const double intensity = m_lightweight ? 0.2 : 1.0;
+        const double intensity = exciting ? 1.0 : 0.2;
         for (int i = 0; i < 4; ++i) {
             m_specSmoothed[i] += (m_specLevels[i] - m_specSmoothed[i]) * k;
             const double x = std::clamp(m_specSmoothed[i] * intensity, 0.0, 1.0);
             m_specPower[i] = x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
         }
-
-        const bool exciting = !m_lightweight;
-        const double rate = dt / (kMeshTransitionDuration * 0.5);
         m_pinchProgress = (exciting && strength > 0.0)
             ? std::min(1.0, m_pinchProgress + rate)
             : std::max(0.0, m_pinchProgress - rate);
@@ -621,6 +630,7 @@ private:
     bool m_playing = true;
     bool m_lightweight = false;
     bool m_reducedMotion = false;
+    bool m_pinchEnabled = true;
     double m_blackScrim = 0.5, m_whiteScrim = 0.1, m_brightness = 1.0, m_contrast = 1.0;
     double m_saturate = 1.0, m_hueRotate = 0.0, m_opacity = 1.0, m_blurScale = 1.0;
     double m_pinchStrength = 1.0, m_warpTimeScale = 1.0, m_cssWidth = 1180.0;
@@ -628,7 +638,7 @@ private:
     double m_transitionProgress = 1.0;
     std::array<double, 4> m_audioEnergy = {0, 0, 0, 0};
 
-    double m_meshTime = 0.0, m_pinchProgress = 0.0, m_blurRadius = 120.0, m_saturation = 2.4;
+    double m_meshTime = 0.0, m_pinchProgress = 0.0, m_playSpeed = 0.0, m_blurRadius = 120.0, m_saturation = 2.4;
     bool m_stateInit = false;
     std::array<double, 4> m_specLevels = {0, 0, 0, 0};
     std::array<double, 4> m_specSmoothed = {0, 0, 0, 0};
@@ -810,6 +820,7 @@ void YouLyRhiBkg::setSaturate(double v) { if (m_saturate != v) { m_saturate = v;
 void YouLyRhiBkg::setHueRotate(double v) { if (m_hueRotate != v) { m_hueRotate = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setOpacityValue(double v) { if (m_opacityValue != v) { m_opacityValue = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setBlurScale(double v) { if (m_blurScale != v) { m_blurScale = v; emit paramsChanged(); update(); } }
+void YouLyRhiBkg::setPinchEnabled(bool v) { if (m_pinchEnabled != v) { m_pinchEnabled = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setPinchStrength(double v) { if (m_pinchStrength != v) { m_pinchStrength = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setMeshWarpTimeScale(double v) { if (m_meshWarpTimeScale != v) { m_meshWarpTimeScale = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setPresetIndex(int v) { if (m_presetIndex != v) { m_presetIndex = v; emit paramsChanged(); update(); } }
