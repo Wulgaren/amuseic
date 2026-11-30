@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn loads_all_en_gb_keys() {
         let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 1246);
+        assert_eq!(cat.len(), 340);
         assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
         assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
         assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
@@ -353,21 +353,24 @@ mod tests {
     fn interpolates_placeholders_and_plurals() {
         let cat = I18nCatalog::en_gb().unwrap();
         assert_eq!(
-            cat.t(
-                "ASE.Web.Music.MediaComponents.MoreByArtist.Header",
-                &[("artistName", "Daft Punk")]
-            ),
-            "More By Daft Punk"
+            cat.t("Amuseic.Detail.UpdatedDate", &[("date", "Today")]),
+            "Updated Today"
         );
-        assert_eq!(cat.plural("ASE.Web.Music.NoOfSongs", 1, &[]), "1 Song");
-        assert_eq!(cat.plural("ASE.Web.Music.NoOfSongs", 12, &[]), "12 Songs");
         assert_eq!(
-            cat.plural(
-                "ASE.Web.Music.Library.PlaylistCollaborators.Collaborators",
-                2,
-                &[]
-            ),
-            "2 contributors"
+            cat.plural("Amuseic.Detail.Duration.Song", 1, &[]),
+            "1 song"
+        );
+        assert_eq!(
+            cat.plural("Amuseic.Detail.Duration.Song", 12, &[]),
+            "12 songs"
+        );
+        assert_eq!(
+            cat.plural("ASE.Web.Music.Social.Friends.Listening", 1, &[]),
+            "1 Friend Listening"
+        );
+        assert_eq!(
+            cat.plural("ASE.Web.Music.Social.Friends.Listening", 3, &[]),
+            "3 Friends Listening"
         );
     }
 
@@ -382,8 +385,8 @@ mod tests {
             "Offset lirik: 50 ms"
         );
         assert_eq!(
-            id_cat.t("ASE.Web.Music.Error.NotSupportedPlaybackOnBrowser.Web", &[]),
-            "Not available on the web"
+            id_cat.t("ASE.Web.Music.AppleMusic", &[]),
+            "Apple Music"
         );
 
         let ja_cat = I18nCatalog::for_locale("ja").expect("ja.json must parse");
@@ -423,7 +426,7 @@ mod tests {
 
         let en_gb_raw: HashMap<String, LocaleEntry> =
             serde_json::from_str(EN_GB_JSON).expect("en-GB.json must parse");
-        assert_eq!(en_gb_raw.len(), 1246);
+        assert_eq!(en_gb_raw.len(), 340);
 
         let mut en_gb_info: HashMap<String, (String, String)> = HashMap::new();
         for (key, entry) in en_gb_raw {
@@ -481,35 +484,33 @@ mod tests {
                     "locale '{code}' key '{key}' description diverged from en-GB"
                 );
 
-                if !val.is_empty() {
-                    if en_val.chars().any(|c| c.is_ascii_alphabetic()) {
-                        assert!(
-                            val.chars().any(|c| c.is_alphanumeric()),
-                            "locale '{code}' key '{key}' has corrupted punctuation-only value '{val}'"
-                        );
-                    }
-                    assert_eq!(
-                        extract_placeholders(val),
-                        extract_placeholders(en_val),
-                        "locale '{code}' key '{key}' placeholder mismatch"
+                assert!(
+                    !val.trim().is_empty(),
+                    "locale '{code}' key '{key}' must not have an empty value"
+                );
+                if en_val.chars().any(|c| c.is_ascii_alphabetic()) {
+                    assert!(
+                        val.chars().any(|c| c.is_alphanumeric()),
+                        "locale '{code}' key '{key}' has corrupted punctuation-only value '{val}'"
                     );
                 }
+                assert_eq!(
+                    extract_placeholders(val),
+                    extract_placeholders(en_val),
+                    "locale '{code}' key '{key}' placeholder mismatch"
+                );
             }
 
             let cat = I18nCatalog::for_locale(code).expect("bundled locale must load");
             assert_eq!(
-                cat.t("FUSE.OC.Languages.hasAD", &[]),
-                "AD",
-                "locale '{code}' must keep Audio Description badge as 'AD'"
-            );
-            assert_eq!(
-                cat.t("ASE.Web.Music.IXDisplayableKind.iTunesBrand.one", &[]),
+                cat.t("ASE.Web.Music.AppleMusic", &[]),
                 "Apple Music",
                 "locale '{code}' must keep Apple Music brand name"
             );
-            assert!(
-                cat.t("FUSE.Social.Profile.Meta.PageKeywords", &[]).contains(','),
-                "locale '{code}' must have comma-separated profile SEO keywords"
+            assert_eq!(
+                cat.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder", &[]),
+                "http://127.0.0.1:12340",
+                "locale '{code}' must keep Wrapper URL placeholder"
             );
         }
     }
