@@ -39,6 +39,12 @@ ApplicationWindow {
     property var activeSeeAllShelf: null
     property real _savedSeeAllScrollY: 0
     property bool artistBioOpen: false
+    property bool socialEditorOpen: false
+    property string socialEditName: ""
+    property string socialEditHandle: ""
+    property bool socialEditPrivate: false
+    property bool socialEditHideListening: false
+    property var socialEditPlaylists: []
     property bool newPlaylistModalOpen: false
     property var newPlaylistItem: ({})
     property string artistBioTitle: ""
@@ -431,6 +437,32 @@ ApplicationWindow {
         target: authBridge
         function onIs_authenticatedChanged() { root.syncMacMenuState() }
         function onUser_display_nameChanged() { root.syncMacMenuState() }
+        function onSocial_badging_jsonChanged() {
+            Theme.setSocialBadgingJson(authBridge.social_badging_json)
+        }
+        function onSocial_revisionChanged() {
+            if (root.socialEditorOpen && !authBridge.social_busy && authBridge.social_status_message === "Profile updated") {
+                root.socialEditorOpen = false
+            }
+            if (authBridge.is_authenticated) {
+                authBridge.refresh_social_badging(true)
+            }
+            if (root.activeEntry && root.activeEntry.model && root.activeEntry.model.route_kind === "profile") {
+                root.activeEntry.model.load_route(root.activeEntry.routePath)
+            }
+        }
+        function onSocial_profile_editor_jsonChanged() {
+            try {
+                const d = JSON.parse(authBridge.social_profile_editor_json || "{}")
+                if (d && d.loaded) {
+                    root.socialEditName = d.name || ""
+                    root.socialEditHandle = d.handle || ""
+                    root.socialEditPrivate = !!d.is_private
+                    root.socialEditHideListening = !!d.hide_listening_to
+                    root.socialEditPlaylists = Array.isArray(d.shareable_playlists) ? d.shareable_playlists : []
+                }
+            } catch (e) {}
+        }
     }
 
     Connections {
@@ -558,6 +590,7 @@ ApplicationWindow {
         && !contextMenu.visible
         && !fullscreenPlayer.visible
         && !root.artistBioOpen
+        && !root.socialEditorOpen
 
     Shortcut {
         sequence: "Space"
@@ -872,6 +905,7 @@ ApplicationWindow {
         sequence: "Escape"
         onActivated: {
             if (contextMenu.isOpen) contextMenu.close()
+            else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.artistBioOpen) root.artistBioOpen = false
             else if (settingsModal.isOpen) settingsModal.close()
             else if (authModal.isOpen && !authBridge.auth_busy) authModal.close()
@@ -935,6 +969,7 @@ ApplicationWindow {
             }
             onSignInRequested: authModal.open()
             onSignOutRequested: authBridge.sign_out()
+            onOpenMyProfileRequested: Router.navigate("/profile/me", pageFlickable.contentY)
             onSettingsRequested: settingsModal.open("")
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
@@ -1078,7 +1113,7 @@ ApplicationWindow {
             }
 
             function canSwipeBack() {
-                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.newPlaylistModalOpen) {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.newPlaylistModalOpen) {
                     return false
                 }
                 return root.activeSeeAllShelf !== null || (Router.canGoBack && _backEntries.length >= 2)
@@ -1925,6 +1960,11 @@ ApplicationWindow {
                         shareUrl: pageModel.share_url
                         inLibrary: pageModel.in_library
                         isFavorited: pageModel.is_favorited
+                        followState: pageModel.follow_state
+                        isOwnProfile: pageModel.is_own_profile
+                        isPrivateProfile: pageModel.is_private_profile
+                        isVerifiedProfile: pageModel.is_verified_profile
+                        pendingFollowersCount: pageModel.pending_followers_count
                         shelves: entryHost.parsedShelves
                         tracks: entryHost.parsedTracks
                         activeTrackId: playerBridge.track_id
@@ -1955,7 +1995,41 @@ ApplicationWindow {
                                 authModal.open()
                                 return
                             }
+                            pageModel.set_header_follow_state(follow ? (pageModel.is_private_profile ? "requested" : "following") : "notFollowing")
                             authBridge.follow_social_profile(pid, follow)
+                        }
+                        onCancelFollowRequestRequested: (pid) => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            pageModel.set_header_follow_state("notFollowing")
+                            authBridge.cancel_follow_request(pid)
+                        }
+                        onBlockProfileRequested: (pid, block) => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            pageModel.set_header_follow_state(block ? "blocked" : "notFollowing")
+                            authBridge.block_social_profile(pid, block)
+                        }
+                        onAcceptFollowRequestRequested: (pid) => {
+                            if (authBridge.is_authenticated) authBridge.accept_follow_request(pid)
+                        }
+                        onRejectFollowRequestRequested: (pid) => {
+                            if (authBridge.is_authenticated) authBridge.reject_follow_request(pid)
+                        }
+                        onRemoveFollowerRequested: (pid) => {
+                            if (authBridge.is_authenticated) authBridge.remove_follower(pid)
+                        }
+                        onEditProfileRequested: () => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            root.socialEditorOpen = true
+                            authBridge.load_social_profile_editor()
                         }
                         onArtistBioRequested: (bioTitle, bioNotes, bioArt) => {
                             root.artistBioTitle = bioTitle
@@ -2574,7 +2648,7 @@ ApplicationWindow {
         Binding {
             target: Theme
             property: "fullScreenModalOpen"
-            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen
+            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen || root.socialEditorOpen
         }
 
         ContextMenu {
@@ -2649,6 +2723,400 @@ ApplicationWindow {
                     Theme.appLanguage = lang
                 } else {
                     pageModel.load_route(Router.currentPath)
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.socialEditorOpen
+            anchors.fill: parent
+            color: Theme.modalScrimColor
+            z: Theme.zModal
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+                onClicked: if (!authBridge.social_busy) root.socialEditorOpen = false
+            }
+            WheelHandler {
+                acceptedDevices: PointerDevice.AllDevices
+                onWheel: (wheel) => { wheel.accepted = true }
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(500, parent.width - 48)
+                height: Math.min(parent.height - 96, socialEditCol.implicitHeight + 48)
+                radius: 16
+                color: Theme.isDark ? "#f21e1e20" : "#f7ffffff"
+                border.width: 1
+                border.color: Theme.glassMaterialInnerStroke
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    hoverEnabled: true
+                }
+
+                ColumnLayout {
+                    id: socialEditCol
+                    anchors.fill: parent
+                    anchors.margins: 24
+                    spacing: 14
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Edit Social Profile"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title2Size
+                            font.weight: Font.Bold
+                            color: Theme.systemPrimary
+                        }
+
+                        Rectangle {
+                            width: 28
+                            height: 28
+                            radius: 14
+                            color: socialEditCloseMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                width: 11
+                                height: 11
+                                iconWidth: 11
+                                iconHeight: 11
+                                source: "qrc:/icons/close.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+
+                            MouseArea {
+                                id: socialEditCloseMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: if (!authBridge.social_busy) root.socialEditorOpen = false
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("FUSE.Social.Profile.Intro.Description")
+                        wrapMode: Text.WordWrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.subheadSize
+                        color: Theme.systemSecondary
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: "Display Name"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: Font.DemiBold
+                            color: Theme.systemSecondary
+                        }
+
+                        TextField {
+                            id: socialNameField
+                            Layout.fillWidth: true
+                            text: root.socialEditName
+                            onTextEdited: root.socialEditName = text
+                            placeholderText: "Your name"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemPrimary
+                            background: Rectangle {
+                                radius: 8
+                                color: Theme.systemQuinary
+                                border.width: 1
+                                border.color: socialNameField.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: "Username"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: Font.DemiBold
+                            color: Theme.systemSecondary
+                        }
+
+                        TextField {
+                            id: socialHandleField
+                            Layout.fillWidth: true
+                            text: root.socialEditHandle
+                            onTextEdited: root.socialEditHandle = text
+                            placeholderText: "username"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemPrimary
+                            background: Rectangle {
+                                radius: 8
+                                color: Theme.systemQuinary
+                                border.width: 1
+                                border.color: socialHandleField.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: Strings.t("FUSE.Social.DT.Profile.ShareWith.Header")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: Font.DemiBold
+                            color: Theme.systemSecondary
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 34
+                                radius: 8
+                                color: !root.socialEditPrivate ? Theme.accentColor : Theme.systemQuinary
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: Strings.t("FUSE.Social.Profile.ShareWith.Everyone.Header")
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    font.weight: Font.DemiBold
+                                    color: !root.socialEditPrivate ? "#ffffff" : Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.socialEditPrivate = false
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 34
+                                radius: 8
+                                color: root.socialEditPrivate ? Theme.accentColor : Theme.systemQuinary
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "People You Approve"
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    font.weight: Font.DemiBold
+                                    color: root.socialEditPrivate ? "#ffffff" : Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.socialEditPrivate = true
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Show Listening To on Profile"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemPrimary
+                        }
+
+                        Switch {
+                            checked: !root.socialEditHideListening
+                            onToggled: root.socialEditHideListening = !checked
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: root.socialEditPlaylists.length > 0
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: Strings.t("FUSE.Social.DT.Profile.SharePlaylist.Header")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: Font.DemiBold
+                            color: Theme.systemSecondary
+                        }
+
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(160, socialPlaylistsCol.implicitHeight)
+                            contentHeight: socialPlaylistsCol.implicitHeight
+                            clip: true
+
+                            ColumnLayout {
+                                id: socialPlaylistsCol
+                                width: parent.width
+                                spacing: 4
+
+                                Repeater {
+                                    model: root.socialEditPlaylists
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        height: 36
+                                        radius: 8
+                                        color: plRowMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            spacing: 8
+
+                                            Rectangle {
+                                                width: 18
+                                                height: 18
+                                                radius: 4
+                                                color: modelData.is_public ? Theme.accentColor : "transparent"
+                                                border.width: 1.5
+                                                border.color: modelData.is_public ? Theme.accentColor : Theme.systemSecondary
+
+                                                SvgIcon {
+                                                    visible: !!modelData.is_public
+                                                    anchors.centerIn: parent
+                                                    width: 12
+                                                    height: 12
+                                                    iconWidth: 12
+                                                    iconHeight: 12
+                                                    source: "qrc:/icons/checkmark.svg"
+                                                    iconColor: "#ffffff"
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.name || ""
+                                                elide: Text.ElideRight
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.bodySize
+                                                color: Theme.systemPrimary
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: plRowMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const copy = root.socialEditPlaylists.slice()
+                                                copy[index] = Object.assign({}, copy[index], { is_public: !copy[index].is_public })
+                                                root.socialEditPlaylists = copy
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: authBridge.social_status_message.length > 0
+                        Layout.fillWidth: true
+                        text: authBridge.social_status_message
+                        wrapMode: Text.WordWrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.subheadSize
+                        color: authBridge.social_status_message === "Profile updated" ? Theme.accentColor : Theme.destructiveColor
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            width: 92
+                            height: 34
+                            radius: 17
+                            color: socialCancelMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Cancel"
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                font.weight: Font.Medium
+                                color: Theme.systemPrimary
+                            }
+
+                            MouseArea {
+                                id: socialCancelMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (!authBridge.social_busy) root.socialEditorOpen = false
+                            }
+                        }
+
+                        Rectangle {
+                            width: 104
+                            height: 34
+                            radius: 17
+                            opacity: authBridge.social_busy ? 0.6 : 1.0
+                            color: Theme.accentColor
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: authBridge.social_busy ? "Saving..." : "Save"
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                font.weight: Font.DemiBold
+                                color: "#ffffff"
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !authBridge.social_busy
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const ids = []
+                                    for (let i = 0; i < root.socialEditPlaylists.length; ++i) {
+                                        if (root.socialEditPlaylists[i].is_public && root.socialEditPlaylists[i].id) {
+                                            ids.push(root.socialEditPlaylists[i].id)
+                                        }
+                                    }
+                                    authBridge.save_social_profile(
+                                        root.socialEditName,
+                                        root.socialEditHandle,
+                                        root.socialEditPrivate,
+                                        root.socialEditHideListening,
+                                        JSON.stringify(ids)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3047,6 +3515,34 @@ ApplicationWindow {
         }
         if (actionId === "view_credits" && id) {
             Router.navigate("/credits/" + id, pageFlickable.contentY)
+            return
+        }
+        if (actionId === "view_profile") {
+            if (it.route_path && it.route_path.length > 0) {
+                Router.navigate(it.route_path, pageFlickable.contentY)
+            } else if (id) {
+                Router.navigate("/profile/" + id, pageFlickable.contentY)
+            }
+            return
+        }
+        if (actionId === "follow_profile" && id) {
+            if (!authBridge.is_authenticated) { authModal.open(); return }
+            authBridge.follow_social_profile(id, true)
+            return
+        }
+        if (actionId === "unfollow_profile" && id) {
+            if (!authBridge.is_authenticated) { authModal.open(); return }
+            authBridge.follow_social_profile(id, false)
+            return
+        }
+        if (actionId === "remove_follower" && id) {
+            if (!authBridge.is_authenticated) { authModal.open(); return }
+            authBridge.remove_follower(id)
+            return
+        }
+        if (actionId === "block_profile" && id) {
+            if (!authBridge.is_authenticated) { authModal.open(); return }
+            authBridge.block_social_profile(id, true)
             return
         }
         if (actionId === "copy_link" || actionId === "share") {

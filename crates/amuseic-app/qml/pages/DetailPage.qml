@@ -28,6 +28,14 @@ ColumnLayout {
     property string shareUrl: ""
     property bool inLibrary: false
     property bool isFavorited: false
+    property string followState: ""
+    property bool isOwnProfile: false
+    property bool isPrivateProfile: false
+    property bool isVerifiedProfile: false
+    property int pendingFollowersCount: 0
+    property bool friendsPopoverOpen: false
+    onResourceIdChanged: friendsPopoverOpen = false
+    readonly property var detailSocialBadges: root.isProfile ? [] : Theme.socialBadgesFor(root.resourceId, root.catalogId, 12)
     property var shelves: []
     property var tracks: []
     property int gutter: 40
@@ -66,6 +74,12 @@ ColumnLayout {
     signal artistClicked(string artistId, string artistName)
     signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
     signal followProfileRequested(string profileId, bool follow)
+    signal cancelFollowRequestRequested(string profileId)
+    signal blockProfileRequested(string profileId, bool block)
+    signal acceptFollowRequestRequested(string profileId)
+    signal rejectFollowRequestRequested(string profileId)
+    signal removeFollowerRequested(string profileId)
+    signal editProfileRequested()
 
     function headerPayload() {
         const effKind = root.resourceKind.length > 0
@@ -416,32 +430,252 @@ ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
             spacing: 6
 
-            Text {
+            RowLayout {
                 Layout.fillWidth: true
-                text: root.title
-                wrapMode: Text.WordWrap
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.title1Size
-                font.weight: Font.Bold
-                color: root.fgPrimary
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: !(root.isProfile && root.isVerifiedProfile)
+                    text: root.title
+                    wrapMode: Text.WordWrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title1Size
+                    font.weight: Font.Bold
+                    color: root.fgPrimary
+                }
+
+                Rectangle {
+                    visible: root.isProfile && root.isVerifiedProfile
+                    Layout.alignment: Qt.AlignVCenter
+                    width: 20
+                    height: 20
+                    radius: 10
+                    color: Theme.accentColor
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 11
+                        height: 11
+                        iconWidth: 11
+                        iconHeight: 11
+                        source: "qrc:/icons/checkmark.svg"
+                        iconColor: "#ffffff"
+                    }
+                }
+
+                Item {
+                    visible: root.isProfile && root.isVerifiedProfile
+                    Layout.fillWidth: true
+                }
             }
 
-            Text {
+            RowLayout {
                 Layout.fillWidth: true
-                readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
-                text: root.subtitle
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.title2Size
-                font.underline: isArtistLink && detailSubArtistMouse.containsMouse
-                color: (root.isPlaylist || root.isStation || root.isCurator || root.isProfile) ? root.fgSecondary : Theme.systemRed
+                spacing: 8
 
-                MouseArea {
-                    id: detailSubArtistMouse
-                    anchors.fill: parent
-                    enabled: parent.isArtistLink
-                    hoverEnabled: enabled
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.artistClicked(root.artistId, root.subtitle)
+                Text {
+                    Layout.fillWidth: !root.isProfile
+                    readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
+                    text: root.subtitle
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title2Size
+                    font.underline: isArtistLink && detailSubArtistMouse.containsMouse
+                    color: (root.isPlaylist || root.isStation || root.isCurator || root.isProfile) ? root.fgSecondary : Theme.systemRed
+
+                    MouseArea {
+                        id: detailSubArtistMouse
+                        anchors.fill: parent
+                        enabled: parent.isArtistLink
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.artistClicked(root.artistId, root.subtitle)
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isProfile && root.isPrivateProfile
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: privBadgeTxt.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: 11
+                    color: root.subtleBg
+
+                    Text {
+                        id: privBadgeTxt
+                        anchors.centerIn: parent
+                        text: Strings.t("FUSE.Social.Onboarding.FindandFollow.Explanation.Private")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        font.weight: Font.DemiBold
+                        color: root.fgSecondary
+                    }
+                }
+
+                Item {
+                    visible: root.isProfile
+                    Layout.fillWidth: true
+                }
+            }
+
+            ColumnLayout {
+                visible: !root.isProfile && root.detailSocialBadges.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                spacing: 8
+
+                Rectangle {
+                    implicitWidth: friendsPillRow.implicitWidth + 16
+                    implicitHeight: 32
+                    radius: 16
+                    color: friendsPillMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    RowLayout {
+                        id: friendsPillRow
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Row {
+                            spacing: -7
+                            Repeater {
+                                model: root.detailSocialBadges.slice(0, 4)
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    required property int index
+                                    width: 24
+                                    height: 24
+                                    radius: 12
+                                    z: 4 - index
+                                    color: "#3a3a40"
+                                    border.width: 1.5
+                                    border.color: root.effectiveDark ? "#2c2c30" : "#ffffff"
+
+                                    ArtworkImage {
+                                        visible: (modelData.artwork_url || "").length > 0
+                                        anchors.fill: parent
+                                        anchors.margins: 1.5
+                                        circular: true
+                                        sourceUrl: modelData.artwork_url || ""
+                                    }
+
+                                    Text {
+                                        visible: (modelData.artwork_url || "").length === 0
+                                        anchors.centerIn: parent
+                                        text: ((modelData.name || modelData.handle || "?").replace(/^@/, "").slice(0, 1)).toUpperCase()
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: "#ffffff"
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.detailSocialBadges.length === 1
+                                ? Strings.t("ASE.Web.Music.Social.Friends.Listening.one")
+                                : Strings.t("ASE.Web.Music.Social.Friends.Listening.other", { count: root.detailSocialBadges.length })
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            font.weight: Font.Medium
+                            color: root.fgPrimary
+                        }
+                    }
+
+                    MouseArea {
+                        id: friendsPillMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.detailSocialBadges.length === 1 && root.detailSocialBadges[0].route_path) {
+                                root.itemActivated(root.detailSocialBadges[0].route_path)
+                            } else {
+                                root.friendsPopoverOpen = !root.friendsPopoverOpen
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.friendsPopoverOpen && root.detailSocialBadges.length > 1
+                    Layout.maximumWidth: 320
+                    implicitWidth: Math.min(320, friendsListCol.implicitWidth + 20)
+                    implicitHeight: friendsListCol.implicitHeight + 16
+                    radius: 12
+                    color: root.effectiveDark ? "#e6242428" : "#f5ffffff"
+                    border.width: 1
+                    border.color: Theme.glassMaterialInnerStroke
+
+                    ColumnLayout {
+                        id: friendsListCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+
+                        Repeater {
+                            model: root.detailSocialBadges
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitWidth: 260
+                                height: 42
+                                radius: 8
+                                color: frRowMouse.containsMouse ? root.subtleHoverBg : "transparent"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 10
+
+                                    ArtworkImage {
+                                        Layout.preferredWidth: 28
+                                        Layout.preferredHeight: 28
+                                        circular: true
+                                        sourceUrl: modelData.artwork_url || ""
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.name || ""
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: Typography.calloutSize
+                                            font.weight: Font.DemiBold
+                                            color: root.fgPrimary
+                                        }
+
+                                        Text {
+                                            visible: (modelData.handle || "").length > 0
+                                            Layout.fillWidth: true
+                                            text: "@" + (modelData.handle || "")
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: Typography.caption1Size
+                                            color: root.fgSecondary
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: frRowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.friendsPopoverOpen = false
+                                        if (modelData.route_path) {
+                                            root.itemActivated(modelData.route_path)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -532,19 +766,53 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.isProfile
-                    width: 130
+                    visible: root.isProfile && root.isOwnProfile
+                    width: 136
                     height: 36
                     radius: 18
-                    color: detailFollowMouse.containsMouse ? Theme.systemRed : (root.isFavorited ? root.subtleBg : Theme.systemRed)
+                    color: detailEditProfileMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.isFavorited ? Strings.t("FUSE.Social.Following") : Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow")
+                        text: "Edit Profile"
                         font.family: Typography.fontFamily
                         font.pixelSize: Typography.title3Size
                         font.weight: Font.DemiBold
-                        color: root.isFavorited ? root.fgPrimary : "#ffffff"
+                        color: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailEditProfileMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.editProfileRequested()
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isProfile && !root.isOwnProfile && root.followState !== "blockedBy"
+                    width: 136
+                    height: 36
+                    radius: 18
+                    readonly property bool isPassiveState: root.followState === "following" || root.followState === "requested" || root.followState === "blocked"
+                    color: detailFollowMouse.containsMouse
+                        ? (isPassiveState ? root.subtleHoverBg : Theme.systemRed)
+                        : (isPassiveState ? root.subtleBg : Theme.systemRed)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.followState === "following"
+                            ? Strings.t("FUSE.Social.Following")
+                            : (root.followState === "requested"
+                                ? "Requested"
+                                : (root.followState === "blocked"
+                                    ? "Unblock"
+                                    : Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow")))
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: parent.isPassiveState ? root.fgPrimary : "#ffffff"
                     }
 
                     MouseArea {
@@ -553,9 +821,41 @@ ColumnLayout {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            root.isFavorited = !root.isFavorited
-                            root.followProfileRequested(root.resourceId, root.isFavorited)
+                            if (root.followState === "following") {
+                                root.followProfileRequested(root.resourceId, false)
+                            } else if (root.followState === "requested") {
+                                root.cancelFollowRequestRequested(root.resourceId)
+                            } else if (root.followState === "blocked") {
+                                root.blockProfileRequested(root.resourceId, false)
+                            } else {
+                                root.followProfileRequested(root.resourceId, true)
+                            }
                         }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isProfile && !root.isOwnProfile && root.followState !== "blocked" && root.followState !== "blockedBy"
+                    width: 96
+                    height: 36
+                    radius: 18
+                    color: detailBlockMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Block"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.Medium
+                        color: root.fgSecondary
+                    }
+
+                    MouseArea {
+                        id: detailBlockMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.blockProfileRequested(root.resourceId, true)
                     }
                 }
 
@@ -1424,6 +1724,7 @@ ColumnLayout {
                 if (k === "two_row_lockup") return detailTwoRowComp
                 if (k === "link_list") return detailLinkListComp
                 if (k === "brick") return detailBrickComp
+                if (k === "pending_followers") return detailPendingFollowersComp
                 return artistLockupComp
             }
 
@@ -1436,6 +1737,126 @@ ColumnLayout {
                     onItemActivated: (path) => root.itemActivated(path)
                     onPlayRequested: (payload) => root.playRequested(payload, false)
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                }
+            }
+
+            Component {
+                id: detailPendingFollowersComp
+                ColumnLayout {
+                    width: detailShelfLoader.width
+                    spacing: 12
+
+                    Text {
+                        Layout.leftMargin: root.gutter
+                        Layout.rightMargin: root.gutter
+                        text: (modelData.title || "Follow Requests") + " (" + ((modelData.items || []).length) + ")"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title2Size
+                        font.weight: Font.Bold
+                        color: root.fgPrimary
+                    }
+
+                    Repeater {
+                        model: modelData.items || []
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.gutter
+                            Layout.rightMargin: root.gutter
+                            implicitHeight: 60
+                            radius: 12
+                            color: root.subtleBg
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                ArtworkImage {
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
+                                    circular: true
+                                    sourceUrl: modelData.artwork_url || ""
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.bodySize
+                                        font.weight: Font.DemiBold
+                                        color: root.fgPrimary
+                                    }
+
+                                    Text {
+                                        visible: (modelData.subtitle || "").length > 0
+                                        Layout.fillWidth: true
+                                        text: modelData.subtitle || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.subheadSize
+                                        color: root.fgSecondary
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 78
+                                    height: 30
+                                    radius: 15
+                                    color: acceptReqMouse.containsMouse ? Theme.systemRed : Theme.accentColor
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "Accept"
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.subheadSize
+                                        font.weight: Font.DemiBold
+                                        color: "#ffffff"
+                                    }
+
+                                    MouseArea {
+                                        id: acceptReqMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.acceptFollowRequestRequested(modelData.id || "")
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 78
+                                    height: 30
+                                    radius: 15
+                                    color: rejectReqMouse.containsMouse ? root.subtleHoverBg : "transparent"
+                                    border.width: 1
+                                    border.color: root.subtleHoverBg
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "Decline"
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.subheadSize
+                                        font.weight: Font.Medium
+                                        color: root.fgSecondary
+                                    }
+
+                                    MouseArea {
+                                        id: rejectReqMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.rejectFollowRequestRequested(modelData.id || "")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

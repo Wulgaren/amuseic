@@ -150,6 +150,18 @@ pub struct PageData {
     pub in_library: bool,
     #[serde(default)]
     pub is_favorited: bool,
+    #[serde(default)]
+    pub follow_state: String,
+    #[serde(default)]
+    pub is_own_profile: bool,
+    #[serde(default)]
+    pub is_private_profile: bool,
+    #[serde(default)]
+    pub is_verified_profile: bool,
+    #[serde(default)]
+    pub hide_listening_to: bool,
+    #[serde(default)]
+    pub pending_followers_count: u32,
     pub shelves: Vec<ShelfSection>,
     pub tracks: Vec<TrackItem>,
     pub suggestions: Vec<String>,

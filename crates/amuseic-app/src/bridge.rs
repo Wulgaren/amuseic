@@ -147,6 +147,11 @@ pub mod qobject {
         #[qproperty(QString, playlists_json)]
         #[qproperty(bool, max_pins_reached)]
         #[qproperty(i32, library_revision)]
+        #[qproperty(QString, social_profile_editor_json)]
+        #[qproperty(QString, social_badging_json)]
+        #[qproperty(bool, social_busy)]
+        #[qproperty(QString, social_status_message)]
+        #[qproperty(i32, social_revision)]
         type AuthBridge = super::AuthBridgeRust;
 
         #[qinvokable]
@@ -227,6 +232,40 @@ pub mod qobject {
         fn follow_social_profile(self: Pin<&mut AuthBridge>, profile_id: &QString, follow: bool);
 
         #[qinvokable]
+        fn cancel_follow_request(self: Pin<&mut AuthBridge>, profile_id: &QString);
+
+        #[qinvokable]
+        fn accept_follow_request(self: Pin<&mut AuthBridge>, profile_id: &QString);
+
+        #[qinvokable]
+        fn reject_follow_request(self: Pin<&mut AuthBridge>, profile_id: &QString);
+
+        #[qinvokable]
+        fn remove_follower(self: Pin<&mut AuthBridge>, profile_id: &QString);
+
+        #[qinvokable]
+        fn block_social_profile(self: Pin<&mut AuthBridge>, profile_id: &QString, block: bool);
+
+        #[qinvokable]
+        fn remove_recommended_friend(self: Pin<&mut AuthBridge>, profile_id: &QString);
+
+        #[qinvokable]
+        fn refresh_social_badging(self: Pin<&mut AuthBridge>, force_refresh: bool);
+
+        #[qinvokable]
+        fn load_social_profile_editor(self: Pin<&mut AuthBridge>);
+
+        #[qinvokable]
+        fn save_social_profile(
+            self: Pin<&mut AuthBridge>,
+            name: &QString,
+            handle: &QString,
+            is_private: bool,
+            hide_listening_to: bool,
+            shared_playlist_ids_json: &QString,
+        );
+
+        #[qinvokable]
         fn clear_max_pins_warning(self: Pin<&mut AuthBridge>);
     }
 
@@ -259,6 +298,12 @@ pub mod qobject {
         #[qproperty(QString, share_url)]
         #[qproperty(bool, in_library)]
         #[qproperty(bool, is_favorited)]
+        #[qproperty(QString, follow_state)]
+        #[qproperty(bool, is_own_profile)]
+        #[qproperty(bool, is_private_profile)]
+        #[qproperty(bool, is_verified_profile)]
+        #[qproperty(bool, hide_listening_to)]
+        #[qproperty(i32, pending_followers_count)]
         #[qproperty(QString, shelves_json)]
         #[qproperty(QString, tracks_json)]
         #[qproperty(QString, suggestions_json)]
@@ -278,6 +323,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_header_in_library(self: Pin<&mut PageModel>, in_lib: bool);
+
+        #[qinvokable]
+        fn set_header_follow_state(self: Pin<&mut PageModel>, state: &QString);
 
         #[qinvokable]
         fn set_track_item_favorited(self: Pin<&mut PageModel>, track_id: &QString, favorited: bool);
@@ -1444,6 +1492,11 @@ pub struct AuthBridgeRust {
     playlists_json: QString,
     max_pins_reached: bool,
     library_revision: i32,
+    social_profile_editor_json: QString,
+    social_badging_json: QString,
+    social_busy: bool,
+    social_status_message: QString,
+    social_revision: i32,
 }
 
 impl Default for AuthBridgeRust {
@@ -1464,6 +1517,11 @@ impl Default for AuthBridgeRust {
             playlists_json: QString::from("[]"),
             max_pins_reached: false,
             library_revision: 0,
+            social_profile_editor_json: QString::from("{}"),
+            social_badging_json: QString::from("{}"),
+            social_busy: false,
+            social_status_message: QString::default(),
+            social_revision: 0,
         }
     }
 }
@@ -1522,11 +1580,12 @@ impl qobject::AuthBridge {
                     qobj.as_mut().set_storefront(QString::from(&sf_imm));
                 });
 
-                let (_, lang) = current_locale();
-                let (summary, pins_res, playlists_res) = tokio::join!(
+                let (cur_sf, lang) = current_locale();
+                let (summary, pins_res, playlists_res, badging_res) = tokio::join!(
                     sk.me(),
                     pins::get_library_pins(&client, &lang),
                     endpoints::fetch_library_all_playlists(&client, &lang),
+                    endpoints::fetch_resolved_social_badging_map(&client, &cur_sf, &lang, false),
                 );
                 let summary = summary.ok();
                 let pins = pins_res.unwrap_or_default();
@@ -1535,6 +1594,13 @@ impl qobject::AuthBridge {
                     .and_then(|p| p.shelves.into_iter().next())
                     .map(|s| s.items)
                     .unwrap_or_default();
+                let social_badging = match badging_res {
+                    Ok(v) => v,
+                    Err(e) => {
+                        log_error("social", &format!("Social badging fetch failed: {e}"));
+                        serde_json::json!({})
+                    }
+                };
                 let active_status = sk.authorization_status().await;
                 let sf_after = sk.storefront_country_code().await;
                 set_shared_locale(&sf_after, &lang);
@@ -1542,6 +1608,8 @@ impl qobject::AuthBridge {
                 let pins_json = serde_json::to_string(&pins).unwrap_or_else(|_| "[]".into());
                 let playlists_json =
                     serde_json::to_string(&playlists).unwrap_or_else(|_| "[]".into());
+                let social_badging_json =
+                    serde_json::to_string(&social_badging).unwrap_or_else(|_| "{}".into());
                 let is_auth = active_status.is_authorized();
 
                 let _ = qt_thread.queue(move |mut qobj| {
@@ -1558,6 +1626,8 @@ impl qobject::AuthBridge {
                     qobj.as_mut().set_pins_json(QString::from(&pins_json));
                     qobj.as_mut()
                         .set_playlists_json(QString::from(&playlists_json));
+                    qobj.as_mut()
+                        .set_social_badging_json(QString::from(&social_badging_json));
                 });
             } else {
                 mark_session_boot_ready();
@@ -1663,6 +1733,10 @@ impl qobject::AuthBridge {
                 qobj.as_mut().set_has_subscription(false);
                 qobj.as_mut().set_pins_json(QString::from("[]"));
                 qobj.as_mut().set_playlists_json(QString::from("[]"));
+                qobj.as_mut().set_social_badging_json(QString::from("{}"));
+                qobj.as_mut()
+                    .set_social_profile_editor_json(QString::from("{}"));
+                qobj.as_mut().set_social_status_message(QString::default());
                 log_info("auth", "Signed out");
             });
         });
@@ -2016,11 +2090,14 @@ impl qobject::AuthBridge {
         });
     }
 
-    pub fn follow_social_profile(self: Pin<&mut Self>, profile_id: &QString, follow: bool) {
+    pub fn follow_social_profile(mut self: Pin<&mut Self>, profile_id: &QString, follow: bool) {
         let pid = profile_id.to_string();
         if pid.is_empty() {
             return;
         }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
@@ -2035,16 +2112,286 @@ impl qobject::AuthBridge {
                 amuseic_api::extended_endpoints::unfollow_social_profile(&client, &lang, &pid).await
             };
             match res {
-                Ok(()) => log_info(
-                    "social",
-                    if follow {
-                        "Followed profile"
-                    } else {
-                        "Unfollowed profile"
-                    },
-                ),
-                Err(e) => log_error("social", &format!("Social follow update failed: {e}")),
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(
+                        qt_thread,
+                        if follow {
+                            "Followed profile".into()
+                        } else {
+                            "Unfollowed profile".into()
+                        },
+                    );
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Social follow update failed: {e}")),
             }
+        });
+    }
+
+    pub fn cancel_follow_request(mut self: Pin<&mut Self>, profile_id: &QString) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::cancel_follow_request(&client, &lang, &pid).await {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(qt_thread, "Cancelled follow request".into());
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Cancel follow request failed: {e}")),
+            }
+        });
+    }
+
+    pub fn accept_follow_request(mut self: Pin<&mut Self>, profile_id: &QString) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::accept_follow_request(&client, &lang, &pid).await {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(qt_thread, "Accepted follow request".into());
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Accept follow request failed: {e}")),
+            }
+        });
+    }
+
+    pub fn reject_follow_request(mut self: Pin<&mut Self>, profile_id: &QString) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::reject_follow_request(&client, &lang, &pid).await {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(qt_thread, "Declined follow request".into());
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Decline follow request failed: {e}")),
+            }
+        });
+    }
+
+    pub fn remove_follower(mut self: Pin<&mut Self>, profile_id: &QString) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::remove_follower(&client, &lang, &pid).await {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(qt_thread, "Removed follower".into());
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Remove follower failed: {e}")),
+            }
+        });
+    }
+
+    pub fn block_social_profile(mut self: Pin<&mut Self>, profile_id: &QString, block: bool) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            let res = if block {
+                amuseic_api::extended_endpoints::block_social_profile(&client, &lang, &pid).await
+            } else {
+                amuseic_api::extended_endpoints::unblock_social_profile(&client, &lang, &pid).await
+            };
+            match res {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(
+                        qt_thread,
+                        if block {
+                            "Blocked profile".into()
+                        } else {
+                            "Unblocked profile".into()
+                        },
+                    );
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Social block update failed: {e}")),
+            }
+        });
+    }
+
+    pub fn remove_recommended_friend(mut self: Pin<&mut Self>, profile_id: &QString) {
+        let pid = profile_id.to_string();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_social_busy(true);
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::remove_recommended_friend(&client, &lang, &pid)
+                .await
+            {
+                Ok(()) => {
+                    client.invalidate_cache_containing("/social").await;
+                    queue_social_mutated(qt_thread, "Removed recommended friend".into());
+                }
+                Err(e) => {
+                    queue_social_error(qt_thread, format!("Remove recommended friend failed: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn refresh_social_badging(self: Pin<&mut Self>, force_refresh: bool) {
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (sf, lang) = current_locale();
+            if let Ok(map) =
+                endpoints::fetch_resolved_social_badging_map(&client, &sf, &lang, force_refresh)
+                    .await
+            {
+                let json = serde_json::to_string(&map).unwrap_or_else(|_| "{}".into());
+                let _ = qt_thread.queue(move |mut qobj| {
+                    qobj.as_mut()
+                        .set_social_badging_json(QString::from(&json));
+                });
+            }
+        });
+    }
+
+    pub fn load_social_profile_editor(mut self: Pin<&mut Self>) {
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match endpoints::fetch_social_profile_editor_data(&client, &lang).await {
+                Ok(val) => {
+                    let json = serde_json::to_string(&val).unwrap_or_else(|_| "{}".into());
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut()
+                            .set_social_profile_editor_json(QString::from(&json));
+                        qobj.as_mut().set_social_busy(false);
+                    });
+                }
+                Err(e) => queue_social_error(qt_thread, format!("Could not load profile editor: {e}")),
+            }
+        });
+    }
+
+    pub fn save_social_profile(
+        mut self: Pin<&mut Self>,
+        name: &QString,
+        handle: &QString,
+        is_private: bool,
+        hide_listening_to: bool,
+        shared_playlist_ids_json: &QString,
+    ) {
+        let clean_name = name.to_string().trim().to_owned();
+        let clean_handle = handle.to_string().trim().trim_start_matches('@').to_owned();
+        let shared_ids: Vec<String> =
+            serde_json::from_str(&shared_playlist_ids_json.to_string()).unwrap_or_default();
+
+        self.as_mut().set_social_busy(true);
+        self.as_mut().set_social_status_message(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            let mut attrs = serde_json::Map::new();
+            if !clean_name.is_empty() {
+                attrs.insert("name".into(), serde_json::Value::String(clean_name.clone()));
+            }
+            if !clean_handle.is_empty() {
+                attrs.insert(
+                    "handle".into(),
+                    serde_json::Value::String(clean_handle.clone()),
+                );
+            }
+            attrs.insert("isPrivate".into(), serde_json::Value::Bool(is_private));
+            attrs.insert(
+                "hideListeningTo".into(),
+                serde_json::Value::Bool(hide_listening_to),
+            );
+
+            if let Err(e) = amuseic_api::extended_endpoints::update_me_social_profile(
+                &client,
+                &lang,
+                serde_json::Value::Object(attrs),
+                false,
+            )
+            .await
+            {
+                let mut err_msg = format!("Could not update profile: {e}");
+                if let Ok(sug) =
+                    amuseic_api::extended_endpoints::fetch_suggested_handles(&client, &lang).await
+                {
+                    if let Some(alt) = sug
+                        .pointer("/results/suggestedHandles/0")
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        err_msg = format!("Handle unavailable. Try @{alt}");
+                    }
+                }
+                queue_social_error(qt_thread, err_msg);
+                return;
+            }
+
+            let id_refs: Vec<&str> = shared_ids.iter().map(String::as_str).collect();
+            if let Err(e) = amuseic_api::extended_endpoints::update_shared_playlists(
+                &client, &lang, &id_refs,
+            )
+            .await
+            {
+                queue_social_error(qt_thread, format!("Updated profile, but shared playlists failed: {e}"));
+                return;
+            }
+
+            client.invalidate_cache_containing("/social").await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                if !clean_name.is_empty() {
+                    qobj.as_mut()
+                        .set_user_display_name(QString::from(&clean_name));
+                }
+                if !clean_handle.is_empty() {
+                    qobj.as_mut().set_user_handle(QString::from(&clean_handle));
+                }
+                qobj.as_mut().set_social_busy(false);
+                qobj.as_mut()
+                    .set_social_status_message(QString::from("Profile updated"));
+                let next = qobj.as_ref().social_revision.wrapping_add(1);
+                qobj.as_mut().set_social_revision(next);
+            });
+            log_info("social", "Updated social profile");
         });
     }
 
@@ -2079,8 +2426,13 @@ async fn hydrate_after_auth(
         .unwrap_or_default();
     let status = sk.authorization_status().await;
 
+    let social_badging = endpoints::fetch_resolved_social_badging_map(&client, &sf, &lang, false)
+        .await
+        .unwrap_or_else(|_| serde_json::json!({}));
     let pins_json = serde_json::to_string(&pins).unwrap_or_else(|_| "[]".into());
     let playlists_json = serde_json::to_string(&playlists).unwrap_or_else(|_| "[]".into());
+    let social_badging_json =
+        serde_json::to_string(&social_badging).unwrap_or_else(|_| "{}".into());
     let is_auth = status.is_authorized();
 
     let _ = qt_thread.queue(move |mut qobj| {
@@ -2100,6 +2452,8 @@ async fn hydrate_after_auth(
         qobj.as_mut().set_pins_json(QString::from(&pins_json));
         qobj.as_mut()
             .set_playlists_json(QString::from(&playlists_json));
+        qobj.as_mut()
+            .set_social_badging_json(QString::from(&social_badging_json));
         log_info("auth", "Signed in");
     });
 }
@@ -2127,6 +2481,24 @@ fn queue_library_mutated(qt_thread: cxx_qt::CxxQtThread<qobject::AuthBridge>, ms
     let _ = qt_thread.queue(move |mut qobj| {
         let next = qobj.as_ref().library_revision.wrapping_add(1);
         qobj.as_mut().set_library_revision(next);
+    });
+}
+
+fn queue_social_mutated(qt_thread: cxx_qt::CxxQtThread<qobject::AuthBridge>, msg: String) {
+    log_info("social", &msg);
+    let _ = qt_thread.queue(move |mut qobj| {
+        qobj.as_mut().set_social_busy(false);
+        qobj.as_mut().set_social_status_message(QString::default());
+        let next = qobj.as_ref().social_revision.wrapping_add(1);
+        qobj.as_mut().set_social_revision(next);
+    });
+}
+
+fn queue_social_error(qt_thread: cxx_qt::CxxQtThread<qobject::AuthBridge>, msg: String) {
+    log_error("social", &msg);
+    let _ = qt_thread.queue(move |mut qobj| {
+        qobj.as_mut().set_social_busy(false);
+        qobj.as_mut().set_social_status_message(QString::from(&msg));
     });
 }
 
@@ -2227,6 +2599,12 @@ pub struct PageModelRust {
     share_url: QString,
     in_library: bool,
     is_favorited: bool,
+    follow_state: QString,
+    is_own_profile: bool,
+    is_private_profile: bool,
+    is_verified_profile: bool,
+    hide_listening_to: bool,
+    pending_followers_count: i32,
     shelves_json: QString,
     tracks_json: QString,
     suggestions_json: QString,
@@ -2261,6 +2639,12 @@ impl Default for PageModelRust {
             share_url: QString::default(),
             in_library: false,
             is_favorited: false,
+            follow_state: QString::default(),
+            is_own_profile: false,
+            is_private_profile: false,
+            is_verified_profile: false,
+            hide_listening_to: false,
+            pending_followers_count: 0,
             shelves_json: QString::from("[]"),
             tracks_json: QString::from("[]"),
             suggestions_json: QString::from("[]"),
@@ -2297,6 +2681,16 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_share_url(QString::from(&data.share_url));
     qobj.as_mut().set_in_library(data.in_library);
     qobj.as_mut().set_is_favorited(data.is_favorited);
+    qobj.as_mut()
+        .set_follow_state(QString::from(&data.follow_state));
+    qobj.as_mut().set_is_own_profile(data.is_own_profile);
+    qobj.as_mut()
+        .set_is_private_profile(data.is_private_profile);
+    qobj.as_mut()
+        .set_is_verified_profile(data.is_verified_profile);
+    qobj.as_mut().set_hide_listening_to(data.hide_listening_to);
+    qobj.as_mut()
+        .set_pending_followers_count(data.pending_followers_count as i32);
     qobj.as_mut().set_shelves_json(QString::from(shelves));
     qobj.as_mut().set_tracks_json(QString::from(tracks));
 }
@@ -2636,6 +3030,12 @@ impl qobject::PageModel {
 
     pub fn set_header_in_library(mut self: Pin<&mut Self>, in_lib: bool) {
         self.as_mut().set_in_library(in_lib);
+    }
+
+    pub fn set_header_follow_state(mut self: Pin<&mut Self>, state: &QString) {
+        let s = state.to_string();
+        self.as_mut().set_is_favorited(s == "following");
+        self.as_mut().set_follow_state(QString::from(&s));
     }
 
     pub fn set_track_item_favorited(mut self: Pin<&mut Self>, track_id: &QString, favorited: bool) {

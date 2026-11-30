@@ -61,8 +61,21 @@ Item {
         const isArtist = kind === "artists" || kind === "library-artists"
         const isStation = kind === "stations"
         const isTrack = kind === "songs" || kind === "library-songs" || kind === "music-videos" || kind === "library-music-videos"
+        const isSocialProfile = kind === "social-profiles" || kind === "personal-social-profiles"
         const isContainer = kind === "albums" || kind === "library-albums" || kind === "playlists" || kind === "library-playlists"
         const list = []
+
+        if (isSocialProfile) {
+            list.push({ id: "view_profile", label: Strings.t("Amuseic.Routes.Profile"), icon: "qrc:/icons/account.svg" })
+            list.push({ id: "follow_profile", label: Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow"), icon: "qrc:/icons/add-to-library.svg" })
+            list.push({ id: "unfollow_profile", label: "Unfollow", icon: "qrc:/icons/close.svg" })
+            list.push({ id: "remove_follower", label: "Remove Follower", icon: "qrc:/icons/trash.svg" })
+            list.push({ id: "block_profile", label: "Block Profile", icon: "qrc:/icons/suggest-less.svg" })
+            list.push({ id: "sep_social", separator: true })
+            list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/share.svg" })
+            list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/link.svg" })
+            return list
+        }
 
         if (isContainer || isArtist || isStation) {
             list.push({ id: "play_item", label: Strings.t("ASE.Web.Music.Play"), icon: "qrc:/icons/play.svg" })

@@ -27,6 +27,7 @@ Rectangle {
     signal searchEdited(string term)
     signal signInRequested()
     signal signOutRequested()
+    signal openMyProfileRequested()
     signal goBackRequested()
     signal goForwardRequested()
     signal settingsRequested()
@@ -438,6 +439,35 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 6
                 spacing: 2
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 30
+                    radius: Theme.radiusSm
+                    color: viewProfileRowMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        text: Strings.t("Amuseic.Routes.Profile")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        font.weight: Font.Medium
+                        color: Theme.systemPrimary
+                    }
+
+                    MouseArea {
+                        id: viewProfileRowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.accountMenuOpen = false
+                            root.openMyProfileRequested()
+                        }
+                    }
+                }
 
                 Rectangle {
                     Layout.fillWidth: true

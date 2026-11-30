@@ -15,7 +15,8 @@ Item {
 
     readonly property bool isWide: (itemData.aspect_ratio || "") === "wide"
     readonly property int artHeight: isWide ? Math.round(cardWidth * 9 / 16) : cardWidth
-    readonly property bool isArtist: (itemData.kind || "") === "artists" || (itemData.kind || "") === "library-artists"
+    readonly property bool isArtist: (itemData.kind || "") === "artists" || (itemData.kind || "") === "library-artists" || (itemData.kind || "") === "social-profiles"
+    readonly property var socialBadges: isArtist ? [] : Theme.socialBadgesFor(itemData.id || "", itemData.catalog_id || "", 3)
 
     width: cardWidth
     height: artHeight + 48
@@ -69,6 +70,62 @@ Item {
             }
 
             readonly property bool artHovered: cardMouse.containsMouse || playBtnMouse.containsMouse || moreBtnMouse.containsMouse
+
+            Row {
+                id: socialBadgeOverlay
+                visible: root.socialBadges.length > 0 && opacity > 0.01
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                spacing: -8
+                opacity: parent.artHovered ? 0.0 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
+
+                Repeater {
+                    model: root.socialBadges
+                    delegate: Item {
+                        required property var modelData
+                        required property int index
+                        width: 32
+                        height: 32
+                        z: root.socialBadges.length - index
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width + 2
+                            height: parent.height + 2
+                            radius: width / 2
+                            color: "#40000000"
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 16
+                            color: "#3a3a40"
+                            border.width: 1.5
+                            border.color: "#ffffff"
+
+                            ArtworkImage {
+                                visible: (modelData.artwork_url || "").length > 0
+                                anchors.fill: parent
+                                anchors.margins: 1.5
+                                circular: true
+                                sourceUrl: modelData.artwork_url || ""
+                            }
+
+                            Text {
+                                visible: (modelData.artwork_url || "").length === 0
+                                anchors.centerIn: parent
+                                text: ((modelData.name || modelData.handle || "?").replace(/^@/, "").slice(0, 1)).toUpperCase()
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: "#ffffff"
+                            }
+                        }
+                    }
+                }
+            }
 
             Rectangle {
                 anchors.fill: parent

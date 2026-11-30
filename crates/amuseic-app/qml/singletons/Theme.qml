@@ -78,6 +78,34 @@ QtObject {
     property real dockedLeftInset: 0
     property real dockedRightInset: 0
 
+    property var socialBadgingMap: ({})
+    property int socialBadgingRevision: 0
+
+    function setSocialBadgingJson(rawJson) {
+        try {
+            const parsed = JSON.parse(rawJson || "{}")
+            socialBadgingMap = (parsed && typeof parsed === "object") ? parsed : ({})
+        } catch (e) {
+            socialBadgingMap = ({})
+        }
+        socialBadgingRevision += 1
+    }
+
+    function socialBadgesFor(itemId, catalogId, maxCount) {
+        const _rev = socialBadgingRevision
+        const m = socialBadgingMap
+        if (!m) return []
+        const key1 = itemId || ""
+        const key2 = catalogId || ""
+        let list = (key1.length > 0 && Array.isArray(m[key1])) ? m[key1] : null
+        if (!list && key2.length > 0 && Array.isArray(m[key2])) {
+            list = m[key2]
+        }
+        if (!list || list.length === 0) return []
+        const lim = (typeof maxCount === "number" && maxCount > 0) ? maxCount : 3
+        return list.slice(0, lim)
+    }
+
     property var _appBridge: null
     property bool _loadingSettings: false
     property bool _savePending: false

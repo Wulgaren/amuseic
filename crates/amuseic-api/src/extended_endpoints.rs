@@ -530,20 +530,45 @@ pub async fn fetch_me_social_profile(
     lang: &str,
     include_shareable: bool,
 ) -> Result<Value, ApiError> {
-    let mut q = AmpQuery::new(lang);
     if include_shareable {
-        q = q
+        let q = AmpQuery::new(lang)
             .param("include", "shareable-playlists")
             .add_to_set("extend", &["hideListeningTo"]);
-    } else {
-        q = q
-            .param(
-                "include",
-                "followers,followees,pending-followers,shared-playlists,listening-to",
-            )
-            .add_to_set("extend", &["pendingFollowersCount", "followState"]);
+        match client.get_json_no_cache("/v1/me/social/profile", &q).await {
+            Ok(v) => return Ok(v),
+            Err(ApiError::BadStatus { status: 400, .. }) => {
+                let fallback = AmpQuery::new(lang).param("include", "shareable-playlists");
+                return client
+                    .get_json_no_cache("/v1/me/social/profile", &fallback)
+                    .await;
+            }
+            Err(e) => return Err(e),
+        }
     }
-    client.get_json_no_cache("/v1/me/social/profile", &q).await
+
+    // Apple's AMP API rejects `followers`, `followees`, `listening-to`, and
+    // `pending-followers` on platform=web without a native request signature (40013).
+    let q = AmpQuery::new(lang)
+        .param("include", "shared-playlists")
+        .add_to_set("extend", &["followState", "hideListeningTo"]);
+    match client.get_json_no_cache("/v1/me/social/profile", &q).await {
+        Ok(v) => Ok(v),
+        Err(ApiError::BadStatus { status: 400, .. }) => {
+            let fallback = AmpQuery::new(lang).add_to_set("extend", &["followState"]);
+            match client
+                .get_json_no_cache("/v1/me/social/profile", &fallback)
+                .await
+            {
+                Ok(v) => Ok(v),
+                Err(ApiError::BadStatus { status: 400, .. }) => {
+                    let bare = AmpQuery::new(lang);
+                    client.get_json_no_cache("/v1/me/social/profile", &bare).await
+                }
+                Err(e) => Err(e),
+            }
+        }
+        Err(e) => Err(e),
+    }
 }
 
 pub async fn update_me_social_profile(
@@ -571,12 +596,29 @@ pub async fn fetch_social_profiles(
     lang: &str,
     ids: &[&str],
 ) -> Result<Value, ApiError> {
+    let path = format!("/v1/social/{sf}/social-profiles");
     let q = AmpQuery::new(lang)
         .param("ids", ids.join(","))
-        .param(
-            "include",
-            "followers,followees,shared-playlists,listening-to",
-        )
+        .param("include", "shared-playlists")
+        .add_to_set("extend", &["followState"])
+        .set_art_url(&["c", "f"]);
+    match client.get_json(&path, &q).await {
+        Ok(v) => Ok(v),
+        Err(ApiError::BadStatus { status: 400, .. }) => {
+            fetch_social_profiles_light(client, sf, lang, ids).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
+pub async fn fetch_social_profiles_light(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    ids: &[&str],
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("ids", ids.join(","))
         .add_to_set("extend", &["followState"])
         .set_art_url(&["c", "f"]);
     client
