@@ -162,6 +162,24 @@ pub struct PageData {
     pub hide_listening_to: bool,
     #[serde(default)]
     pub pending_followers_count: u32,
+    #[serde(default)]
+    pub concert_start_iso: String,
+    #[serde(default)]
+    pub concert_timezone: String,
+    #[serde(default)]
+    pub concert_venue_name: String,
+    #[serde(default)]
+    pub concert_venue_address: String,
+    #[serde(default)]
+    pub concert_ticket_url: String,
+    #[serde(default)]
+    pub concert_ticket_provider: String,
+    #[serde(default)]
+    pub concert_tickets_json: String,
+    #[serde(default)]
+    pub concert_geo_hash: String,
+    #[serde(default)]
+    pub concert_date_preset: String,
     pub shelves: Vec<ShelfSection>,
     pub tracks: Vec<TrackItem>,
     pub suggestions: Vec<String>,

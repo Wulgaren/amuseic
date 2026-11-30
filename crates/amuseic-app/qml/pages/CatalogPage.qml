@@ -5,6 +5,9 @@ import "../components"
 
 ColumnLayout {
     id: root
+    property string routeKind: ""
+    property string concertGeoHash: ""
+    property string concertDatePreset: "all"
     property var shelves: []
     property var tracks: []
     property int gutter: 25
@@ -16,8 +19,275 @@ ColumnLayout {
     signal playTrackListRequested(var tracks, int startIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal seeAllRequested(var shelfPayload)
+    signal concertFilterChanged(string geoHash, string datePreset)
+
+    readonly property var concertCities: [
+        { hash: "", label: Strings.t("MusicUI.ConcertsHub.FacetItem.Location") },
+        { hash: "dr5r", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.NewYork") },
+        { hash: "9q5c", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.LosAngeles") },
+        { hash: "gcpv", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.London") },
+        { hash: "xn76", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Tokyo") },
+        { hash: "u09t", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Paris") },
+        { hash: "u33d", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Berlin") },
+        { hash: "r3gx", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Sydney") },
+        { hash: "dpz8", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Toronto") },
+        { hash: "wydm", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Seoul") },
+        { hash: "dn6m", label: Strings.t("MusicUI.ConcertsHub.GlobalHub.CityName.Nashville") },
+        { hash: "qqgu", label: "Jakarta" },
+        { hash: "w21z", label: "Singapore" }
+    ]
+
+    readonly property var concertDatePresets: [
+        { key: "all", label: Strings.t("MusicUI.ConcertsHub.FacetItem.Date") },
+        { key: "this-week", label: Strings.t("ASE.Web.Music.DatePicker.Preset.Today") },
+        { key: "this-weekend", label: Strings.t("ASE.Web.Music.DatePicker.Preset.ThisWeekend") },
+        { key: "this-month", label: Strings.t("ASE.Web.Music.DatePicker.Preset.ThisMonth") }
+    ]
 
     spacing: 20
+
+    property bool cityMenuOpen: false
+    property bool dateMenuOpen: false
+
+    function activeCityLabel() {
+        for (let i = 0; i < concertCities.length; i++) {
+            if (concertCities[i].hash === (root.concertGeoHash || "")) return concertCities[i].label
+        }
+        return Strings.t("MusicUI.ConcertsHub.FacetItem.Location")
+    }
+
+    function activeDateLabel() {
+        for (let i = 0; i < concertDatePresets.length; i++) {
+            if (concertDatePresets[i].key === (root.concertDatePreset || "all")) {
+                return concertDatePresets[i].key === "all" ? Strings.t("MusicUI.ConcertsHub.FacetItem.Date") : concertDatePresets[i].label
+            }
+        }
+        return Strings.t("MusicUI.ConcertsHub.FacetItem.Date")
+    }
+
+    ColumnLayout {
+        visible: root.routeKind === "concerts"
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 8
+
+        Row {
+            spacing: 8
+
+            Rectangle {
+                readonly property bool isFiltered: (root.concertGeoHash || "").length > 0
+                width: locChipRow.implicitWidth + 24
+                height: 32
+                radius: 16
+                color: isFiltered ? Theme.systemRed : (locChipM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                Row {
+                    id: locChipRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 12
+                        height: 12
+                        iconWidth: 12
+                        iconHeight: 12
+                        source: "qrc:/icons/pin.svg"
+                        iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.activeCityLabel()
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.Medium
+                        color: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9
+                        height: 9
+                        iconWidth: 9
+                        iconHeight: 9
+                        rotation: root.cityMenuOpen ? 180 : 0
+                        source: "qrc:/icons/chevron.svg"
+                        iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
+                    }
+                }
+
+                MouseArea {
+                    id: locChipM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.dateMenuOpen = false
+                        root.cityMenuOpen = !root.cityMenuOpen
+                    }
+                }
+            }
+
+            Rectangle {
+                readonly property bool isFiltered: (root.concertDatePreset || "all") !== "all"
+                width: dateChipRow.implicitWidth + 24
+                height: 32
+                radius: 16
+                color: isFiltered ? Theme.systemRed : (dateChipM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                Row {
+                    id: dateChipRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.activeDateLabel()
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.Medium
+                        color: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9
+                        height: 9
+                        iconWidth: 9
+                        iconHeight: 9
+                        rotation: root.dateMenuOpen ? 180 : 0
+                        source: "qrc:/icons/chevron.svg"
+                        iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
+                    }
+                }
+
+                MouseArea {
+                    id: dateChipM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.cityMenuOpen = false
+                        root.dateMenuOpen = !root.dateMenuOpen
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.cityMenuOpen
+            Layout.maximumWidth: 520
+            Layout.fillWidth: true
+            implicitHeight: cityFlow.implicitHeight + 16
+            radius: 12
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            Flow {
+                id: cityFlow
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                Repeater {
+                    model: root.concertCities
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool active: (root.concertGeoHash || "") === modelData.hash
+                        width: cfTxt.implicitWidth + 20
+                        height: 28
+                        radius: 14
+                        color: active ? Theme.systemRed : (cfM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                        Text {
+                            id: cfTxt
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: active ? Font.DemiBold : Font.Medium
+                            color: active ? "#ffffff" : Theme.systemPrimary
+                        }
+
+                        MouseArea {
+                            id: cfM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.cityMenuOpen = false
+                                root.concertFilterChanged(modelData.hash, root.concertDatePreset)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.dateMenuOpen
+            implicitWidth: dateFlow.implicitWidth + 16
+            implicitHeight: dateFlow.implicitHeight + 16
+            radius: 12
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            Row {
+                id: dateFlow
+                anchors.centerIn: parent
+                spacing: 6
+
+                Repeater {
+                    model: root.concertDatePresets
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool active: (root.concertDatePreset || "all") === modelData.key
+                        width: dfTxt.implicitWidth + 20
+                        height: 28
+                        radius: 14
+                        color: active ? Theme.systemRed : (dfM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                        Text {
+                            id: dfTxt
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: active ? Font.DemiBold : Font.Medium
+                            color: active ? "#ffffff" : Theme.systemPrimary
+                        }
+
+                        MouseArea {
+                            id: dfM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.dateMenuOpen = false
+                                root.concertFilterChanged(root.concertGeoHash, modelData.key)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Text {
+        visible: root.routeKind === "concerts" && root.shelves.length === 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: 24
+        text: Strings.t("MusicUI.ConcertsHub.NoConcerts.Description")
+        font.family: Typography.fontFamily
+        font.pixelSize: Typography.bodySize
+        color: Theme.systemSecondary
+    }
 
     Repeater {
         model: root.shelves
@@ -50,6 +320,7 @@ ColumnLayout {
                 if (k === "song_grid") return songGridComp
                 if (k === "link_list") return linkListComp
                 if (k === "grid") return gridComp
+                if (k === "concert_list") return concertListComp
                 return lockupComp
             }
 
@@ -65,6 +336,153 @@ ColumnLayout {
                     onPlayRequested: (payload) => root.playRequested(payload)
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                     onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
+                }
+            }
+
+            Component {
+                id: concertListComp
+                ColumnLayout {
+                    width: shelfLoader.width
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.gutter
+                        Layout.rightMargin: root.gutter
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.title || Strings.t("MusicUI.ConcertsHub.Page.Title")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title2Size
+                            font.weight: Font.Bold
+                            color: Theme.systemPrimary
+                        }
+                    }
+
+                    Grid {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.gutter
+                        Layout.rightMargin: root.gutter
+                        readonly property int colCount: width >= 960 ? 3 : (width >= 600 ? 2 : 1)
+                        columns: colCount
+                        columnSpacing: 16
+                        rowSpacing: 4
+
+                        Repeater {
+                            model: modelData.items || []
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property var dateParts: (modelData.eyebrow || "").split("|")
+                                readonly property bool hasArt: (modelData.artwork_url || "").length > 0
+                                width: Math.floor((parent.width - parent.columnSpacing * (parent.colCount - 1)) / parent.colCount)
+                                height: 60
+                                radius: 10
+                                color: concRowM.containsMouse ? Theme.systemQuinary : "transparent"
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 1
+                                    color: Theme.systemQuinary
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 8
+                                    spacing: 12
+
+                                    ArtworkImage {
+                                        visible: hasArt
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
+                                        circular: true
+                                        sourceUrl: modelData.artwork_url || ""
+                                    }
+
+                                    Rectangle {
+                                        visible: !hasArt
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
+                                        radius: 8
+                                        color: Theme.systemQuinary
+
+                                        Column {
+                                            anchors.centerIn: parent
+                                            spacing: 0
+
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: dateParts.length > 0 && dateParts[0] ? dateParts[0] : ""
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 9
+                                                font.weight: Font.Bold
+                                                color: Theme.systemRed
+                                            }
+
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: dateParts.length > 1 && dateParts[1] ? dateParts[1] : ""
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 16
+                                                font.weight: Font.Bold
+                                                color: Theme.systemPrimary
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.title || ""
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: Typography.bodySize
+                                            font.weight: Font.Medium
+                                            color: Theme.systemPrimary
+                                        }
+
+                                        Text {
+                                            visible: (modelData.subtitle || "").length > 0
+                                            Layout.fillWidth: true
+                                            text: modelData.subtitle || ""
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: Typography.subheadSize
+                                            color: Theme.systemSecondary
+                                        }
+                                    }
+
+                                    SvgIcon {
+                                        width: 9
+                                        height: 9
+                                        iconWidth: 9
+                                        iconHeight: 9
+                                        rotation: -90
+                                        source: "qrc:/icons/chevron.svg"
+                                        iconColor: Theme.systemTertiary
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: concRowM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (modelData.route_path) {
+                                            root.itemActivated(modelData.route_path)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

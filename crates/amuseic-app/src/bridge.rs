@@ -304,6 +304,15 @@ pub mod qobject {
         #[qproperty(bool, is_verified_profile)]
         #[qproperty(bool, hide_listening_to)]
         #[qproperty(i32, pending_followers_count)]
+        #[qproperty(QString, concert_start_iso)]
+        #[qproperty(QString, concert_timezone)]
+        #[qproperty(QString, concert_venue_name)]
+        #[qproperty(QString, concert_venue_address)]
+        #[qproperty(QString, concert_ticket_url)]
+        #[qproperty(QString, concert_ticket_provider)]
+        #[qproperty(QString, concert_tickets_json)]
+        #[qproperty(QString, concert_geo_hash)]
+        #[qproperty(QString, concert_date_preset)]
         #[qproperty(QString, shelves_json)]
         #[qproperty(QString, tracks_json)]
         #[qproperty(QString, suggestions_json)]
@@ -2605,6 +2614,15 @@ pub struct PageModelRust {
     is_verified_profile: bool,
     hide_listening_to: bool,
     pending_followers_count: i32,
+    concert_start_iso: QString,
+    concert_timezone: QString,
+    concert_venue_name: QString,
+    concert_venue_address: QString,
+    concert_ticket_url: QString,
+    concert_ticket_provider: QString,
+    concert_tickets_json: QString,
+    concert_geo_hash: QString,
+    concert_date_preset: QString,
     shelves_json: QString,
     tracks_json: QString,
     suggestions_json: QString,
@@ -2645,6 +2663,15 @@ impl Default for PageModelRust {
             is_verified_profile: false,
             hide_listening_to: false,
             pending_followers_count: 0,
+            concert_start_iso: QString::default(),
+            concert_timezone: QString::default(),
+            concert_venue_name: QString::default(),
+            concert_venue_address: QString::default(),
+            concert_ticket_url: QString::default(),
+            concert_ticket_provider: QString::default(),
+            concert_tickets_json: QString::from("[]"),
+            concert_geo_hash: QString::default(),
+            concert_date_preset: QString::from("all"),
             shelves_json: QString::from("[]"),
             tracks_json: QString::from("[]"),
             suggestions_json: QString::from("[]"),
@@ -2691,6 +2718,34 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_hide_listening_to(data.hide_listening_to);
     qobj.as_mut()
         .set_pending_followers_count(data.pending_followers_count as i32);
+    qobj.as_mut()
+        .set_concert_start_iso(QString::from(&data.concert_start_iso));
+    qobj.as_mut()
+        .set_concert_timezone(QString::from(&data.concert_timezone));
+    qobj.as_mut()
+        .set_concert_venue_name(QString::from(&data.concert_venue_name));
+    qobj.as_mut()
+        .set_concert_venue_address(QString::from(&data.concert_venue_address));
+    qobj.as_mut()
+        .set_concert_ticket_url(QString::from(&data.concert_ticket_url));
+    qobj.as_mut()
+        .set_concert_ticket_provider(QString::from(&data.concert_ticket_provider));
+    qobj.as_mut().set_concert_tickets_json(QString::from(
+        if data.concert_tickets_json.is_empty() {
+            "[]"
+        } else {
+            &data.concert_tickets_json
+        },
+    ));
+    qobj.as_mut()
+        .set_concert_geo_hash(QString::from(&data.concert_geo_hash));
+    qobj.as_mut().set_concert_date_preset(QString::from(
+        if data.concert_date_preset.is_empty() {
+            "all"
+        } else {
+            &data.concert_date_preset
+        },
+    ));
     qobj.as_mut().set_shelves_json(QString::from(shelves));
     qobj.as_mut().set_tracks_json(QString::from(tracks));
 }
@@ -2759,9 +2814,28 @@ impl qobject::PageModel {
                         .await
                         .map_err(|e| e.to_string())
                 }
-                Route::Concerts => endpoints::fetch_concerts_page(&client, &lang)
-                    .await
-                    .map_err(|e| e.to_string()),
+                Route::Concerts {
+                    geo_hash,
+                    date_preset,
+                } => endpoints::fetch_concerts_page(
+                    &client,
+                    &sf,
+                    &lang,
+                    geo_hash.as_deref(),
+                    date_preset.as_deref(),
+                )
+                .await
+                .map_err(|e| e.to_string()),
+                Route::ConcertDetail { id } => {
+                    endpoints::fetch_concert_detail_page(&client, &sf, &lang, &id)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+                Route::ArtistConcerts { id } => {
+                    endpoints::fetch_artist_concerts_page(&client, &sf, &lang, &id, None)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
                 Route::Charts { genre_id, .. } => {
                     endpoints::fetch_charts_page(&client, &sf, &lang, genre_id.as_deref())
                         .await
@@ -3164,8 +3238,10 @@ fn route_kind_name(r: &Route) -> &'static str {
         | Route::MultiRoom { .. }
         | Route::RecommendationSeeAll { .. }
         | Route::ArtistSeeAll { .. }
-        | Route::Concerts
         | Route::Charts { .. } => "new",
+        Route::Concerts { .. } => "concerts",
+        Route::ConcertDetail { .. } => "concert",
+        Route::ArtistConcerts { .. } => "artist-concerts",
         Route::Curator { .. } => "curator",
         Route::Profile { .. } => "profile",
         Route::LyricsSnippet { .. } => "lyrics-snippet",

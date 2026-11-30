@@ -59,7 +59,16 @@ pub enum Route {
         tk: String,
         lang: Option<String>,
     },
-    Concerts,
+    Concerts {
+        geo_hash: Option<String>,
+        date_preset: Option<String>,
+    },
+    ConcertDetail {
+        id: String,
+    },
+    ArtistConcerts {
+        id: String,
+    },
     Replay,
     SearchLanding,
     SearchResults {
@@ -373,7 +382,16 @@ impl Route {
                 tk: query.get("tk").cloned().unwrap_or_default(),
                 lang: query.get("l").cloned(),
             },
-            ["concerts"] | ["concerts", _] | ["concerts", "artist", _] => Self::Concerts,
+            ["concerts"] => Self::Concerts {
+                geo_hash: query.get("geo").filter(|s| !s.is_empty()).cloned(),
+                date_preset: query.get("date").filter(|s| !s.is_empty()).cloned(),
+            },
+            ["concerts", "artist", id] => Self::ArtistConcerts {
+                id: (*id).to_owned(),
+            },
+            ["concerts", id] | ["concert", id] => Self::ConcertDetail {
+                id: (*id).to_owned(),
+            },
             ["replay"] | ["replay", "all-time-insights"] => Self::Replay,
             ["search"] => match query.get("term").filter(|t| !t.is_empty()) {
                 Some(term) => Self::SearchResults {
@@ -461,7 +479,25 @@ impl Route {
             Self::Profile { handle } => format!("/profile/{handle}"),
             Self::Credits { id } => format!("/credits/{id}"),
             Self::LyricsSnippet { id, .. } => format!("/lyrics/{id}"),
-            Self::Concerts => "/concerts".into(),
+            Self::Concerts {
+                geo_hash,
+                date_preset,
+            } => {
+                let mut params = Vec::new();
+                if let Some(g) = geo_hash.as_deref().filter(|s| !s.is_empty()) {
+                    params.push(format!("geo={}", percent_encode_component(g)));
+                }
+                if let Some(d) = date_preset.as_deref().filter(|s| !s.is_empty()) {
+                    params.push(format!("date={}", percent_encode_component(d)));
+                }
+                if params.is_empty() {
+                    "/concerts".into()
+                } else {
+                    format!("/concerts?{}", params.join("&"))
+                }
+            }
+            Self::ConcertDetail { id } => format!("/concerts/{id}"),
+            Self::ArtistConcerts { id } => format!("/concerts/artist/{id}"),
             Self::Replay => "/replay".into(),
             Self::SearchLanding => "/search".into(),
             Self::SearchResults {

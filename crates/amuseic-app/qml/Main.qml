@@ -1858,7 +1858,17 @@ ApplicationWindow {
                         id: catalogPage
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
-                                 && (pageModel.route_kind === "new" || pageModel.route_kind === "radio")
+                                 && (pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts")
+                        routeKind: pageModel.route_kind
+                        concertGeoHash: pageModel.concert_geo_hash
+                        concertDatePreset: pageModel.concert_date_preset
+                        onConcertFilterChanged: (geoHash, datePreset) => {
+                            const parts = []
+                            if (geoHash && geoHash.length > 0) parts.push("geo=" + encodeURIComponent(geoHash))
+                            if (datePreset && datePreset.length > 0 && datePreset !== "all") parts.push("date=" + encodeURIComponent(datePreset))
+                            const target = parts.length > 0 ? ("/concerts?" + parts.join("&")) : "/concerts"
+                            Router.navigate(target, 0)
+                        }
                         shelves: entryHost.parsedShelves
                         tracks: entryHost.parsedTracks
                         gutter: Theme.bodyGutterFor(root.width)
@@ -1935,8 +1945,9 @@ ApplicationWindow {
                     DetailPage {
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
-                                 && (pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits")
+                                 && (pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts")
                         externalHeroBackdrop: entryHost.artistHeroFlush
+                        heroBackdropSource: artistViewportBackdrop
                         heroHeight: root.artistHeroHeight
                         routeKind: pageModel.route_kind
                         title: pageModel.title
@@ -1965,6 +1976,13 @@ ApplicationWindow {
                         isPrivateProfile: pageModel.is_private_profile
                         isVerifiedProfile: pageModel.is_verified_profile
                         pendingFollowersCount: pageModel.pending_followers_count
+                        concertStartIso: pageModel.concert_start_iso
+                        concertTimezone: pageModel.concert_timezone
+                        concertVenueName: pageModel.concert_venue_name
+                        concertVenueAddress: pageModel.concert_venue_address
+                        concertTicketUrl: pageModel.concert_ticket_url
+                        concertTicketProvider: pageModel.concert_ticket_provider
+                        concertTicketsJson: pageModel.concert_tickets_json
                         shelves: entryHost.parsedShelves
                         tracks: entryHost.parsedTracks
                         activeTrackId: playerBridge.track_id
@@ -2771,7 +2789,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: "Edit Social Profile"
+                            text: Strings.t("ASE.Web.Platform.Shared.AccountMenu.ProfileSettings")
                             font.family: Typography.fontFamily
                             font.pixelSize: Typography.title2Size
                             font.weight: Font.Bold
@@ -3063,7 +3081,7 @@ ApplicationWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "Cancel"
+                                text: Strings.t("ASE.Web.Music.Cancel")
                                 font.family: Typography.fontFamily
                                 font.pixelSize: Typography.bodySize
                                 font.weight: Font.Medium

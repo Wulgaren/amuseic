@@ -244,6 +244,51 @@ pub async fn fetch_concerts_hub_with_options(
     Ok(body)
 }
 
+pub async fn fetch_concert_detail(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("include[concerts]", "venues,artists,playlists")
+        .param("fields[artists]", "artwork,name")
+        .param("include[artists]", "default-playable-content")
+        .param(
+            "extend[concerts]",
+            "tickets,eventDataProviders,ticketDataProvider",
+        )
+        .param("omit[resource]", "autos")
+        .param("limit[more-upcoming-concerts]", "5")
+        .add_to_set("views", &["more-upcoming-concerts"])
+        .set_art_url(&["c", "f"]);
+    client
+        .get_json(&format!("/v1/catalog/{sf}/concerts/{id}"), &q)
+        .await
+}
+
+pub async fn fetch_artist_concerts(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+    geo_hash: Option<&str>,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("fields[artists]", "artwork,name")
+        .param("include[concerts]", "venues")
+        .add_to_set("views", &["all-upcoming-concerts"])
+        .set_art_url(&["c", "f"]);
+    if let Some(gh) = geo_hash.filter(|s| !s.is_empty()) {
+        q = q
+            .param("geoHashLocation", gh)
+            .add_to_set("views", &["nearby-upcoming-concerts"]);
+    }
+    client
+        .get_json(&format!("/v1/catalog/{sf}/artists/{id}"), &q)
+        .await
+}
+
 pub async fn submit_concern(
     client: &AmpClient,
     sf: &str,

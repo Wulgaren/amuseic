@@ -224,6 +224,11 @@ Rectangle {
                     iconSource: "qrc:/icons/radio.svg"
                     routePath: "/radio"
                 }
+                NavRow {
+                    label: Strings.t("Amuseic.Routes.Concerts")
+                    iconSource: "qrc:/icons/pin.svg"
+                    routePath: "/concerts"
+                }
 
                 SectionHeader {
                     visible: root.isAuthenticated

@@ -64,9 +64,11 @@ ColumnLayout {
         }
     }
 
+    readonly property int cardWidth: Math.max(144, Math.min(200, Math.floor((Math.max(400, root.width) - root.gutter * 2 - 80) / 5)))
+
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: 220
+        Layout.preferredHeight: root.cardWidth + 52
 
         NumberAnimation {
             id: circleScrollAnim
@@ -104,9 +106,9 @@ ColumnLayout {
             delegate: Item {
                 id: cell
                 required property var modelData
-                readonly property int cardW: Math.max(144, Math.floor((circleList.width - root.gutter * 2 - 80) / 5))
+                readonly property int cardW: root.cardWidth
                 width: cardW
-                height: cardW + 44
+                height: cardW + 48
 
                 MouseArea {
                     id: cellMouse
