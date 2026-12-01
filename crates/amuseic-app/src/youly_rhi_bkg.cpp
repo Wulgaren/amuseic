@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,52 @@ struct YouLyPinchMeshFFI {
 };
 YouLyPinchMeshFFI youly_make_pinch_mesh(bool landscape, double strength, int32_t preset_idx);
 void youly_free_pinch_mesh(YouLyPinchMeshFFI mesh);
+
+struct YouLyMeshState;
+struct YouLyFrameInput {
+    uint32_t canvas_w;
+    uint32_t canvas_h;
+    double css_w;
+    double dt_sec;
+    bool lightweight;
+    bool reduced_motion;
+    bool pinch_enabled;
+    bool playing;
+    double audio_energy[4];
+    double black_scrim;
+    double white_scrim;
+    double brightness;
+    double contrast;
+    double saturate;
+    double hue_rotate;
+    double opacity;
+    double blur_scale;
+    double pinch_strength;
+    double mesh_warp_time_scale;
+};
+struct YouLyFrameOutput {
+    float models[48];
+    float mix;
+    float black_scrim;
+    float instance_step;
+    float contrast;
+    float saturation;
+    float blur_sigma;
+    int32_t blur_radius;
+    float pinch_mix;
+    float warp_mix;
+    float white_scrim;
+    float brightness;
+    float grade;
+    float dither_step;
+    float hue_rotate;
+    float opacity;
+};
+YouLyMeshState *youly_mesh_state_new();
+void youly_mesh_state_free(YouLyMeshState *state);
+void youly_mesh_state_begin_transition(YouLyMeshState *state);
+void youly_mesh_step(YouLyMeshState *state, const YouLyFrameInput *input, YouLyFrameOutput *out);
+void youly_audio_energy(double *out4);
 }
 
 namespace {
@@ -56,13 +103,30 @@ namespace {
 constexpr double kMeshRenderScale = 0.35;
 constexpr double kMeshRenderScaleLightweight = 0.2;
 constexpr int kMeshBlurDownsample = 4;
-constexpr int kMeshMaxBlurRadius = 512;
-constexpr float kMeshInstanceScrimStep = 0.0075f;
-constexpr double kMeshWarpPeriodDivisor = 3.5;
-constexpr double kMeshTransitionDuration = 0.8;
-constexpr double kMeshCrossfadeDuration = 1.0;
-constexpr double kMeshBlurRadiusPointsPerSecond = 60.0;
-constexpr double kTwoPi = 6.28318530717958647692;
+
+constexpr int kArtworkSize = 128;
+
+QImage defaultArtworkImage() {
+    QImage img(kArtworkSize, kArtworkSize, QImage::Format_RGBA8888);
+    img.fill(QColor(30, 30, 40, 255));
+    return img;
+}
+
+QImage prefilterArtwork(const QImage &src) {
+    if (src.isNull()) {
+        return defaultArtworkImage();
+    }
+    QImage cur = src;
+    while (cur.width() > kArtworkSize * 2 || cur.height() > kArtworkSize * 2) {
+        const int nw = std::max(kArtworkSize, (cur.width() + 1) >> 1);
+        const int nh = std::max(kArtworkSize, (cur.height() + 1) >> 1);
+        cur = cur.scaled(nw, nh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    if (cur.width() != kArtworkSize || cur.height() != kArtworkSize) {
+        cur = cur.scaled(kArtworkSize, kArtworkSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    return cur.format() == QImage::Format_RGBA8888 ? cur : cur.convertToFormat(QImage::Format_RGBA8888);
+}
 
 struct RotateUniformBlock {
     float uModels[3][16];
@@ -107,75 +171,6 @@ QShader loadQsbShader(const QString &qrcPath) {
     return QShader::fromSerialized(f.readAll());
 }
 
-double meshBezier(double t, double a, double b) {
-    const double u = 1.0 - t;
-    return 3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t;
-}
-
-double meshEaseInOut(double x) {
-    x = std::clamp(x, 0.0, 1.0);
-    if (x <= 0.0) return 0.0;
-    if (x >= 1.0) return 1.0;
-    double t = x;
-    for (int i = 0; i < 8; ++i) {
-        const double cx = meshBezier(t, 0.42, 0.58) - x;
-        const double u = 1.0 - t;
-        const double dx = 3.0 * u * u * 0.42 + 6.0 * u * t * (0.58 - 0.42) + 3.0 * t * t * (1.0 - 0.58);
-        if (std::abs(cx) < 1e-5 || dx == 0.0) break;
-        t = std::clamp(t - cx / dx, 0.0, 1.0);
-    }
-    return meshBezier(t, 0.0, 1.0);
-}
-
-void m4Mul(const float *a, const float *b, float *out) {
-    for (int c = 0; c < 4; ++c) {
-        const int i = c * 4;
-        const float b0 = b[i], b1 = b[i + 1], b2 = b[i + 2], b3 = b[i + 3];
-        out[i]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
-        out[i + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
-        out[i + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
-        out[i + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
-    }
-}
-
-void fillRot(double angle, float *out) {
-    const float c = static_cast<float>(std::cos(angle));
-    const float s = static_cast<float>(std::sin(angle));
-    std::memset(out, 0, sizeof(float) * 16);
-    out[0] = c; out[1] = -s;
-    out[4] = s; out[5] = c;
-    out[10] = 1.0f; out[15] = 1.0f;
-}
-
-void buildInstanceMatrix(int index, double time, double aspect, const std::array<double, 4> &power, float *out) {
-    static constexpr float kBase[3][16] = {
-        {1.4f, 0, 0, 0,  0, 1.4f, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1},
-        {0.7f, 0, 0, 0,  0, 0.7f, 0, 0,  0, 0, 1, 0,  -0.25f, 0.15f, 0, 1},
-        {0.7f, 0, 0, 0,  0, 0.7f, 0, 0,  0, 0, 1, 0,  0.7f, 0.7f, 0, 1},
-    };
-    static constexpr int kParent[3] = {-1, -1, 0};
-    static constexpr double kPeriod[3] = {120.0, 70.0, 90.0};
-
-    const double angle = kTwoPi * time;
-    const double mVal = power[0] + (power[1] - power[0]) * 0.1;
-    const double s = 1.0 + mVal * mVal * 0.33;
-    const float vx = static_cast<float>(aspect >= 1.0 ? s : s / aspect);
-    const float vy = static_cast<float>(aspect >= 1.0 ? s * aspect : s);
-
-    float cur[16] = {};
-    cur[0] = vx; cur[5] = vy; cur[10] = 1.0f; cur[15] = 1.0f;
-
-    float tmp[16], rot[16];
-    if (kParent[index] >= 0) {
-        fillRot(angle / kPeriod[kParent[index]], rot);
-        m4Mul(cur, rot, tmp);
-        std::memcpy(cur, tmp, sizeof(cur));
-    }
-    m4Mul(cur, kBase[index], tmp);
-    fillRot(angle / kPeriod[index], rot);
-    m4Mul(tmp, rot, out);
-}
-
 void buildPinchMeshFromRust(bool landscape, double strength, int presetIdx,
                             std::vector<float> &vertices, std::vector<uint16_t> &indices) {
     YouLyPinchMeshFFI mesh = youly_make_pinch_mesh(landscape, strength, presetIdx);
@@ -194,15 +189,33 @@ void buildPinchMeshFromRust(bool landscape, double strength, int presetIdx,
 
 class YouLyRhiBkgRenderer : public QQuickRhiItemRenderer {
 public:
+    ~YouLyRhiBkgRenderer() override { youly_mesh_state_free(m_mesh); }
+
     void initialize(QRhiCommandBuffer *cb) override {
         Q_UNUSED(cb);
         QRhi *r = rhi();
         if (!r) return;
 
+        if (r == m_lastRhi && m_rotateUbo && m_artworkTex && m_prevArtworkTex) {
+            if (renderTarget() && !renderTarget()->pixelSize().isEmpty()) {
+                ensureTargetsAndPipelines(r, renderTarget()->pixelSize());
+            }
+            if (!m_elapsed.isValid()) {
+                m_elapsed.start();
+            }
+            return;
+        }
+        m_lastRhi = r;
+
         m_sampler.reset(r->newSampler(
             QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
             QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
         m_sampler->create();
+
+        m_artSampler.reset(r->newSampler(
+            QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::Linear,
+            QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
+        m_artSampler->create();
 
         m_rotateUbo.reset(r->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(RotateUniformBlock)));
         m_rotateUbo->create();
@@ -222,7 +235,9 @@ public:
         if (renderTarget() && !renderTarget()->pixelSize().isEmpty()) {
             ensureTargetsAndPipelines(r, renderTarget()->pixelSize());
         }
-        m_elapsed.start();
+        if (!m_elapsed.isValid()) {
+            m_elapsed.start();
+        }
     }
 
     void synchronize(QQuickRhiItem *item) override {
@@ -244,7 +259,7 @@ public:
         const int requestedPreset = bkg->presetIndex();
         m_audioEnergy = bkg->audioEnergy();
         m_cssWidth = std::max(1.0, bkg->width());
-        m_transitionProgress = bkg->artworkTransitionProgress();
+        m_externalEnergy = bkg->externalAudioEnergy();
 
         if (bkg->artworkGeneration() != m_uploadedGen) {
             m_pendingArtwork = bkg->artworkImage();
@@ -263,13 +278,13 @@ public:
         const QSize outSize = renderTarget()->pixelSize();
         if (outSize.isEmpty()) return;
 
-        const bool landscape = outSize.width() > outSize.height();
-        const double strength = std::clamp(m_pinchStrength, 0.0, 1.0);
-
         if (outSize != m_lastOutSize || m_lightweight != m_lastLightweight ||
             !m_rotatePipe || !m_blurPipe || !m_pinchPipe) {
             ensureTargetsAndPipelines(r, outSize);
         }
+
+        const bool landscape = m_scaledCanvasSize.width() > m_scaledCanvasSize.height();
+        const double strength = std::clamp(m_pinchStrength, 0.0, 1.0);
 
         if (m_meshActiveLandscape != landscape ||
             std::abs(m_meshActiveStrength - strength) > 1e-4 ||
@@ -284,15 +299,21 @@ public:
             if (!m_pendingPrevious.isNull()) {
                 srbNeedsRebuild |= uploadImage(r, u, m_prevArtworkTex, m_pendingPrevious);
             } else {
-                srbNeedsRebuild |= uploadImage(r, u, m_prevArtworkTex, m_pendingArtwork);
+                srbNeedsRebuild |= uploadImage(r, u, m_prevArtworkTex, defaultArtworkImage());
             }
+            youly_mesh_state_begin_transition(m_mesh);
             m_artworkDirty = false;
             m_placeholderDirty = false;
         } else if (m_placeholderDirty) {
-            QImage blank(kArtworkTexSize, kArtworkTexSize, QImage::Format_RGBA8888);
-            blank.fill(QColor(18, 18, 22, 255));
-            if (m_artworkTex) u->uploadTexture(m_artworkTex.get(), blank);
-            if (m_prevArtworkTex) u->uploadTexture(m_prevArtworkTex.get(), blank);
+            const QImage blank = defaultArtworkImage();
+            if (m_artworkTex) {
+                u->uploadTexture(m_artworkTex.get(), blank);
+                u->generateMips(m_artworkTex.get());
+            }
+            if (m_prevArtworkTex) {
+                u->uploadTexture(m_prevArtworkTex.get(), blank);
+                u->generateMips(m_prevArtworkTex.get());
+            }
             m_placeholderDirty = false;
         }
         if (m_meshDirty && m_meshVbo && m_meshIbo && !m_pendingVerts.empty() && !m_pendingIdxs.empty()) {
@@ -304,74 +325,51 @@ public:
             rebuildRotateSrb();
         }
 
-        const double dt = std::clamp(m_elapsed.restart() / 1000.0, 1.0 / 240.0, 0.1);
-        const bool animating = !m_lightweight && m_playing;
-        const bool exciting = animating && m_pinchEnabled;
-        const double rate = dt / (kMeshTransitionDuration * 0.5);
-        const double speedTarget = animating ? 1.0 : 0.0;
-        if (!m_stateInit) {
-            m_playSpeed = speedTarget;
+        YouLyFrameInput in = {};
+        in.canvas_w = static_cast<uint32_t>(std::max(1, m_scaledCanvasSize.width()));
+        in.canvas_h = static_cast<uint32_t>(std::max(1, m_scaledCanvasSize.height()));
+        in.css_w = m_cssWidth;
+        in.dt_sec = static_cast<double>(m_elapsed.nsecsElapsed()) / 1.0e9;
+        m_elapsed.restart();
+        in.lightweight = m_lightweight;
+        in.reduced_motion = m_reducedMotion;
+        in.pinch_enabled = m_pinchEnabled;
+        in.playing = m_playing;
+        if (m_externalEnergy) {
+            for (int i = 0; i < 4; ++i) in.audio_energy[i] = m_audioEnergy[i];
         } else {
-            const double speedStep = dt / kMeshTransitionDuration;
-            m_playSpeed += std::clamp(speedTarget - m_playSpeed, -speedStep, speedStep);
+            youly_audio_energy(in.audio_energy);
         }
-
-        const double reduced = m_reducedMotion ? 0.1 : 1.0;
-        if (!m_lightweight && m_playSpeed > 1e-4) {
-            m_meshTime += dt * reduced * m_warpTimeScale * m_playSpeed;
-        }
-
-        const double frames = dt * 60.0;
-        const double d0 = std::pow(1.0 - 1.0 / 50.0, frames);
-        const double d1 = std::pow(1.0 - 1.0 / 100.0, frames);
-        const double d2 = std::pow(1.0 - 1.0 / 1000.0, frames);
-        m_specLevels[0] = std::max(m_specLevels[0] * d0, m_playing ? std::clamp(m_audioEnergy[0], 0.0, 1.0) : 0.0);
-        m_specLevels[1] = std::max(m_specLevels[1] * d1, m_playing ? std::clamp(m_audioEnergy[1], 0.0, 1.0) : 0.0);
-        m_specLevels[2] = std::max(m_specLevels[2] * d2, m_playing ? std::clamp(m_audioEnergy[3], 0.0, 1.0) : 0.0);
-        m_specLevels[3] = m_playing ? std::clamp(m_audioEnergy[2], 0.0, 1.0) : 0.0;
-        const double k = 1.0 - std::pow(0.5, frames);
-        const double intensity = exciting ? 1.0 : 0.2;
-        for (int i = 0; i < 4; ++i) {
-            m_specSmoothed[i] += (m_specLevels[i] - m_specSmoothed[i]) * k;
-            const double x = std::clamp(m_specSmoothed[i] * intensity, 0.0, 1.0);
-            m_specPower[i] = x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
-        }
-        m_pinchProgress = (exciting && strength > 0.0)
-            ? std::min(1.0, m_pinchProgress + rate)
-            : std::max(0.0, m_pinchProgress - rate);
-
-        const double blurTarget = (landscape ? (exciting ? 120.0 : 200.0) : (exciting ? 85.0 : 160.0)) * m_blurScale;
-        const double satTarget = (landscape ? (exciting ? 2.4 : 2.9) : (exciting ? 2.0 : 2.4)) * m_saturate;
-        if (!m_stateInit) {
-            m_blurRadius = blurTarget;
-            m_saturation = satTarget;
-            m_stateInit = true;
-        } else {
-            const double step = kMeshBlurRadiusPointsPerSecond * dt * std::max(0.25, m_blurScale);
-            m_blurRadius += std::clamp(blurTarget - m_blurRadius, -step, step);
-            m_saturation += (satTarget - m_saturation) * std::min(1.0, rate);
-        }
+        in.black_scrim = m_blackScrim;
+        in.white_scrim = m_whiteScrim;
+        in.brightness = m_brightness;
+        in.contrast = m_contrast;
+        in.saturate = m_saturate;
+        in.hue_rotate = m_hueRotate;
+        in.opacity = m_opacity;
+        in.blur_scale = m_blurScale;
+        in.pinch_strength = m_pinchStrength;
+        in.mesh_warp_time_scale = m_warpTimeScale;
+        YouLyFrameOutput frame = {};
+        youly_mesh_step(m_mesh, &in, &frame);
 
         const float flipY = r->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = r->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        const double aspect = static_cast<double>(outSize.width()) / std::max(1, outSize.height());
 
         RotateUniformBlock rotUbo = {};
-        for (int i = 0; i < 3; ++i) {
-            buildInstanceMatrix(i, m_meshTime, aspect, m_specPower, rotUbo.uModels[i]);
-        }
-        rotUbo.uBlackScrim = static_cast<float>(m_blackScrim);
-        rotUbo.uInstanceStep = kMeshInstanceScrimStep;
-        rotUbo.uMix = m_transitionProgress < 1.0 ? static_cast<float>(meshEaseInOut(m_transitionProgress)) : 1.0f;
-        rotUbo.uContrast = static_cast<float>(m_contrast * (1.0 + m_specPower[0] * 0.076));
-        rotUbo.uSaturation = static_cast<float>(m_saturation + m_specPower[2] * 0.166);
+        static_assert(sizeof(rotUbo.uModels) == sizeof(frame.models), "model matrices must line up");
+        std::memcpy(rotUbo.uModels, frame.models, sizeof(rotUbo.uModels));
+        rotUbo.uBlackScrim = frame.black_scrim;
+        rotUbo.uInstanceStep = frame.instance_step;
+        rotUbo.uMix = frame.mix;
+        rotUbo.uContrast = frame.contrast;
+        rotUbo.uSaturation = frame.saturation;
         rotUbo.uFlipY = flipY;
         u->updateDynamicBuffer(m_rotateUbo.get(), 0, sizeof(rotUbo), &rotUbo);
 
-        const double pixelScale = static_cast<double>(m_scaledCanvasSize.width()) / std::max(1.0, m_cssWidth);
-        const int sigmaKey = static_cast<int>(std::llround(m_blurRadius * pixelScale / kMeshBlurDownsample * 2.0));
-        const float sigma = sigmaKey >= 1 ? static_cast<float>(sigmaKey) * 0.5f : 0.0f;
-        const int radius = sigmaKey >= 1 ? std::clamp(static_cast<int>(std::ceil(3.0f * sigma)), 1, kMeshMaxBlurRadius) : 0;
+        const bool blurOn = frame.blur_radius > 0;
+        const float sigma = frame.blur_sigma;
+        const int radius = frame.blur_radius;
 
         BlurUniformBlock blurH = {};
         blurH.uTexel[0] = 1.0f / std::max(1, m_blurSize.width());
@@ -388,14 +386,14 @@ public:
         u->updateDynamicBuffer(m_blurUboV.get(), 0, sizeof(blurV), &blurV);
 
         PinchUniformBlock pinchUbo = {};
-        pinchUbo.uPinchMix = static_cast<float>(meshEaseInOut(m_pinchProgress));
-        pinchUbo.uWarpMix = static_cast<float>((std::sin(m_meshTime / kMeshWarpPeriodDivisor) + 1.0) * 0.5);
-        pinchUbo.uWhiteScrim = static_cast<float>(m_whiteScrim);
-        pinchUbo.uBrightness = static_cast<float>(m_brightness);
-        pinchUbo.uGrade = 1.0f;
-        pinchUbo.uDitherStep = 1.0f / 255.0f;
-        pinchUbo.uHueRotate = static_cast<float>(m_hueRotate);
-        pinchUbo.uOpacity = static_cast<float>(m_opacity);
+        pinchUbo.uPinchMix = frame.pinch_mix;
+        pinchUbo.uWarpMix = frame.warp_mix;
+        pinchUbo.uWhiteScrim = frame.white_scrim;
+        pinchUbo.uBrightness = frame.brightness;
+        pinchUbo.uGrade = frame.grade;
+        pinchUbo.uDitherStep = frame.dither_step;
+        pinchUbo.uHueRotate = frame.hue_rotate;
+        pinchUbo.uOpacity = frame.opacity;
         pinchUbo.uFlipY = flipY;
         pinchUbo.uFlipUvY = flipUvY;
         u->updateDynamicBuffer(m_pinchUbo.get(), 0, sizeof(pinchUbo), &pinchUbo);
@@ -407,7 +405,7 @@ public:
         cb->draw(6, 3);
         cb->endPass();
 
-        if (sigmaKey >= 1) {
+        if (blurOn) {
             cb->beginPass(m_blurRt.get(), Qt::black, {1.0f, 0});
             cb->setGraphicsPipeline(m_blurPipe.get());
             cb->setViewport(QRhiViewport(0, 0, m_blurSize.width(), m_blurSize.height()));
@@ -434,30 +432,31 @@ public:
     }
 
 private:
-    static constexpr int kArtworkTexSize = 512;
+    static constexpr int kArtworkTexSize = kArtworkSize;
+
+    QRhiTexture *newArtworkTexture(QRhi *r) {
+        return r->newTexture(QRhiTexture::RGBA8, QSize(kArtworkTexSize, kArtworkTexSize), 1,
+                             QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips);
+    }
 
     void ensurePlaceholderTextures(QRhi *r) {
-        m_artworkTex.reset(r->newTexture(QRhiTexture::RGBA8, QSize(kArtworkTexSize, kArtworkTexSize), 1));
+        m_artworkTex.reset(newArtworkTexture(r));
         m_artworkTex->create();
-        m_prevArtworkTex.reset(r->newTexture(QRhiTexture::RGBA8, QSize(kArtworkTexSize, kArtworkTexSize), 1));
+        m_prevArtworkTex.reset(newArtworkTexture(r));
         m_prevArtworkTex->create();
         m_placeholderDirty = true;
     }
 
     bool uploadImage(QRhi *r, QRhiResourceUpdateBatch *u, std::unique_ptr<QRhiTexture> &tex, const QImage &src) {
-        QImage sized = (src.width() == kArtworkTexSize && src.height() == kArtworkTexSize)
-            ? src
-            : src.scaled(kArtworkTexSize, kArtworkTexSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        QImage rgba = (sized.format() == QImage::Format_RGBA8888)
-            ? sized
-            : sized.convertToFormat(QImage::Format_RGBA8888);
+        const QImage rgba = prefilterArtwork(src);
         bool recreated = false;
         if (!tex) {
-            tex.reset(r->newTexture(QRhiTexture::RGBA8, QSize(kArtworkTexSize, kArtworkTexSize), 1));
+            tex.reset(newArtworkTexture(r));
             tex->create();
             recreated = true;
         }
         u->uploadTexture(tex.get(), rgba);
+        u->generateMips(tex.get());
         return recreated;
     }
 
@@ -466,8 +465,8 @@ private:
         m_rotateSrb->destroy();
         m_rotateSrb->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_rotateUbo.get()),
-            QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_artworkTex.get(), m_sampler.get()),
-            QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, m_prevArtworkTex.get(), m_sampler.get()),
+            QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_artworkTex.get(), m_artSampler.get()),
+            QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, m_prevArtworkTex.get(), m_artSampler.get()),
         });
         m_rotateSrb->create();
     }
@@ -602,7 +601,7 @@ private:
     bool m_lastLightweight = false;
     QElapsedTimer m_elapsed;
 
-    std::unique_ptr<QRhiSampler> m_sampler;
+    std::unique_ptr<QRhiSampler> m_sampler, m_artSampler;
     std::unique_ptr<QRhiBuffer> m_rotateUbo, m_blurUboH, m_blurUboV, m_pinchUbo;
     std::unique_ptr<QRhiBuffer> m_meshVbo, m_meshIbo;
     quint32 m_meshIndexCount = 0;
@@ -620,6 +619,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_rotatePipe, m_blurPipe, m_pinchPipe;
 
     QImage m_pendingArtwork, m_pendingPrevious;
+    QRhi *m_lastRhi = nullptr;
     quint64 m_uploadedGen = 0;
     bool m_artworkDirty = false;
     bool m_placeholderDirty = false;
@@ -635,14 +635,10 @@ private:
     double m_saturate = 1.0, m_hueRotate = 0.0, m_opacity = 1.0, m_blurScale = 1.0;
     double m_pinchStrength = 1.0, m_warpTimeScale = 1.0, m_cssWidth = 1180.0;
     int m_presetIndex = 0;
-    double m_transitionProgress = 1.0;
+    bool m_externalEnergy = false;
     std::array<double, 4> m_audioEnergy = {0, 0, 0, 0};
 
-    double m_meshTime = 0.0, m_pinchProgress = 0.0, m_playSpeed = 0.0, m_blurRadius = 120.0, m_saturation = 2.4;
-    bool m_stateInit = false;
-    std::array<double, 4> m_specLevels = {0, 0, 0, 0};
-    std::array<double, 4> m_specSmoothed = {0, 0, 0, 0};
-    std::array<double, 4> m_specPower = {0, 0, 0, 0};
+    YouLyMeshState *m_mesh = youly_mesh_state_new();
 };
 
 }
@@ -653,9 +649,6 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
     connect(&m_frameTimer, &QTimer::timeout, this, [this]() {
         if (!isVisible()) {
             return;
-        }
-        if (m_artworkTransitionProgress < 1.0) {
-            m_artworkTransitionProgress = std::min(1.0, m_artworkTransitionProgress + (0.033 / kMeshCrossfadeDuration));
         }
         update();
     });
@@ -694,15 +687,10 @@ void YouLyRhiBkg::decodeArtworkAsync(const QByteArray &bytes, quint64 gen) {
     QPointer<YouLyRhiBkg> self(this);
     QThreadPool::globalInstance()->start([self, bytes, gen]() {
         QImage img;
-        if (!img.loadFromData(bytes) || img.isNull()) {
-            return;
+        if (!img.loadFromData(bytes)) {
+            img = QImage();
         }
-        QImage sized = (img.width() == 512 && img.height() == 512)
-            ? img
-            : img.scaled(512, 512, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        if (sized.format() != QImage::Format_RGBA8888) {
-            sized = sized.convertToFormat(QImage::Format_RGBA8888);
-        }
+        const QImage sized = prefilterArtwork(img);
         if (QCoreApplication *app = QCoreApplication::instance()) {
             QMetaObject::invokeMethod(app, [self, sized, gen]() {
                 if (!self || self->m_loadGen != gen) return;
@@ -729,6 +717,7 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
     }
 
     if (!url.isValid() || url.isEmpty()) {
+        setArtworkImage(defaultArtworkImage());
         return;
     }
 
@@ -738,14 +727,7 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
             : QStringLiteral(":") + url.path();
         QPointer<YouLyRhiBkg> self(this);
         QThreadPool::globalInstance()->start([self, path, gen]() {
-            QImage img(path);
-            if (img.isNull()) return;
-            QImage sized = (img.width() == 512 && img.height() == 512)
-                ? img
-                : img.scaled(512, 512, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-            if (sized.format() != QImage::Format_RGBA8888) {
-                sized = sized.convertToFormat(QImage::Format_RGBA8888);
-            }
+            const QImage sized = prefilterArtwork(QImage(path));
             if (QCoreApplication *app = QCoreApplication::instance()) {
                 QMetaObject::invokeMethod(app, [self, sized, gen]() {
                     if (!self || self->m_loadGen != gen) return;
@@ -787,22 +769,20 @@ void YouLyRhiBkg::setArtworkUrl(const QUrl &url) {
                 const QByteArray bytes = safeReply->readAll();
                 if (!bytes.isEmpty()) {
                     self->decodeArtworkAsync(bytes, gen);
+                } else {
+                    self->setArtworkImage(defaultArtworkImage());
                 }
             } else {
                 qWarning("YouLyRhiBkg: artwork fetch failed (%s): %s",
                          qPrintable(fetchUrl.toString()), qPrintable(safeReply->errorString()));
+                self->setArtworkImage(defaultArtworkImage());
             }
         }
     });
 }
 
 void YouLyRhiBkg::setArtworkImage(const QImage &img) {
-    if (!m_artworkImage.isNull()) {
-        m_previousArtworkImage = m_artworkImage;
-        m_artworkTransitionProgress = 0.0;
-    } else {
-        m_artworkTransitionProgress = 1.0;
-    }
+    m_previousArtworkImage = m_artworkImage;
     m_artworkImage = img;
     ++m_artworkGeneration;
     emit artworkImageChanged();
@@ -826,6 +806,7 @@ void YouLyRhiBkg::setMeshWarpTimeScale(double v) { if (m_meshWarpTimeScale != v)
 void YouLyRhiBkg::setPresetIndex(int v) { if (m_presetIndex != v) { m_presetIndex = v; emit paramsChanged(); update(); } }
 
 void YouLyRhiBkg::setAudioEnergy(double e0, double e1, double e2, double e3) {
+    m_externalAudioEnergy = true;
     m_audioEnergy = {e0, e1, e2, e3};
 }
 

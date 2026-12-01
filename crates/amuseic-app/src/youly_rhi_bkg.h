@@ -93,7 +93,7 @@ public:
 
     QImage previousArtworkImage() const { return m_previousArtworkImage; }
     quint64 artworkGeneration() const { return m_artworkGeneration; }
-    double artworkTransitionProgress() const { return m_artworkTransitionProgress; }
+    bool externalAudioEnergy() const { return m_externalAudioEnergy; }
     std::array<double, 4> audioEnergy() const { return m_audioEnergy; }
 
 signals:
@@ -115,7 +115,7 @@ private:
     QImage m_previousArtworkImage;
     quint64 m_artworkGeneration = 0;
     quint64 m_loadGen = 0;
-    double m_artworkTransitionProgress = 1.0;
+    bool m_externalAudioEnergy = false;
 
     bool m_playing = true;
     bool m_lightweight = false;

@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use super::constants::{
     MESH_BLUR_DOWNSAMPLE, MESH_BLUR_RADIUS_POINTS_PER_SECOND, MESH_DEFAULT_BLACK_SCRIM,
-    MESH_DEFAULT_BRIGHTNESS, MESH_DEFAULT_CONTRAST, MESH_DEFAULT_SATURATE,
-    MESH_DEFAULT_WHITE_SCRIM, MESH_INSTANCE_SCRIM_STEP, MESH_MAX_BLUR_RADIUS, MESH_RENDER_SCALE,
+    MESH_CROSSFADE_DURATION, MESH_DEFAULT_BRIGHTNESS, MESH_DEFAULT_CONTRAST,
+    MESH_DEFAULT_SATURATE, MESH_DEFAULT_WHITE_SCRIM, MESH_INSTANCE_SCRIM_STEP,
+    MESH_MAX_BLUR_RADIUS, MESH_RENDER_SCALE,
     MESH_RENDER_SCALE_LIGHTWEIGHT, MESH_TRANSITION_DURATION, MESH_WARP_PERIOD_DIVISOR,
 };
 
@@ -482,15 +483,21 @@ pub struct SpectrumState {
     pub power: [f64; 4],
 }
 
+/// `Math.min(1, Math.max(0, v || 0))`: NaN reads as 0. `f64::clamp` lets NaN
+/// through, and one NaN in the envelope would never wash out of `smoothed`.
+fn unit_lane(v: f64) -> f64 {
+    if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) }
+}
+
 pub fn update_spectrum_power(state: &mut SpectrumState, energy: [f64; 4], dt: f64, intensity: f64) {
-    let frames = dt.max(0.0) * 60.0;
+    let frames = if dt > 0.0 { dt * 60.0 } else { 0.0 };
     let d0 = (1.0_f64 - 1.0 / 50.0).powf(frames);
     let d1 = (1.0_f64 - 1.0 / 100.0).powf(frames);
     let d2 = (1.0_f64 - 1.0 / 1000.0).powf(frames);
-    let i0 = energy[0].clamp(0.0, 1.0);
-    let i1 = energy[1].clamp(0.0, 1.0);
-    let i2 = energy[3].clamp(0.0, 1.0);
-    let i3 = energy[2].clamp(0.0, 1.0);
+    let i0 = unit_lane(energy[0]);
+    let i1 = unit_lane(energy[1]);
+    let i2 = unit_lane(energy[3]);
+    let i3 = unit_lane(energy[2]);
 
     state.levels[0] = (state.levels[0] * d0).max(i0);
     state.levels[1] = (state.levels[1] * d1).max(i1);
@@ -500,7 +507,7 @@ pub fn update_spectrum_power(state: &mut SpectrumState, energy: [f64; 4], dt: f6
     let k = 1.0 - 0.5_f64.powf(frames);
     for i in 0..4 {
         state.smoothed[i] += (state.levels[i] - state.smoothed[i]) * k;
-        let x = (state.smoothed[i] * intensity).clamp(0.0, 1.0);
+        let x = unit_lane(state.smoothed[i] * intensity);
         state.power[i] = x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
     }
 }
@@ -539,56 +546,113 @@ impl Default for MeshPostParams {
     }
 }
 
+/// JavaScript's `parseFloat`: skips leading whitespace, reads the longest
+/// numeric prefix and ignores whatever follows (`"1.2px"` is 1.2).
+fn js_parse_float(raw: &str) -> Option<f64> {
+    let t = raw.trim_start();
+    let b = t.as_bytes();
+    let mut i = 0;
+    if i < b.len() && (b[i] == b'+' || b[i] == b'-') {
+        i += 1;
+    }
+    if t[i..].starts_with("Infinity") {
+        let v = f64::INFINITY;
+        return Some(if b.first() == Some(&b'-') { -v } else { v });
+    }
+    let digits_start = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    let mut mantissa_digits = i - digits_start;
+    if i < b.len() && b[i] == b'.' {
+        let frac_start = i + 1;
+        let mut j = frac_start;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if mantissa_digits > 0 || j > frac_start {
+            mantissa_digits += j - frac_start;
+            i = j;
+        }
+    }
+    if mantissa_digits == 0 {
+        return None;
+    }
+    if i < b.len() && (b[i] == b'e' || b[i] == b'E') {
+        let mut j = i + 1;
+        if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+            j += 1;
+        }
+        let exp_start = j;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j > exp_start {
+            i = j;
+        }
+    }
+    t[..i].parse::<f64>().ok()
+}
+
+fn is_fn_name_byte(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_' || c == b'-'
+}
+
+/// Mirrors `_parsePostProcess`: every `([\w-]+)\(([^)]+)\)` match, in order,
+/// with the function name lower-cased and the argument read by `parseFloat`.
 pub fn parse_post_process(css_value: &str) -> MeshPostParams {
     let mut out = MeshPostParams::default();
-    let trimmed = css_value.trim();
-    if trimmed.is_empty() {
+    if css_value.trim().is_empty() {
         return out;
     }
 
-    let mut rest = trimmed;
-    while let Some(open) = rest.find('(') {
-        let fn_name = rest[..open]
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let after_open = &rest[open + 1..];
-        let Some(close) = after_open.find(')') else {
+    let bytes = css_value.as_bytes();
+    let mut pos = 0;
+    while pos < bytes.len() {
+        let Some(rel) = css_value[pos..].find('(') else {
             break;
         };
-        let raw = after_open[..close].trim();
-        let num_str = raw
-            .trim_end_matches("rad")
-            .trim_end_matches("deg")
-            .trim_end_matches('%')
-            .trim();
-        if let Ok(num) = num_str.parse::<f64>() {
-            if num.is_finite() {
-                let val = if raw.ends_with('%') { num * 0.01 } else { num };
-                match fn_name.as_str() {
-                    "brightness" => out.brightness = val,
-                    "saturate" => out.saturate = val,
-                    "pre-saturate" => out.pre_saturate = val,
-                    "contrast" => out.contrast = val,
-                    "opacity" => out.opacity = val,
-                    "black-scrim" => out.black_scrim = val,
-                    "white-scrim" => out.white_scrim = val,
-                    "blur-scale" => out.blur_scale = val,
-                    "pinch-strength" => out.pinch_strength = val,
-                    "mesh-warp-timescale" => out.mesh_warp_time_scale = val,
-                    "hue-rotate" => {
-                        out.hue_rotate = if raw.ends_with("rad") {
-                            num
-                        } else {
-                            num * DEG_TO_RAD
-                        };
-                    }
-                    _ => {}
+        let open = pos + rel;
+        let mut name_start = open;
+        while name_start > pos && is_fn_name_byte(bytes[name_start - 1]) {
+            name_start -= 1;
+        }
+        let Some(close_rel) = css_value[open + 1..].find(')') else {
+            break;
+        };
+        let close = open + 1 + close_rel;
+        if name_start == open || close == open + 1 {
+            // `(` with no name before it, or `()`: the regex cannot match here.
+            pos = open + 1;
+            continue;
+        }
+
+        let fn_name = css_value[name_start..open].to_ascii_lowercase();
+        let raw = css_value[open + 1..close].trim();
+        if let Some(num) = js_parse_float(raw) {
+            let val = if raw.ends_with('%') { num * 0.01 } else { num };
+            match fn_name.as_str() {
+                "brightness" => out.brightness = val,
+                "saturate" => out.saturate = val,
+                "pre-saturate" => out.pre_saturate = val,
+                "contrast" => out.contrast = val,
+                "opacity" => out.opacity = val,
+                "black-scrim" => out.black_scrim = val,
+                "white-scrim" => out.white_scrim = val,
+                "blur-scale" => out.blur_scale = val,
+                "pinch-strength" => out.pinch_strength = val,
+                "mesh-warp-timescale" => out.mesh_warp_time_scale = val,
+                "hue-rotate" => {
+                    out.hue_rotate = if raw.ends_with("rad") {
+                        num
+                    } else {
+                        num * DEG_TO_RAD
+                    };
                 }
+                _ => {}
             }
         }
-        rest = &after_open[close + 1..];
+        pos = close + 1;
     }
     out
 }
@@ -611,7 +675,7 @@ pub fn compute_mesh_sizes(
     (cw, ch, rw, rh)
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct MeshPipelineState {
     pub mesh_time: f64,
     pub pinch_progress: f64,
@@ -619,9 +683,35 @@ pub struct MeshPipelineState {
     pub saturation: f64,
     pub initialised: bool,
     pub spectrum: SpectrumState,
+    /// Warp speed factor: eases to 0 on pause and back to 1 on play.
+    pub play_speed: f64,
+    /// Artwork crossfade, 0..1. A new artwork restarts it at 0 (`finalize`).
+    pub transition_progress: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+impl Default for MeshPipelineState {
+    fn default() -> Self {
+        Self {
+            mesh_time: 0.0,
+            pinch_progress: 0.0,
+            blur_radius: 0.0,
+            saturation: 0.0,
+            initialised: false,
+            spectrum: SpectrumState::default(),
+            play_speed: 1.0,
+            transition_progress: 1.0,
+        }
+    }
+}
+
+impl MeshPipelineState {
+    /// A new artwork has been swapped in: the crossfade starts over.
+    pub fn begin_artwork_transition(&mut self) {
+        self.transition_progress = 0.0;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeshFrameUniforms {
     pub models: [[f32; 16]; 3],
     pub mix: f32,
@@ -641,38 +731,89 @@ pub struct MeshFrameUniforms {
     pub opacity: f32,
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Everything one frame needs from the outside.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshFrameInput {
+    /// Size of the scaled canvas the mesh is drawn into (what JS calls
+    /// `canvasDimensions`), not the item size.
+    pub canvas_w: u32,
+    pub canvas_h: u32,
+    pub css_w: f64,
+    /// Seconds since the previous frame. JS clamps it to 0.1 and falls back to
+    /// 1/30 when it is 0; both are applied here.
+    pub dt_sec: f64,
+    pub lightweight: bool,
+    pub reduced_motion: bool,
+    /// Amuseic: true while the lyrics pane is shown. Off, the backdrop settles
+    /// into its calm (non-exciting) look.
+    pub pinch_enabled: bool,
+    /// Amuseic: a pause eases the warp to a stop, and audio reads as silence.
+    pub playing: bool,
+    /// `[low, mid, high, overall]`, each 0..1.
+    pub audio_energy: [f64; 4],
+}
+
 pub fn step_mesh_frame(
     state: &mut MeshPipelineState,
     post: &MeshPostParams,
-    canvas_w: u32,
-    canvas_h: u32,
-    css_w: f64,
-    dt_sec: f64,
-    is_lightweight: bool,
-    reduced_motion: bool,
-    artwork_transition_progress: f64,
-    audio_energy: [f64; 4],
+    input: &MeshFrameInput,
 ) -> MeshFrameUniforms {
+    let canvas_w = input.canvas_w.max(1);
+    let canvas_h = input.canvas_h.max(1);
     let landscape = canvas_w > canvas_h;
-    let dt = if dt_sec > 0.0 { dt_sec } else { 1.0 / 30.0 };
+    let dt = if input.dt_sec > 0.0 {
+        input.dt_sec.min(0.1)
+    } else {
+        1.0 / 30.0
+    };
     let speed = post.mesh_warp_time_scale;
-    let reduced = if reduced_motion { 0.1 } else { 1.0 };
+    let reduced = if input.reduced_motion { 0.1 } else { 1.0 };
 
-    if !is_lightweight {
-        state.mesh_time += dt * reduced * speed;
+    let play_target = if input.playing { 1.0 } else { 0.0 };
+    if !state.initialised {
+        state.play_speed = play_target;
+    } else {
+        let step = dt / MESH_TRANSITION_DURATION;
+        state.play_speed += (play_target - state.play_speed).clamp(-step, step);
     }
 
-    let exciting = !is_lightweight;
+    if !input.lightweight {
+        state.mesh_time += dt * reduced * speed * state.play_speed;
+    }
+
+    // The crossfade runs before the frame is drawn, as in the animate loop. It
+    // takes the raw clamped elapsed time, so a zero-length frame does not move it
+    // (the 1/30 fallback is only for the warp and the envelopes).
+    if state.transition_progress < 1.0 {
+        let elapsed = if input.dt_sec > 0.0 {
+            input.dt_sec.min(0.1)
+        } else {
+            0.0
+        };
+        state.transition_progress =
+            (state.transition_progress + elapsed / MESH_CROSSFADE_DURATION).min(1.0);
+    }
+
+    // Same gate the Qt renderer always had: animating and in the lyrics pane.
+    let exciting = !input.lightweight && input.playing && input.pinch_enabled;
+    let energy = if input.playing {
+        input.audio_energy
+    } else {
+        [0.0; 4]
+    };
     update_spectrum_power(
         &mut state.spectrum,
-        audio_energy,
+        energy,
         dt,
         if exciting { 1.0 } else { 0.2 },
     );
 
     let rate = dt / (MESH_TRANSITION_DURATION * 0.5);
-    let strength = post.pinch_strength.clamp(0.0, 1.0);
+    let strength = if post.pinch_strength.is_nan() {
+        1.0
+    } else {
+        post.pinch_strength.clamp(0.0, 1.0)
+    };
     let pinching = exciting && strength > 0.0;
     state.pinch_progress = if pinching {
         1.0_f64.min(state.pinch_progress + rate)
@@ -693,14 +834,14 @@ pub fn step_mesh_frame(
         state.saturation += (sat_target - state.saturation) * rate.min(1.0);
     }
 
-    let aspect = canvas_w as f64 / canvas_h.max(1) as f64;
+    let aspect = canvas_w as f64 / canvas_h as f64;
     let models = [
         mesh_instance_matrix(0, state.mesh_time, aspect, state.spectrum.power),
         mesh_instance_matrix(1, state.mesh_time, aspect, state.spectrum.power),
         mesh_instance_matrix(2, state.mesh_time, aspect, state.spectrum.power),
     ];
 
-    let pixel_scale = canvas_w as f64 / css_w.max(1.0);
+    let pixel_scale = canvas_w as f64 / input.css_w.max(1.0);
     let sigma_key =
         ((state.blur_radius * pixel_scale / MESH_BLUR_DOWNSAMPLE as f64) * 2.0).round() as i32;
     let (blur_sigma, blur_radius) = if sigma_key >= 1 {
@@ -711,8 +852,8 @@ pub fn step_mesh_frame(
         (0.0, 0)
     };
 
-    let mix = if artwork_transition_progress < 1.0 {
-        mesh_ease_in_out(artwork_transition_progress) as f32
+    let mix = if state.transition_progress < 1.0 {
+        mesh_ease_in_out(state.transition_progress) as f32
     } else {
         1.0
     };

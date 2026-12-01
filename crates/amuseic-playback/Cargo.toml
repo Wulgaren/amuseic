@@ -29,15 +29,12 @@ widevine = "0.1.0"
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "2.0.0-rc.15", features = ["half", "coreml"] }
 
-[target.'cfg(target_os = "macos")'.build-dependencies]
-cc = "1"
-
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.61", features = ["Win32_Media_MediaFoundation", "Win32_System_Com"] }
 ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "directml", "lax-feature-matching"] }
 
-[target.'cfg(target_os = "windows")'.build-dependencies]
-cc = "1"
-
 [target.'cfg(target_os = "linux")'.dependencies]
 ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino", "lax-feature-matching"] }
+
+[build-dependencies]
+cc = "1"

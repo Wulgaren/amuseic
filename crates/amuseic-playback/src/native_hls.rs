@@ -1505,6 +1505,11 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
     let mut smooth_voc = 1.0f32;
     let mut smooth_sc = 1.0f32;
     let mut sc_meter = crate::sound_check::SoundCheckMeter::new(target_rate);
+    // yourLyrics' loudness analyzer (C++), fed the pre-volume mono mix so the
+    // backdrop pulse does not depend on the volume slider. Everything it needs
+    // is allocated here, never in the callback.
+    let mut backdrop_loudness = crate::loudness::LoudnessAnalyzer::new();
+    let mut mono_tap: Vec<f32> = vec![0.0; RT_LOCAL_BUF_FRAMES];
     let mut last_sc_seq = shared.sound_check_track_seq.load(Ordering::Relaxed);
     let mut gate_gain = 0.0f32;
     let mut last_l = 0.0f32;
@@ -1739,9 +1744,19 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                         let out_slice =
                             &mut out[out_frame_offset * 2..(out_frame_offset + frames_needed) * 2];
                         let src_slice = &local_frames[..frames_needed];
-                        for (dst_pair, fr) in out_slice.chunks_exact_mut(2).zip(src_slice.iter()) {
+                        for (i, (dst_pair, fr)) in out_slice
+                            .chunks_exact_mut(2)
+                            .zip(src_slice.iter())
+                            .enumerate()
+                        {
                             dst_pair[0] = fr.inst_l;
                             dst_pair[1] = fr.inst_r;
+                            // A Dolby passthrough stream is a bitstream, not audio.
+                            mono_tap[i] = if passthrough {
+                                0.0
+                            } else {
+                                0.5 * (fr.inst_l + fr.inst_r)
+                            };
                         }
                         if let Some(last) = src_slice.last() {
                             last_l = last.inst_l;
@@ -1789,6 +1804,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                                 && gate_gain >= 1.0;
 
                             let (out_l, out_r) = if bit_perfect {
+                                mono_tap[f] = 0.5 * (fr.inst_l + fr.inst_r);
                                 (fr.inst_l, fr.inst_r)
                             } else {
                                 let mut l = fr.inst_l + smooth_voc * fr.voc_l;
@@ -1830,6 +1846,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                                 }
 
                                 (l, r) = eq_proc.process_stereo(&cb_shared.eq, target_rate, l, r);
+                                mono_tap[f] = 0.5 * (l + r);
                                 let gain = smooth_vol * smooth_sc * gate_gain;
                                 if use_soft_knee {
                                     (soft_clip_crossfade(l * gain), soft_clip_crossfade(r * gain))
@@ -1845,9 +1862,16 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                             last_l *= 0.985;
                             last_r *= 0.985;
                             gate_gain = 0.0;
+                            mono_tap[f] = 0.0;
                             write_out_frame(out, base, channels, last_l, last_r);
                         }
                     }
+                    }
+
+                    if let Some(lanes) = backdrop_loudness
+                        .ingest_mono(&mono_tap[..frames_needed], target_rate as f64)
+                    {
+                        crate::loudness::publish(lanes);
                     }
 
                     if popped < frames_needed && !eof {
