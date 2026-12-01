@@ -84,7 +84,7 @@ fn main() {
     std::fs::create_dir_all(&shaders_out_dir).expect("create OUT_DIR/shaders");
     println!("cargo::rerun-if-changed={}", shaders_src_dir.display());
 
-    let shader_files = ["syllable_mask.frag", "text_blur.frag"];
+    let shader_files = ["syllable_mask.frag", "text_blur.frag", "yourlyrics_mask.frag"];
     let qsb = find_qt_tool("qsb", "QSB_PATH");
 
     let mut qrc = String::from("<RCC>\n    <qresource prefix=\"/amuseic_lyrics/shaders\">\n");
@@ -130,13 +130,15 @@ fn main() {
     let mut builder = CxxQtBuilder::new_qml_module(
         QmlModule::new("com.amuseic.lyrics")
             .version(1, 0)
-            .qml_file("qml/YouLyLyricsView.qml"),
+            .qml_file("qml/LyricsView.qml")
+            .qml_file("qml/YouLyLyricsView.qml")
+            .qml_file("qml/YourLyricsView.qml"),
     )
     .qrc(&qrc_path)
     .qt_module("Gui")
     .qt_module("Quick")
     .qt_module("QuickControls2")
-    .files(["src/qt_bridge.rs"]);
+    .files(["src/qt_bridge.rs", "src/yourlyrics_qt_bridge.rs"]);
 
     builder = unsafe {
         builder.cc_builder(move |cc| {

@@ -22,6 +22,7 @@ QtObject {
 
     property int lyricsFontSize: 28
     property int fullscreenLyricsFontSize: 40
+    property string lyricsRenderer: "yourLyrics"
     property bool lyricsBlurInactive: true
     property bool lyricsRelaxScroll: false
     property string lyricsLargerTextMode: "lyrics"
@@ -176,6 +177,7 @@ QtObject {
             if (typeof s.rightPanelWidth === "number") rightPanelWidth = Math.max(280, Math.min(440, Math.round(s.rightPanelWidth)))
             if (typeof s.lyricsFontSize === "number") lyricsFontSize = Math.max(18, Math.min(36, Math.round(s.lyricsFontSize)))
             if (typeof s.fullscreenLyricsFontSize === "number") fullscreenLyricsFontSize = Math.max(28, Math.min(56, Math.round(s.fullscreenLyricsFontSize)))
+            if (s.lyricsRenderer === "youly" || s.lyricsRenderer === "yourLyrics") lyricsRenderer = s.lyricsRenderer
             if (typeof s.lyricsBlurInactive === "boolean") lyricsBlurInactive = s.lyricsBlurInactive
             if (typeof s.lyricsRelaxScroll === "boolean") lyricsRelaxScroll = s.lyricsRelaxScroll
             if (s.lyricsLargerTextMode === "lyrics" || s.lyricsLargerTextMode === "romanization") lyricsLargerTextMode = s.lyricsLargerTextMode
@@ -266,6 +268,7 @@ QtObject {
             rightPanelWidth: rightPanelWidth,
             lyricsFontSize: lyricsFontSize,
             fullscreenLyricsFontSize: fullscreenLyricsFontSize,
+            lyricsRenderer: lyricsRenderer,
             lyricsBlurInactive: lyricsBlurInactive,
             lyricsRelaxScroll: lyricsRelaxScroll,
             lyricsLargerTextMode: lyricsLargerTextMode,
@@ -347,6 +350,7 @@ QtObject {
         rightPanelWidth = 320
         lyricsFontSize = 28
         fullscreenLyricsFontSize = 40
+        lyricsRenderer = "yourLyrics"
         lyricsBlurInactive = true
         lyricsRelaxScroll = false
         lyricsLargerTextMode = "lyrics"
@@ -388,6 +392,7 @@ QtObject {
     onRightPanelWidthChanged: saveSettings()
     onLyricsFontSizeChanged: saveSettings()
     onFullscreenLyricsFontSizeChanged: saveSettings()
+    onLyricsRendererChanged: saveSettings()
     onLyricsBlurInactiveChanged: saveSettings()
     onLyricsRelaxScrollChanged: saveSettings()
     onGaplessPlaybackChanged: saveSettings()

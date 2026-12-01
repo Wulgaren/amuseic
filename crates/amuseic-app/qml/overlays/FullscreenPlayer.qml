@@ -271,8 +271,9 @@ Item {
             fragmentShader: "qrc:/shaders/plus_lighter.frag.qsb"
         }
 
-        YouLyLyricsView {
+        LyricsView {
             id: fsYouLyView
+            rendererId: Theme.lyricsRenderer
             anchors.fill: parent
             anchors.rightMargin: fsLyricsPane.wideLayout ? Math.max(24, Math.round(root.width * fsLyricsPane.fsRightPadFrac * 0.55)) : 20
             playerBridge: root.playerBridge

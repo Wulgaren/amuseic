@@ -517,7 +517,7 @@
   },
   "Amuseic.Lyrics.SyncedBy": {
     "description": "Attribution prefix shown before the name of the contributor who timed external synced lyrics.",
-    "value": "Synkronoinut "
+    "value": "Lähettänyt "
   },
   "Amuseic.Lyrics.TimingOffset": {
     "description": "Toast or status indicator showing the manual lyrics sync adjustment in milliseconds; keep @@offset@@ untranslated.",
@@ -1162,6 +1162,14 @@
   "Amuseic.Settings.Lyrics.RelaxedScrollDesc": {
     "description": "Helper description for the Relaxed Auto-Scroll toggle.",
     "value": "Käytä pehmeämpiä vierityspäivityksiä synkronoiduille sanoituksille"
+  },
+  "Amuseic.Settings.Lyrics.Renderer": {
+    "value": "Lyrics Renderer",
+    "description": "Lyrics renderer engine selector label"
+  },
+  "Amuseic.Settings.Lyrics.RendererDesc": {
+    "value": "Choose between YouLyPlus (Android style) and yourLyrics (Apple devices / iOS style).",
+    "description": "Lyrics renderer engine selector description"
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

@@ -14,7 +14,7 @@ Item {
     property real baseFontSize: fullscreenMode ? 40 : 28
     property string writtenByLabel: "Written by:"
     property string providedByLabel: "Lyrics provided by:"
-    property string syncedByLabel: "Synced by "
+    property string syncedByLabel: "Submitted by "
     property string lyricsNotAvailableLabel: "Lyrics Not Available"
     property string timingResetToastText: "Lyrics timing reset (0 ms)"
     property string timingOffsetToastTemplate: "Lyrics offset: @@offset@@ ms"

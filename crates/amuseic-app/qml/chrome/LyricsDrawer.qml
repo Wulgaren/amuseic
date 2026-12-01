@@ -111,8 +111,9 @@ Item {
         }
     }
 
-    YouLyLyricsView {
+    LyricsView {
         id: drawerYouLyView
+        rendererId: Theme.lyricsRenderer
         anchors.fill: parent
         anchors.leftMargin: 16
         anchors.rightMargin: 16

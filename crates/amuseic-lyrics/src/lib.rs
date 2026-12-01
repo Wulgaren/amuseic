@@ -2,9 +2,13 @@ pub mod external;
 pub mod parser;
 #[cfg(feature = "qt")]
 pub mod qt_bridge;
+pub mod renderer;
 pub mod sync;
 pub mod timestamp;
 pub mod youly;
+pub mod yourlyrics;
+#[cfg(feature = "qt")]
+pub mod yourlyrics_qt_bridge;
 
 pub use parser::{
     BackgroundVocal, LyricLine, LyricVerse, LyricWord, LyricsParseError, LyricsTiming,
@@ -12,6 +16,7 @@ pub use parser::{
 };
 pub use sync::{LyricDisplayTelemetry, LyricDisplayTracker, LyricsSyncEngine, SyncState};
 pub use timestamp::parse_ttml_timestamp_ms;
+pub use renderer::{LyricsRenderer, LyricsRendererKind};
 pub use youly::romanizer as romanize;
 
 pub fn crate_name() -> &'static str {
@@ -22,4 +27,7 @@ pub fn crate_name() -> &'static str {
 #[inline(never)]
 pub fn init_qt_module() {
     std::hint::black_box(std::any::type_name::<qt_bridge::YouLyRendererBridgeRust>());
+    std::hint::black_box(std::any::type_name::<
+        yourlyrics_qt_bridge::YourLyricsRendererBridgeRust,
+    >());
 }

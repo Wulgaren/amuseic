@@ -518,7 +518,8 @@ Window {
                 Layout.fillHeight: true
                 clip: true
 
-                YouLyLyricsView {
+                LyricsView {
+                    rendererId: Theme.lyricsRenderer
                     anchors.fill: parent
                     playerBridge: miniWin.playerBridge
                     lyricsBridge: miniWin.lyricsBridge

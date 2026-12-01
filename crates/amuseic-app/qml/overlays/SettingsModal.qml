@@ -1124,6 +1124,80 @@ Item {
                                     SectionTitle { text: Strings.t("Amuseic.Settings.Lyrics.ReadingSection"); topGap: 6 }
 
                                     InsetGroup {
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 10
+                                            Layout.bottomMargin: 10
+                                            spacing: 12
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.Renderer")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 13
+                                                    color: Theme.systemPrimary
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: Strings.t("Amuseic.Settings.Lyrics.RendererDesc")
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.systemTertiary
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 196
+                                                Layout.preferredHeight: 26
+                                                radius: 7
+                                                color: Theme.isDark ? "#1affffff" : "#12000000"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    Repeater {
+                                                        model: [
+                                                            { label: "yourLyrics", value: "yourLyrics" },
+                                                            { label: "YouLyPlus", value: "youly" }
+                                                        ]
+                                                        Rectangle {
+                                                            required property var modelData
+                                                            readonly property bool selected: Theme.lyricsRenderer === modelData.value
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            radius: 5
+                                                            color: selected ? (Theme.isDark ? "#40ffffff" : "#ffffff") : "transparent"
+
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: modelData.label
+                                                                font.family: Typography.fontFamily
+                                                                font.pixelSize: 11
+                                                                font.weight: selected ? Font.DemiBold : Font.Normal
+                                                                color: Theme.systemPrimary
+                                                            }
+
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: Theme.lyricsRenderer = modelData.value
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        RowSep {}
                                         SwitchRow {
                                             title: Strings.t("Amuseic.Settings.Lyrics.BlurInactive")
                                             subtitle: Strings.t("Amuseic.Settings.Lyrics.BlurInactiveDesc")
