@@ -590,8 +590,8 @@ Item {
                 visible: root.isPlainTextMode && root.hasMetadataFooter
                 x: root.lineBaseSidePad
                 width: Math.max(1, parent.width - root.lineBaseSidePad * 2)
-                bottomPadding: Math.round(root.fontSizePx * 0.6)
-                spacing: Math.round(root.fontSizePx * 0.22)
+                bottomPadding: Math.round(root.fontSizePx * 0.5)
+                spacing: 0
 
                 Text {
                     id: plainMetadataText
@@ -615,9 +615,9 @@ Item {
                     text: root.buildSourceCreditHtml()
                     color: root.lyricColor
                     linkColor: root.lyricColor
-                    opacity: 0.55
+                    opacity: 0.65
                     font.family: root.fontFamily
-                    font.pixelSize: Math.round(root.fontSizePx * 0.45)
+                    font.pixelSize: Math.round(root.fontSizePx * 0.5)
                     font.weight: Font.Normal
                     wrapMode: Text.WordWrap
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
@@ -1181,7 +1181,7 @@ Item {
                     readonly property int lineMarginBottom: (!isGapLine && !isMetadataLine && !root.isPlainTextMode) ? Math.round(root.fontSizePx * 0.4) : 0
                     width: linesColumn.width
                     height: isMetadataLine
-                        ? (root.hasMetadataFooter ? (metadataCol.implicitHeight + Math.round(root.fontSizePx * 1.2)) : 0)
+                        ? (root.hasMetadataFooter ? (metadataCol.implicitHeight + Math.round(root.fontSizePx * 1.1)) : 0)
                         : (isGapLine
                             ? (isGapOpen ? Math.round(root.fontSizePx * 1.8) : 0)
                             : (contentCol.implicitHeight + (root.isPlainTextMode ? 0 : 20) + lineMarginBottom))
@@ -1329,7 +1329,7 @@ Item {
                             x: metadataBlurWrap.blurPad
                             y: metadataBlurWrap.blurPad
                             width: Math.max(1, metadataBlurWrap.width - metadataBlurWrap.blurPad * 2)
-                            spacing: Math.round(root.fontSizePx * 0.22)
+                            spacing: 0
 
                             Text {
                                 id: metadataText
@@ -1353,9 +1353,9 @@ Item {
                                 text: root.buildSourceCreditHtml()
                                 color: root.lyricColor
                                 linkColor: root.lyricColor
-                                opacity: root.isPlainTextMode ? 0.55 : 0.30
+                                opacity: root.isPlainTextMode ? 0.65 : 0.25
                                 font.family: root.fontFamily
-                                font.pixelSize: Math.round(root.fontSizePx * 0.45)
+                                font.pixelSize: Math.round(root.fontSizePx * 0.5)
                                 font.weight: Font.Normal
                                 wrapMode: Text.WordWrap
                                 onLinkActivated: (link) => Qt.openUrlExternally(link)
@@ -1365,12 +1365,15 @@ Item {
 
                     Row {
                         id: gapDotsRow
-                        visible: lineRoot.isGapLine && lineRoot.isGapOpen
-                        y: Math.round(root.fontSizePx * 0.4) + Math.round((parent.height - height) * 0.25)
+                        // CSS keeps the dots painted (overflow: visible) while the line box is
+                        // already collapsed, so `gap-ended` can play after `gap-open` is removed.
+                        visible: lineRoot.isGapLine && (lineRoot.isActive
+                            || (lineRoot.evalState && lineRoot.evalState.gapEndedScale !== undefined && lineRoot.evalState.gapEndedScale > 0.001))
+                        y: Math.round(root.fontSizePx * 0.4) + Math.round((Math.round(root.fontSizePx * 1.8) - height) * 0.25)
                         anchors.left: lineRoot.originIsRight ? undefined : parent.left
                         anchors.right: lineRoot.originIsRight ? parent.right : undefined
-                        anchors.leftMargin: Math.round(root.fontSizePx * 0.4) + lineRoot.dualPadLeft
-                        anchors.rightMargin: Math.round(root.fontSizePx * 0.4) + lineRoot.dualPadRight
+                        anchors.leftMargin: Math.round(root.fontSizePx * 0.5) + lineRoot.dualPadLeft
+                        anchors.rightMargin: Math.round(root.fontSizePx * 0.5) + lineRoot.dualPadRight
                         spacing: Math.round(root.fontSizePx * 0.2)
                         transformOrigin: Item.Center
                         scale: lineRoot.isActive
@@ -1393,7 +1396,7 @@ Item {
                                     anchors.fill: parent
                                     radius: width * 0.5
                                     color: root.lyricColor
-                                    opacity: 0.35
+                                    opacity: 0x55 / 255
                                 }
                                 Rectangle {
                                     anchors.fill: parent

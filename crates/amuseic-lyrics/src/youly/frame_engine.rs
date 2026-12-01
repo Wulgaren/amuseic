@@ -1045,15 +1045,24 @@ impl YouLyFrameEngine {
             self.gap_exit_wall_ms.remove(&g);
             self.gap_state.open_gap_indices.insert(g);
         }
+        let mut closed_now: Vec<usize> = Vec::new();
         for &g in &gap_plan.to_close {
             self.gap_exit_wall_ms.entry(g).or_insert(wall_time_ms);
-            self.gap_state.schedule_gap_close(g, wall_time_ms);
+            if self.user_scrolled && !is_force_scroll {
+                self.gap_state.schedule_gap_close(g, wall_time_ms);
+                continue;
+            }
+            self.gap_state.cancel_gap_close(g);
+            if self.gap_state.open_gap_indices.remove(&g) {
+                closed_now.push(g);
+            }
         }
         for &g in &gap_plan.schedule_close {
             self.gap_exit_wall_ms.entry(g).or_insert(wall_time_ms);
             self.gap_state.schedule_gap_close(g, wall_time_ms);
         }
-        gap_plan.to_close = closed_expired_gaps;
+        closed_now.extend(closed_expired_gaps);
+        gap_plan.to_close = closed_now;
 
         let gap_h = (self.font_size_px * 1.8).round();
         let mut shifts_vec: Vec<LayoutShift> = Vec::new();
@@ -1064,11 +1073,15 @@ impl YouLyFrameEngine {
             });
         }
         for &g in &gap_plan.to_close {
-            let h = self
-                .line_geoms
-                .get(g)
-                .map(|x| x.offset_height)
-                .unwrap_or(gap_h);
+            let h = if self.gap_state.cached_gap_height > 0.0 {
+                self.gap_state.cached_gap_height
+            } else {
+                self.line_geoms
+                    .get(g)
+                    .map(|x| x.offset_height)
+                    .filter(|&x| x > 0.0)
+                    .unwrap_or(gap_h)
+            };
             shifts_vec.push(LayoutShift { idx: g, shift: -h });
         }
         let has_gap_shifts = !shifts_vec.is_empty();
