@@ -2412,43 +2412,49 @@ pub async fn fetch_playable_video_with_cdm(
         }
     };
     let subs_fut = async {
-        let mut subtitles = Vec::new();
-        for sr in sub_renditions {
-            if let Ok(sub_pl_bytes) = get_raw(sr.uri.clone()).await {
-                if let Ok(sub_pl_text) = String::from_utf8(sub_pl_bytes) {
-                    if let Ok(HlsPlaylist::Media { segments, .. }) =
-                        parse_m3u8(&sr.uri, &sub_pl_text)
-                    {
-                        let seg_urls: Vec<String> = segments.into_iter().map(|s| s.uri).collect();
-                        let fetched: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
-                            .map(|u| get_raw(u))
-                            .buffered(4)
-                            .collect()
-                            .await;
-                        let mut all_cues = Vec::new();
-                        for chunk in fetched.into_iter().flatten() {
-                            if let Ok(s) = String::from_utf8(chunk) {
-                                all_cues.extend(parse_webvtt(&s));
-                            }
-                        }
-                        all_cues.sort_by_key(|c| c.start_ms);
-                        all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
-                        if !all_cues.is_empty() {
-                            subtitles.push(SubtitleTrack {
-                                language: sr.language,
-                                name: if sr.name.is_empty() {
-                                    "Subtitles".into()
-                                } else {
-                                    sr.name
-                                },
-                                cues: all_cues,
-                            });
+        let work = async {
+            let fetched_tracks: Vec<Option<SubtitleTrack>> = stream::iter(sub_renditions.into_iter().take(6))
+                .map(|sr| async move {
+                    let sub_pl_bytes = get_raw(sr.uri.clone()).await.ok()?;
+                    let sub_pl_text = String::from_utf8(sub_pl_bytes).ok()?;
+                    let HlsPlaylist::Media { segments, .. } = parse_m3u8(&sr.uri, &sub_pl_text).ok()? else {
+                        return None;
+                    };
+                    let seg_urls: Vec<String> = segments.into_iter().map(|s| s.uri).collect();
+                    let fetched: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
+                        .map(|u| get_raw(u))
+                        .buffered(6)
+                        .collect()
+                        .await;
+                    let mut all_cues = Vec::new();
+                    for chunk in fetched.into_iter().flatten() {
+                        if let Ok(s) = String::from_utf8(chunk) {
+                            all_cues.extend(parse_webvtt(&s));
                         }
                     }
-                }
-            }
-        }
-        subtitles
+                    all_cues.sort_by_key(|c| c.start_ms);
+                    all_cues.dedup_by(|a, b| a.start_ms == b.start_ms && a.text == b.text);
+                    if all_cues.is_empty() {
+                        return None;
+                    }
+                    Some(SubtitleTrack {
+                        language: sr.language,
+                        name: if sr.name.is_empty() {
+                            "Subtitles".into()
+                        } else {
+                            sr.name
+                        },
+                        cues: all_cues,
+                    })
+                })
+                .buffer_unordered(6)
+                .collect()
+                .await;
+            fetched_tracks.into_iter().flatten().collect::<Vec<_>>()
+        };
+        tokio::time::timeout(std::time::Duration::from_millis(1500), work)
+            .await
+            .unwrap_or_default()
     };
 
     let (video_res, audio_res, subtitles) = tokio::join!(video_fut, audio_fut, subs_fut);

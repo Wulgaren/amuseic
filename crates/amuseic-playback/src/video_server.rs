@@ -4,10 +4,10 @@ use reqwest::Client;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, Notify, RwLock};
+use tokio::sync::{Mutex, Notify, RwLock, Semaphore};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SubtitleCue {
@@ -196,20 +196,81 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
         })
     });
 
+    let prefetch_cursor = Arc::new(AtomicUsize::new(0));
     if let Some(ref st) = lazy_state {
-        for prefix in ["video", "audio"] {
-            for idx in 0..4usize {
-                let p = format!("/{prefix}/seg_{idx}.m4s");
-                if st.fetcher.segments.contains_key(&p) {
-                    let st_bg = Arc::clone(st);
-                    let stop_bg = stop_flag.clone();
-                    tokio::spawn(async move {
-                        if !stop_bg.load(Ordering::SeqCst) {
-                            let _ = fetch_and_cache_segment(&st_bg, &p).await;
+        let mut video_count = 0usize;
+        while st.fetcher.segments.contains_key(&format!("/video/seg_{video_count}.m4s")) {
+            video_count += 1;
+        }
+        let mut audio_count = 0usize;
+        while st.fetcher.segments.contains_key(&format!("/audio/seg_{audio_count}.m4s")) {
+            audio_count += 1;
+        }
+        let max_idx = video_count.max(audio_count);
+        if max_idx > 0 {
+            let st_bg = Arc::clone(st);
+            let stop_bg = stop_flag.clone();
+            let cursor_bg = Arc::clone(&prefetch_cursor);
+            tokio::spawn(async move {
+                // Prioritize seg_0 (audio + video) exclusively first so first-frame startup
+                // gets 100% of download bandwidth instead of competing with later segments.
+                let a0 = "/audio/seg_0.m4s";
+                let v0 = "/video/seg_0.m4s";
+                let a0_fut = async {
+                    if st_bg.fetcher.segments.contains_key(a0) && !stop_bg.load(Ordering::SeqCst) {
+                        let _ = fetch_and_cache_segment(&st_bg, a0).await;
+                    }
+                };
+                let v0_fut = async {
+                    if st_bg.fetcher.segments.contains_key(v0) && !stop_bg.load(Ordering::SeqCst) {
+                        let _ = fetch_and_cache_segment(&st_bg, v0).await;
+                    }
+                };
+                tokio::join!(a0_fut, v0_fut);
+
+                let sem = Arc::new(Semaphore::new(4));
+                let mut i = 1usize;
+                while !stop_bg.load(Ordering::SeqCst) {
+                    let target = cursor_bg.load(Ordering::Relaxed);
+                    if target > i && target < max_idx {
+                        i = target;
+                    }
+                    if i >= max_idx {
+                        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                        let new_target = cursor_bg.load(Ordering::Relaxed);
+                        if new_target < max_idx {
+                            i = new_target;
+                            continue;
                         }
-                    });
+                        break;
+                    }
+                    let idx = i;
+                    i += 1;
+                    for prefix in ["audio", "video"] {
+                        if stop_bg.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        let p = format!("/{prefix}/seg_{idx}.m4s");
+                        if !st_bg.fetcher.segments.contains_key(&p) {
+                            continue;
+                        }
+                        if st_bg.cache.read().await.contains_key(&p) {
+                            continue;
+                        }
+                        let Ok(permit) = Arc::clone(&sem).acquire_owned().await else {
+                            return;
+                        };
+                        let st_w = Arc::clone(&st_bg);
+                        let stop_w = stop_bg.clone();
+                        tokio::spawn(async move {
+                            let _p = permit;
+                            if !stop_w.load(Ordering::SeqCst) {
+                                let _ = fetch_and_cache_segment(&st_w, &p).await;
+                            }
+                        });
+                    }
                 }
-            }
+            });
         }
     }
 
@@ -228,6 +289,7 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
             let routes = routes.clone();
             let lazy_state = lazy_state.clone();
             let stop_req = stop_flag.clone();
+            let cursor_req = Arc::clone(&prefetch_cursor);
             tokio::spawn(async move {
                 let mut req_bytes = Vec::with_capacity(1024);
                 let mut tmp = [0u8; 2048];
@@ -282,6 +344,14 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                     if let Some((ct, data)) = routes.get(path) {
                         Some((*ct, Arc::clone(data)))
                     } else if let Some(ref st) = lazy_state {
+                        if let Some(num_str) = path
+                            .rsplit_once("seg_")
+                            .and_then(|(_, rest)| rest.strip_suffix(".m4s"))
+                        {
+                            if let Ok(req_idx) = num_str.parse::<usize>() {
+                                cursor_req.store(req_idx.saturating_add(1), Ordering::Relaxed);
+                            }
+                        }
                         if !stop_req.load(Ordering::SeqCst) {
                             if let Some(seg) = st.fetcher.segments.get(path) {
                                 for next_p in &seg.next_paths {

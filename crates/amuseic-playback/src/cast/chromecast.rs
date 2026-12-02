@@ -178,6 +178,7 @@ fn decode_cast_message(buf: &[u8]) -> Option<CastMessage> {
 #[derive(Debug, Clone)]
 pub struct RemotePlaybackClock {
     pub position_ms: u64,
+    pub duration_ms: u64,
     pub updated_at: Instant,
     pub playback_rate: f64,
     pub is_playing: bool,
@@ -188,6 +189,7 @@ impl Default for RemotePlaybackClock {
     fn default() -> Self {
         Self {
             position_ms: 0,
+            duration_ms: 0,
             updated_at: Instant::now(),
             playback_rate: 1.0,
             is_playing: false,
@@ -421,6 +423,16 @@ impl ChromecastSession {
                                 last_player_state = pstate.to_owned();
                             }
 
+                            let remote_dur = st0
+                                .pointer("/media/duration")
+                                .and_then(|v| v.as_f64())
+                                .filter(|d| d.is_finite() && *d > 0.0)
+                                .map(|d| (d * 1000.0).round() as u64);
+                            if let Some(d_ms) = remote_dur {
+                                if let Ok(mut clk) = rd_clock.lock() {
+                                    clk.duration_ms = d_ms;
+                                }
+                            }
                             if let Some(ct) = st0.get("currentTime").and_then(|v| v.as_f64()) {
                                 if ct.is_finite() && ct >= 0.0 {
                                     let new_ms = (ct * 1000.0).round() as u64;
@@ -608,6 +620,7 @@ impl ChromecastSession {
                 "requestId": rid,
                 "mediaSessionId": msid,
                 "currentTime": (position_ms as f64) / 1000.0,
+                "resumeState": "PLAYBACK_START",
             }),
         )
     }

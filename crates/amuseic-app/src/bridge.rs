@@ -5035,6 +5035,44 @@ impl qobject::PlayerBridge {
                 }
             }
         });
+        let qt_thread_cast_pos = self.qt_thread();
+        let ctrl_cast_pos = Arc::clone(&ctrl);
+        shared_runtime().spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(250));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                interval.tick().await;
+                let cast = shared_cast_manager();
+                let Some(remote_ms) = cast.remote_position_ms() else {
+                    continue;
+                };
+                let snap = ctrl_cast_pos.snapshot().await;
+                if !snap.has_track {
+                    continue;
+                }
+                let dur = if snap.duration_ms > 0 {
+                    snap.duration_ms
+                } else {
+                    cast.remote_duration_ms()
+                };
+                let clamped = if dur > 0 { remote_ms.min(dur) } else { remote_ms };
+                let prog = if dur > 0 {
+                    (clamped as f64 / dur as f64).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                if snap.is_video {
+                    ctrl_cast_pos.sync_video_progress(clamped, dur).await;
+                }
+                let _ = qt_thread_cast_pos.queue(move |mut qobj| {
+                    qobj.as_mut().set_position_ms(clamped as i64);
+                    if dur > 0 {
+                        qobj.as_mut().set_duration_ms(dur as i64);
+                    }
+                    qobj.as_mut().set_progress(prog);
+                });
+            }
+        });
         let qt_thread = self.qt_thread();
         let qt_thread_pos = self.qt_thread();
         let ctrl_pos = Arc::clone(&ctrl);
@@ -5273,7 +5311,12 @@ impl qobject::PlayerBridge {
         let ctrl = Arc::clone(shared_controller());
         let cast = Arc::clone(shared_cast_manager());
         shared_runtime().spawn(async move {
-            let dur = ctrl.snapshot().await.duration_ms;
+            let local_dur = ctrl.snapshot().await.duration_ms;
+            let dur = if local_dur > 0 {
+                local_dur
+            } else {
+                cast.remote_duration_ms()
+            };
             if dur > 0 {
                 let target = ((dur as f64) * fraction.clamp(0.0, 1.0)).round() as u64;
                 let _ = ctrl.seek_ms(target).await;

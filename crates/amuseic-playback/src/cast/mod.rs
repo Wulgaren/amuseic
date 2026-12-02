@@ -92,7 +92,6 @@ pub struct CastTrackMetadata {
     pub is_video: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum CastRemoteEvent {
     Playing,
@@ -102,6 +101,7 @@ pub enum CastRemoteEvent {
     Disconnected,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CastStatus {
     pub connected: bool,
     pub connecting: bool,
@@ -257,6 +257,28 @@ impl CastManager {
 
     pub fn is_active(&self) -> bool {
         self.tap.is_active()
+    }
+
+    pub fn remote_duration_ms(&self) -> u64 {
+        if !self.is_active() {
+            return 0;
+        }
+        self.remote_clock
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|c| Some(c.lock().ok()?.duration_ms)))
+            .unwrap_or(0)
+    }
+
+    /// Returns the Cast device's estimated playback position when available.
+    pub fn remote_position_ms(&self) -> Option<u64> {
+        if !self.is_active() || self.live_tap_mode.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.remote_clock
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|c| c.lock().ok()?.estimated_position_ms()))
     }
 
     /// Synchronizes the in-app playback clock (progress bar + lyrics) to the Cast device.

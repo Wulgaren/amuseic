@@ -23,6 +23,7 @@ Window {
     property int selectedSubtitleIndex: 0
     property bool isWindowFullscreen: false
     property bool miniMode: false
+    property int pendingSeekMs: -1
     property bool isScrubbing: false
     property real scrubFraction: 0.0
     property real _lastSeekEpochMs: 0
@@ -238,8 +239,16 @@ Window {
             root.revealHud()
         }
         function onVideo_seek_requested(positionMs) {
-            if (!root.activeVideo) return
+            if (!root.activeVideo) {
+                root.pendingSeekMs = Math.max(0, positionMs)
+                return
+            }
+            if (videoMedia.mediaStatus !== MediaPlayer.LoadedMedia && videoMedia.mediaStatus !== MediaPlayer.BufferedMedia) {
+                root.pendingSeekMs = Math.max(0, positionMs)
+                return
+            }
             const clamped = Math.max(0, videoMedia.duration > 0 ? Math.min(videoMedia.duration, positionMs) : positionMs)
+            root.pendingSeekMs = -1
             videoMedia.position = clamped
             root.revealHud()
         }
@@ -309,6 +318,9 @@ Window {
 
     onActiveVideoChanged: {
         if (activeVideo) {
+            if (playerBridge && root.pendingSeekMs < 0 && playerBridge.position_ms > 500) {
+                root.pendingSeekMs = playerBridge.position_ms
+            }
             selectedSubtitleIndex = subtitleTracks.length > 0 ? 0 : -1
             ccMenuOpen = false
             isScrubbing = false
@@ -457,9 +469,17 @@ Window {
             onMediaStatusChanged: {
                 if (mediaStatus === MediaPlayer.EndOfMedia && playerBridge) {
                     playerBridge.report_video_ended()
-                } else if ((mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia)
-                           && playbackState === MediaPlayer.PlayingState) {
-                    hudHideTimer.restart()
+                } else if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
+                    if (root.pendingSeekMs >= 0) {
+                        const target = videoMedia.duration > 0
+                            ? Math.min(videoMedia.duration, root.pendingSeekMs)
+                            : root.pendingSeekMs
+                        root.pendingSeekMs = -1
+                        videoMedia.position = Math.max(0, target)
+                    }
+                    if (playbackState === MediaPlayer.PlayingState) {
+                        hudHideTimer.restart()
+                    }
                 }
             }
             onPositionChanged: {
