@@ -473,6 +473,16 @@ pub mod qobject {
         #[qproperty(QString, offline_stats_json)]
         #[qproperty(QString, offline_status_message)]
         #[qproperty(i32, offline_revision)]
+        #[qproperty(bool, cast_connected)]
+        #[qproperty(bool, cast_connecting)]
+        #[qproperty(bool, cast_scanning)]
+        #[qproperty(QString, cast_device_id)]
+        #[qproperty(QString, cast_device_name)]
+        #[qproperty(QString, cast_device_protocol)]
+        #[qproperty(QString, cast_status_text)]
+        #[qproperty(QString, cast_devices_json)]
+        #[qproperty(QString, cast_stream_url)]
+        #[qproperty(QString, cast_error)]
         type PlayerBridge = super::PlayerBridgeRust;
 
         #[qinvokable]
@@ -669,6 +679,24 @@ pub mod qobject {
 
         #[qinvokable]
         fn remove_tracks_offline_json(self: Pin<&mut PlayerBridge>, track_ids_json: &QString);
+
+        #[qinvokable]
+        fn scan_cast_devices(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn connect_cast_device(self: Pin<&mut PlayerBridge>, device_id: &QString);
+
+        #[qinvokable]
+        fn connect_cast_manual(
+            self: Pin<&mut PlayerBridge>,
+            protocol: &QString,
+            host: &QString,
+            port: i32,
+            name: &QString,
+        );
+
+        #[qinvokable]
+        fn disconnect_cast(self: Pin<&mut PlayerBridge>);
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
@@ -826,6 +854,19 @@ fn shared_hls_backend() -> &'static Arc<NativeHlsBackend> {
             .build()
             .unwrap_or_default();
         Arc::new(NativeHlsBackend::new(http))
+    })
+}
+
+fn shared_cast_manager() -> &'static Arc<amuseic_playback::CastManager> {
+    static CAST: OnceLock<Arc<amuseic_playback::CastManager>> = OnceLock::new();
+    CAST.get_or_init(|| {
+        let _guard = shared_runtime().enter();
+        let http = reqwest::Client::builder()
+            .user_agent("AMuseic/0.1")
+            .build()
+            .unwrap_or_default();
+        let tap = shared_hls_backend().cast_tap();
+        Arc::new(amuseic_playback::CastManager::new(http, tap))
     })
 }
 
@@ -4343,6 +4384,16 @@ pub struct PlayerBridgeRust {
     offline_stats_json: QString,
     offline_status_message: QString,
     offline_revision: i32,
+    cast_connected: bool,
+    cast_connecting: bool,
+    cast_scanning: bool,
+    cast_device_id: QString,
+    cast_device_name: QString,
+    cast_device_protocol: QString,
+    cast_status_text: QString,
+    cast_devices_json: QString,
+    cast_stream_url: QString,
+    cast_error: QString,
     last_video_seek_seq: u64,
 }
 
@@ -4404,6 +4455,16 @@ impl Default for PlayerBridgeRust {
             offline_stats_json: QString::from("{}"),
             offline_status_message: QString::default(),
             offline_revision: 0,
+            cast_connected: false,
+            cast_connecting: false,
+            cast_scanning: false,
+            cast_device_id: QString::default(),
+            cast_device_name: QString::default(),
+            cast_device_protocol: QString::default(),
+            cast_status_text: QString::default(),
+            cast_devices_json: QString::from("[]"),
+            cast_stream_url: QString::default(),
+            cast_error: QString::default(),
             last_video_seek_seq: 0,
         }
     }
@@ -4422,10 +4483,100 @@ fn format_wvd_info(info: &WvdDeviceInfo) -> String {
     }
 }
 
+fn resolve_cast_inputs(
+    snap: &PlaybackSnapshot,
+) -> (
+    amuseic_playback::CastTrackMetadata,
+    Option<amuseic_playback::CastDirectSource>,
+    bool,
+) {
+    let meta = amuseic_playback::CastTrackMetadata {
+        title: snap.track_title.clone(),
+        artist: snap.track_artist.clone(),
+        album: snap.track_album.clone(),
+        artwork_url: snap.track_artwork_url.clone(),
+        duration_ms: snap.duration_ms,
+        is_video: snap.is_video,
+    };
+    if snap.is_video && !snap.video_url.trim().is_empty() {
+        let lan_ip = amuseic_playback::cast::detect_lan_ipv4();
+        let lan_url = snap
+            .video_url
+            .replace("http://127.0.0.1:", &format!("http://{lan_ip}:"))
+            .replace("http://localhost:", &format!("http://{lan_ip}:"));
+        let ctype = if lan_url.contains(".m3u8") {
+            "application/vnd.apple.mpegurl"
+        } else {
+            "video/mp4"
+        };
+        return (
+            meta,
+            Some(amuseic_playback::CastDirectSource::DirectUrl {
+                url: lan_url,
+                content_type: ctype.to_owned(),
+                is_live: false,
+            }),
+            false,
+        );
+    }
+    let backend = shared_hls_backend();
+    let sing_on = backend.sing_engine().is_enabled();
+    let direct_source = if sing_on {
+        None
+    } else {
+        backend.current_cast_source()
+    };
+    (meta, direct_source, sing_on)
+}
+
+fn apply_cast_status_to_qt(
+    qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
+    st: amuseic_playback::CastStatus,
+) {
+    let _ = qt_thread.queue(move |mut qobj| {
+        qobj.as_mut().set_cast_connected(st.connected);
+        qobj.as_mut().set_cast_connecting(st.connecting);
+        qobj.as_mut().set_cast_scanning(st.scanning);
+        qobj.as_mut().set_cast_device_id(QString::from(&st.device_id));
+        qobj.as_mut().set_cast_device_name(QString::from(&st.device_name));
+        qobj.as_mut()
+            .set_cast_device_protocol(QString::from(&st.protocol));
+        qobj.as_mut().set_cast_status_text(QString::from(&st.state));
+        qobj.as_mut().set_cast_stream_url(QString::from(&st.stream_url));
+        qobj.as_mut().set_cast_error(QString::from(&st.error));
+    });
+}
+
+fn spawn_cast_sing_refresh() {
+    let cast = Arc::clone(shared_cast_manager());
+    if !cast.is_active() {
+        return;
+    }
+    let ctrl = Arc::clone(shared_controller());
+    shared_runtime().spawn(async move {
+        let snap = ctrl.snapshot().await;
+        let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
+        cast.update_track(meta, direct_source, sing_on, snap.position_ms)
+            .await;
+    });
+}
+
 fn push_snapshot_to_qt(
     qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
     snap: PlaybackSnapshot,
 ) {
+    {
+        let cast = Arc::clone(shared_cast_manager());
+        if cast.is_active() {
+            let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
+            let is_playing = snap.is_playing;
+            let pos_ms = snap.position_ms;
+            shared_runtime().spawn(async move {
+                cast.update_track(meta, direct_source, sing_on, pos_ms).await;
+                cast.set_playing(is_playing).await;
+            });
+        }
+    }
     {
         let (sf, _) = current_locale();
         let track_snap = crate::integrations::TrackSnapshot {
@@ -4502,9 +4653,15 @@ fn push_snapshot_to_qt(
             .set_track_artist_id(QString::from(&snap.track_artist_id));
         qobj.as_mut()
             .set_track_album_id(QString::from(&snap.track_album_id));
-        qobj.as_mut().set_position_ms(snap.position_ms as i64);
+        let synced_snap_pos = shared_cast_manager().sync_position_ms(snap.position_ms);
+        let synced_snap_prog = if snap.duration_ms > 0 {
+            (synced_snap_pos as f64 / snap.duration_ms as f64).clamp(0.0, 1.0)
+        } else {
+            snap.progress
+        };
+        qobj.as_mut().set_position_ms(synced_snap_pos as i64);
         qobj.as_mut().set_duration_ms(snap.duration_ms as i64);
-        qobj.as_mut().set_progress(snap.progress);
+        qobj.as_mut().set_progress(synced_snap_prog);
         qobj.as_mut().set_is_shuffled(snap.is_shuffled);
         qobj.as_mut().set_repeat_mode(snap.repeat_mode);
         qobj.as_mut().set_autoplay_enabled(snap.autoplay_enabled);
@@ -4830,6 +4987,54 @@ impl qobject::PlayerBridge {
                 "{purged} offline download(s) expired after 30 days offline."
             )));
         }
+        let qt_thread_cast = self.qt_thread();
+        let ctrl_cast = Arc::clone(&ctrl);
+        shared_runtime().spawn(async move {
+            let mut rx = shared_cast_manager().subscribe_remote_events();
+            loop {
+                match rx.recv().await {
+                    Ok(ev) => {
+                        let cast = Arc::clone(shared_cast_manager());
+                        if !cast.is_active() {
+                            continue;
+                        }
+                        match ev {
+                            amuseic_playback::CastRemoteEvent::Paused => {
+                                cast.sync_remote_state(Some(false), None).await;
+                                if ctrl_cast.snapshot().await.is_playing {
+                                    let _ = ctrl_cast.pause().await;
+                                }
+                            }
+                            amuseic_playback::CastRemoteEvent::Playing => {
+                                cast.sync_remote_state(Some(true), None).await;
+                                if !ctrl_cast.snapshot().await.is_playing {
+                                    let _ = ctrl_cast.play().await;
+                                }
+                            }
+                            amuseic_playback::CastRemoteEvent::Seeked(pos_ms) => {
+                                let _ = ctrl_cast.seek_ms(pos_ms).await;
+                            }
+                            amuseic_playback::CastRemoteEvent::VolumeChanged { level, muted } => {
+                                cast.sync_remote_state(None, Some((level, muted))).await;
+                                let snap = ctrl_cast.snapshot().await;
+                                if (snap.volume as f32 - level).abs() > 0.02 {
+                                    let _ = ctrl_cast.set_volume(level).await;
+                                }
+                                if snap.is_muted != muted {
+                                    let _ = ctrl_cast.toggle_mute().await;
+                                }
+                            }
+                            amuseic_playback::CastRemoteEvent::Disconnected => {
+                                let st = cast.disconnect().await;
+                                apply_cast_status_to_qt(&qt_thread_cast, st);
+                            }
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
         let qt_thread = self.qt_thread();
         let qt_thread_pos = self.qt_thread();
         let ctrl_pos = Arc::clone(&ctrl);
@@ -4839,12 +5044,18 @@ impl qobject::PlayerBridge {
             loop {
                 match pos_rx.recv().await {
                     Ok(tick) => {
+                        let synced_pos = shared_cast_manager().sync_position_ms(tick.position_ms);
+                        let synced_prog = if tick.duration_ms > 0 {
+                            (synced_pos as f64 / tick.duration_ms as f64).clamp(0.0, 1.0)
+                        } else {
+                            tick.progress
+                        };
                         let _ = qt_thread_pos.queue(move |mut qobj| {
-                            qobj.as_mut().set_position_ms(tick.position_ms as i64);
+                            qobj.as_mut().set_position_ms(synced_pos as i64);
                             if tick.duration_ms > 0 {
                                 qobj.as_mut().set_duration_ms(tick.duration_ms as i64);
                             }
-                            qobj.as_mut().set_progress(tick.progress);
+                            qobj.as_mut().set_progress(synced_prog);
                         });
                         if last_persisted.elapsed() >= std::time::Duration::from_secs(5) {
                             last_persisted = std::time::Instant::now();
@@ -5050,33 +5261,43 @@ impl qobject::PlayerBridge {
 
     pub fn seek_ms(self: Pin<&mut Self>, pos_ms: i64) {
         let ctrl = Arc::clone(shared_controller());
+        let cast = Arc::clone(shared_cast_manager());
+        let target = pos_ms.max(0) as u64;
         shared_runtime().spawn(async move {
-            let _ = ctrl.seek_ms(pos_ms.max(0) as u64).await;
+            let _ = ctrl.seek_ms(target).await;
+            cast.seek(target).await;
         });
     }
 
     pub fn seek_fraction(self: Pin<&mut Self>, fraction: f64) {
         let ctrl = Arc::clone(shared_controller());
+        let cast = Arc::clone(shared_cast_manager());
         shared_runtime().spawn(async move {
             let dur = ctrl.snapshot().await.duration_ms;
             if dur > 0 {
                 let target = ((dur as f64) * fraction.clamp(0.0, 1.0)).round() as u64;
                 let _ = ctrl.seek_ms(target).await;
+                cast.seek(target).await;
             }
         });
     }
 
     pub fn set_volume_level(self: Pin<&mut Self>, volume: f64) {
         let ctrl = Arc::clone(shared_controller());
+        let cast = Arc::clone(shared_cast_manager());
         shared_runtime().spawn(async move {
             let _ = ctrl.set_volume(volume as f32).await;
+            cast.set_volume(volume as f32).await;
         });
     }
 
     pub fn toggle_mute(self: Pin<&mut Self>) {
         let ctrl = Arc::clone(shared_controller());
+        let cast = Arc::clone(shared_cast_manager());
         shared_runtime().spawn(async move {
             let _ = ctrl.toggle_mute().await;
+            let snap = ctrl.snapshot().await;
+            cast.set_muted(snap.is_muted).await;
         });
     }
 
@@ -5455,6 +5676,7 @@ impl qobject::PlayerBridge {
 
     pub fn disable_sing_on_the_fly(mut self: Pin<&mut Self>, delete_cache: bool) {
         shared_hls_backend().clear_sing_model();
+        spawn_cast_sing_refresh();
         self.as_mut().set_sing_enabled(false);
         self.as_mut().set_sing_available(false);
         if self.audio_badge().to_string() == "Sing" {
@@ -5486,8 +5708,12 @@ impl qobject::PlayerBridge {
             if self.audio_badge().to_string() == "Sing" {
                 self.as_mut().set_audio_badge(QString::default());
             }
-            shared_runtime().spawn_blocking(move || {
-                shared_hls_backend().set_sing_enabled(false);
+            shared_runtime().spawn(async move {
+                let _ = tokio::task::spawn_blocking(move || {
+                    shared_hls_backend().set_sing_enabled(false);
+                })
+                .await;
+                spawn_cast_sing_refresh();
             });
             return;
         }
@@ -5509,6 +5735,9 @@ impl qobject::PlayerBridge {
             .await
             .unwrap_or(false);
 
+            if active {
+                spawn_cast_sing_refresh();
+            }
             let _ = qt_thread.queue(move |mut q| {
                 q.as_mut().set_sing_enabled(active);
                 if active {
@@ -5992,6 +6221,114 @@ impl qobject::PlayerBridge {
         if let Ok(cfg) = serde_json::from_str::<amuseic_playback::MuseicEqConfig>(&raw) {
             shared_controller().set_eq_config(cfg);
         }
+    }
+
+    pub fn scan_cast_devices(mut self: Pin<&mut Self>) {
+        self.as_mut().set_cast_scanning(true);
+        self.as_mut().set_cast_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let cast = Arc::clone(shared_cast_manager());
+        shared_runtime().spawn(async move {
+            let devices = cast.discover(2600).await;
+            let json = serde_json::to_string(&devices).unwrap_or_else(|_| "[]".into());
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_cast_devices_json(QString::from(&json));
+                qobj.as_mut().set_cast_scanning(false);
+            });
+        });
+    }
+
+    pub fn connect_cast_device(mut self: Pin<&mut Self>, device_id: &QString) {
+        let id = device_id.to_string();
+        self.as_mut().set_cast_connecting(true);
+        self.as_mut().set_cast_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let cast = Arc::clone(shared_cast_manager());
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            let snap = ctrl.snapshot().await;
+            let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
+            let _ = cast
+                .connect_by_id(&id, meta, direct_source, sing_on, snap.position_ms)
+                .await;
+            let st = cast.status().await;
+            apply_cast_status_to_qt(&qt_thread, st);
+        });
+    }
+
+    pub fn connect_cast_manual(
+        mut self: Pin<&mut Self>,
+        protocol: &QString,
+        host: &QString,
+        port: i32,
+        name: &QString,
+    ) {
+        let proto_str = protocol.to_string();
+        let host_str = host.to_string();
+        let name_str = name.to_string();
+        let Some(proto) = amuseic_playback::CastProtocol::from_str_key(&proto_str) else {
+            self.as_mut()
+                .set_cast_error(QString::from("Unsupported cast protocol"));
+            return;
+        };
+        let port_u16 = u16::try_from(port).unwrap_or(0);
+        self.as_mut().set_cast_connecting(true);
+        self.as_mut().set_cast_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let cast = Arc::clone(shared_cast_manager());
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            let snap = ctrl.snapshot().await;
+            let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
+            let opt_name = if name_str.trim().is_empty() {
+                None
+            } else {
+                Some(name_str)
+            };
+            let _ = cast
+                .connect_manual(
+                    proto,
+                    host_str,
+                    port_u16,
+                    opt_name,
+                    meta,
+                    direct_source,
+                    sing_on,
+                    snap.position_ms,
+                )
+                .await;
+            let devices = cast.devices().await;
+            let devices_json = serde_json::to_string(&devices).unwrap_or_else(|_| "[]".into());
+            let st = cast.status().await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut()
+                    .set_cast_devices_json(QString::from(&devices_json));
+            });
+            apply_cast_status_to_qt(&qt_thread, st);
+        });
+    }
+
+    pub fn disconnect_cast(self: Pin<&mut Self>) {
+        let qt_thread = self.qt_thread();
+        let cast = Arc::clone(shared_cast_manager());
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            let resume_pos = if cast.is_active() {
+                let snap = ctrl.snapshot().await;
+                if snap.has_track {
+                    Some(cast.sync_position_ms(snap.position_ms))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let st = cast.disconnect().await;
+            if let Some(pos_ms) = resume_pos {
+                let _ = ctrl.seek_ms(pos_ms).await;
+            }
+            apply_cast_status_to_qt(&qt_thread, st);
+        });
     }
 }
 

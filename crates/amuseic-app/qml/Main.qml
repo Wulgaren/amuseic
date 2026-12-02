@@ -989,6 +989,7 @@ ApplicationWindow {
             else if (root.artistBioOpen) root.artistBioOpen = false
             else if (settingsModal.isOpen) settingsModal.close()
             else if (authModal.isOpen && !authBridge.auth_busy) authModal.close()
+            else if (castPickerModal.isOpen) castPickerModal.close()
             else if (localeModal.isOpen) localeModal.close()
             else if (fullscreenPlayer.isOpen) fullscreenPlayer.close()
             else if (playerBridge.lyrics_open) playerBridge.lyrics_open = false
@@ -2637,6 +2638,7 @@ ApplicationWindow {
             z: Theme.zPlayerBar
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
             onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : Theme.fullscreenRightPaneMode)
+            onCastRequested: castPickerModal.open()
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
             onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
             onFavoriteRequested: {
@@ -2767,6 +2769,7 @@ ApplicationWindow {
                 miniPlayerWindow.raise()
             }
             onOpenAudioSettingsRequested: settingsModal.open("audio")
+            onCastRequested: castPickerModal.open()
             onFavoriteRequested: {
                 if (!authBridge.is_authenticated) {
                     authModal.open()
@@ -2885,6 +2888,11 @@ ApplicationWindow {
                 Theme.singModel = m
                 playerBridge.select_sing_model(m)
             }
+        }
+
+        CastPickerModal {
+            id: castPickerModal
+            playerBridge: playerBridge
         }
 
         LocaleSwitcherModal {

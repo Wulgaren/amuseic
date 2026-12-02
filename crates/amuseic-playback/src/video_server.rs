@@ -156,7 +156,7 @@ async fn fetch_and_cache_segment(
 }
 
 pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<LocalHlsServerHandle> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let listener = TcpListener::bind("0.0.0.0:0").await?;
     let port = listener.local_addr()?.port();
     let master_url = format!("http://127.0.0.1:{port}/master.m3u8");
     let stop = Arc::new(AtomicBool::new(false));
@@ -196,6 +196,23 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
         })
     });
 
+    if let Some(ref st) = lazy_state {
+        for prefix in ["video", "audio"] {
+            for idx in 0..4usize {
+                let p = format!("/{prefix}/seg_{idx}.m4s");
+                if st.fetcher.segments.contains_key(&p) {
+                    let st_bg = Arc::clone(st);
+                    let stop_bg = stop_flag.clone();
+                    tokio::spawn(async move {
+                        if !stop_bg.load(Ordering::SeqCst) {
+                            let _ = fetch_and_cache_segment(&st_bg, &p).await;
+                        }
+                    });
+                }
+            }
+        }
+    }
+
     tokio::spawn(async move {
         loop {
             if stop_flag.load(Ordering::SeqCst) {
@@ -207,24 +224,49 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
             let Ok(Ok((mut sock, _))) = accept else {
                 continue;
             };
+            let _ = sock.set_nodelay(true);
             let routes = routes.clone();
             let lazy_state = lazy_state.clone();
             let stop_req = stop_flag.clone();
             tokio::spawn(async move {
-                let mut buf = [0u8; 4096];
-                let Ok(n) = sock.read(&mut buf).await else {
-                    return;
-                };
-                if n == 0 {
+                let mut req_bytes = Vec::with_capacity(1024);
+                let mut tmp = [0u8; 2048];
+                while req_bytes.len() < 8192 {
+                    let read_res = tokio::time::timeout(
+                        std::time::Duration::from_secs(5),
+                        sock.read(&mut tmp),
+                    )
+                    .await;
+                    let Ok(Ok(n)) = read_res else {
+                        return;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    req_bytes.extend_from_slice(&tmp[..n]);
+                    if req_bytes.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                if req_bytes.is_empty() {
                     return;
                 }
-                let req = String::from_utf8_lossy(&buf[..n]);
+                let req = String::from_utf8_lossy(&req_bytes);
                 let mut lines = req.lines();
                 let first = lines.next().unwrap_or("");
                 let mut parts = first.split_whitespace();
                 let method = parts.next().unwrap_or("GET");
                 let raw_path = parts.next().unwrap_or("/");
                 let path = raw_path.split('?').next().unwrap_or(raw_path);
+
+                if method.eq_ignore_ascii_case("OPTIONS") {
+                    let _ = sock
+                        .write_all(
+                            b"HTTP/1.1 204 No Content\r\n                              Access-Control-Allow-Origin: *\r\n                              Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n                              Access-Control-Allow-Headers: Range\r\n                              Content-Length: 0\r\n                              Connection: close\r\n\r\n",
+                        )
+                        .await;
+                    return;
+                }
 
                 let mut range_hdr: Option<&str> = None;
                 for line in lines {
@@ -240,8 +282,7 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                     if let Some((ct, data)) = routes.get(path) {
                         Some((*ct, Arc::clone(data)))
                     } else if let Some(ref st) = lazy_state {
-                        let res = fetch_and_cache_segment(st, path).await;
-                        if res.is_some() && !stop_req.load(Ordering::SeqCst) {
+                        if !stop_req.load(Ordering::SeqCst) {
                             if let Some(seg) = st.fetcher.segments.get(path) {
                                 for next_p in &seg.next_paths {
                                     let st_bg = Arc::clone(st);
@@ -255,7 +296,7 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                                 }
                             }
                         }
-                        res
+                        fetch_and_cache_segment(st, path).await
                     } else {
                         None
                     };
@@ -301,7 +342,7 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                     String::new()
                 };
                 let hdr = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nAccept-Ranges: bytes\r\n{range_line}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nAccept-Ranges: bytes\r\nCache-Control: public, max-age=3600\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range\r\n{range_line}Content-Length: {}\r\nConnection: close\r\n\r\n",
                     slice.len()
                 );
                 let _ = sock.write_all(hdr.as_bytes()).await;

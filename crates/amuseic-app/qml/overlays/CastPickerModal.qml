@@ -1,0 +1,451 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../singletons"
+import "../components"
+
+Item {
+    id: root
+    anchors.fill: parent
+    z: Theme.zModal
+    visible: isOpen
+
+    property bool isOpen: false
+    property var playerBridge: null
+
+    readonly property bool isConnected: playerBridge ? playerBridge.cast_connected : false
+    readonly property bool isConnecting: playerBridge ? playerBridge.cast_connecting : false
+    readonly property bool isScanning: playerBridge ? playerBridge.cast_scanning : false
+    readonly property string connectedId: playerBridge ? (playerBridge.cast_device_id || "") : ""
+    readonly property string connectedName: playerBridge ? (playerBridge.cast_device_name || "") : ""
+    readonly property string castError: playerBridge ? (playerBridge.cast_error || "") : ""
+    readonly property real currentVolume: playerBridge ? Math.max(0.0, Math.min(1.0, playerBridge.volume)) : 0.8
+    readonly property bool isMuted: playerBridge ? playerBridge.is_muted : false
+
+    readonly property var discoveredDevices: {
+        if (!playerBridge || !playerBridge.cast_devices_json) return []
+        try {
+            const parsed = JSON.parse(playerBridge.cast_devices_json)
+            return Array.isArray(parsed) ? parsed : []
+        } catch (e) {
+            return []
+        }
+    }
+
+    function open() {
+        isOpen = true
+        if (playerBridge) {
+            playerBridge.scan_cast_devices()
+        }
+    }
+
+    function close() {
+        isOpen = false
+    }
+
+    function friendlyType(proto) {
+        if (proto === "chromecast") return "Chromecast"
+        if (proto === "airplay") return "AirPlay"
+        return "Speaker"
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.isDark ? "#88000000" : "#52000000"
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.close()
+        }
+    }
+
+    Item {
+        id: dialogCard
+        anchors.centerIn: parent
+        width: Math.min(350, parent.width - 32)
+        height: Math.min(contentCol.implicitHeight + 36, parent.height - 80)
+
+        RectShadow {
+            radius: Theme.radiusLg
+            offsetY: 16
+            blur: 44
+            color: "#66000000"
+            hollow: true
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusLg
+            color: Theme.isDark ? "#f21e1e23" : "#faf8f8fa"
+            border.width: 1
+            border.color: Theme.isDark ? "#26ffffff" : "#1a000000"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
+
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 18
+            contentWidth: width
+            contentHeight: contentCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            ColumnLayout {
+                id: contentCol
+                width: parent.width
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: "Speakers & TVs"
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: Theme.systemPrimary
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: refreshTxt.implicitWidth + 16
+                        Layout.preferredHeight: 26
+                        radius: 13
+                        color: refreshMouse.containsMouse
+                            ? (Theme.isDark ? "#22ffffff" : "#14000000")
+                            : (Theme.isDark ? "#12ffffff" : "#0a000000")
+
+                        Text {
+                            id: refreshTxt
+                            anchors.centerIn: parent
+                            text: root.isScanning ? "Searching..." : "Refresh"
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            color: Theme.systemSecondary
+                        }
+
+                        MouseArea {
+                            id: refreshMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: !root.isScanning
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.playerBridge) root.playerBridge.scan_cast_devices()
+                        }
+                    }
+
+                    Item {
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 13
+                            color: closeMouse.containsMouse ? (Theme.isDark ? "#22ffffff" : "#14000000") : "transparent"
+                        }
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 13
+                            height: 13
+                            iconWidth: 13
+                            iconHeight: 13
+                            source: "qrc:/icons/close.svg"
+                            iconColor: Theme.systemSecondary
+                        }
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.close()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.castError.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: errText.implicitHeight + 14
+                    radius: Theme.radiusMd
+                    color: Theme.isDark ? "#2eff453a" : "#18ff3b30"
+
+                    Text {
+                        id: errText
+                        anchors.fill: parent
+                        anchors.margins: 7
+                        text: root.castError
+                        font.pixelSize: 12
+                        color: Theme.isDark ? "#ff6961" : "#c71f16"
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    radius: Theme.radiusMd
+                    color: (!root.isConnected && !root.isConnecting)
+                        ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, Theme.isDark ? 0.16 : 0.10)
+                        : (localMouse.containsMouse ? (Theme.isDark ? "#18ffffff" : "#0f000000") : (Theme.isDark ? "#0cffffff" : "#07000000"))
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 12
+
+                        SvgIcon {
+                            width: 19
+                            height: 19
+                            iconWidth: 19
+                            iconHeight: 19
+                            source: "qrc:/icons/volume.svg"
+                            iconColor: (!root.isConnected && !root.isConnecting) ? Theme.accentColor : Theme.systemSecondary
+                        }
+
+                        Text {
+                            text: "This Computer"
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Theme.systemPrimary
+                            Layout.fillWidth: true
+                        }
+
+                        SvgIcon {
+                            visible: !root.isConnected && !root.isConnecting
+                            width: 15
+                            height: 15
+                            iconWidth: 15
+                            iconHeight: 15
+                            source: "qrc:/icons/checkmark.svg"
+                            iconColor: Theme.accentColor
+                        }
+                    }
+
+                    MouseArea {
+                        id: localMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.playerBridge && (root.isConnected || root.isConnecting)) {
+                                root.playerBridge.disconnect_cast()
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: root.discoveredDevices
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool isSelected: root.connectedId === (modelData.id || "") && (root.isConnected || root.isConnecting)
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 54
+                            radius: Theme.radiusMd
+                            color: isSelected
+                                ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, Theme.isDark ? 0.18 : 0.11)
+                                : (devMouse.containsMouse ? (Theme.isDark ? "#18ffffff" : "#0f000000") : (Theme.isDark ? "#0cffffff" : "#07000000"))
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                SvgIcon {
+                                    width: 19
+                                    height: 19
+                                    iconWidth: 19
+                                    iconHeight: 19
+                                    source: isSelected ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                                    iconColor: isSelected ? Theme.accentColor : Theme.systemSecondary
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Text {
+                                        text: modelData.name || "Speaker"
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: Theme.systemPrimary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: isSelected
+                                            ? (root.isConnecting ? "Connecting..." : "Connected")
+                                            : root.friendlyType(modelData.protocol)
+                                        font.pixelSize: 11
+                                        color: isSelected ? Theme.accentColor : Theme.systemSecondary
+                                    }
+                                }
+
+                                SvgIcon {
+                                    visible: isSelected && root.isConnected
+                                    width: 15
+                                    height: 15
+                                    iconWidth: 15
+                                    iconHeight: 15
+                                    source: "qrc:/icons/checkmark.svg"
+                                    iconColor: Theme.accentColor
+                                }
+                            }
+
+                            MouseArea {
+                                id: devMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (!root.playerBridge) return
+                                    if (isSelected) {
+                                        root.playerBridge.disconnect_cast()
+                                    } else {
+                                        root.playerBridge.connect_cast_device(modelData.id || "")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
+                        visible: root.discoveredDevices.length === 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 54
+
+                        Text {
+                            anchors.centerIn: parent
+                            width: parent.width - 16
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: Theme.systemSecondary
+                            text: root.isScanning
+                                ? "Looking for speakers & TVs..."
+                                : "No speakers or TVs found nearby."
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: root.isConnected
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        SvgIcon {
+                            width: 16
+                            height: 16
+                            iconWidth: 16
+                            iconHeight: 16
+                            source: root.isMuted ? "qrc:/icons/volume-mute.svg" : "qrc:/icons/volume-low.svg"
+                            iconColor: Theme.systemSecondary
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (root.playerBridge) root.playerBridge.toggle_mute()
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 4
+                                radius: 2
+                                color: Theme.isDark ? "#28ffffff" : "#1f000000"
+
+                                Rectangle {
+                                    width: parent.width * (root.isMuted ? 0.0 : root.currentVolume)
+                                    height: parent.height
+                                    radius: 2
+                                    color: Theme.accentColor
+                                }
+                            }
+
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: Math.max(0, Math.min(parent.width - width, parent.width * (root.isMuted ? 0.0 : root.currentVolume) - width / 2))
+                                color: "#ffffff"
+                                border.width: 1
+                                border.color: "#22000000"
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: (mouse) => {
+                                    if (root.playerBridge) {
+                                        root.playerBridge.set_volume_level(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
+                                    }
+                                }
+                                onPositionChanged: (mouse) => {
+                                    if (pressed && root.playerBridge) {
+                                        root.playerBridge.set_volume_level(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
+                                    }
+                                }
+                            }
+                        }
+
+                        SvgIcon {
+                            width: 16
+                            height: 16
+                            iconWidth: 16
+                            iconHeight: 16
+                            source: "qrc:/icons/volume.svg"
+                            iconColor: Theme.systemSecondary
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        radius: Theme.radiusMd
+                        color: stopMouse.pressed
+                            ? (Theme.isDark ? "#2eff453a" : "#22ff3b30")
+                            : (stopMouse.containsMouse ? (Theme.isDark ? "#24ff453a" : "#18ff3b30") : (Theme.isDark ? "#18ffffff" : "#0e000000"))
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Stop Casting"
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: Theme.isDark ? "#ff6961" : "#d70015"
+                        }
+
+                        MouseArea {
+                            id: stopMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.playerBridge) root.playerBridge.disconnect_cast()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

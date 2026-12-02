@@ -51,6 +51,7 @@ Item {
     signal albumClicked(string albumId, string albumName)
     signal miniPlayerRequested()
     signal openAudioSettingsRequested()
+    signal castRequested()
 
     property bool showAudioPopover: false
 
@@ -1670,6 +1671,14 @@ Item {
                                     Qt.callLater(() => fsYouLyView.forceScrollToActive())
                                 }
                             }
+                        }
+
+                        FsTransportButton {
+                            iconSource: (root.playerBridge && root.playerBridge.cast_connected) ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                            iconSize: 20
+                            buttonSize: 38
+                            active: root.playerBridge ? (root.playerBridge.cast_connected || root.playerBridge.cast_connecting) : false
+                            onClicked: root.castRequested()
                         }
 
                         FsTransportButton {

@@ -1,4 +1,5 @@
 pub mod alac;
+pub mod cast;
 pub mod cenc;
 pub mod eac3;
 #[cfg(windows)]
@@ -17,6 +18,7 @@ pub mod traits;
 pub mod video_server;
 pub mod widevine_cdm;
 
+pub use cast::{CastAudioTap, CastDevice, CastDirectSource, CastManager, CastProtocol, CastRemoteEvent, CastStatus, CastTrackMetadata};
 pub use eac3::Eac3Decoder;
 pub use eq::{EQ_BAND_COUNT, MuseicEqConfig, SharedEqEngine};
 pub use fairplay::{

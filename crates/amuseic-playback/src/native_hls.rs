@@ -581,6 +581,27 @@ impl SegmentedStreamState {
     }
 }
 
+impl crate::cast::CastHlsSource for SegmentedStreamState {
+    fn init_plain(&self) -> Arc<Vec<u8>> {
+        Arc::clone(&self.init_plain)
+    }
+
+    fn segment_durations_ms(&self) -> Vec<u64> {
+        self.segments
+            .lock()
+            .map(|segs| segs.iter().map(|s| s.duration_ms).collect())
+            .unwrap_or_default()
+    }
+
+    fn is_live(&self) -> bool {
+        self.is_live.load(Ordering::Relaxed)
+    }
+
+    fn fetch_segment(&self, idx: usize) -> crate::cast::audio_server::BoxSegmentFuture<'_> {
+        Box::pin(async move { self.get_segment(idx).await.ok() })
+    }
+}
+
 #[derive(Clone)]
 enum ActiveDecodeSource {
     Progressive(Arc<Vec<u8>>),
@@ -918,6 +939,7 @@ struct SharedAudio {
     current_loudness_db: AtomicU32,
     next_loudness_db: AtomicU32,
     sound_check_track_seq: AtomicU64,
+    cast_tap: Arc<crate::cast::CastAudioTap>,
 }
 
 impl SharedAudio {
@@ -1505,6 +1527,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
     let mut smooth_vol = slider_to_volume_gain(f32::from_bits(shared.volume.load(Ordering::Relaxed)));
     let mut smooth_voc = 1.0f32;
     let mut smooth_sc = 1.0f32;
+    shared.cast_tap.set_sample_rate(target_rate);
     let mut sc_meter = crate::sound_check::SoundCheckMeter::new(target_rate);
     // yourLyrics' loudness analyzer (C++), fed the pre-volume mono mix so the
     // backdrop pulse does not depend on the volume slider. Everything it needs
@@ -1726,7 +1749,10 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                     // Dolby passthrough carries an IEC 61937 bitstream: any gain, EQ or
                     // ramp would corrupt it, so always take the raw copy path.
                     let passthrough = cb_shared.passthrough_active.load(Ordering::Relaxed);
-                    let fast_bit_perfect = if passthrough {
+                    let cast_active = cb_shared.cast_tap.is_active();
+                    let fast_bit_perfect = if cast_active {
+                        false
+                    } else if passthrough {
                         popped == frames_needed && cf_count == 0 && channels == 2
                     } else {
                         popped == frames_needed
@@ -1848,23 +1874,49 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
 
                                 (l, r) = eq_proc.process_stereo(&cb_shared.eq, target_rate, l, r);
                                 mono_tap[f] = 0.5 * (l + r);
-                                let gain = smooth_vol * smooth_sc * gate_gain;
-                                if use_soft_knee {
-                                    (soft_clip_crossfade(l * gain), soft_clip_crossfade(r * gain))
+                                if cast_active {
+                                    let cast_gain = smooth_sc * gate_gain;
+                                    let (cl, cr) = if use_soft_knee {
+                                        (
+                                            soft_clip_crossfade(l * cast_gain),
+                                            soft_clip_crossfade(r * cast_gain),
+                                        )
+                                    } else {
+                                        (
+                                            (l * cast_gain).clamp(-1.0, 1.0),
+                                            (r * cast_gain).clamp(-1.0, 1.0),
+                                        )
+                                    };
+                                    cb_shared.cast_tap.push_stereo_f32(cl, cr);
+                                    (0.0, 0.0)
                                 } else {
-                                    ((l * gain).clamp(-1.0, 1.0), (r * gain).clamp(-1.0, 1.0))
+                                    let gain = smooth_vol * smooth_sc * gate_gain;
+                                    if use_soft_knee {
+                                        (soft_clip_crossfade(l * gain), soft_clip_crossfade(r * gain))
+                                    } else {
+                                        ((l * gain).clamp(-1.0, 1.0), (r * gain).clamp(-1.0, 1.0))
+                                    }
                                 }
                             };
-                            last_l = out_l;
-                            last_r = out_r;
+                            if bit_perfect && cast_active {
+                                cb_shared.cast_tap.push_stereo_f32(out_l, out_r);
+                            }
+                            let (local_l, local_r) = if cast_active { (0.0, 0.0) } else { (out_l, out_r) };
+                            last_l = local_l;
+                            last_r = local_r;
 
-                            write_out_frame(out, base, channels, out_l, out_r);
+                            write_out_frame(out, base, channels, local_l, local_r);
                         } else {
                             last_l *= 0.985;
                             last_r *= 0.985;
                             gate_gain = 0.0;
                             mono_tap[f] = 0.0;
-                            write_out_frame(out, base, channels, last_l, last_r);
+                            if cast_active {
+                                cb_shared.cast_tap.push_stereo_f32(0.0, 0.0);
+                                write_out_frame(out, base, channels, 0.0, 0.0);
+                            } else {
+                                write_out_frame(out, base, channels, last_l, last_r);
+                            }
                         }
                     }
                     }
@@ -2137,6 +2189,7 @@ impl NativeHlsBackend {
             current_loudness_db: AtomicU32::new(f32::NAN.to_bits()),
             next_loudness_db: AtomicU32::new(f32::NAN.to_bits()),
             sound_check_track_seq: AtomicU64::new(0),
+            cast_tap: Arc::new(crate::cast::CastAudioTap::new(48_000)),
         });
 
         spawn_sing_worker(Arc::clone(&shared));
@@ -2266,6 +2319,47 @@ impl NativeHlsBackend {
 
     pub fn sing_engine(&self) -> &SharedSingEngine {
         &self.shared.sing
+    }
+
+    pub fn cast_tap(&self) -> Arc<crate::cast::CastAudioTap> {
+        Arc::clone(&self.shared.cast_tap)
+    }
+
+    /// Returns the currently loaded decrypted audio source for zero-transcode
+    /// direct proxy casting (used when Sing Mode is off).
+    pub fn current_cast_source(&self) -> Option<crate::cast::CastDirectSource> {
+        let src = self.shared.current_source.lock().ok()?.clone()?;
+        let fmt = self
+            .shared
+            .current_format
+            .lock()
+            .map(|f| *f)
+            .unwrap_or(AudioFormat::Unknown);
+        match src {
+            ActiveDecodeSource::Progressive(bytes) => {
+                let (content_type, ext) = match fmt {
+                    AudioFormat::Mp3 => ("audio/mpeg", "mp3"),
+                    AudioFormat::Flac => ("audio/flac", "flac"),
+                    AudioFormat::Pcm => ("audio/wav", "wav"),
+                    _ => ("audio/mp4", "m4a"),
+                };
+                Some(crate::cast::CastDirectSource::Progressive {
+                    bytes,
+                    content_type,
+                    ext,
+                })
+            }
+            ActiveDecodeSource::Segmented(seg) => Some(crate::cast::CastDirectSource::Hls(
+                seg as Arc<dyn crate::cast::CastHlsSource>,
+            )),
+            ActiveDecodeSource::LiveIcy {
+                url, content_type, ..
+            } => Some(crate::cast::CastDirectSource::DirectUrl {
+                url,
+                content_type,
+                is_live: true,
+            }),
+        }
     }
 
     pub fn register_sing_model_path(&self, path: &std::path::Path) -> Result<(), PlaybackError> {

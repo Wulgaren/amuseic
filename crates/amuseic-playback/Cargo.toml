@@ -14,7 +14,9 @@ futures.workspace = true
 half = "2"
 ort = { version = "2.0.0-rc.15", features = ["half"] }
 reqwest.workspace = true
+roxmltree = "0.20"
 rustfft = "6"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
@@ -22,6 +24,7 @@ symphonia = { version = "0.5.5", features = ["aac", "alac", "flac", "isomp4", "m
 thiserror.workspace = true
 temari = { git = "https://github.com/SyngUp/Temari.git" }
 tokio.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing.workspace = true
 url.workspace = true
 widevine = "0.1.0"

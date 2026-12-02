@@ -2219,7 +2219,7 @@ async fn prepare_lazy_media_track(
         .fold(1.0f64, f64::max)
         .ceil() as u64;
     let mut pl = format!(
-        "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:{}\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"/{prefix}/init.mp4\"\n",
+        "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:{}\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"/{prefix}/init.mp4\"\n",
         max_dur.max(1)
     );
 
@@ -2241,12 +2241,11 @@ async fn prepare_lazy_media_track(
             cursor = start.saturating_add(len);
             (len, start)
         });
-        let mut next_paths = Vec::with_capacity(2);
-        if idx + 1 < seg_count {
-            next_paths.push(format!("/{prefix}/seg_{}.m4s", idx + 1));
-        }
-        if idx + 2 < seg_count {
-            next_paths.push(format!("/{prefix}/seg_{}.m4s", idx + 2));
+        let mut next_paths = Vec::with_capacity(4);
+        for ahead in 1..=4 {
+            if idx + ahead < seg_count {
+                next_paths.push(format!("/{prefix}/seg_{}.m4s", idx + ahead));
+            }
         }
         lazy_segs.insert(
             seg_path,

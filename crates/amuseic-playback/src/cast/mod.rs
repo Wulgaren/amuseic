@@ -1,0 +1,676 @@
+pub mod airplay;
+pub mod audio_server;
+pub mod chromecast;
+pub mod discovery;
+pub mod dlna;
+
+pub use audio_server::{CastAudioServer, CastAudioTap, CastDirectSource, CastHlsSource, ResolvedCastMedia, detect_lan_ipv4};
+
+use airplay::AirPlaySession;
+use chromecast::{ChromecastSession, RemotePlaybackClock};
+use dlna::DlnaSession;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::sync::{Mutex, RwLock, broadcast};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CastProtocol {
+    Chromecast,
+    AirPlay,
+    Dlna,
+}
+
+impl CastProtocol {
+    pub fn from_str_key(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "chromecast" | "googlecast" | "google_cast" | "cast" => Some(Self::Chromecast),
+            "airplay" | "raop" => Some(Self::AirPlay),
+            "dlna" | "upnp" => Some(Self::Dlna),
+            _ => None,
+        }
+    }
+
+    pub fn as_str_key(self) -> &'static str {
+        match self {
+            Self::Chromecast => "chromecast",
+            Self::AirPlay => "airplay",
+            Self::Dlna => "dlna",
+        }
+    }
+
+    pub fn display_label(self) -> &'static str {
+        match self {
+            Self::Chromecast => "Google Cast",
+            Self::AirPlay => "AirPlay",
+            Self::Dlna => "DLNA / UPnP",
+        }
+    }
+
+    pub fn default_port(self) -> u16 {
+        match self {
+            Self::Chromecast => 8009,
+            Self::AirPlay => 7000,
+            Self::Dlna => 1400,
+        }
+    }
+
+    pub(crate) fn sort_rank(self) -> u8 {
+        match self {
+            Self::Chromecast => 0,
+            Self::AirPlay => 1,
+            Self::Dlna => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CastDevice {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    pub protocol: CastProtocol,
+    pub host: String,
+    pub port: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rendering_control_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CastTrackMetadata {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub artwork_url: String,
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub is_video: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum CastRemoteEvent {
+    Playing,
+    Paused,
+    Seeked(u64),
+    VolumeChanged { level: f32, muted: bool },
+    Disconnected,
+}
+
+pub struct CastStatus {
+    pub connected: bool,
+    pub connecting: bool,
+    pub scanning: bool,
+    pub device_id: String,
+    pub device_name: String,
+    pub device_model: String,
+    pub protocol: String,
+    pub state: String,
+    pub volume: f32,
+    pub muted: bool,
+    pub stream_url: String,
+    pub error: String,
+}
+
+enum ActiveSession {
+    Chromecast(ChromecastSession),
+    AirPlay(AirPlaySession),
+    Dlna(DlnaSession),
+}
+
+impl ActiveSession {
+    async fn load_media(
+        &self,
+        media: &ResolvedCastMedia,
+        start_pos_ms: u64,
+        meta: &CastTrackMetadata,
+    ) -> Result<(), String> {
+        match self {
+            Self::Chromecast(s) => {
+                s.load_media(&media.url, &media.content_type, media.is_live, start_pos_ms, meta)
+                    .await
+            }
+            Self::AirPlay(s) => s.load_media(&media.url).await,
+            Self::Dlna(s) => {
+                s.load_media(&media.url, &media.dlna_protocol_info, meta)
+                    .await
+            }
+        }
+    }
+
+    async fn seek(&self, position_ms: u64) -> Result<(), String> {
+        match self {
+            Self::Chromecast(s) => s.seek(position_ms).await,
+            Self::AirPlay(s) => s.seek(position_ms).await,
+            Self::Dlna(_) => Ok(()),
+        }
+    }
+
+    async fn set_playing(&self, playing: bool) -> Result<(), String> {
+        match self {
+            Self::Chromecast(s) => s.set_playing(playing).await,
+            Self::AirPlay(s) => s.set_playing(playing).await,
+            Self::Dlna(s) => s.set_playing(playing).await,
+        }
+    }
+
+    async fn set_volume(&self, level: f32) -> Result<(), String> {
+        match self {
+            Self::Chromecast(s) => s.set_volume(level).await,
+            Self::AirPlay(_) => Ok(()),
+            Self::Dlna(s) => s.set_volume(level).await,
+        }
+    }
+
+    async fn set_muted(&self, muted: bool) -> Result<(), String> {
+        match self {
+            Self::Chromecast(s) => s.set_muted(muted).await,
+            Self::AirPlay(_) => Ok(()),
+            Self::Dlna(s) => s.set_muted(muted).await,
+        }
+    }
+
+    async fn disconnect(&self) {
+        match self {
+            Self::Chromecast(s) => s.disconnect().await,
+            Self::AirPlay(s) => s.disconnect().await,
+            Self::Dlna(s) => s.disconnect().await,
+        }
+    }
+}
+
+fn direct_source_key(src: &Option<CastDirectSource>) -> String {
+    match src {
+        Some(CastDirectSource::DirectUrl { url, .. }) => format!("url:{url}"),
+        Some(CastDirectSource::Progressive { bytes, .. }) => {
+            format!("prog:{:p}:{}", Arc::as_ptr(bytes), bytes.len())
+        }
+        Some(CastDirectSource::Hls(hls)) => {
+            format!("hls:{:p}", Arc::as_ptr(hls) as *const ())
+        }
+        None => String::new(),
+    }
+}
+
+pub struct CastManager {
+    http: Client,
+    tap: Arc<CastAudioTap>,
+    server: Mutex<Option<CastAudioServer>>,
+    devices: RwLock<Vec<CastDevice>>,
+    active: Mutex<Option<ActiveSession>>,
+    status: RwLock<CastStatus>,
+    last_meta: Mutex<CastTrackMetadata>,
+    last_source_key: Mutex<String>,
+    last_uses_live_tap: Mutex<bool>,
+    live_tap_mode: AtomicBool,
+    measured_live_latency_ms: AtomicU64,
+    remote_clock: std::sync::Mutex<Option<Arc<std::sync::Mutex<RemotePlaybackClock>>>>,
+    active_protocol: Mutex<Option<CastProtocol>>,
+    remote_events: broadcast::Sender<CastRemoteEvent>,
+    session_seq: AtomicU64,
+}
+
+impl CastManager {
+    pub fn new(http: Client, tap: Arc<CastAudioTap>) -> Self {
+        Self {
+            http,
+            tap,
+            server: Mutex::new(None),
+            devices: RwLock::new(Vec::new()),
+            active: Mutex::new(None),
+            status: RwLock::new(CastStatus {
+                state: "idle".to_owned(),
+                volume: 0.8,
+                ..Default::default()
+            }),
+            last_meta: Mutex::new(CastTrackMetadata::default()),
+            last_source_key: Mutex::new(String::new()),
+            last_uses_live_tap: Mutex::new(false),
+            live_tap_mode: AtomicBool::new(false),
+            measured_live_latency_ms: AtomicU64::new(2000),
+            remote_clock: std::sync::Mutex::new(None),
+            active_protocol: Mutex::new(None),
+            remote_events: broadcast::channel(64).0,
+            session_seq: AtomicU64::new(1),
+        }
+    }
+
+    pub fn subscribe_remote_events(&self) -> broadcast::Receiver<CastRemoteEvent> {
+        self.remote_events.subscribe()
+    }
+
+    pub async fn sync_remote_state(&self, playing: Option<bool>, volume: Option<(f32, bool)>) {
+        let mut st = self.status.write().await;
+        if let Some(p) = playing {
+            st.state = if p { "playing" } else { "paused" }.to_owned();
+        }
+        if let Some((lvl, muted)) = volume {
+            st.volume = lvl.clamp(0.0, 1.0);
+            st.muted = muted;
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.tap.is_active()
+    }
+
+    /// Synchronizes the in-app playback clock (progress bar + lyrics) to the Cast device.
+    pub fn sync_position_ms(&self, local_pos_ms: u64) -> u64 {
+        if !self.is_active() {
+            return local_pos_ms;
+        }
+        let remote_ms = self
+            .remote_clock
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|c| c.lock().ok()?.estimated_position_ms()));
+
+        if self.live_tap_mode.load(Ordering::Relaxed) {
+            let sent_ms = self.tap.live_stream_sent_ms();
+            if let Some(played_ms) = remote_ms {
+                if sent_ms > played_ms {
+                    let sample = (sent_ms - played_ms).clamp(300, 10_000);
+                    let prev = self.measured_live_latency_ms.load(Ordering::Relaxed);
+                    let smoothed = (prev * 3 + sample) / 4;
+                    self.measured_live_latency_ms
+                        .store(smoothed, Ordering::Relaxed);
+                }
+            }
+            let latency = self.measured_live_latency_ms.load(Ordering::Relaxed);
+            return local_pos_ms.saturating_sub(latency);
+        }
+
+        remote_ms.unwrap_or(local_pos_ms)
+    }
+
+    pub async fn status(&self) -> CastStatus {
+        self.status.read().await.clone()
+    }
+
+    pub async fn devices(&self) -> Vec<CastDevice> {
+        self.devices.read().await.clone()
+    }
+
+    async fn ensure_resolved_media(
+        &self,
+        protocol: CastProtocol,
+        direct_source: Option<CastDirectSource>,
+        force_live_tap: bool,
+    ) -> Result<ResolvedCastMedia, String> {
+        let mut guard = self.server.lock().await;
+        if guard.is_none() {
+            let srv = CastAudioServer::start(Arc::clone(&self.tap)).await?;
+            *guard = Some(srv);
+        }
+        let srv = guard.as_ref().unwrap();
+        srv.set_proxy_source(direct_source).await;
+        let seq = self.session_seq.fetch_add(1, Ordering::Relaxed);
+        let token = format!("amuseic-{seq}");
+        Ok(srv.resolve_media(protocol, &token, force_live_tap).await)
+    }
+
+    pub async fn discover(&self, timeout_ms: u64) -> Vec<CastDevice> {
+        {
+            let mut st = self.status.write().await;
+            st.scanning = true;
+            st.error.clear();
+        }
+        let found = discovery::discover_all(&self.http, Duration::from_millis(timeout_ms.clamp(800, 8000))).await;
+        *self.devices.write().await = found.clone();
+        {
+            let mut st = self.status.write().await;
+            st.scanning = false;
+        }
+        found
+    }
+
+    pub async fn connect_by_id(
+        &self,
+        device_id: &str,
+        meta: CastTrackMetadata,
+        direct_source: Option<CastDirectSource>,
+        force_live_tap: bool,
+        start_pos_ms: u64,
+    ) -> Result<CastStatus, String> {
+        let device = {
+            let list = self.devices.read().await;
+            list.iter().find(|d| d.id == device_id).cloned()
+        }
+        .ok_or_else(|| format!("Cast device not found: {device_id}"))?;
+        self.connect_device(device, meta, direct_source, force_live_tap, start_pos_ms)
+            .await
+    }
+
+    pub async fn connect_manual(
+        &self,
+        protocol: CastProtocol,
+        host: String,
+        port: u16,
+        name: Option<String>,
+        meta: CastTrackMetadata,
+        direct_source: Option<CastDirectSource>,
+        force_live_tap: bool,
+        start_pos_ms: u64,
+    ) -> Result<CastStatus, String> {
+        let host = host.trim().to_owned();
+        if host.is_empty() {
+            return Err("Host / IP address cannot be empty".to_owned());
+        }
+        let effective_port = if port == 0 {
+            protocol.default_port()
+        } else {
+            port
+        };
+
+        let device = if protocol == CastProtocol::Dlna && host.starts_with("http") {
+            discovery::fetch_dlna_description(&self.http, &host)
+                .await
+                .ok_or_else(|| format!("Could not read DLNA device description from {host}"))?
+        } else {
+            let display_name = name
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("{} ({host})", protocol.display_label()));
+            let control_url = if protocol == CastProtocol::Dlna {
+                Some(format!(
+                    "http://{host}:{effective_port}/MediaRenderer/AVTransport/Control"
+                ))
+            } else {
+                None
+            };
+            let rendering_control_url = if protocol == CastProtocol::Dlna {
+                Some(format!(
+                    "http://{host}:{effective_port}/MediaRenderer/RenderingControl/Control"
+                ))
+            } else {
+                None
+            };
+            CastDevice {
+                id: format!("{}:{host}:{effective_port}", protocol.as_str_key()),
+                name: display_name,
+                model: protocol.display_label().to_owned(),
+                protocol,
+                host,
+                port: effective_port,
+                control_url,
+                rendering_control_url,
+            }
+        };
+
+        {
+            let mut list = self.devices.write().await;
+            if !list.iter().any(|d| d.id == device.id) {
+                list.push(device.clone());
+            }
+        }
+
+        self.connect_device(device, meta, direct_source, force_live_tap, start_pos_ms).await
+    }
+
+    pub async fn connect_device(
+        &self,
+        device: CastDevice,
+        meta: CastTrackMetadata,
+        direct_source: Option<CastDirectSource>,
+        force_live_tap: bool,
+        start_pos_ms: u64,
+    ) -> Result<CastStatus, String> {
+        self.disconnect().await;
+
+        {
+            let mut st = self.status.write().await;
+            st.connecting = true;
+            st.connected = false;
+            st.device_id = device.id.clone();
+            st.device_name = device.name.clone();
+            st.device_model = device.model.clone();
+            st.protocol = device.protocol.as_str_key().to_owned();
+            st.state = "connecting".to_owned();
+            st.error.clear();
+        }
+
+        let src_key = direct_source_key(&direct_source);
+        let media = match self
+            .ensure_resolved_media(device.protocol, direct_source, force_live_tap)
+            .await
+        {
+            Ok(m) => m,
+            Err(err) => {
+                let mut st = self.status.write().await;
+                st.connecting = false;
+                st.state = "error".to_owned();
+                st.error = err.clone();
+                return Err(err);
+            }
+        };
+
+        self.live_tap_mode.store(media.uses_live_tap, Ordering::SeqCst);
+        self.tap.set_mode(true, media.uses_live_tap);
+
+        let session_res = match device.protocol {
+            CastProtocol::Chromecast => {
+                ChromecastSession::connect_and_load(
+                    &device.host,
+                    device.port,
+                    &media.url,
+                    &media.content_type,
+                    media.is_live,
+                    start_pos_ms,
+                    &meta,
+                    self.remote_events.clone(),
+                )
+                .await
+                .map(ActiveSession::Chromecast)
+            }
+            CastProtocol::AirPlay => {
+                AirPlaySession::connect_and_load(
+                    self.http.clone(),
+                    &device.host,
+                    device.port,
+                    &media.url,
+                )
+                .await
+                .map(ActiveSession::AirPlay)
+            }
+            CastProtocol::Dlna => {
+                let ctrl_url = device
+                    .control_url
+                    .clone()
+                    .ok_or_else(|| "DLNA device is missing AVTransport controlURL".to_owned());
+                match ctrl_url {
+                    Ok(url) => DlnaSession::connect_and_load(
+                        self.http.clone(),
+                        url,
+                        device.rendering_control_url.clone(),
+                        &media.url,
+                        &media.dlna_protocol_info,
+                        &meta,
+                    )
+                    .await
+                    .map(ActiveSession::Dlna),
+                    Err(e) => Err(e),
+                }
+            }
+        };
+
+        match session_res {
+            Ok(sess) => {
+                let clk_opt = match &sess {
+                    ActiveSession::Chromecast(cc) => Some(cc.remote_clock()),
+                    _ => None,
+                };
+                if let Ok(mut g) = self.remote_clock.lock() {
+                    *g = clk_opt;
+                }
+                self.live_tap_mode.store(media.uses_live_tap, Ordering::SeqCst);
+                *self.active.lock().await = Some(sess);
+                *self.active_protocol.lock().await = Some(device.protocol);
+                *self.last_meta.lock().await = meta;
+                *self.last_source_key.lock().await = src_key;
+                *self.last_uses_live_tap.lock().await = media.uses_live_tap;
+                let mut st = self.status.write().await;
+                st.connecting = false;
+                st.connected = true;
+                st.state = "playing".to_owned();
+                st.stream_url = media.url;
+                st.error.clear();
+                Ok(st.clone())
+            }
+            Err(err) => {
+                self.tap.set_mode(false, false);
+                self.live_tap_mode.store(false, Ordering::SeqCst);
+                if let Ok(mut g) = self.remote_clock.lock() {
+                    *g = None;
+                }
+                let friendly = if err.contains("HomeKit") || err.contains("PIN") {
+                    format!(
+                        "{} requires AirPlay pairing. Try selecting it in your system Sound settings.",
+                        device.name
+                    )
+                } else {
+                    format!(
+                        "Couldn't connect to {}. Make sure it's turned on and on the same Wi-Fi.",
+                        device.name
+                    )
+                };
+                let mut st = self.status.write().await;
+                st.connecting = false;
+                st.connected = false;
+                st.state = "error".to_owned();
+                st.error = friendly.clone();
+                Err(friendly)
+            }
+        }
+    }
+
+    pub async fn disconnect(&self) -> CastStatus {
+        self.tap.set_mode(false, false);
+        self.live_tap_mode.store(false, Ordering::SeqCst);
+        if let Ok(mut g) = self.remote_clock.lock() {
+            *g = None;
+        }
+        *self.active_protocol.lock().await = None;
+        let prev = self.active.lock().await.take();
+        if let Some(sess) = prev {
+            sess.disconnect().await;
+        }
+        let mut st = self.status.write().await;
+        st.connected = false;
+        st.connecting = false;
+        st.device_id.clear();
+        st.device_name.clear();
+        st.device_model.clear();
+        st.protocol.clear();
+        st.state = "idle".to_owned();
+        st.stream_url.clear();
+        st.error.clear();
+        st.clone()
+    }
+
+    pub async fn update_track(
+        &self,
+        meta: CastTrackMetadata,
+        direct_source: Option<CastDirectSource>,
+        force_live_tap: bool,
+        start_pos_ms: u64,
+    ) {
+        if !self.is_active() {
+            return;
+        }
+        if meta.is_video && direct_source.is_none() {
+            return;
+        }
+        let src_key = direct_source_key(&direct_source);
+        let desired_live_tap = force_live_tap || direct_source.is_none();
+        {
+            let mut last = self.last_meta.lock().await;
+            let mut last_key = self.last_source_key.lock().await;
+            let mut last_live = self.last_uses_live_tap.lock().await;
+            if *last == meta && *last_key == src_key && *last_live == desired_live_tap {
+                return;
+            }
+            *last = meta.clone();
+            *last_key = src_key;
+            *last_live = desired_live_tap;
+        }
+        let Some(proto) = *self.active_protocol.lock().await else {
+            return;
+        };
+        let Ok(media) = self
+            .ensure_resolved_media(proto, direct_source, force_live_tap)
+            .await
+        else {
+            return;
+        };
+        self.tap.set_mode(true, media.uses_live_tap);
+        let guard = self.active.lock().await;
+        if let Some(ref sess) = *guard {
+            let _ = sess.load_media(&media, start_pos_ms, &meta).await;
+        }
+        let mut st = self.status.write().await;
+        st.stream_url = media.url;
+    }
+
+    pub async fn seek(&self, position_ms: u64) {
+        if !self.is_active() {
+            return;
+        }
+        let guard = self.active.lock().await;
+        if let Some(ref sess) = *guard {
+            let _ = sess.seek(position_ms).await;
+        }
+    }
+
+    pub async fn set_playing(&self, playing: bool) {
+        if !self.is_active() {
+            return;
+        }
+        let desired = if playing { "playing" } else { "paused" };
+        {
+            let st = self.status.read().await;
+            if st.state == desired {
+                return;
+            }
+        }
+        let guard = self.active.lock().await;
+        if let Some(ref sess) = *guard {
+            let _ = sess.set_playing(playing).await;
+        }
+        let mut st = self.status.write().await;
+        st.state = desired.to_owned();
+    }
+
+    pub async fn set_volume(&self, volume: f32) {
+        let clamped = volume.clamp(0.0, 1.0);
+        {
+            let mut st = self.status.write().await;
+            st.volume = clamped;
+        }
+        if !self.is_active() {
+            return;
+        }
+        let guard = self.active.lock().await;
+        if let Some(ref sess) = *guard {
+            let _ = sess.set_volume(clamped).await;
+        }
+    }
+
+    pub async fn set_muted(&self, muted: bool) {
+        {
+            let mut st = self.status.write().await;
+            st.muted = muted;
+        }
+        if !self.is_active() {
+            return;
+        }
+        let guard = self.active.lock().await;
+        if let Some(ref sess) = *guard {
+            let _ = sess.set_muted(muted).await;
+        }
+    }
+}

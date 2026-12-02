@@ -14,7 +14,7 @@ Window {
     readonly property alias mediaHasVideo: videoMedia.hasVideo
     readonly property alias mediaErrorStr: videoMedia.errorString
 
-    readonly property bool activeVideo: playerBridge ? (playerBridge.is_video && playerBridge.video_url.length > 0) : false
+    readonly property bool activeVideo: playerBridge ? (playerBridge.is_video && playerBridge.video_url.length > 0 && !playerBridge.cast_connected) : false
     readonly property bool isMac: Qt.platform.os === "osx"
     readonly property bool hasNativeTrafficLights: isMac && !miniMode && !isWindowFullscreen
 
@@ -450,7 +450,7 @@ Window {
             autoPlay: true
             audioOutput: AudioOutput {
                 device: mediaDevices.defaultAudioOutput
-                volume: playerBridge ? (playerBridge.is_muted ? 0.0 : playerBridge.volume) : 0.8
+                volume: playerBridge ? ((playerBridge.is_muted || playerBridge.cast_connected) ? 0.0 : playerBridge.volume) : 0.8
             }
             videoOutput: videoOutput
             onErrorOccurred: (err, errStr) => console.warn("[amuseic-video] MediaPlayer error:", err, errStr, "src=", source)

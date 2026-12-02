@@ -17,6 +17,7 @@ Item {
     signal favoriteRequested()
     signal artistClicked(string artistId, string artistName)
     signal albumClicked(string albumId, string albumName)
+    signal castRequested()
 
     readonly property bool activeTrack: playerBridge ? playerBridge.has_track : false
     readonly property bool barIsDark: root.darkAmbient || Theme.isDark
@@ -191,7 +192,7 @@ Item {
             }
 
             Item {
-                Layout.preferredWidth: bar.wideLayout ? 184 : rightControls.implicitWidth
+                Layout.preferredWidth: bar.wideLayout ? 220 : rightControls.implicitWidth
                 Layout.fillHeight: true
 
                 RowLayout {
@@ -225,6 +226,13 @@ Item {
                             root.playerBridge.queue_open = next
                             if (next) root.playerBridge.lyrics_open = false
                         }
+                    }
+
+                    PlayerIconButton {
+                        iconSource: (root.playerBridge && root.playerBridge.cast_connected) ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                        iconSize: 18
+                        active: root.playerBridge ? (root.playerBridge.cast_connected || root.playerBridge.cast_connecting) : false
+                        onClicked: root.castRequested()
                     }
 
                     VolumeControl {

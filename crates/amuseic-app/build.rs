@@ -228,6 +228,7 @@ fn main() {
             .qml_file("qml/overlays/FullscreenPlayer.qml")
             .qml_file("qml/overlays/MiniPlayerWindow.qml")
             .qml_file("qml/overlays/VideoPlayer.qml")
+            .qml_file("qml/overlays/CastPickerModal.qml")
             .qml_file("qml/chrome/NavigationSidebar.qml")
             .qml_file("qml/chrome/TopMobileHeader.qml")
             .qml_file("qml/chrome/LcdDisplay.qml")
@@ -246,6 +247,7 @@ fn main() {
     .qt_module("Svg")
     .files(["src/bridge.rs"]);
 
+    println!("cargo::rerun-if-changed=qml/overlays/CastPickerModal.qml");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
     println!("cargo::rerun-if-changed=src/macos_window.h");
