@@ -43,19 +43,21 @@ Rectangle {
     readonly property int dotColW: (showNumber || isPlaylist) ? 12 : 0
     readonly property int numColW: showNumber ? 24 : 0
     readonly property int artColW: showArtwork ? 40 : 0
-    readonly property int timeColW: 44
-    readonly property int dlColW: 26
-    readonly property int favColW: 26
-    readonly property int moreColW: 26
+    readonly property int timeColW: 40
+    readonly property int dlColW: 18
+    readonly property int favColW: 22
+    readonly property int moreColW: 22
+    readonly property int actionsGap: 2
+    readonly property int actionsGroupW: dlColW + favColW + moreColW + (2 * actionsGap)
 
     readonly property int playlistFixedWidth: {
-        // margins + dot + (number?) + (artwork?) + time + dl + fav + more + spacing between visible items
-        let count = 7 // dot, title, artist, album, time, dl, fav, more -> 8 items => 7 gaps
+        // margins + dot + (number?) + (artwork?) + time + actionsGroup + spacing between visible items
+        let count = 5 // dot, title, artist, album, time, actionsGroup -> 6 items => 5 gaps
         if (showNumber) count += 1
         if (showArtwork) count += 1
         return rowPaddingLeft + rowPaddingRight
             + dotColW + numColW + artColW
-            + timeColW + dlColW + favColW + moreColW
+            + timeColW + actionsGroupW
             + (count * colSpacing)
     }
     readonly property real playlistFlexWidth: Math.max(120, root.width - playlistFixedWidth)
@@ -321,93 +323,100 @@ Rectangle {
             color: root.fgSecondary
         }
 
-        // Fixed-width Downloaded icon slot (mirrors Favorite star slot)
-        Item {
-            id: trackDlBadge
-            Layout.preferredWidth: root.dlColW
-            Layout.minimumWidth: root.dlColW
-            Layout.maximumWidth: root.dlColW
-            Layout.preferredHeight: 26
+        // Tightly grouped trailing action icons (Download, Favorite star, More)
+        RowLayout {
+            Layout.preferredWidth: root.actionsGroupW
+            Layout.minimumWidth: root.actionsGroupW
+            Layout.maximumWidth: root.actionsGroupW
+            Layout.preferredHeight: 24
             Layout.alignment: Qt.AlignVCenter
-            opacity: root.isDownloaded ? 1.0 : (root.isDownloading ? 0.55 : 0.0)
-            Behavior on opacity { NumberAnimation { duration: 100 } }
+            spacing: root.actionsGap
 
-            SvgIcon {
-                anchors.centerIn: parent
-                width: 13
-                height: 13
-                iconWidth: 13
-                iconHeight: 13
-                source: "qrc:/icons/download.svg"
-                iconColor: root.isDownloaded ? Theme.systemRed : root.fgSecondary
-            }
-        }
+            Item {
+                id: trackDlBadge
+                Layout.preferredWidth: root.dlColW
+                Layout.minimumWidth: root.dlColW
+                Layout.maximumWidth: root.dlColW
+                Layout.preferredHeight: 22
+                Layout.alignment: Qt.AlignVCenter
+                opacity: root.isDownloaded ? 1.0 : (root.isDownloading ? 0.55 : 0.0)
+                Behavior on opacity { NumberAnimation { duration: 100 } }
 
-        // Fixed-width Favorite star slot (always reserves space so columns never shift)
-        Rectangle {
-            id: trackFavBtn
-            Layout.preferredWidth: root.favColW
-            Layout.minimumWidth: root.favColW
-            Layout.maximumWidth: root.favColW
-            Layout.preferredHeight: 26
-            Layout.alignment: Qt.AlignVCenter
-            radius: 13
-            color: trackFavMouse.containsMouse ? Theme.systemQuaternary : "transparent"
-            opacity: (root.rowHovered || !!root.trackData.is_favorited) ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 100 } }
-
-            SvgIcon {
-                anchors.centerIn: parent
-                width: 13
-                height: 13
-                iconWidth: 13
-                iconHeight: 13
-                source: root.trackData.is_favorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
-                iconColor: root.trackData.is_favorited ? Theme.favoriteColor : root.fgSecondary
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    iconWidth: 12
+                    iconHeight: 12
+                    source: "qrc:/icons/download.svg"
+                    iconColor: root.isDownloaded ? Theme.systemRed : root.fgSecondary
+                }
             }
 
-            MouseArea {
-                id: trackFavMouse
-                anchors.fill: parent
-                enabled: trackFavBtn.opacity > 0.01
-                hoverEnabled: true
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.toggleFavoriteRequested(root.trackData)
+            Rectangle {
+                id: trackFavBtn
+                Layout.preferredWidth: root.favColW
+                Layout.minimumWidth: root.favColW
+                Layout.maximumWidth: root.favColW
+                Layout.preferredHeight: 22
+                Layout.alignment: Qt.AlignVCenter
+                radius: 11
+                color: trackFavMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+                opacity: (root.rowHovered || !!root.trackData.is_favorited) ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 100 } }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    iconWidth: 12
+                    iconHeight: 12
+                    source: root.trackData.is_favorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    iconColor: root.trackData.is_favorited ? Theme.favoriteColor : root.fgSecondary
+                }
+
+                MouseArea {
+                    id: trackFavMouse
+                    anchors.fill: parent
+                    enabled: trackFavBtn.opacity > 0.01
+                    hoverEnabled: true
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: root.toggleFavoriteRequested(root.trackData)
+                }
             }
-        }
 
-        // Fixed-width More (...) slot (always reserves space so hover never shifts columns)
-        Rectangle {
-            id: trackMoreBtn
-            Layout.preferredWidth: root.moreColW
-            Layout.minimumWidth: root.moreColW
-            Layout.maximumWidth: root.moreColW
-            Layout.preferredHeight: 26
-            Layout.alignment: Qt.AlignVCenter
-            radius: 13
-            color: trackMoreMouse.containsMouse ? Theme.systemQuaternary : "transparent"
-            opacity: root.rowHovered ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 100 } }
+            Rectangle {
+                id: trackMoreBtn
+                Layout.preferredWidth: root.moreColW
+                Layout.minimumWidth: root.moreColW
+                Layout.maximumWidth: root.moreColW
+                Layout.preferredHeight: 22
+                Layout.alignment: Qt.AlignVCenter
+                radius: 11
+                color: trackMoreMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+                opacity: root.rowHovered ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 100 } }
 
-            SvgIcon {
-                anchors.centerIn: parent
-                width: 14
-                height: 14
-                iconWidth: 14
-                iconHeight: 14
-                source: "qrc:/icons/more.svg"
-                iconColor: Theme.systemRed
-            }
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 13
+                    height: 13
+                    iconWidth: 13
+                    iconHeight: 13
+                    source: "qrc:/icons/more.svg"
+                    iconColor: Theme.systemRed
+                }
 
-            MouseArea {
-                id: trackMoreMouse
-                anchors.fill: parent
-                enabled: trackMoreBtn.opacity > 0.01
-                hoverEnabled: true
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: {
-                    const pt = trackMoreBtn.mapToGlobal(trackMoreBtn.width / 2, trackMoreBtn.height)
-                    root.contextMenuRequested(root.trackData, pt.x, pt.y)
+                MouseArea {
+                    id: trackMoreMouse
+                    anchors.fill: parent
+                    enabled: trackMoreBtn.opacity > 0.01
+                    hoverEnabled: true
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        const pt = trackMoreBtn.mapToGlobal(trackMoreBtn.width / 2, trackMoreBtn.height)
+                        root.contextMenuRequested(root.trackData, pt.x, pt.y)
+                    }
                 }
             }
         }
