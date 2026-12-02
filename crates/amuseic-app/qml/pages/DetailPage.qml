@@ -28,6 +28,8 @@ ColumnLayout {
     property string shareUrl: ""
     property bool inLibrary: false
     property bool isFavorited: false
+    property bool canEdit: false
+    property bool isPublic: false
     property string followState: ""
     property bool isOwnProfile: false
     property bool isPrivateProfile: false
@@ -132,6 +134,7 @@ ColumnLayout {
     signal rejectFollowRequestRequested(string profileId)
     signal removeFollowerRequested(string profileId)
     signal editProfileRequested()
+    signal editPlaylistRequested()
 
     function headerPayload() {
         const effKind = root.resourceKind.length > 0
@@ -149,7 +152,10 @@ ColumnLayout {
             share_url: root.shareUrl,
             route_path: routePath,
             in_library: root.inLibrary,
-            is_favorited: root.isFavorited
+            is_favorited: root.isFavorited,
+            can_edit: root.canEdit,
+            is_public: root.isPublic,
+            description: root.editorialNotes
         }
     }
 
@@ -1127,6 +1133,32 @@ ColumnLayout {
                 }
 
                 Rectangle {
+                    visible: root.isPlaylist && root.canEdit
+                    width: Math.max(88, detailEditPlTxt.implicitWidth + 32)
+                    height: 36
+                    radius: 18
+                    color: detailEditPlaylistMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    Text {
+                        id: detailEditPlTxt
+                        anchors.centerIn: parent
+                        text: Strings.t("ASE.Web.Music.ContextualMenu.Edit")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailEditPlaylistMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.editPlaylistRequested()
+                    }
+                }
+
+                Rectangle {
                     visible: root.isProfile && root.isOwnProfile
                     width: 136
                     height: 36
@@ -1696,7 +1728,19 @@ ColumnLayout {
                     highlightedTrackId: root.highlightedTrackId
                     isPlaying: root.isPlaying
                     onPlayRequested: (td, idx) => root.playTrackListRequested(root.tracks, idx)
-                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onContextMenuRequested: (payload, gx, gy) => {
+                        if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.")) {
+                            const enriched = Object.assign({}, payload, {
+                                playlist_id: root.resourceId,
+                                can_edit: true,
+                                track_index: detailTrackSlot.index,
+                                track_count: root.tracks.length
+                            })
+                            root.contextMenuRequested(enriched, gx, gy)
+                        } else {
+                            root.contextMenuRequested(payload, gx, gy)
+                        }
+                    }
                     onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
                     onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
                     onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)

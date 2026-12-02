@@ -1458,5 +1458,37 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Réinitialiser"
+  },
+  "ASE.Web.Music.Library.PlaylistEdition.Header": {
+    "description": "Header title in the Edit Playlist modal.",
+    "value": "Modifier la playlist"
+  },
+  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
+    "description": "Confirm button label in the Edit Playlist modal.",
+    "value": "OK"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
+    "description": "Label for the playlist title field.",
+    "value": "Titre de la playlist"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
+    "description": "Label for the playlist description field.",
+    "value": "Description"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
+    "description": "Checkbox label to show the playlist on the user's profile and in search.",
+    "value": "Afficher sur mon profil et dans la recherche"
+  },
+  "ASE.Web.Music.ContextualMenu.Edit": {
+    "description": "Context menu and header button label to edit a playlist.",
+    "value": "Modifier"
+  },
+  "Amuseic.Playlist.MoveUp": {
+    "description": "Context menu action to move a track up in an editable playlist.",
+    "value": "Monter"
+  },
+  "Amuseic.Playlist.MoveDown": {
+    "description": "Context menu action to move a track down in an editable playlist.",
+    "value": "Descendre"
   }
 }

@@ -37,6 +37,10 @@ pub struct LockupItem {
     pub is_favorited: bool,
     #[serde(default)]
     pub is_folder: bool,
+    #[serde(default)]
+    pub can_edit: bool,
+    #[serde(default)]
+    pub is_public: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -158,6 +162,10 @@ pub struct PageData {
     pub in_library: bool,
     #[serde(default)]
     pub is_favorited: bool,
+    #[serde(default)]
+    pub can_edit: bool,
+    #[serde(default)]
+    pub is_public: bool,
     #[serde(default)]
     pub follow_state: String,
     #[serde(default)]

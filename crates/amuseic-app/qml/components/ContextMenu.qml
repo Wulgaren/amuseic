@@ -117,6 +117,9 @@ Item {
         list.push({ id: "sep1", separator: true })
 
         if (!isArtist && !isStation) {
+            if (kind === "library-playlists" && !!it.can_edit) {
+                list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/settings.svg" })
+            }
             if (inLib) {
                 list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
             } else {
@@ -124,6 +127,12 @@ Item {
             }
 
             if (isTrack && (it.playlist_id || "").startsWith("p.")) {
+                if (!!it.can_edit && typeof it.track_index === "number" && it.track_index > 0) {
+                    list.push({ id: "move_track_up", label: Strings.t("Amuseic.Playlist.MoveUp"), icon: "qrc:/icons/chevron.svg" })
+                }
+                if (!!it.can_edit && typeof it.track_index === "number" && typeof it.track_count === "number" && it.track_index + 1 < it.track_count) {
+                    list.push({ id: "move_track_down", label: Strings.t("Amuseic.Playlist.MoveDown"), icon: "qrc:/icons/chevron.svg" })
+                }
                 list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
             }
             if (typeof it.queue_index === "number" && it.queue_index >= 0) {

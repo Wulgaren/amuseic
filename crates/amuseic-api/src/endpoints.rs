@@ -2928,6 +2928,7 @@ fn lockup_from_value(v: &Value) -> LockupItem {
     let description = v
         .pointer("/attributes/editorialNotes/short")
         .or_else(|| v.pointer("/attributes/plainEditorialNotes/short"))
+        .or_else(|| v.pointer("/attributes/description/standard"))
         .or_else(|| v.pointer("/attributes/description/short"))
         .or_else(|| v.pointer("/attributes/editorialNotes/standard"))
         .and_then(Value::as_str)
@@ -3001,6 +3002,14 @@ fn lockup_from_value(v: &Value) -> LockupItem {
         in_library: kind.starts_with("library-"),
         is_favorited: false,
         is_folder,
+        can_edit: v
+            .pointer("/attributes/canEdit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_public: v
+            .pointer("/attributes/isPublic")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 
@@ -4693,6 +4702,14 @@ pub async fn fetch_library_playlist_detail_for_storefront(
             .map(|c| attr_str(c, "url"))
             .unwrap_or_else(|| attr_str(playlist, "url")),
         in_library: true,
+        can_edit: playlist
+            .pointer("/attributes/canEdit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_public: playlist
+            .pointer("/attributes/isPublic")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         tracks,
         ..Default::default()
     };

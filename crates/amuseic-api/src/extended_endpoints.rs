@@ -471,14 +471,68 @@ pub async fn update_library_playlist(
     if let Some(p) = is_public {
         attrs.insert("isPublic".into(), Value::Bool(p));
     }
-    let q = AmpQuery::new(lang).without_format_map();
-    client
+    // Match Apple Music web JS (UpdatePlaylistIntent): pass with=shared when making public.
+    let mut q = AmpQuery::new(lang).without_format_map();
+    if is_public == Some(true) {
+        q = q.param("with", "shared");
+    }
+    let res = client
         .patch_json(
             &format!("/v1/me/library/playlists/{playlist_id}"),
             &q,
             Some(json!({ "attributes": attrs })),
         )
-        .await
+        .await?;
+    client.invalidate_cache_containing("/v1/me/library/playlists").await;
+    client.invalidate_cache_containing("/v1/me/library/playlist-folders").await;
+    Ok(res)
+}
+
+pub async fn fetch_library_playlist_track_ids(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+) -> Result<Vec<(String, String)>, ApiError> {
+    // Match Apple Music web JS (requestAllPlaylistTrackIds / Hwe):
+    // paginate GET /v1/me/library/playlists/{id}/tracks?omit[resource]=autos
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .param("omit[resource]", "autos");
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut next_path: Option<String> = Some(format!("/v1/me/library/playlists/{playlist_id}/tracks"));
+    let mut first = true;
+    for _ in 0..50 {
+        let Some(path) = next_path.take() else {
+            break;
+        };
+        let body = if first {
+            first = false;
+            client.get_json_no_cache(&path, &q).await?
+        } else {
+            let empty_q = AmpQuery::new(lang).without_format_map();
+            client.get_json_no_cache(&path, &empty_q).await?
+        };
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let id = item.get("id").and_then(Value::as_str).unwrap_or("").trim();
+                let kind = item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("library-songs")
+                    .trim();
+                if !id.is_empty() {
+                    out.push((id.to_owned(), kind.to_owned()));
+                }
+            }
+        }
+        next_path = body
+            .get("next")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+    }
+    Ok(out)
 }
 
 pub async fn reorder_library_playlist_tracks(
@@ -492,13 +546,15 @@ pub async fn reorder_library_playlist_tracks(
         .map(|(id, kind)| json!({ "id": id, "type": kind }))
         .collect();
     let q = AmpQuery::new(lang).without_format_map();
-    client
+    let res = client
         .put_json(
             &format!("/v1/me/library/playlists/{playlist_id}/tracks"),
             &q,
             Some(json!({ "data": data })),
         )
-        .await
+        .await?;
+    client.invalidate_cache_containing("/v1/me/library/playlists").await;
+    Ok(res)
 }
 
 pub async fn remove_library_playlist_tracks(
@@ -517,6 +573,7 @@ pub async fn remove_library_playlist_tracks(
             &q,
         )
         .await?;
+    client.invalidate_cache_containing("/v1/me/library/playlists").await;
     Ok(())
 }
 

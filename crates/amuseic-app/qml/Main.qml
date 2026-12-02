@@ -47,6 +47,22 @@ ApplicationWindow {
     property var socialEditPlaylists: []
     property bool newPlaylistModalOpen: false
     property var newPlaylistItem: ({})
+    property bool editPlaylistModalOpen: false
+    property string editPlaylistId: ""
+    property string editPlaylistTitle: ""
+    property string editPlaylistDescription: ""
+    property bool editPlaylistIsPublic: false
+
+    function openEditPlaylistModal(it) {
+        if (!it || !it.id) return
+        root.editPlaylistId = String(it.id || "")
+        root.editPlaylistTitle = String(it.title || "")
+        root.editPlaylistDescription = String(it.description || "")
+        root.editPlaylistIsPublic = !!it.is_public
+        editPlNameInput.text = root.editPlaylistTitle
+        editPlDescInput.text = root.editPlaylistDescription
+        root.editPlaylistModalOpen = true
+    }
     property string artistBioTitle: ""
     property string artistBioNotes: ""
     property string artistBioArtwork: ""
@@ -1150,7 +1166,7 @@ ApplicationWindow {
             }
 
             function canSwipeBack() {
-                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.newPlaylistModalOpen) {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.newPlaylistModalOpen || root.editPlaylistModalOpen) {
                     return false
                 }
                 return root.activeSeeAllShelf !== null || (Router.canGoBack && _backEntries.length >= 2)
@@ -2008,6 +2024,8 @@ ApplicationWindow {
                         shareUrl: pageModel.share_url
                         inLibrary: pageModel.in_library
                         isFavorited: pageModel.is_favorited
+                        canEdit: pageModel.can_edit
+                        isPublic: pageModel.is_public
                         followState: pageModel.follow_state
                         isOwnProfile: pageModel.is_own_profile
                         isPrivateProfile: pageModel.is_private_profile
@@ -2079,6 +2097,18 @@ ApplicationWindow {
                         }
                         onRemoveFollowerRequested: (pid) => {
                             if (authBridge.is_authenticated) authBridge.remove_follower(pid)
+                        }
+                        onEditPlaylistRequested: () => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            root.openEditPlaylistModal({
+                                id: pageModel.resource_id,
+                                title: pageModel.title,
+                                description: pageModel.editorial_notes,
+                                is_public: pageModel.is_public
+                            })
                         }
                         onEditProfileRequested: () => {
                             if (!authBridge.is_authenticated) {
@@ -3584,6 +3614,248 @@ ApplicationWindow {
         }
     }
 
+    Item {
+        visible: root.editPlaylistModalOpen
+        anchors.fill: parent
+        z: Theme.zModal + 3
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: root.editPlaylistModalOpen = false
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#66000000"
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(400, parent.width - 48)
+            height: editPlCol.implicitHeight + 40
+            radius: 14
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.navigationBorderColor
+
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                id: editPlCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 20
+                spacing: 12
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("ASE.Web.Music.Library.PlaylistEdition.Header")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title2Size
+                    font.weight: Font.Bold
+                    color: Theme.systemPrimary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.TitleLabel")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.caption1Size
+                    font.weight: Font.DemiBold
+                    color: Theme.systemSecondary
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 36
+                    radius: 8
+                    color: Theme.systemQuinary
+                    border.width: 1
+                    border.color: editPlNameInput.activeFocus ? Theme.systemRed : Theme.navigationBorderColor
+
+                    TextInput {
+                        id: editPlNameInput
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+                        clip: true
+                        onAccepted: {
+                            const newTitle = text.trim()
+                            if (newTitle.length > 0 && root.editPlaylistId.length > 0) {
+                                const newDesc = editPlDescInput.text.trim()
+                                authBridge.update_playlist(root.editPlaylistId, newTitle, newDesc, root.editPlaylistIsPublic)
+                                if (pageModel.resource_id === root.editPlaylistId) {
+                                    pageModel.apply_playlist_header_update(newTitle, newDesc, root.editPlaylistIsPublic)
+                                }
+                                root.editPlaylistModalOpen = false
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: editPlNameInput.text.length === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.TitlePlaceholder")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemTertiary
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.caption1Size
+                    font.weight: Font.DemiBold
+                    color: Theme.systemSecondary
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 68
+                    radius: 8
+                    color: Theme.systemQuinary
+                    border.width: 1
+                    border.color: editPlDescInput.activeFocus ? Theme.systemRed : Theme.navigationBorderColor
+
+                    TextEdit {
+                        id: editPlDescInput
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        wrapMode: TextEdit.Wrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+                        clip: true
+                    }
+
+                    Text {
+                        visible: editPlDescInput.text.length === 0
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.margins: 10
+                        text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.DescriptionPlaceholder")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemTertiary
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Rectangle {
+                        width: 18
+                        height: 18
+                        radius: 5
+                        color: root.editPlaylistIsPublic ? Theme.systemRed : Theme.systemQuinary
+                        border.width: 1
+                        border.color: root.editPlaylistIsPublic ? Theme.systemRed : Theme.navigationBorderColor
+
+                        SvgIcon {
+                            visible: root.editPlaylistIsPublic
+                            anchors.centerIn: parent
+                            width: 11
+                            height: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            source: "qrc:/icons/checkmark.svg"
+                            iconColor: "#ffffff"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.editPlaylistIsPublic = !root.editPlaylistIsPublic
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.MakePublic")
+                        wrapMode: Text.WordWrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.editPlaylistIsPublic = !root.editPlaylistIsPublic
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    spacing: 10
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        width: 84
+                        height: 32
+                        radius: 8
+                        color: Theme.systemQuinary
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("ASE.Web.Music.Cancel")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemPrimary
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.editPlaylistModalOpen = false
+                        }
+                    }
+
+                    Rectangle {
+                        width: 84
+                        height: 32
+                        radius: 8
+                        color: editPlNameInput.text.trim().length > 0 ? Theme.systemRed : Theme.systemQuaternary
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("ASE.Web.Music.Library.PlaylistEdition.Submit")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            font.weight: Font.DemiBold
+                            color: "#ffffff"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: editPlNameInput.text.trim().length > 0
+                            onClicked: {
+                                const newTitle = editPlNameInput.text.trim()
+                                const newDesc = editPlDescInput.text.trim()
+                                if (newTitle.length > 0 && root.editPlaylistId.length > 0) {
+                                    authBridge.update_playlist(root.editPlaylistId, newTitle, newDesc, root.editPlaylistIsPublic)
+                                    if (pageModel.resource_id === root.editPlaylistId) {
+                                        pageModel.apply_playlist_header_update(newTitle, newDesc, root.editPlaylistIsPublic)
+                                    }
+                                    root.editPlaylistModalOpen = false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     function handleContextAction(actionId, item, extra) {
         const it = item || ({})
         const id = it.id || ""
@@ -3731,7 +4003,27 @@ ApplicationWindow {
             root.newPlaylistItem = it
             root.newPlaylistModalOpen = true
         }
+        else if (actionId === "edit_playlist" && id) {
+            root.openEditPlaylistModal(it)
+        }
+        else if ((actionId === "move_track_up" || actionId === "move_track_down") && it.playlist_id && typeof it.track_index === "number") {
+            const fromIdx = it.track_index
+            const toIdx = actionId === "move_track_up" ? fromIdx - 1 : fromIdx + 1
+            if (toIdx >= 0 && pageModel.resource_id === it.playlist_id) {
+                const list = safeJsonArray(pageModel.tracks_json).slice()
+                if (fromIdx >= 0 && fromIdx < list.length && toIdx < list.length) {
+                    const moved = list.splice(fromIdx, 1)[0]
+                    list.splice(toIdx, 0, moved)
+                    pageModel.apply_playlist_tracks_json(JSON.stringify(list))
+                }
+            }
+            authBridge.reorder_playlist_tracks(it.playlist_id, fromIdx, toIdx)
+        }
         else if (actionId === "remove_from_playlist" && id && it.playlist_id) {
+            if (pageModel.resource_id === it.playlist_id) {
+                const list = safeJsonArray(pageModel.tracks_json).filter(t => (t.id || "") !== id)
+                pageModel.apply_playlist_tracks_json(JSON.stringify(list))
+            }
             authBridge.remove_from_playlist(it.playlist_id, id)
         }
         else if (actionId === "remove_from_queue" && typeof it.queue_index === "number" && it.queue_index >= 0) {

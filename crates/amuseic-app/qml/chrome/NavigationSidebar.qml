@@ -427,8 +427,11 @@ Rectangle {
                             id: modelData.id || "",
                             kind: "library-playlists",
                             title: modelData.title || Strings.t("ASE.Web.Music.IXDisplayableKind.playlist.one"),
+                            description: modelData.description || "",
                             route_path: modelData.route_path || "",
-                            in_library: true
+                            in_library: true,
+                            can_edit: !!modelData.can_edit,
+                            is_public: !!modelData.is_public
                         }
                     }
                 }

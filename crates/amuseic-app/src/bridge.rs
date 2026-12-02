@@ -229,6 +229,23 @@ pub mod qobject {
         );
 
         #[qinvokable]
+        fn update_playlist(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            name: &QString,
+            description: &QString,
+            is_public: bool,
+        );
+
+        #[qinvokable]
+        fn reorder_playlist_tracks(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            from_index: i32,
+            to_index: i32,
+        );
+
+        #[qinvokable]
         fn follow_social_profile(self: Pin<&mut AuthBridge>, profile_id: &QString, follow: bool);
 
         #[qinvokable]
@@ -298,6 +315,8 @@ pub mod qobject {
         #[qproperty(QString, share_url)]
         #[qproperty(bool, in_library)]
         #[qproperty(bool, is_favorited)]
+        #[qproperty(bool, can_edit)]
+        #[qproperty(bool, is_public)]
         #[qproperty(QString, follow_state)]
         #[qproperty(bool, is_own_profile)]
         #[qproperty(bool, is_private_profile)]
@@ -338,6 +357,17 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_track_item_favorited(self: Pin<&mut PageModel>, track_id: &QString, favorited: bool);
+
+        #[qinvokable]
+        fn apply_playlist_header_update(
+            self: Pin<&mut PageModel>,
+            title: &QString,
+            description: &QString,
+            is_public: bool,
+        );
+
+        #[qinvokable]
+        fn apply_playlist_tracks_json(self: Pin<&mut PageModel>, tracks_json: &QString);
 
         #[qinvokable]
         fn resolve_track_route(
@@ -2167,6 +2197,103 @@ impl qobject::AuthBridge {
         });
     }
 
+    pub fn update_playlist(
+        self: Pin<&mut Self>,
+        playlist_id: &QString,
+        name: &QString,
+        description: &QString,
+        is_public: bool,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let pl_name = name.to_string().trim().to_owned();
+        if pid.is_empty() || pl_name.is_empty() {
+            return;
+        }
+        let pl_desc = description.to_string();
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::update_library_playlist(
+                &client,
+                &lang,
+                &pid,
+                Some(&pl_name),
+                Some(&pl_desc),
+                Some(is_public),
+            )
+            .await
+            {
+                Ok(_) => {
+                    if let Ok(pl_page) =
+                        endpoints::fetch_library_all_playlists(&client, &lang).await
+                    {
+                        let items: Vec<amuseic_core::models::LockupItem> =
+                            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
+                        let pl_json =
+                            serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
+                        let _ = qt_thread.queue(move |mut qobj| {
+                            qobj.as_mut().set_playlists_json(QString::from(&pl_json));
+                        });
+                    }
+                    queue_library_mutated(qt_thread, format!("Updated playlist “{pl_name}”"));
+                }
+                Err(e) => log_error("library", &format!("Update playlist failed: {e}")),
+            }
+        });
+    }
+
+    pub fn reorder_playlist_tracks(
+        self: Pin<&mut Self>,
+        playlist_id: &QString,
+        from_index: i32,
+        to_index: i32,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        if pid.is_empty() || from_index < 0 || to_index < 0 || from_index == to_index {
+            return;
+        }
+        let from_idx = from_index as usize;
+        let to_idx = to_index as usize;
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::fetch_library_playlist_track_ids(
+                &client, &lang, &pid,
+            )
+            .await
+            {
+                Ok(mut items) => {
+                    if from_idx >= items.len() || to_idx >= items.len() {
+                        return;
+                    }
+                    let moved = items.remove(from_idx);
+                    items.insert(to_idx, moved);
+                    let pairs: Vec<(&str, &str)> = items
+                        .iter()
+                        .map(|(id, kind)| (id.as_str(), kind.as_str()))
+                        .collect();
+                    match amuseic_api::extended_endpoints::reorder_library_playlist_tracks(
+                        &client, &lang, &pid, &pairs,
+                    )
+                    .await
+                    {
+                        Ok(_) => queue_library_mutated(
+                            qt_thread,
+                            "Reordered playlist tracks".into(),
+                        ),
+                        Err(e) => log_error("library", &format!("Reorder playlist failed: {e}")),
+                    }
+                }
+                Err(e) => log_error(
+                    "library",
+                    &format!("Fetch playlist track IDs for reorder failed: {e}"),
+                ),
+            }
+        });
+    }
+
     pub fn follow_social_profile(mut self: Pin<&mut Self>, profile_id: &QString, follow: bool) {
         let pid = profile_id.to_string();
         if pid.is_empty() {
@@ -2676,6 +2803,8 @@ pub struct PageModelRust {
     share_url: QString,
     in_library: bool,
     is_favorited: bool,
+    can_edit: bool,
+    is_public: bool,
     follow_state: QString,
     is_own_profile: bool,
     is_private_profile: bool,
@@ -2725,6 +2854,8 @@ impl Default for PageModelRust {
             share_url: QString::default(),
             in_library: false,
             is_favorited: false,
+            can_edit: false,
+            is_public: false,
             follow_state: QString::default(),
             is_own_profile: false,
             is_private_profile: false,
@@ -2776,6 +2907,8 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_share_url(QString::from(&data.share_url));
     qobj.as_mut().set_in_library(data.in_library);
     qobj.as_mut().set_is_favorited(data.is_favorited);
+    qobj.as_mut().set_can_edit(data.can_edit);
+    qobj.as_mut().set_is_public(data.is_public);
     qobj.as_mut()
         .set_follow_state(QString::from(&data.follow_state));
     qobj.as_mut().set_is_own_profile(data.is_own_profile);
@@ -3263,6 +3396,24 @@ impl qobject::PageModel {
         let s = state.to_string();
         self.as_mut().set_is_favorited(s == "following");
         self.as_mut().set_follow_state(QString::from(&s));
+    }
+
+    pub fn apply_playlist_header_update(
+        mut self: Pin<&mut Self>,
+        title: &QString,
+        description: &QString,
+        is_public: bool,
+    ) {
+        let t = title.to_string();
+        let d = description.to_string();
+        self.as_mut().set_title(QString::from(t.trim()));
+        self.as_mut().set_editorial_notes(QString::from(&d));
+        self.as_mut().set_is_public(is_public);
+    }
+
+    pub fn apply_playlist_tracks_json(mut self: Pin<&mut Self>, tracks_json: &QString) {
+        let raw = tracks_json.to_string();
+        self.as_mut().set_tracks_json(QString::from(&raw));
     }
 
     pub fn set_track_item_favorited(mut self: Pin<&mut Self>, track_id: &QString, favorited: bool) {
