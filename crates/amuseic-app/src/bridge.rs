@@ -348,6 +348,9 @@ pub mod qobject {
             fallback_term: &QString,
         );
 
+        #[qinvokable]
+        fn resolve_artist_route(self: Pin<&mut PageModel>, artist_name: &QString);
+
         #[qsignal]
         fn resolved_route(self: Pin<&mut PageModel>, route: QString);
     }
@@ -3375,6 +3378,28 @@ impl qobject::PageModel {
                     qobj.as_mut().resolved_route(QString::from(&route));
                 });
             }
+        });
+    }
+
+    pub fn resolve_artist_route(self: Pin<&mut Self>, artist_name: &QString) {
+        let name = artist_name.to_string().trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (sf, lang) = current_locale();
+            let route = if let Some(aid) =
+                endpoints::resolve_artist_id_by_name(&client, &sf, &lang, &name).await
+            {
+                format!("/artist/{aid}")
+            } else {
+                format!("/search?term={name}")
+            };
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().resolved_route(QString::from(&route));
+            });
         });
     }
 }

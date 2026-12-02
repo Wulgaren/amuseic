@@ -59,6 +59,12 @@ pub struct ShelfSection {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ArtistCredit {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TrackItem {
     pub id: String,
     pub track_number: u32,
@@ -76,6 +82,8 @@ pub struct TrackItem {
     pub catalog_id: String,
     #[serde(default)]
     pub artist_id: String,
+    #[serde(default)]
+    pub artists: Vec<ArtistCredit>,
     #[serde(default)]
     pub album_id: String,
     #[serde(default)]

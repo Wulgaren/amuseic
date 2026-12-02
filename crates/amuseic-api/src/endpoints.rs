@@ -1,7 +1,7 @@
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
-use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::models::{ArtistCredit, LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -1025,7 +1025,7 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     .related(shelf_el, "contents")
                     .into_iter()
                     .enumerate()
-                    .map(|(i, v)| track_from_value(v, (i + 1) as u32))
+                    .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
                     .collect();
                 if !tracks.is_empty() {
                     shelves.push(ShelfSection {
@@ -1629,6 +1629,46 @@ pub async fn fetch_track_relations(
     (artist_id, album_id)
 }
 
+pub async fn resolve_artist_id_by_name(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    artist_name: &str,
+) -> Option<String> {
+    let needle = artist_name.trim();
+    if needle.is_empty() {
+        return None;
+    }
+    let q = AmpQuery::new(lang)
+        .param("term", needle)
+        .param("types", "artists")
+        .param("limit", "5")
+        .param("fields[artists]", "name");
+    let body = client
+        .get_json(&format!("/v1/catalog/{sf}/search"), &q)
+        .await
+        .ok()?;
+    let artists = body.pointer("/results/artists/data")?.as_array()?;
+    let needle_lower = needle.to_ascii_lowercase();
+    for item in artists {
+        let name = item
+            .pointer("/attributes/name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if name.to_ascii_lowercase() == needle_lower {
+            if let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                return Some(id.to_owned());
+            }
+        }
+    }
+    artists
+        .first()
+        .and_then(|item| item.get("id").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
 pub async fn fetch_search_suggestions(
     client: &AmpClient,
     sf: &str,
@@ -1921,7 +1961,7 @@ fn parse_search_results_page(body: &Value, term: &str) -> PageData {
                 .iter()
                 .enumerate()
                 .map(|(idx, item)| {
-                    track_from_value(resolve_or_inline(&mapper, item), (idx + 1) as u32)
+                    track_with_catalog_fallback(&mapper, resolve_or_inline(&mapper, item), (idx + 1) as u32)
                 })
                 .collect();
             if !song_tracks.is_empty() {
@@ -2134,6 +2174,7 @@ pub async fn fetch_playlist(
 ) -> Result<PageData, ApiError> {
     let q = AmpQuery::new(lang)
         .param("include", "curator,tracks")
+        .param("include[songs]", "artists")
         .param("omit[resource]", "autos")
         .param("limit[collaborators]", "100")
         .param(
@@ -2247,6 +2288,7 @@ pub async fn fetch_artist(
 ) -> Result<PageData, ApiError> {
     let q = AmpQuery::new(lang)
         .param("include", "albums,songs,playlists,music-videos")
+        .param("include[songs]", "artists")
         .param(
             "views",
             &[
@@ -2349,7 +2391,7 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
         .into_iter()
         .take(12)
         .enumerate()
-        .map(|(i, v)| track_from_value(v, (i + 1) as u32))
+        .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
         .collect();
     if !songs.is_empty() {
         shelves.push(ShelfSection {
@@ -3031,6 +3073,7 @@ fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
         kind,
         catalog_id,
         artist_id,
+        artists: extract_artist_credits(v, None),
         album_id,
         share_url: attr_str(v, "url"),
         is_favorited: rating == 1,
@@ -3038,8 +3081,55 @@ fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
     }
 }
 
+fn extract_artist_credits(v: &Value, mapper: Option<&ResourceMapper>) -> Vec<ArtistCredit> {
+    let mut out = Vec::new();
+    let Some(arr) = v.pointer("/relationships/artists/data").and_then(Value::as_array) else {
+        return out;
+    };
+    for item in arr {
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if id.is_empty() {
+            continue;
+        }
+        let typ = item
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("artists");
+        let inline_name = item
+            .pointer("/attributes/name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        let name = if !inline_name.is_empty() {
+            inline_name
+        } else if let Some(m) = mapper {
+            m.resource(&id, typ)
+                .and_then(|res| res.pointer("/attributes/name").and_then(Value::as_str))
+                .unwrap_or("")
+                .trim()
+                .to_owned()
+        } else {
+            String::new()
+        };
+        if !out.iter().any(|existing: &ArtistCredit| existing.id == id) {
+            out.push(ArtistCredit { id, name });
+        }
+    }
+    out
+}
+
 fn track_with_catalog_fallback(mapper: &ResourceMapper, v: &Value, fallback_num: u32) -> TrackItem {
     let mut t = track_from_value(v, fallback_num);
+    let direct_artists = extract_artist_credits(v, Some(mapper));
+    if !direct_artists.is_empty() {
+        t.artists = direct_artists;
+    }
     if let Some(cat) = mapper.related(v, "catalog").into_iter().next() {
         if t.catalog_id.is_empty() {
             t.catalog_id = cat
@@ -3067,6 +3157,13 @@ fn track_with_catalog_fallback(mapper: &ResourceMapper, v: &Value, fallback_num:
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
+        }
+        let cat_artists = extract_artist_credits(cat, Some(mapper));
+        if cat_artists.len() > t.artists.len()
+            || (t.artists.iter().all(|a| a.name.is_empty())
+                && cat_artists.iter().any(|a| !a.name.is_empty()))
+        {
+            t.artists = cat_artists;
         }
         if t.album_id.is_empty() {
             t.album_id = cat
@@ -4730,7 +4827,7 @@ pub async fn fetch_library_search(
                 .iter()
                 .enumerate()
                 .map(|(idx, item)| {
-                    track_from_value(resolve_or_inline(&mapper, item), (idx + 1) as u32)
+                    track_with_catalog_fallback(&mapper, resolve_or_inline(&mapper, item), (idx + 1) as u32)
                 })
                 .collect();
             if !song_tracks.is_empty() {
@@ -5580,7 +5677,7 @@ pub async fn fetch_artist_see_all_page(
                             .and_then(|arr| arr.iter().find(|v| v.get("id").and_then(Value::as_str) == Some(d.id.as_str())))
                     });
                 if let Some(v) = res {
-                    let tr = track_from_value(v, (tracks.len() + 1) as u32);
+                    let tr = track_with_catalog_fallback(&mapper, v, (tracks.len() + 1) as u32);
                     if !tr.id.is_empty() && seen.insert(tr.id.clone()) {
                         tracks.push(tr);
                     }

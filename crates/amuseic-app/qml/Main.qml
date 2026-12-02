@@ -77,7 +77,7 @@ ApplicationWindow {
         } else if (playerBridge && playerBridge.track_id && playerBridge.track_id.length > 0 && artistName === playerBridge.track_artist) {
             pageModel.resolve_track_route(playerBridge.track_id, playerBridge.track_kind || "songs", "artist", artistName || "")
         } else if (artistName && artistName.length > 0) {
-            Router.navigate("/search?term=" + encodeURIComponent(artistName), pageFlickable.contentY)
+            pageModel.resolve_artist_route(artistName)
         }
     }
     property string highlightedTrackId: ""

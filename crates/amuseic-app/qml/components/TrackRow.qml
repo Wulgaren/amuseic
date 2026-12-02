@@ -28,7 +28,56 @@ Rectangle {
     readonly property bool isDownloaded: Theme.isTrackDownloaded(trackIdVal, trackCatalogIdVal)
     readonly property bool isDownloading: Theme.isTrackDownloading(trackIdVal, trackCatalogIdVal)
 
-    readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || subArtistMouse.containsMouse || colArtistMouse.containsMouse || colAlbumMouse.containsMouse
+    property int artistHoverCount: 0
+    readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || artistHoverCount > 0 || colAlbumMouse.containsMouse
+
+    readonly property var artistSegments: {
+        const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name) : ""
+        if (!raw) return []
+        const credits = (root.trackData && Array.isArray(root.trackData.artists)) ? root.trackData.artists : []
+        const fallbackId = (root.trackData && root.trackData.artist_id) ? String(root.trackData.artist_id) : ""
+        // Split while keeping separators (", ", " & ", " feat. ", " ft. ", " × ")
+        const re = /(,\s+|\s+&\s+|\s+feat\.\s+|\s+ft\.\s+|\s+×\s+)/gi
+        const parts = raw.split(re)
+        const nameTokens = []
+        for (let i = 0; i < parts.length; i += 2) {
+            const trimmed = (parts[i] || "").trim()
+            if (trimmed.length > 0) nameTokens.push(trimmed)
+        }
+        if (nameTokens.length <= 1) {
+            const singleId = (credits.length > 0 && credits[0] && credits[0].id) ? String(credits[0].id) : fallbackId
+            return [{ text: raw, isArtist: true, artistId: singleId, artistName: raw }]
+        }
+        const out = []
+        let artistIdx = 0
+        for (let i = 0; i < parts.length; i++) {
+            const part = parts[i]
+            if (!part) continue
+            if (i % 2 === 1) {
+                out.push({ text: part, isArtist: false, artistId: "", artistName: "" })
+                continue
+            }
+            const name = part.trim()
+            if (!name) continue
+            let matchedId = ""
+            const lower = name.toLowerCase()
+            for (let c = 0; c < credits.length; c++) {
+                const cr = credits[c]
+                if (cr && cr.name && String(cr.name).trim().toLowerCase() === lower && cr.id) {
+                    matchedId = String(cr.id)
+                    break
+                }
+            }
+            if (!matchedId && credits.length === nameTokens.length && credits[artistIdx] && credits[artistIdx].id) {
+                matchedId = String(credits[artistIdx].id)
+            } else if (!matchedId && artistIdx === 0 && credits.length === 1 && (!credits[0].name || String(credits[0].name).trim().toLowerCase() === lower)) {
+                matchedId = String(credits[0].id || "")
+            }
+            out.push({ text: name, isArtist: true, artistId: matchedId, artistName: name })
+            artistIdx += 1
+        }
+        return out
+    }
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark
     readonly property color fgPrimary: hasAmbientBg ? (isDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
     readonly property color fgSecondary: hasAmbientBg ? (isDarkAmbient ? "#a3ffffff" : "#8f000000") : Theme.systemSecondary
@@ -235,48 +284,90 @@ Rectangle {
                 }
             }
 
-            Text {
+            Item {
+                visible: !root.isPlaylist && root.artistSegments.length > 0
                 Layout.fillWidth: true
-                visible: !root.isPlaylist && (root.trackData.artist_name || "").length > 0
-                text: root.trackData.artist_name || ""
-                elide: Text.ElideRight
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.calloutSize
-                font.underline: subArtistMouse.containsMouse
-                color: subArtistMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: Math.max(16, subArtistRow.implicitHeight)
+                clip: true
 
-                MouseArea {
-                    id: subArtistMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.artistClicked(root.trackData.artist_id || "", root.trackData.artist_name || "")
+                Row {
+                    id: subArtistRow
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 0
+
+                    Repeater {
+                        model: root.artistSegments
+                        delegate: Text {
+                            required property var modelData
+                            required property int index
+                            readonly property bool isLast: index === root.artistSegments.length - 1
+                            text: modelData.text
+                            elide: Text.ElideRight
+                            width: isLast ? Math.min(implicitWidth, Math.max(0, subArtistRow.parent.width - x)) : implicitWidth
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            font.underline: modelData.isArtist && segSubMouse.containsMouse
+                            color: (modelData.isArtist && segSubMouse.containsMouse) ? root.fgPrimary : root.fgSecondary
+
+                            MouseArea {
+                                id: segSubMouse
+                                anchors.fill: parent
+                                enabled: modelData.isArtist
+                                hoverEnabled: enabled
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onContainsMouseChanged: root.artistHoverCount += containsMouse ? 1 : -1
+                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Fixed-proportion Artist column (playlist / songlist)
-        Text {
+        // Fixed-proportion Artist column (playlist / songlist), links wrap content
+        Item {
             visible: root.isPlaylist
             Layout.fillWidth: false
             Layout.preferredWidth: root.artistColW
             Layout.minimumWidth: 0
             Layout.maximumWidth: root.artistColW
+            Layout.preferredHeight: Math.max(18, colArtistRow.implicitHeight)
             Layout.alignment: Qt.AlignVCenter
-            text: root.trackData.artist_name || ""
-            elide: Text.ElideRight
-            font.family: Typography.fontFamily
-            font.pixelSize: Typography.calloutSize
-            font.underline: colArtistMouse.containsMouse
-            color: colArtistMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+            clip: true
 
-            MouseArea {
-                id: colArtistMouse
-                anchors.fill: parent
-                enabled: (root.trackData.artist_name || "").length > 0
-                hoverEnabled: enabled
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.artistClicked(root.trackData.artist_id || "", root.trackData.artist_name || "")
+            Row {
+                id: colArtistRow
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
+
+                Repeater {
+                    model: root.artistSegments
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        readonly property bool isLast: index === root.artistSegments.length - 1
+                        text: modelData.text
+                        elide: Text.ElideRight
+                        width: isLast ? Math.min(implicitWidth, Math.max(0, colArtistRow.parent.width - x)) : implicitWidth
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.underline: modelData.isArtist && segColMouse.containsMouse
+                        color: (modelData.isArtist && segColMouse.containsMouse) ? root.fgPrimary : root.fgSecondary
+
+                        MouseArea {
+                            id: segColMouse
+                            anchors.fill: parent
+                            enabled: modelData.isArtist
+                            hoverEnabled: enabled
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onContainsMouseChanged: root.artistHoverCount += containsMouse ? 1 : -1
+                            onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                        }
+                    }
+                }
             }
         }
 
