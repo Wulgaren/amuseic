@@ -183,6 +183,19 @@ ColumnLayout {
         }
     }
 
+    readonly property bool hasMultipleDiscs: {
+        if (root.isPlaylist || !root.tracks || root.tracks.length < 2) return false
+        let firstDisc = 0
+        let multi = false
+        for (let i = 0; i < root.tracks.length; i++) {
+            const dn = Number(root.tracks[i].disc_number || 0)
+            if (dn <= 0) return false
+            if (firstDisc === 0) firstDisc = dn
+            else if (dn !== firstDisc) multi = true
+        }
+        return multi
+    }
+
     readonly property var suggestedSongsShelf: {
         for (let i = 0; i < shelves.length; i++) {
             if ((shelves[i].kind || "") === "suggested_songs") return shelves[i]
@@ -1773,8 +1786,12 @@ ColumnLayout {
                 id: detailTrackSlot
                 required property var modelData
                 required property int index
+                readonly property bool showDiscHeader: root.hasMultipleDiscs && (
+                    index === 0 || Number(modelData.disc_number || 0) !== Number(root.sortedTracks[index - 1].disc_number || 0)
+                )
+                readonly property int discHeaderH: showDiscHeader ? (index === 0 ? 30 : 44) : 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(44, detailTrackItem.implicitHeight)
+                Layout.preferredHeight: discHeaderH + Math.max(44, detailTrackItem.implicitHeight)
                 readonly property bool inRenderWindow: {
                     if (root.viewportHeight <= 0 || height <= 0) return true
                     const baseY = parent ? parent.y : 0
@@ -1784,10 +1801,32 @@ ColumnLayout {
                     return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
                 }
 
+                Item {
+                    visible: detailTrackSlot.showDiscHeader && detailTrackSlot.inRenderWindow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: detailTrackSlot.discHeaderH
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 8
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 6
+                        text: Strings.t("FUSE.Disc", { discNumber: Number(detailTrackSlot.modelData.disc_number || 1) })
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: root.fgSecondary
+                    }
+                }
+
                 TrackRow {
                     id: detailTrackItem
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: detailTrackSlot.discHeaderH
                     visible: detailTrackSlot.inRenderWindow
                     trackData: detailTrackSlot.modelData
                     rowIndex: detailTrackSlot.index

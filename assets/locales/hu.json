@@ -1550,5 +1550,9 @@
   "Amuseic.Playlist.FolderNamePlaceholder": {
     "description": "Placeholder for the playlist folder name input.",
     "value": "Mappa neve"
+  },
+  "FUSE.Disc": {
+    "description": "Section header label separating discs on multi-disc albums.",
+    "value": "{discNumber}. lemez"
   }
 }
