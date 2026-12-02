@@ -3159,9 +3159,10 @@ fn track_with_catalog_fallback(mapper: &ResourceMapper, v: &Value, fallback_num:
                 .to_owned();
         }
         let cat_artists = extract_artist_credits(cat, Some(mapper));
-        if cat_artists.len() > t.artists.len()
-            || (t.artists.iter().all(|a| a.name.is_empty())
-                && cat_artists.iter().any(|a| !a.name.is_empty()))
+        if !cat_artists.is_empty()
+            && (cat_artists.iter().any(|a| !a.name.is_empty())
+                || cat_artists.len() > t.artists.len()
+                || t.artists.is_empty())
         {
             t.artists = cat_artists;
         }
@@ -4764,7 +4765,7 @@ pub async fn fetch_library_music_videos(
             let mut item = lockup_from_value(v);
             item.aspect_ratio = "wide".into();
             items.push(item);
-            tracks.push(track_from_value(v, (idx + 1) as u32));
+            tracks.push(track_with_catalog_fallback(&mapper, v, (idx + 1) as u32));
         }
     }
     let shelves = if items.is_empty() {
@@ -4811,7 +4812,8 @@ pub async fn fetch_library_search(
         )
         .param("include[library-artists]", "catalog")
         .param("fields[library-artists]", "url,name,artwork")
-        .param("include[library-songs]", "catalog");
+        .param("include[library-songs]", "catalog,artists")
+        .param("include[songs]", "artists");
 
     let body = client.get_json("/v1/me/library/search", &q).await?;
     let mapper = ResourceMapper::from_response(&body);

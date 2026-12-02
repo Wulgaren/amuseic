@@ -32,51 +32,83 @@ Rectangle {
     readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || artistHoverCount > 0 || colAlbumMouse.containsMouse
 
     readonly property var artistSegments: {
-        const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name) : ""
-        if (!raw) return []
+        const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name).trim() : ""
         const credits = (root.trackData && Array.isArray(root.trackData.artists)) ? root.trackData.artists : []
         const fallbackId = (root.trackData && root.trackData.artist_id) ? String(root.trackData.artist_id) : ""
-        // Split while keeping separators (", ", " & ", " feat. ", " ft. ", " × ")
-        const re = /(,\s+|\s+&\s+|\s+feat\.\s+|\s+ft\.\s+|\s+×\s+)/gi
-        const parts = raw.split(re)
-        const nameTokens = []
-        for (let i = 0; i < parts.length; i += 2) {
-            const trimmed = (parts[i] || "").trim()
-            if (trimmed.length > 0) nameTokens.push(trimmed)
-        }
-        if (nameTokens.length <= 1) {
-            const singleId = (credits.length > 0 && credits[0] && credits[0].id) ? String(credits[0].id) : fallbackId
-            return [{ text: raw, isArtist: true, artistId: singleId, artistName: raw }]
-        }
-        const out = []
-        let artistIdx = 0
-        for (let i = 0; i < parts.length; i++) {
-            const part = parts[i]
-            if (!part) continue
-            if (i % 2 === 1) {
-                out.push({ text: part, isArtist: false, artistId: "", artistName: "" })
-                continue
+
+        const namedCredits = []
+        for (let i = 0; i < credits.length; i++) {
+            const cr = credits[i]
+            if (!cr) continue
+            const nm = cr.name ? String(cr.name).trim() : ""
+            const id = cr.id ? String(cr.id).trim() : ""
+            if (nm.length > 0) {
+                namedCredits.push({ id: id, name: nm })
             }
-            const name = part.trim()
-            if (!name) continue
-            let matchedId = ""
-            const lower = name.toLowerCase()
-            for (let c = 0; c < credits.length; c++) {
-                const cr = credits[c]
-                if (cr && cr.name && String(cr.name).trim().toLowerCase() === lower && cr.id) {
-                    matchedId = String(cr.id)
-                    break
+        }
+
+        if (namedCredits.length === 1) {
+            const c0 = namedCredits[0]
+            return [{ text: c0.name, isArtist: true, artistId: c0.id || fallbackId, artistName: c0.name }]
+        }
+
+        if (namedCredits.length > 1) {
+            // Preserve the exact delimiters from raw artist_name (e.g. " & ", ", ", " feat. ")
+            // when every structured artist credit appears in order inside raw; otherwise join with ", ".
+            if (raw.length > 0) {
+                const rawLower = raw.toLowerCase()
+                let cursor = 0
+                const matched = []
+                let allMatched = true
+                for (let i = 0; i < namedCredits.length; i++) {
+                    const cr = namedCredits[i]
+                    const idx = rawLower.indexOf(cr.name.toLowerCase(), cursor)
+                    if (idx < 0) {
+                        allMatched = false
+                        break
+                    }
+                    matched.push({ start: idx, end: idx + cr.name.length, cr: cr })
+                    cursor = idx + cr.name.length
+                }
+                if (allMatched) {
+                    const out = []
+                    if (matched[0].start > 0) {
+                        out.push({ text: raw.slice(0, matched[0].start), isArtist: false, artistId: "", artistName: "" })
+                    }
+                    for (let i = 0; i < matched.length; i++) {
+                        const m = matched[i]
+                        out.push({
+                            text: raw.slice(m.start, m.end),
+                            isArtist: true,
+                            artistId: m.cr.id,
+                            artistName: m.cr.name
+                        })
+                        if (i + 1 < matched.length) {
+                            const sep = raw.slice(m.end, matched[i + 1].start)
+                            out.push({ text: sep.length > 0 ? sep : ", ", isArtist: false, artistId: "", artistName: "" })
+                        }
+                    }
+                    const tail = raw.slice(matched[matched.length - 1].end)
+                    if (tail.length > 0) {
+                        out.push({ text: tail, isArtist: false, artistId: "", artistName: "" })
+                    }
+                    return out
                 }
             }
-            if (!matchedId && credits.length === nameTokens.length && credits[artistIdx] && credits[artistIdx].id) {
-                matchedId = String(credits[artistIdx].id)
-            } else if (!matchedId && artistIdx === 0 && credits.length === 1 && (!credits[0].name || String(credits[0].name).trim().toLowerCase() === lower)) {
-                matchedId = String(credits[0].id || "")
+            const out = []
+            for (let i = 0; i < namedCredits.length; i++) {
+                const cr = namedCredits[i]
+                out.push({ text: cr.name, isArtist: true, artistId: cr.id, artistName: cr.name })
+                if (i + 1 < namedCredits.length) {
+                    out.push({ text: ", ", isArtist: false, artistId: "", artistName: "" })
+                }
             }
-            out.push({ text: name, isArtist: true, artistId: matchedId, artistName: name })
-            artistIdx += 1
+            return out
         }
-        return out
+
+        if (!raw) return []
+        const singleId = (credits.length === 1 && credits[0] && credits[0].id) ? String(credits[0].id) : fallbackId
+        return [{ text: raw, isArtist: true, artistId: singleId, artistName: raw }]
     }
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark
     readonly property color fgPrimary: hasAmbientBg ? (isDarkAmbient ? "#ebffffff" : "#e0000000") : Theme.systemPrimary
