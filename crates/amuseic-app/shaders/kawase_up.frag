@@ -9,21 +9,24 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float uSaturation;
     float uFlipY;
     float uFlipUvY;
-    vec2 _pad;
+    float uRadius;
+    float _pad0;
+    vec2 uItemSize;
+    vec2 _pad1;
 };
 
 layout(binding = 1) uniform sampler2D uTexture;
 
 void main() {
     vec2 hp = uHalfPixel * uOffset;
-    vec4 sum = texture(uTexture, clamp(vUv + vec2(-hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + vec2(-hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
-    sum += texture(uTexture, clamp(vUv + vec2(0.0, hp.y * 2.0), vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + vec2(hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
-    sum += texture(uTexture, clamp(vUv + vec2(hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + vec2(hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
-    sum += texture(uTexture, clamp(vUv + vec2(0.0, -hp.y * 2.0), vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + vec2(-hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+    vec4 sum = texture(uTexture, vUv + vec2(-hp.x * 2.0, 0.0));
+    sum += texture(uTexture, vUv + vec2(-hp.x, hp.y)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(0.0, hp.y * 2.0));
+    sum += texture(uTexture, vUv + vec2(hp.x, hp.y)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(hp.x * 2.0, 0.0));
+    sum += texture(uTexture, vUv + vec2(hp.x, -hp.y)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(0.0, -hp.y * 2.0));
+    sum += texture(uTexture, vUv + vec2(-hp.x, -hp.y)) * 2.0;
     vec4 col = sum / 12.0;
 
     if (abs(uSaturation - 1.0) > 0.001 && col.a > 1e-4) {
@@ -33,5 +36,14 @@ void main() {
         col.rgb = rgb * col.a;
     }
 
-    outColor = vec4(col.rgb, 1.0);
+    float alpha = 1.0;
+    if (uRadius > 0.0) {
+        vec2 halfSize = max(uItemSize * 0.5, vec2(0.5));
+        float r = clamp(uRadius, 0.0, min(halfSize.x, halfSize.y));
+        vec2 p = abs(vUv * uItemSize - halfSize) - (halfSize - vec2(r));
+        float dist = length(max(p, vec2(0.0))) + min(max(p.x, p.y), 0.0) - r;
+        alpha = 1.0 - smoothstep(-0.75, 0.75, dist);
+    }
+
+    outColor = vec4(col.rgb * alpha, alpha);
 }

@@ -5,6 +5,8 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QQuickRhiItem>
+#include <atomic>
+#include <memory>
 #include <QSize>
 #include <QString>
 #include <QTimer>
@@ -201,6 +203,7 @@ class DualKawaseRhiBackdrop : public QQuickRhiItem {
     Q_PROPERTY(double blurStrength READ blurStrength WRITE setBlurStrength NOTIFY paramsChanged)
     Q_PROPERTY(double saturation READ saturation WRITE setSaturation NOTIFY paramsChanged)
     Q_PROPERTY(int iterations READ iterations WRITE setIterations NOTIFY paramsChanged)
+    Q_PROPERTY(double cornerRadius READ cornerRadius WRITE setCornerRadius NOTIFY paramsChanged)
 
 public:
     explicit DualKawaseRhiBackdrop(QQuickItem *parent = nullptr);
@@ -220,6 +223,9 @@ public:
     int iterations() const { return m_iterations; }
     void setIterations(int v);
 
+    double cornerRadius() const { return m_cornerRadius; }
+    void setCornerRadius(double v);
+
 signals:
     void textureSourceChanged();
     void paramsChanged();
@@ -230,9 +236,11 @@ protected:
 private:
     QPointer<QQuickItem> m_textureSource;
     QMetaObject::Connection m_syncConn;
+    std::shared_ptr<std::atomic<bool>> m_armed = std::make_shared<std::atomic<bool>>(true);
     double m_blurStrength = 0.90;
     double m_saturation = 1.85;
     int m_iterations = 4;
+    double m_cornerRadius = 0.0;
 };
 
 extern "C" void youly_register_rhi_qml_types();

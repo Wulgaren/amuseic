@@ -1,6 +1,5 @@
 #version 440
 
-
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
@@ -21,20 +20,39 @@ void main() {
 
     float stepPx = max(0.35, (uSigma * 3.0) / 6.0);
     vec2 stepUv = stepPx / max(uTexSize, vec2(1.0));
-    float invTwoSigmaSq = 1.0 / (2.0 * uSigma * uSigma);
+    float s2 = (stepPx * stepPx) / (2.0 * uSigma * uSigma);
+
+    float w1 = exp(-1.0 * s2);
+    float w2 = exp(-4.0 * s2);
+    float w12 = w1 + w2;
+    float o12 = 1.0 + w2 / max(w12, 1e-6);
+
+    float w3 = exp(-9.0 * s2);
+    float w4 = exp(-16.0 * s2);
+    float w34 = w3 + w4;
+    float o34 = 3.0 + w4 / max(w34, 1e-6);
+
+    float w5 = exp(-25.0 * s2);
+    float w6 = exp(-36.0 * s2);
+    float w56 = w5 + w6;
+    float o56 = 5.0 + w6 / max(w56, 1e-6);
+
+    float offs[7] = float[7](-o56, -o34, -o12, 0.0, o12, o34, o56);
+    float wts[7]  = float[7]( w56,  w34,  w12, 1.0, w12, w34, w56);
 
     vec4 sum = vec4(0.0);
     float wSum = 0.0;
 
-    for (int dy = -6; dy <= 6; ++dy) {
-        for (int dx = -6; dx <= 6; ++dx) {
-            float d2 = float(dx * dx + dy * dy) * (stepPx * stepPx);
-            float w = exp(-d2 * invTwoSigmaSq);
-            vec2 uv = qt_TexCoord0 + vec2(float(dx), float(dy)) * stepUv;
-            if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
-                sum += texture(source, uv) * w;
-                wSum += w;
-            }
+    for (int iy = 0; iy < 7; ++iy) {
+        float uy = qt_TexCoord0.y + offs[iy] * stepUv.y;
+        if (uy < 0.0 || uy > 1.0) continue;
+        float wy = wts[iy];
+        for (int ix = 0; ix < 7; ++ix) {
+            float ux = qt_TexCoord0.x + offs[ix] * stepUv.x;
+            if (ux < 0.0 || ux > 1.0) continue;
+            float w = wy * wts[ix];
+            sum += texture(source, vec2(ux, uy)) * w;
+            wSum += w;
         }
     }
 

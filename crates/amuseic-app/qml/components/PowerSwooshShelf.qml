@@ -145,24 +145,6 @@ ColumnLayout {
                 width: cardW
                 height: cardH + 8
 
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: 6
-                    anchors.rightMargin: 6
-                    y: 4
-                    height: cardRoot.cardH
-                    radius: 10
-                    color: "transparent"
-                    layer.enabled: !Theme.increasedContrast
-                    layer.effect: MultiEffect {
-                        shadowEnabled: true
-                        shadowColor: "#38000000"
-                        shadowBlur: 0.75
-                        shadowVerticalOffset: 6
-                    }
-                }
-
                 Item {
                     id: posterCard
                     anchors.top: parent.top
@@ -174,14 +156,14 @@ ColumnLayout {
                         anchors.fill: parent
                         radius: 10
                         visible: false
-                        layer.enabled: true
+                        layer.enabled: cardRoot.visible
                     }
 
                     Item {
                         id: tallContent
                         anchors.fill: parent
                         visible: cardRoot.isTall
-                        layer.enabled: cardRoot.isTall
+                        layer.enabled: cardRoot.visible && cardRoot.isTall
                         layer.effect: MultiEffect {
                             maskEnabled: true
                             maskSource: cardMask
@@ -287,7 +269,7 @@ ColumnLayout {
                         id: chinContent
                         anchors.fill: parent
                         visible: !cardRoot.isTall
-                        layer.enabled: !cardRoot.isTall
+                        layer.enabled: cardRoot.visible && !cardRoot.isTall
                         layer.effect: MultiEffect {
                             maskEnabled: true
                             maskSource: cardMask
@@ -328,10 +310,10 @@ ColumnLayout {
                                 anchors.fill: parent
                                 sourceItem: chinSquareArt
                                 smooth: true
-                                mipmap: true
+                                mipmap: false
                                 live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast
                                 visible: false
-                                textureSize: Qt.size(Math.max(1, Math.round(width / 4)), Math.max(1, Math.round(height / 4)))
+                                textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
                                 sourceRect: Qt.rect(
                                     0,
                                     Math.max(0, cardRoot.cardW - cardRoot.chinH),
@@ -350,14 +332,14 @@ ColumnLayout {
 
                                 MultiEffect {
                                     id: chinBlurPass
-                                    width: Math.max(1, Math.round(parent.width / 4))
-                                    height: Math.max(1, Math.round(parent.height / 4))
+                                    width: Math.max(1, Math.round(parent.width / 2))
+                                    height: Math.max(1, Math.round(parent.height / 2))
                                     smooth: true
                                     source: chinReflectionSource
                                     autoPaddingEnabled: false
                                     blurEnabled: true
                                     blur: 1.0
-                                    blurMax: 24
+                                    blurMax: 32
                                     saturation: 1.4
                                     transform: Scale {
                                         xScale: chinBlurPass.width > 0 ? chinBar.width / chinBlurPass.width : 1

@@ -9,17 +9,20 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float uSaturation;
     float uFlipY;
     float uFlipUvY;
-    vec2 _pad;
+    float uRadius;
+    float _pad0;
+    vec2 uItemSize;
+    vec2 _pad1;
 };
 
 layout(binding = 1) uniform sampler2D uTexture;
 
 void main() {
     vec2 hp = uHalfPixel * uOffset;
-    vec4 sum = texture(uTexture, clamp(vUv, vec2(0.0), vec2(1.0))) * 4.0;
-    sum += texture(uTexture, clamp(vUv - hp, vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + hp, vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv + vec2(hp.x, -hp.y), vec2(0.0), vec2(1.0)));
-    sum += texture(uTexture, clamp(vUv - vec2(hp.x, -hp.y), vec2(0.0), vec2(1.0)));
+    vec4 sum = texture(uTexture, vUv) * 4.0;
+    sum += texture(uTexture, vUv - hp);
+    sum += texture(uTexture, vUv + hp);
+    sum += texture(uTexture, vUv + vec2(hp.x, -hp.y));
+    sum += texture(uTexture, vUv - vec2(hp.x, -hp.y));
     outColor = sum * 0.125;
 }

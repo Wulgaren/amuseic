@@ -305,14 +305,14 @@ ColumnLayout {
 
             MultiEffect {
                 id: detailAmbientBlurPass
-                width: Math.max(1, Math.round(detailAmbientBlurWrap.width / 4))
-                height: Math.max(1, Math.round(detailAmbientBlurWrap.height / 4))
+                width: Math.max(1, Math.round(detailAmbientBlurWrap.width / 2))
+                height: Math.max(1, Math.round(detailAmbientBlurWrap.height / 2))
                 smooth: true
                 source: noArtAmbientSource
                 autoPaddingEnabled: false
                 blurEnabled: true
                 blur: 1.0
-                blurMax: 28
+                blurMax: 40
                 saturation: 1.15
                 transform: Scale {
                     xScale: detailAmbientBlurPass.width > 0 ? detailAmbientBlurWrap.width / detailAmbientBlurPass.width : 1
@@ -396,15 +396,6 @@ ColumnLayout {
                     SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                 }
 
-                Rectangle {
-                    id: heroConcertMask
-                    anchors.fill: parent
-                    radius: 8
-                    color: "#ffffff"
-                    visible: false
-                    layer.enabled: true
-                }
-
                 Item {
                     anchors.fill: parent
                     readonly property Item capSrc: root.externalHeroBackdrop ? root.heroBackdropSource : artistHeroArt
@@ -415,13 +406,6 @@ ColumnLayout {
                         }
                         const pt = heroConcertPill.mapToItem(capSrc, 0, 0)
                         return Qt.rect(pt.x, pt.y, heroConcertPill.width, heroConcertPill.height)
-                    }
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: heroConcertMask
-                        maskThresholdMin: 0.5
-                        maskSpreadAtMin: 1.0
                     }
 
                     GlassBackdrop {
@@ -434,6 +418,7 @@ ColumnLayout {
                         iterations: 2
                         downscale: 1.5
                         saturation: 1.35
+                        cornerRadius: 8
                     }
 
                     Rectangle {

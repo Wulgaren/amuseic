@@ -276,7 +276,7 @@ ColumnLayout {
                 color: Theme.isDark ? "#f2262629" : "#f7ffffff"
                 border.width: 1
                 border.color: Theme.isDark ? "#2affffff" : "#18000000"
-                layer.enabled: true
+                layer.enabled: visible
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: Theme.isDark ? "#70000000" : "#26000000"

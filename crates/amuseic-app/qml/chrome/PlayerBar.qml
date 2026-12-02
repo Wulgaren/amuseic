@@ -37,34 +37,6 @@ Item {
         readonly property int barRadius: Theme.radiusLg + 2
         readonly property bool wideLayout: width >= 560
 
-        readonly property real barDpr: (Window.window && Window.window.devicePixelRatio > 0)
-            ? Window.window.devicePixelRatio
-            : Screen.devicePixelRatio
-
-        Rectangle {
-            id: barMask
-            anchors.fill: parent
-            radius: bar.barRadius
-            visible: false
-            layer.enabled: true
-            layer.smooth: true
-            layer.textureSize: Qt.size(Math.max(1, Math.round(width * bar.barDpr)), Math.max(1, Math.round(height * bar.barDpr)))
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.topMargin: 3
-            radius: bar.barRadius
-            color: "transparent"
-            layer.enabled: !Theme.increasedContrast
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowColor: root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor
-                shadowBlur: 0.75
-                shadowVerticalOffset: 6
-            }
-        }
-
         GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null
@@ -72,12 +44,8 @@ Item {
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
             blurStrength: 0.85
             saturation: 1.35
-            downscale: 3.0
-            layer.enabled: visible
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: barMask
-            }
+            downscale: 2.0
+            cornerRadius: bar.barRadius
             sourceRect: {
                 if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
                 const bw = root.backdropSource.width

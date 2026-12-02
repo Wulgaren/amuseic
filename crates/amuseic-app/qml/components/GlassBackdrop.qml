@@ -13,10 +13,12 @@ Item {
     property real saturation: Theme.glassSaturation
     property real downscale: 2.0
     property int iterations: 4
+    property real cornerRadius: 0.0
 
     readonly property bool activeCapture: root.visible && root.live && root.sourceItem !== null && root.width > 0 && root.height > 0
-    readonly property int captureWidth: Math.max(8, Math.round(root.width / Math.max(1.0, Math.min(2.0, root.downscale))) & ~1)
-    readonly property int captureHeight: Math.max(8, Math.round(root.height / Math.max(1.0, Math.min(2.0, root.downscale))) & ~1)
+    readonly property real effectiveDownscale: Math.max(1.0, Math.min(2.0, root.downscale))
+    readonly property int captureWidth: Math.max(8, Math.round(Math.min(root.width, Math.max(64, root.width / effectiveDownscale))) & ~1)
+    readonly property int captureHeight: Math.max(8, Math.round(Math.min(root.height, Math.max(64, root.height / effectiveDownscale))) & ~1)
 
     ShaderEffectSource {
         id: captureSource
@@ -25,7 +27,7 @@ Item {
         visible: root.activeCapture
         opacity: 0.001
         smooth: true
-        mipmap: true
+        mipmap: false
         sourceItem: root.sourceItem
         sourceRect: root.sourceRect
         live: root.activeCapture
@@ -40,7 +42,6 @@ Item {
         blurStrength: root.blurStrength
         saturation: root.saturation
         iterations: root.iterations
-        fixedColorBufferWidth: root.captureWidth
-        fixedColorBufferHeight: root.captureHeight
+        cornerRadius: root.cornerRadius
     }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Effects
 import "../singletons"
@@ -121,20 +122,7 @@ Item {
             anchors.fill: parent
             radius: 12
             visible: false
-            layer.enabled: true
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 12
-            color: "transparent"
-            layer.enabled: !Theme.increasedContrast
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowColor: "#66000000"
-                shadowBlur: 0.9
-                shadowVerticalOffset: 14
-            }
+            layer.enabled: root.visible
         }
 
         GlassBackdrop {
@@ -144,12 +132,8 @@ Item {
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
             blurStrength: 0.95
             saturation: 1.15
-            downscale: 4.0
-            layer.enabled: visible
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: sheetMask
-            }
+            downscale: 2.0
+            cornerRadius: 12
             sourceRect: {
                 if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
                 const bw = root.backdropSource.width
@@ -167,7 +151,7 @@ Item {
 
         Item {
             anchors.fill: parent
-            layer.enabled: true
+            layer.enabled: root.visible
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: sheetMask
@@ -1626,7 +1610,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.discordDetailsFormat
                                                     placeholderText: "{title}"
@@ -1656,7 +1640,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.discordStateFormat
                                                     placeholderText: "{artist} — {album}"
@@ -1686,7 +1670,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.discordLargeTextFormat
                                                     placeholderText: "{album}"
@@ -1759,7 +1743,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.discordClientId
                                                     placeholderText: Strings.t("Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder")
@@ -1812,7 +1796,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.lastfmApiKey
                                                     placeholderText: Strings.t("Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder")
@@ -1842,7 +1826,7 @@ Item {
                                                     font.weight: Font.Medium
                                                     color: Theme.systemSecondary
                                                 }
-                                                TextField {
+                                                Basic.TextField {
                                                     Layout.fillWidth: true
                                                     text: Theme.lastfmApiSecret
                                                     echoMode: TextInput.Password
@@ -2019,7 +2003,7 @@ Item {
                                                 color: Theme.systemSecondary
                                             }
 
-                                            TextField {
+                                            Basic.TextField {
                                                 Layout.fillWidth: true
                                                 text: Theme.wrapperUrl
                                                 placeholderText: Strings.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder")

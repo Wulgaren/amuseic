@@ -346,7 +346,7 @@ Item {
                 }
             }
 
-            layer.enabled: !Theme.increasedContrast
+            layer.enabled: root.visible && !Theme.increasedContrast
             layer.effect: MultiEffect {
                 shadowEnabled: true
                 shadowColor: "#44000000"

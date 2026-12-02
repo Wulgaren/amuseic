@@ -1132,11 +1132,17 @@ struct KawaseUniformBlock {
     float uSaturation;
     float uFlipY;
     float uFlipUvY;
-    float _pad[2];
+    float uRadius;
+    float _pad0;
+    float uItemSize[2];
+    float _pad1[2];
 };
 
 class DualKawaseRhiRenderer : public QQuickRhiItemRenderer {
 public:
+    explicit DualKawaseRhiRenderer(std::shared_ptr<std::atomic<bool>> armed)
+        : m_armed(std::move(armed)) {}
+
     ~DualKawaseRhiRenderer() override {
         releaseResources();
     }
@@ -1173,12 +1179,18 @@ public:
         const double nextBlur = backdrop->blurStrength();
         const double nextSat = backdrop->saturation();
         const int nextIter = std::clamp(backdrop->iterations(), 1, kMaxLevels);
+        const double nextRadius = std::max(0.0, backdrop->cornerRadius());
+        const double nextItemW = std::max(1.0, backdrop->width());
         if (!qFuzzyCompare(m_blurStrength, nextBlur)
             || !qFuzzyCompare(m_saturation, nextSat)
-            || m_iterations != nextIter) {
+            || m_iterations != nextIter
+            || !qFuzzyCompare(m_cornerRadius, nextRadius)
+            || !qFuzzyCompare(m_itemWidth, nextItemW)) {
             m_blurStrength = nextBlur;
             m_saturation = nextSat;
             m_iterations = nextIter;
+            m_cornerRadius = nextRadius;
+            m_itemWidth = nextItemW;
             m_paramsDirty = true;
         }
 
@@ -1197,11 +1209,17 @@ public:
             m_paramsDirty = true;
             if (provider) {
                 auto genPtr = m_srcGen;
+                auto armedPtr = m_armed;
                 m_providerConn = QObject::connect(
                     provider,
                     &QSGTextureProvider::textureChanged,
                     provider,
-                    [genPtr]() { genPtr->fetch_add(1, std::memory_order_relaxed); },
+                    [genPtr, armedPtr]() {
+                        genPtr->fetch_add(1, std::memory_order_relaxed);
+                        if (armedPtr) {
+                            armedPtr->store(true, std::memory_order_release);
+                        }
+                    },
                     Qt::DirectConnection
                 );
             }
@@ -1251,8 +1269,10 @@ public:
             return;
         }
 
-        const bool pyramidResized = (m_pyramidBaseSize != outSize || m_activeLevels <= 0);
-        ensurePyramid(outSize);
+        const QSize pyramidBase = srcTexSize.isEmpty() ? outSize : srcTexSize;
+        const bool pyramidResized = (m_pyramidBaseSize != pyramidBase || m_lastOutSize != outSize || m_activeLevels <= 0);
+        ensurePyramid(pyramidBase);
+        m_lastOutSize = outSize;
         if (m_activeLevels <= 0 || !m_downPipeline || !m_upPipeline) {
             if (!m_hasValidFrame) {
                 cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
@@ -1299,21 +1319,24 @@ public:
 
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
 
-        // Populate downsample UBOs
-        QSize prevSize = m_srcTexSize.isEmpty() ? outSize : m_srcTexSize;
+        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
+        const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
+
         for (int i = 0; i < levels; ++i) {
+            const QSize dstSz = m_levelSizes[i];
             KawaseUniformBlock ubo = {};
-            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, prevSize.width()));
-            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, prevSize.height()));
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
             ubo.uOffset = offset;
             ubo.uSaturation = 1.0f;
             ubo.uFlipY = flipY;
             ubo.uFlipUvY = flipUvY;
+            ubo.uRadius = 0.0f;
+            ubo.uItemSize[0] = static_cast<float>(dstSz.width());
+            ubo.uItemSize[1] = static_cast<float>(dstSz.height());
             u->updateDynamicBuffer(m_downUbo[i].get(), 0, sizeof(ubo), &ubo);
-            prevSize = m_levelSizes[i];
         }
 
-        // Populate upsample UBOs (from levels-1 back down to 0 -> outRt)
         for (int i = levels - 1; i >= 0; --i) {
             const QSize srcSz = m_levelSizes[i];
             KawaseUniformBlock ubo = {};
@@ -1323,6 +1346,9 @@ public:
             ubo.uSaturation = (i == 0) ? static_cast<float>(m_saturation) : 1.0f;
             ubo.uFlipY = flipY;
             ubo.uFlipUvY = flipUvY;
+            ubo.uRadius = (i == 0 && scaledRadius > 0.0f) ? scaledRadius : 0.0f;
+            ubo.uItemSize[0] = static_cast<float>(outSize.width());
+            ubo.uItemSize[1] = static_cast<float>(outSize.height());
             u->updateDynamicBuffer(m_upUbo[i].get(), 0, sizeof(ubo), &ubo);
         }
 
@@ -1354,6 +1380,9 @@ public:
         m_hasValidFrame = true;
         m_paramsDirty = false;
         m_lastRenderedGen = curGen;
+        if (m_armed) {
+            m_armed->store(true, std::memory_order_release);
+        }
     }
 
 private:
@@ -1449,11 +1478,13 @@ private:
         m_boundSrcTex = nullptr;
         m_activeLevels = kMaxLevels;
 
+        const int minW = std::min(baseSize.width(), 12);
+        const int minH = std::min(baseSize.height(), 12);
         int w = baseSize.width();
         int h = baseSize.height();
         for (int i = 0; i < kMaxLevels; ++i) {
-            w = std::max(2, (w + 1) / 2);
-            h = std::max(2, (h + 1) / 2);
+            w = std::max(minW, (w + 1) / 2);
+            h = std::max(minH, (h + 1) / 2);
             m_levelSizes[i] = QSize(w, h);
 
             m_levelTex[i].reset(m_rhi->newTexture(
@@ -1556,6 +1587,7 @@ private:
     QRhiRenderPassDescriptor *m_finalRp = nullptr;
 
     QSize m_pyramidBaseSize;
+    QSize m_lastOutSize;
     int m_activeLevels = 0;
     std::array<QSize, kMaxLevels> m_levelSizes{};
     std::array<std::unique_ptr<QRhiTexture>, kMaxLevels> m_levelTex;
@@ -1568,6 +1600,7 @@ private:
 
     QPointer<QSGTextureProvider> m_connectedProvider;
     QMetaObject::Connection m_providerConn;
+    std::shared_ptr<std::atomic<bool>> m_armed;
     QRhiTexture *m_srcRhiTex = nullptr;
     QRhiTexture *m_boundSrcTex = nullptr;
     QSize m_srcTexSize;
@@ -1579,9 +1612,11 @@ private:
     double m_blurStrength = 0.90;
     double m_saturation = 1.85;
     int m_iterations = 4;
+    double m_cornerRadius = 0.0;
+    double m_itemWidth = 1.0;
 };
 
-} // namespace
+}
 
 DualKawaseRhiBackdrop::DualKawaseRhiBackdrop(QQuickItem *parent)
     : QQuickRhiItem(parent) {
@@ -1607,17 +1642,24 @@ void DualKawaseRhiBackdrop::itemChange(ItemChange change, const ItemChangeData &
                 this,
                 [this]() {
                     if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
-                        update();
+                        if (m_armed->exchange(false, std::memory_order_acq_rel)) {
+                            update();
+                        } else {
+                            m_armed->store(true, std::memory_order_release);
+                        }
                     }
                 },
                 Qt::DirectConnection
             );
         }
+    } else if (change == ItemVisibleHasChanged && value.boolValue) {
+        m_armed->store(true, std::memory_order_release);
+        update();
     }
 }
 
 QQuickRhiItemRenderer *DualKawaseRhiBackdrop::createRenderer() {
-    return new DualKawaseRhiRenderer();
+    return new DualKawaseRhiRenderer(m_armed);
 }
 
 void DualKawaseRhiBackdrop::setTextureSource(QQuickItem *src) {
@@ -1625,6 +1667,7 @@ void DualKawaseRhiBackdrop::setTextureSource(QQuickItem *src) {
         return;
     }
     m_textureSource = src;
+    m_armed->store(true, std::memory_order_release);
     emit textureSourceChanged();
     update();
 }
@@ -1634,6 +1677,7 @@ void DualKawaseRhiBackdrop::setBlurStrength(double v) {
         return;
     }
     m_blurStrength = v;
+    m_armed->store(true, std::memory_order_release);
     emit paramsChanged();
     update();
 }
@@ -1643,6 +1687,7 @@ void DualKawaseRhiBackdrop::setSaturation(double v) {
         return;
     }
     m_saturation = v;
+    m_armed->store(true, std::memory_order_release);
     emit paramsChanged();
     update();
 }
@@ -1653,6 +1698,19 @@ void DualKawaseRhiBackdrop::setIterations(int v) {
         return;
     }
     m_iterations = v;
+    m_armed->store(true, std::memory_order_release);
+    emit paramsChanged();
+    update();
+}
+
+void DualKawaseRhiBackdrop::setCornerRadius(double v) {
+    v = std::max(0.0, v);
+    if (qFuzzyCompare(m_cornerRadius, v)) {
+        return;
+    }
+    m_cornerRadius = v;
+    setAlphaBlending(m_cornerRadius > 0.0);
+    m_armed->store(true, std::memory_order_release);
     emit paramsChanged();
     update();
 }

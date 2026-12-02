@@ -74,7 +74,7 @@ Item {
         anchors.fill: parent
         visible: false
         smooth: true
-        mipmap: true
+        mipmap: false
         sourceItem: root.sourceItem
         sourceRect: root.captureGeom.rect
         live: root.liveCapture

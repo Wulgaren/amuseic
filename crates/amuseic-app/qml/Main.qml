@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
@@ -1386,7 +1387,7 @@ ApplicationWindow {
                                 ShaderEffectSource {
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
-                                    live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual
+                                    live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
                                     sourceRect: Qt.rect(0, 0, Math.min(sharedArtistHero.width, Math.max(1, root.sidebarWidth)), artistViewportBackdrop.heroH)
                                     transform: Scale {
                                         origin.x: root.sidebarWidth / 2
@@ -1406,7 +1407,7 @@ ApplicationWindow {
                                 ShaderEffectSource {
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
-                                    live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && root.dockedRightInset > 0.5
+                                    live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && root.dockedRightInset > 0.5
                                     readonly property real sliceW: Math.min(sharedArtistHero.width, Math.max(1, root.dockedRightInset))
                                     sourceRect: Qt.rect(Math.max(0, sharedArtistHero.width - sliceW), 0, sliceW, artistViewportBackdrop.heroH)
                                     transform: Scale {
@@ -1427,7 +1428,7 @@ ApplicationWindow {
                             ShaderEffectSource {
                                 anchors.fill: parent
                                 sourceItem: topRowWrap
-                                live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual
+                                live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
                                 sourceRect: Qt.rect(0, 0, topRowWrap.width, artistViewportBackdrop.heroH)
                                 transform: Scale {
                                     origin.y: artistViewportBackdrop.heroH / 2
@@ -1452,10 +1453,10 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: false
                         smooth: true
-                        mipmap: true
+                        mipmap: false
                         sourceItem: heroReflections
-                        textureSize: Qt.size(Math.max(1, Math.round(width / 3)), Math.max(1, Math.round(height / 3)))
-                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.01)
+                        textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
+                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.01)
                     }
 
                     Item {
@@ -1467,14 +1468,14 @@ ApplicationWindow {
 
                         MultiEffect {
                             id: heroScrollBlurPass
-                            width: Math.max(1, Math.round(heroScrollBlurWrap.width / 3))
-                            height: Math.max(1, Math.round(heroScrollBlurWrap.height / 3))
+                            width: Math.max(1, Math.round(heroScrollBlurWrap.width / 2))
+                            height: Math.max(1, Math.round(heroScrollBlurWrap.height / 2))
                             smooth: true
                             source: heroCompositeSource
                             autoPaddingEnabled: false
                             blurEnabled: true
                             blur: artistViewportBackdrop.scrollBlur
-                            blurMax: 28
+                            blurMax: 36
                             transform: Scale {
                                 xScale: heroScrollBlurPass.width > 0 ? heroScrollBlurWrap.width / heroScrollBlurPass.width : 1
                                 yScale: heroScrollBlurPass.height > 0 ? heroScrollBlurWrap.height / heroScrollBlurPass.height : 1
@@ -1528,6 +1529,7 @@ ApplicationWindow {
                                 ctx.fillStyle = lg
                                 ctx.fillRect(0, 0, sbW + 34, height)
                             }
+                            progressiveBlurMaskSource.scheduleUpdate()
                         }
                     }
 
@@ -1537,7 +1539,7 @@ ApplicationWindow {
                         visible: false
                         sourceItem: progressiveBlurMask
                         hideSource: true
-                        live: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual
+                        live: false
                     }
 
                     Item {
@@ -1556,14 +1558,14 @@ ApplicationWindow {
 
                         MultiEffect {
                             id: heroProgBlurPass
-                            width: Math.max(1, Math.round(heroProgBlurWrap.width / 3))
-                            height: Math.max(1, Math.round(heroProgBlurWrap.height / 3))
+                            width: Math.max(1, Math.round(heroProgBlurWrap.width / 2))
+                            height: Math.max(1, Math.round(heroProgBlurWrap.height / 2))
                             smooth: true
                             source: heroCompositeSource
                             autoPaddingEnabled: false
                             blurEnabled: true
                             blur: 1.0
-                            blurMax: 22
+                            blurMax: 32
                             saturation: 1.08
                             transform: Scale {
                                 xScale: heroProgBlurPass.width > 0 ? heroProgBlurWrap.width / heroProgBlurPass.width : 1
@@ -1650,14 +1652,14 @@ ApplicationWindow {
 
                     MultiEffect {
                         id: artistNoHeroBlurPass
-                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 4))
-                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 4))
+                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 2))
+                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 2))
                         smooth: true
                         source: artistNoHeroSource
                         autoPaddingEnabled: false
                         blurEnabled: true
                         blur: 1.0
-                        blurMax: 28
+                        blurMax: 40
                         saturation: 1.2
                         transform: Scale {
                             xScale: artistNoHeroBlurPass.width > 0 ? artistNoHeroBlurWrap.width / artistNoHeroBlurPass.width : 1
@@ -1685,13 +1687,15 @@ ApplicationWindow {
                 id: pageFlickable
                 anchors.fill: parent
                 contentWidth: width
-                contentHeight: Math.max(pageContent.implicitHeight + 112, height)
+                contentHeight: pageContent.isArtistsSplitRoute ? height : Math.max(pageContent.implicitHeight + 112, height)
+                interactive: !pageContent.isArtistsSplitRoute
+                boundsBehavior: pageContent.isArtistsSplitRoute ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 clip: true
 
 
                 ScrollBar.vertical: ScrollBar {
                     id: mainVScrollBar
-                    policy: ScrollBar.AsNeeded
+                    policy: pageContent.isArtistsSplitRoute ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
                     topPadding: 6
                     bottomPadding: 88
                     rightPadding: root.dockedRightInset + 3
@@ -1714,9 +1718,12 @@ ApplicationWindow {
 
                 ColumnLayout {
                     id: pageContent
+                    readonly property bool isArtistsSplitRoute: entryHost.routePath === "/library/artist/all" || entryHost.routePath === "/library/artists" || entryHost.routePath === "/library/artists/"
+                    onIsArtistsSplitRouteChanged: if (isArtistsSplitRoute) pageFlickable.contentY = 0
                     x: root.isMobileLayout ? 0 : root.sidebarWidth
+                    y: 0
                     width: Math.max(240, pageFlickable.width - x - root.dockedRightInset)
-                    spacing: 20
+                    spacing: isArtistsSplitRoute ? 0 : 20
 
                     property real routeSlideOffset: 0
                     transform: Translate { x: pageContent.routeSlideOffset }
@@ -2963,7 +2970,7 @@ ApplicationWindow {
                             color: Theme.systemSecondary
                         }
 
-                        TextField {
+                        Basic.TextField {
                             id: socialNameField
                             Layout.fillWidth: true
                             text: root.socialEditName
@@ -2993,7 +3000,7 @@ ApplicationWindow {
                             color: Theme.systemSecondary
                         }
 
-                        TextField {
+                        Basic.TextField {
                             id: socialHandleField
                             Layout.fillWidth: true
                             text: root.socialEditHandle

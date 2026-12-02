@@ -148,7 +148,7 @@ ColumnLayout {
         }
     }
 
-    spacing: 20
+    spacing: root.isArtistsSplitView ? 0 : 20
 
     Rectangle {
         visible: !root.isAuthenticated && root.currentPath !== "/library/downloaded" && root.primaryItems.length === 0 && root.tracks.length === 0
@@ -258,7 +258,9 @@ ColumnLayout {
         id: artistsSplitContainer
         visible: root.isArtistsSplitView && root.rawPrimaryItems.length > 0
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.max(520, root.viewportHeight > 120 ? (root.viewportHeight - 24) : 640)
+        Layout.preferredHeight: Math.max(400, root.viewportHeight)
+        Layout.minimumHeight: Math.max(400, root.viewportHeight)
+        Layout.maximumHeight: Math.max(400, root.viewportHeight)
 
         ColumnLayout {
             anchors.fill: parent
@@ -266,7 +268,10 @@ ColumnLayout {
 
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
+                Layout.preferredHeight: 44
+                Layout.minimumHeight: 44
+                Layout.maximumHeight: 44
+                Layout.fillHeight: false
 
                 Text {
                     anchors.centerIn: parent
@@ -340,7 +345,7 @@ ColumnLayout {
 
                     Flickable {
                         anchors.fill: parent
-                        contentHeight: artistMasterCol.implicitHeight
+                        contentHeight: artistMasterCol.implicitHeight + 96
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 
@@ -428,7 +433,7 @@ ColumnLayout {
                 Flickable {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    contentHeight: artistDetailCol.implicitHeight + 48
+                    contentHeight: artistDetailCol.implicitHeight + 112
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 

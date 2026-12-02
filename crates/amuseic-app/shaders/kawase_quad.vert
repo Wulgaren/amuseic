@@ -8,7 +8,10 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float uSaturation;
     float uFlipY;
     float uFlipUvY;
-    vec2 _pad;
+    float uRadius;
+    float _pad0;
+    vec2 uItemSize;
+    vec2 _pad1;
 };
 
 void main() {

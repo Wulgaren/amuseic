@@ -50,7 +50,7 @@ Rectangle {
         live: !root.mobileDrawerMode && root.visible && root.backdropSource !== null && !Theme.increasedContrast
         blurStrength: Theme.glassBlurStrength
         saturation: Theme.glassSaturation
-        downscale: 4.0
+        downscale: 2.0
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width

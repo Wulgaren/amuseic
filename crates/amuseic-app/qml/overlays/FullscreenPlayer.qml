@@ -563,7 +563,7 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: 180 } }
                     color: "#ffffff"
                     visible: false
-                    layer.enabled: true
+                    layer.enabled: root.visible && fsSingPlatter.visible
 
                     Behavior on radius {
                         enabled: !Theme.reducedMotion
@@ -574,7 +574,7 @@ Item {
                 Item {
                     id: singPlatterContent
                     anchors.fill: parent
-                    layer.enabled: true
+                    layer.enabled: root.visible && fsSingPlatter.visible
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: singPlatterMask
@@ -848,19 +848,6 @@ Item {
                     Behavior on scale {
                         enabled: !Theme.reducedMotion
                         SpringAnimation { spring: Theme.springGentle; damping: Theme.dampingGentle }
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 12
-                        color: "transparent"
-                        layer.enabled: true
-                        layer.effect: MultiEffect {
-                            shadowEnabled: true
-                            shadowColor: "#80000000"
-                            shadowBlur: 1.0
-                            shadowVerticalOffset: 16
-                        }
                     }
 
                     ArtworkImage {

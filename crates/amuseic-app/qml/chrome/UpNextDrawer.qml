@@ -28,14 +28,6 @@ Item {
     signal closeRequested()
     signal contextMenuRequested(var payload, real gx, real gy)
 
-    Rectangle {
-        id: drawerMask
-        anchors.fill: parent
-        radius: root.docked ? 0 : Theme.radiusLg
-        visible: false
-        layer.enabled: !root.docked && root.visible && !Theme.increasedContrast
-    }
-
     GlassBackdrop {
         anchors.fill: parent
         visible: !Theme.increasedContrast && root.backdropSource !== null
@@ -43,12 +35,8 @@ Item {
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
         blurStrength: Theme.glassBlurStrength
         saturation: Theme.glassSaturation
-        downscale: 4.0
-        layer.enabled: visible && !root.docked
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: drawerMask
-        }
+        downscale: 2.0
+        cornerRadius: root.docked ? 0 : Theme.radiusLg
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width

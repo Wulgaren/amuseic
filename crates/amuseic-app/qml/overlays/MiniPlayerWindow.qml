@@ -118,14 +118,14 @@ Window {
 
             MultiEffect {
                 id: miniBgBlurPass
-                width: Math.max(1, Math.round(parent.width / 4))
-                height: Math.max(1, Math.round(parent.height / 4))
+                width: Math.max(1, Math.round(parent.width / 2))
+                height: Math.max(1, Math.round(parent.height / 2))
                 smooth: true
                 source: miniBgArt
                 autoPaddingEnabled: false
                 blurEnabled: true
                 blur: 1.0
-                blurMax: 28
+                blurMax: 40
                 saturation: Theme.glassSaturation
                 transform: Scale {
                     xScale: miniBgBlurPass.width > 0 ? miniBgBlurPass.parent.width / miniBgBlurPass.width : 1
