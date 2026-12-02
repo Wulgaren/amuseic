@@ -37,6 +37,14 @@ Item {
         readonly property int barRadius: Theme.radiusLg + 2
         readonly property bool wideLayout: width >= 560
 
+        RectShadow {
+            radius: bar.barRadius
+            offsetY: 10
+            blur: 40
+            color: root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor
+            hollow: true
+        }
+
         GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null

@@ -151,6 +151,13 @@ ColumnLayout {
                     width: cardRoot.cardW
                     height: cardRoot.cardH
 
+                    RectShadow {
+                        radius: 10
+                        offsetY: cardRoot.isTall ? 7 : 4
+                        blur: cardRoot.isTall ? 16 : 20
+                        color: cardRoot.isTall ? "#47000000" : "#33000000"
+                    }
+
                     Rectangle {
                         id: cardMask
                         anchors.fill: parent

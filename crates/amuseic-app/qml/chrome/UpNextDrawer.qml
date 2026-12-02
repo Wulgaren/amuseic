@@ -28,6 +28,15 @@ Item {
     signal closeRequested()
     signal contextMenuRequested(var payload, real gx, real gy)
 
+    RectShadow {
+        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
+        radius: Theme.radiusLg
+        offsetY: 10
+        blur: 40
+        color: Theme.glassMaterialShadowColor
+        hollow: true
+    }
+
     GlassBackdrop {
         anchors.fill: parent
         visible: !Theme.increasedContrast && root.backdropSource !== null

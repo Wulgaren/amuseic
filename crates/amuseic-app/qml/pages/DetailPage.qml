@@ -387,17 +387,26 @@ ColumnLayout {
             anchors.bottomMargin: 22
             spacing: 14
 
-            ArtworkImage {
+            Item {
                 visible: !root.hasArtistHeroVisual && root.artworkUrl.length > 0
                 Layout.alignment: Qt.AlignHCenter
                 Layout.bottomMargin: 4
                 readonly property int circleDim: root.width >= 1000 ? 190 : 174
                 Layout.preferredWidth: circleDim
                 Layout.preferredHeight: circleDim
-                width: circleDim
-                height: circleDim
-                cornerRadius: circleDim * 0.5
-                sourceUrl: (!root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+
+                RectShadow {
+                    radius: parent.circleDim * 0.5
+                    offsetY: 10
+                    blur: 25
+                    color: "#33000000"
+                }
+
+                ArtworkImage {
+                    anchors.fill: parent
+                    cornerRadius: parent.circleDim * 0.5
+                    sourceUrl: (!root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+                }
             }
 
             Item {
@@ -652,6 +661,13 @@ ColumnLayout {
         Item {
             Layout.preferredWidth: root.isMusicVideo ? 320 : 240
             Layout.preferredHeight: root.isMusicVideo ? 180 : 240
+
+            RectShadow {
+                radius: root.isProfile ? 120 : 10
+                offsetY: 10
+                blur: 22
+                color: root.effectiveDark ? "#66000000" : "#30000000"
+            }
 
             ArtworkImage {
                 anchors.fill: parent

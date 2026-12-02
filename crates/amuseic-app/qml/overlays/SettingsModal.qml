@@ -125,6 +125,14 @@ Item {
             layer.enabled: root.visible
         }
 
+        RectShadow {
+            radius: 12
+            offsetY: 10
+            blur: 40
+            color: "#66000000"
+            hollow: true
+        }
+
         GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null

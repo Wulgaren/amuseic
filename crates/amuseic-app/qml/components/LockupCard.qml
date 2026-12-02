@@ -61,6 +61,14 @@ Item {
             width: root.cardWidth
             height: root.artHeight
 
+            RectShadow {
+                radius: root.isArtist ? root.cardWidth * 0.5 : Theme.artworkRadius
+                offsetY: 8
+                blur: 18
+                spread: -2
+                color: Theme.isDark ? "#40000000" : "#1f000000"
+            }
+
             ArtworkImage {
                 id: cardArt
                 anchors.fill: parent

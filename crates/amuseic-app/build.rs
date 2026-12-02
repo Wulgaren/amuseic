@@ -97,6 +97,7 @@ fn compile_shaders(manifest_dir: &Path, out_dir: &Path) -> Vec<(String, PathBuf)
         "kawase_quad.vert",
         "kawase_down.frag",
         "kawase_up.frag",
+        "rect_shadow.frag",
     ];
 
     let qsb = find_qsb();
@@ -214,6 +215,7 @@ fn main() {
             .qml_file("qml/components/AppleQueueView.qml")
             .qml_file("qml/components/FrostedPillBackdrop.qml")
             .qml_file("qml/components/GlassBackdrop.qml")
+            .qml_file("qml/components/RectShadow.qml")
             .qml_file("qml/components/YouLyDynamicBkg.qml")
             .qml_file("qml/pages/HomePage.qml")
             .qml_file("qml/pages/LibraryPage.qml")

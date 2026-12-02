@@ -850,6 +850,14 @@ Item {
                         SpringAnimation { spring: Theme.springGentle; damping: Theme.dampingGentle }
                     }
 
+                    RectShadow {
+                        radius: 12
+                        offsetY: 18
+                        blur: 32
+                        spread: -8
+                        color: "#80000000"
+                    }
+
                     ArtworkImage {
                         anchors.fill: parent
                         cornerRadius: 12
