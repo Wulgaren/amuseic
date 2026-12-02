@@ -1225,11 +1225,11 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "स्वचालित उच्चारण जनरेट करें"
+    "value": "Allow external source for romanization and translation"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "जब बोल में उच्चारण शामिल न हो, तो अपने डिवाइस पर उच्चारण दिखाएं"
+    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
@@ -1554,5 +1554,217 @@
   "FUSE.Disc": {
     "description": "Section header label separating discs on multi-disc albums.",
     "value": "डिस्क {discNumber}"
+  },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "Translating..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "Transliterating..."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "गीत प्रदाता क्रम"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "प्राथमिकता तय करने के लिए ड्रैग और ड्रॉप करें। सबसे ऊपर वाला प्रदाता सबसे पहले जांचा जाता है।"
+  },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "प्रदाता जोड़ें"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "कस्टम KPoe सर्वर URL"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "अपने स्व-होस्ट किए गए KPoe सर्वर का बेस URL दर्ज करें।"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "वीडियो के लिए यूनिसन (Unison) को प्राथमिकता दें"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "सक्षम होने पर, वीडियो सामग्री के लिए यूनिसन सेवा को प्राथमिकता दें और जब यूनिसन गीत (lyrics) प्रदान करता है तो SponsorBlock खंडों को अनदेखा करें।"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Lyrics+ स्रोतों का क्रम"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "Lyrics+ के लिए स्रोतों को फिर से क्रमित करने के लिए ड्रैग और ड्रॉप करें।"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "स्रोत जोड़ें"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "कैश रणनीति"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "निर्धारित करता है कि लिरिक्स कब तक स्थानीय रूप से संग्रहीत रहेंगे।"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "आक्रामक (2 घंटे)"
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "मध्यम (1 घंटा)"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "कोई नहीं (कोई कैशिंग नहीं)"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "बोल (Lyrics) कैश"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "Clear cached external lyrics, translations, and transliterations."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "बोल कैश साफ़ करें"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "Lyrics cache cleared."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "अनुवाद"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "अनुवाद प्रदाता"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "लिरिक्स का अनुवाद करने के लिए उपयोग की जाने वाली सेवा चुनें।"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "Override Target Language"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "Translate lyrics into a specific language instead of your app language."
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "Target Language"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "Choose the language used for translated lyrics."
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "लिप्यंतरण प्रदाता"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "उपलब्ध होने पर Lyrics Provider से स्वचालित रूप से लिप्यंतरण प्राप्त करता है। अन्यथा, चुनी गई सेवा इसे उत्पन्न करेगी।"
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "स्थानीय / ऑफ़लाइन"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "लिप्यंतरण लक्ष्य लिपि"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "उच्चारण मार्गदर्शिका के लिए बोल को इस लिपि में बदलें (उदा. अंग्रेजी से जापानी काताकाना)। गैर-लैटिन लिपियों के लिए Gemini या OpenRouter आवश्यक है।"
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Gemini AI सेटिंग्स"
+  },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Gemini AI API कुंजी"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Gemini AI मॉडल"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "अनुवाद के लिए Gemini AI मॉडल चुनें।"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Gemini AI लिप्यंतरण मॉडल"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "लिप्यंतरण के लिए Gemini AI मॉडल चुनें।"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "OpenRouter सेटिंग्स"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "OpenRouter API कुंजी"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "OpenRouter मॉडल (उदा. google/gemini-2.0-flash-001)"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "DeepL सेटिंग्स"
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "DeepL API कुंजी"
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "Show"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "Hide"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "उन्नत प्रॉम्प्ट सेटिंग्स (Gemini / OpenRouter)"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "AI अनुवाद प्रॉम्प्ट ओवरराइड करें"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "Gemini/OpenRouter अनुवाद के लिए कस्टम प्रॉम्प्ट का उपयोग करें। {targetLang} और {lyrics} का उपयोग करें।"
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "Custom translation prompt..."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "AI लिप्यंतरण प्रॉम्प्ट ओवरराइड करें"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "Gemini/OpenRouter लिप्यंतरण के लिए कस्टम प्रॉम्प्ट का उपयोग करें।"
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "Custom romanization prompt..."
   }
 }

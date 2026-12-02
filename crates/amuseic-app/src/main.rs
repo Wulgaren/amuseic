@@ -3,6 +3,8 @@
 mod animated_artwork_cache;
 mod bridge;
 mod external_lyrics;
+mod lyrics_prompts;
+mod lyrics_translation;
 mod integrations;
 mod youly_bkg_ffi;
 

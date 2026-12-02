@@ -687,6 +687,8 @@ pub mod qobject {
         #[qproperty(bool, has_transliterations)]
         #[qproperty(bool, show_translation)]
         #[qproperty(bool, show_transliteration)]
+        #[qproperty(bool, translation_loading)]
+        #[qproperty(bool, transliteration_loading)]
         #[qproperty(bool, offline_romanization_enabled)]
         #[qproperty(QString, lines_json)]
         #[qproperty(QString, agents_json)]
@@ -727,6 +729,18 @@ pub mod qobject {
 
         #[qinvokable]
         fn reload_with_provider(self: Pin<&mut LyricsBridge>, provider: &QString);
+
+        #[qinvokable]
+        fn update_lyrics_config(self: Pin<&mut LyricsBridge>, config_json: &QString);
+
+        #[qinvokable]
+        fn clear_lyrics_cache(self: Pin<&mut LyricsBridge>);
+
+        #[qinvokable]
+        fn request_translation(self: Pin<&mut LyricsBridge>, force_reload: bool);
+
+        #[qinvokable]
+        fn request_transliteration(self: Pin<&mut LyricsBridge>, force_reload: bool);
 
         #[qinvokable]
         fn set_drawer_open(self: Pin<&mut LyricsBridge>, open: bool);
@@ -6237,6 +6251,8 @@ pub struct LyricsBridgeRust {
     has_transliterations: bool,
     show_translation: bool,
     show_transliteration: bool,
+    translation_loading: bool,
+    transliteration_loading: bool,
     offline_romanization_enabled: bool,
     lines_json: QString,
     agents_json: QString,
@@ -6261,9 +6277,12 @@ pub struct LyricsBridgeRust {
     engine: Option<LyricsSyncEngine>,
     tracker: LyricDisplayTracker,
     active_req_id: u64,
+    trans_req_id: u64,
+    rom_req_id: u64,
     snippet_req_id: u64,
     loaded_song_id: String,
     drawer_open: bool,
+    lyrics_config: crate::external_lyrics::LyricsConfig,
 }
 
 impl Default for LyricsBridgeRust {
@@ -6280,6 +6299,8 @@ impl Default for LyricsBridgeRust {
             has_transliterations: false,
             show_translation: false,
             show_transliteration: false,
+            translation_loading: false,
+            transliteration_loading: false,
             offline_romanization_enabled: false,
             lines_json: QString::from("[]"),
             agents_json: QString::from("{}"),
@@ -6304,9 +6325,12 @@ impl Default for LyricsBridgeRust {
             engine: None,
             tracker: LyricDisplayTracker::default(),
             active_req_id: 0,
+            trans_req_id: 0,
+            rom_req_id: 0,
             snippet_req_id: 0,
             loaded_song_id: String::new(),
             drawer_open: false,
+            lyrics_config: crate::external_lyrics::LyricsConfig::default(),
         }
     }
 }
@@ -6524,6 +6548,10 @@ impl qobject::LyricsBridge {
             .trim()
             .to_ascii_lowercase();
         let custom_kpoe_url = self.custom_kpoe_url.to_string();
+        let mut lyrics_cfg = self.lyrics_config.clone();
+        if lyrics_cfg.custom_kpoe_url.trim().is_empty() && !custom_kpoe_url.trim().is_empty() {
+            lyrics_cfg.custom_kpoe_url = custom_kpoe_url.clone();
+        }
         let offline_rom = self.offline_romanization_enabled;
         let force_reload = provider_override.is_some();
         let source_mode = provider_override
@@ -6544,6 +6572,8 @@ impl qobject::LyricsBridge {
             rust.engine = None;
         }
         self.as_mut().set_loading(true);
+        self.as_mut().set_translation_loading(false);
+        self.as_mut().set_transliteration_loading(false);
         self.as_mut().set_has_lyrics(false);
         self.as_mut().set_is_synced(false);
         self.as_mut().set_is_word_synced(false);
@@ -6568,10 +6598,18 @@ impl qobject::LyricsBridge {
         let ctrl = Arc::clone(shared_controller());
 
         shared_runtime().spawn(async move {
-            let session_key = format!(
-                "{sid}|{source_mode}|{prefer_external}|{external_enabled}|{offline_rom}"
+            let cfg_sig = format!(
+                "{}|{}|{}|{}",
+                lyrics_cfg.lyrics_provider_order,
+                lyrics_cfg.lyrics_source_order,
+                lyrics_cfg.custom_kpoe_url,
+                lyrics_cfg.prefer_unison_video
             );
-            let ext_disk_key = format!("{sid}|{source_mode}|{offline_rom}");
+            let cache_ttl = lyrics_cfg.cache_ttl_secs();
+            let session_key = format!(
+                "{sid}|{source_mode}|{prefer_external}|{external_enabled}|{offline_rom}|{cfg_sig}"
+            );
+            let ext_disk_key = format!("{sid}|{source_mode}|{offline_rom}|{cfg_sig}");
 
             enum LyricsOutcome {
                 Found {
@@ -6597,7 +6635,7 @@ impl qobject::LyricsBridge {
                 } else if source_mode != "apple" && source_mode != "auto" && external_enabled {
                     let disk_key = ext_disk_key.clone();
                     if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
-                        crate::external_lyrics::get_cached_external_disk(&disk_key)
+                        crate::external_lyrics::get_cached_external_disk(&disk_key, cache_ttl)
                     })
                     .await
                     {
@@ -6644,11 +6682,7 @@ impl qobject::LyricsBridge {
                     None
                 };
 
-                let custom_opt = if custom_kpoe_url.trim().is_empty() {
-                    None
-                } else {
-                    Some(custom_kpoe_url.as_str())
-                };
+
 
                 let ensure_external_songwriters =
                     |parsed: &mut ParsedLyrics, fallback_writers: &[String]| {
@@ -6687,7 +6721,8 @@ impl qobject::LyricsBridge {
                             crate::external_lyrics::fetch_external_specific(
                                 &source_mode,
                                 q,
-                                custom_opt,
+                                &lyrics_cfg,
+                                force_reload,
                                 &opts,
                             )
                             .await
@@ -6723,7 +6758,7 @@ impl qobject::LyricsBridge {
                                     let disk_ext = if !force_reload {
                                         let dk = ext_disk_key.clone();
                                         tokio::task::spawn_blocking(move || {
-                                            crate::external_lyrics::get_cached_external_disk(&dk)
+                                            crate::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
                                                 .map(|c| (c.provider, c.parsed))
                                         })
                                         .await
@@ -6737,7 +6772,8 @@ impl qobject::LyricsBridge {
                                     } else if let Some(ref q) = query {
                                         crate::external_lyrics::fetch_external_best(
                                             q,
-                                            custom_opt,
+                                            &lyrics_cfg,
+                                            force_reload,
                                             &opts,
                                         )
                                         .await
@@ -6807,7 +6843,7 @@ impl qobject::LyricsBridge {
                                 let disk_ext = if !force_reload {
                                     let dk = ext_disk_key.clone();
                                     tokio::task::spawn_blocking(move || {
-                                        crate::external_lyrics::get_cached_external_disk(&dk)
+                                        crate::external_lyrics::get_cached_external_disk(&dk, cache_ttl)
                                             .map(|c| (c.provider, c.parsed))
                                     })
                                     .await
@@ -6821,7 +6857,8 @@ impl qobject::LyricsBridge {
                                 } else if let Some(ref q) = query {
                                     crate::external_lyrics::fetch_external_best(
                                         q,
-                                        custom_opt,
+                                        &lyrics_cfg,
+                                        force_reload,
                                         &opts,
                                     )
                                     .await
@@ -6934,7 +6971,7 @@ impl qobject::LyricsBridge {
                     if provider != "apple" {
                         let dk = ext_disk_key.clone();
                         tokio::task::spawn_blocking(move || {
-                            crate::external_lyrics::put_cached_external_disk(&dk, &entry);
+                            crate::external_lyrics::put_cached_external_disk(&dk, &entry, cache_ttl);
                         });
                     }
                 }
@@ -6956,7 +6993,32 @@ impl qobject::LyricsBridge {
                     return;
                 }
                 match prepared_outcome {
-                    Ok(prep) => apply_prepared_lyrics(qobj, prep),
+                    Ok(prep) => {
+                        let has_tr = prep.parsed.has_translations;
+                        let has_tl = prep.parsed.has_transliterations;
+                        let has_lines = !prep.parsed.lines.is_empty();
+                        apply_prepared_lyrics(qobj.as_mut(), prep);
+                        if has_lines {
+                            let allow_ext_tr_tl = qobj.as_ref().offline_romanization_enabled;
+                            let need_tr = allow_ext_tr_tl
+                                && qobj.as_ref().show_translation
+                                && (!has_tr || qobj.as_ref().lyrics_config.override_translate_target);
+                            let need_tl = allow_ext_tr_tl
+                                && qobj.as_ref().show_transliteration
+                                && (!has_tl
+                                    || qobj
+                                        .as_ref()
+                                        .lyrics_config
+                                        .transliteration_target_script
+                                        != "latin");
+                            if need_tr {
+                                qobj.as_mut().request_translation(false);
+                            }
+                            if need_tl {
+                                qobj.as_mut().request_transliteration(false);
+                            }
+                        }
+                    }
                     Err(None) => {
                         qobj.as_mut().set_loading(false);
                         qobj.as_mut().set_has_lyrics(false);
@@ -7002,6 +7064,195 @@ impl qobject::LyricsBridge {
         }
     }
 
+    pub fn update_lyrics_config(mut self: Pin<&mut Self>, config_json: &QString) {
+        let cfg = crate::external_lyrics::LyricsConfig::from_json(&config_json.to_string());
+        let custom_url = cfg.custom_kpoe_url.clone();
+        self.as_mut().rust_mut().lyrics_config = cfg;
+        self.as_mut().set_custom_kpoe_url(QString::from(&custom_url));
+    }
+
+    pub fn clear_lyrics_cache(self: Pin<&mut Self>) {
+        shared_runtime().spawn(async {
+            let _ = tokio::task::spawn_blocking(crate::external_lyrics::clear_all_lyrics_caches).await;
+        });
+    }
+
+    pub fn request_translation(mut self: Pin<&mut Self>, force_reload: bool) {
+        let Some(parsed) = self.as_ref().engine.as_ref().map(|e| e.parsed().clone()) else {
+            return;
+        };
+        if parsed.lines.is_empty() {
+            return;
+        }
+        let sid = self.song_id.to_string();
+        let active_prov = self.active_provider.to_string();
+        let cfg = self.lyrics_config.clone();
+        let base_req_id = self.active_req_id;
+        let next_trans_req = self.trans_req_id.wrapping_add(1);
+        self.as_mut().rust_mut().trans_req_id = next_trans_req;
+        self.as_mut().set_translation_loading(true);
+
+        let qt_thread = self.qt_thread();
+        let ctrl = Arc::clone(shared_controller());
+
+        shared_runtime().spawn(async move {
+            let (_, app_lang) = current_locale();
+            let snap = ctrl.snapshot().await;
+            let query = if snap.track_id == sid
+                && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
+            {
+                Some(crate::external_lyrics::TrackLyricsQuery {
+                    title: snap.track_title,
+                    artist: snap.track_artist,
+                    album: snap.track_album,
+                    duration_secs: (snap.duration_ms as f64) / 1000.0,
+                    is_video: snap.is_video,
+                    isrc: None,
+                })
+            } else {
+                None
+            };
+
+            let res = crate::lyrics_translation::translate_parsed_lyrics(
+                &parsed,
+                &sid,
+                &active_prov,
+                query.as_ref(),
+                &app_lang,
+                &cfg,
+                force_reload,
+            )
+            .await;
+
+            let _ = qt_thread.queue(move |mut qobj| {
+                if qobj.as_ref().active_req_id != base_req_id
+                    || qobj.as_ref().trans_req_id != next_trans_req
+                {
+                    return;
+                }
+                qobj.as_mut().set_translation_loading(false);
+                match res {
+                    Ok(translated) => {
+                        let mut merged = qobj
+                            .as_ref()
+                            .engine
+                            .as_ref()
+                            .map(|e| e.parsed().clone())
+                            .unwrap_or_else(|| translated.clone());
+                        if merged.lines.len() == translated.lines.len() {
+                            for (dst, src) in merged.lines.iter_mut().zip(translated.lines.iter()) {
+                                dst.translation = src.translation.clone();
+                            }
+                            for (dv, sv) in merged.verses.iter_mut().zip(translated.verses.iter()) {
+                                for (dl, sl) in dv.lines.iter_mut().zip(sv.lines.iter()) {
+                                    dl.translation = sl.translation.clone();
+                                }
+                            }
+                            merged.has_translations = translated.has_translations;
+                            merged.is_translation_automatically_created =
+                                translated.is_translation_automatically_created;
+                        } else {
+                            merged = translated;
+                        }
+                        apply_parsed_lyrics(qobj, &sid, &active_prov, merged);
+                    }
+                    Err(err) => {
+                        log_error("lyrics_translation", &err);
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn request_transliteration(mut self: Pin<&mut Self>, force_reload: bool) {
+        let Some(parsed) = self.as_ref().engine.as_ref().map(|e| e.parsed().clone()) else {
+            return;
+        };
+        if parsed.lines.is_empty() {
+            return;
+        }
+        let sid = self.song_id.to_string();
+        let active_prov = self.active_provider.to_string();
+        let cfg = self.lyrics_config.clone();
+        let base_req_id = self.active_req_id;
+        let next_rom_req = self.rom_req_id.wrapping_add(1);
+        self.as_mut().rust_mut().rom_req_id = next_rom_req;
+        self.as_mut().set_transliteration_loading(true);
+
+        let qt_thread = self.qt_thread();
+        let ctrl = Arc::clone(shared_controller());
+
+        shared_runtime().spawn(async move {
+            let (_, app_lang) = current_locale();
+            let snap = ctrl.snapshot().await;
+            let query = if snap.track_id == sid
+                && (!snap.track_title.is_empty() || !snap.track_artist.is_empty())
+            {
+                Some(crate::external_lyrics::TrackLyricsQuery {
+                    title: snap.track_title,
+                    artist: snap.track_artist,
+                    album: snap.track_album,
+                    duration_secs: (snap.duration_ms as f64) / 1000.0,
+                    is_video: snap.is_video,
+                    isrc: None,
+                })
+            } else {
+                None
+            };
+
+            let res = crate::lyrics_translation::romanize_parsed_lyrics(
+                &parsed,
+                &sid,
+                &active_prov,
+                query.as_ref(),
+                &app_lang,
+                &cfg,
+                force_reload,
+            )
+            .await;
+
+            let _ = qt_thread.queue(move |mut qobj| {
+                if qobj.as_ref().active_req_id != base_req_id
+                    || qobj.as_ref().rom_req_id != next_rom_req
+                {
+                    return;
+                }
+                qobj.as_mut().set_transliteration_loading(false);
+                match res {
+                    Ok(romanized) => {
+                        let mut merged = qobj
+                            .as_ref()
+                            .engine
+                            .as_ref()
+                            .map(|e| e.parsed().clone())
+                            .unwrap_or_else(|| romanized.clone());
+                        if merged.lines.len() == romanized.lines.len() {
+                            for (dst, src) in merged.lines.iter_mut().zip(romanized.lines.iter()) {
+                                dst.transliteration = src.transliteration.clone();
+                                dst.transliteration_text = src.transliteration_text.clone();
+                            }
+                            for (dv, sv) in merged.verses.iter_mut().zip(romanized.verses.iter()) {
+                                for (dl, sl) in dv.lines.iter_mut().zip(sv.lines.iter()) {
+                                    dl.transliteration = sl.transliteration.clone();
+                                    dl.transliteration_text = sl.transliteration_text.clone();
+                                }
+                            }
+                            merged.has_transliterations = romanized.has_transliterations;
+                            merged.is_transliteration_automatically_created =
+                                romanized.is_transliteration_automatically_created;
+                        } else {
+                            merged = romanized;
+                        }
+                        apply_parsed_lyrics(qobj, &sid, &active_prov, merged);
+                    }
+                    Err(err) => {
+                        log_error("lyrics_romanization", &err);
+                    }
+                }
+            });
+        });
+    }
+
     pub fn set_translation_enabled(mut self: Pin<&mut Self>, enabled: bool) {
         self.as_mut().set_show_translation(enabled);
         let show_tl = self.show_transliteration;
@@ -7019,6 +7270,13 @@ impl qobject::LyricsBridge {
                 ev.display_transliteration,
                 ev.duration_ms,
             );
+        }
+        if enabled
+            && self.offline_romanization_enabled
+            && self.has_lyrics
+            && (!self.has_translations || self.lyrics_config.override_translate_target)
+        {
+            self.request_translation(false);
         }
     }
 
@@ -7039,6 +7297,14 @@ impl qobject::LyricsBridge {
                 ev.display_transliteration,
                 ev.duration_ms,
             );
+        }
+        if enabled
+            && self.offline_romanization_enabled
+            && self.has_lyrics
+            && (!self.has_transliterations
+                || self.lyrics_config.transliteration_target_script != "latin")
+        {
+            self.request_transliteration(false);
         }
     }
 

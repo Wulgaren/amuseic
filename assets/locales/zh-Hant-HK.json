@@ -1225,11 +1225,11 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "自動產生發音"
+    "value": "Allow external source for romanization and translation"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "當歌詞未包含發音時，在你的裝置上顯示發音"
+    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
@@ -1554,5 +1554,217 @@
   "FUSE.Disc": {
     "description": "Section header label separating discs on multi-disc albums.",
     "value": "光碟 {discNumber}"
+  },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "Translating..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "Transliterating..."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "歌詞來源優先順序"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "拖曳以排列優先順序。排在最上方的來源將作為首選。"
+  },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "新增來源"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "自訂 KPoe 伺服器 URL"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "輸入您自行架設的 KPoe 伺服器基礎 URL。"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "影片優先使用 Unison"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "啟用後，影片內容將優先使用 Unison 服務，並在 Unison 提供歌詞時忽略 SponsorBlock 片段。"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Lyrics+ 來源順序"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "拖放以重新排序 Lyrics+ 的來源。"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "新增來源"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "快取策略"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "決定歌詞在本地儲存的時間長短，以減少載入時間。"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "積極（2 小時）"
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "中等（1 小時）"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "無（不快取）"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "歌詞快取"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "Clear cached external lyrics, translations, and transliterations."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "清除歌詞快取"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "Lyrics cache cleared."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "翻譯"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "翻譯提供者"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "選擇用於翻譯歌詞的服務。"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "Override Target Language"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "Translate lyrics into a specific language instead of your app language."
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "Target Language"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "Choose the language used for translated lyrics."
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "注音/拼音提供者"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "如果可用，自動從 Lyrics Provider 獲取拼音/注音。如果 Lyrics Provider 未提供，則使用所選服務生成。"
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "本機 / 離線"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "音譯目標文字"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "將歌詞轉換為此文字以提供發音指南（例如：英文轉日文片假名）。非拉丁字符需要 Gemini 或 OpenRouter。"
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Gemini AI 設定"
+  },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Gemini AI API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Gemini AI 模型"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "選擇用於翻譯的 Gemini AI 模型。"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Gemini AI 注音/拼音模型"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "選擇用於注音/拼音的 Gemini AI 模型。"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "OpenRouter 設定"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "OpenRouter API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "OpenRouter 模型（例如：google/gemini-2.0-flash-001）"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "DeepL 設定"
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "DeepL API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "Show"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "Hide"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "進階提示詞設定 (Gemini / OpenRouter)"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "覆蓋 AI 翻譯提示詞"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "針對 Gemini/OpenRouter 翻譯使用自訂提示詞。請使用 {targetLang} 和 {lyrics} 佔位符。"
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "自訂翻譯提示詞..."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "覆蓋 AI 拼音/注音提示詞"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "針對 Gemini/OpenRouter 拼音/注音使用自訂提示詞。"
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "自訂羅馬拼音提示詞..."
   }
 }

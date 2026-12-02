@@ -33,6 +33,25 @@ QtObject {
     property bool lyricsPreferExternal: false
     property string lyricsPreferredProvider: "auto"
     property string lyricsCustomKpoeUrl: ""
+    property string lyricsProviderOrder: "kpoe,lrcred,unison,lrclib"
+    property string lyricsSourceOrder: "lyricsplus,qq"
+    property bool lyricsPreferUnisonVideo: false
+    property string lyricsCacheStrategy: "aggressive"
+    property string lyricsTranslationProvider: "google"
+    property string lyricsRomanizationProvider: "offline"
+    property string lyricsTransliterationTargetScript: "latin"
+    property bool lyricsOverrideTranslateTarget: false
+    property string lyricsCustomTranslateTarget: ""
+    property string lyricsGeminiApiKey: ""
+    property string lyricsGeminiModel: "gemini-2.5-flash"
+    property string lyricsGeminiRomanizationModel: "gemini-2.5-flash"
+    property string lyricsOpenRouterApiKey: ""
+    property string lyricsOpenRouterModel: "google/gemini-2.0-flash-001"
+    property string lyricsDeepLApiKey: ""
+    property bool lyricsOverrideGeminiPrompt: false
+    property string lyricsCustomGeminiPrompt: ""
+    property bool lyricsOverrideGeminiRomanizePrompt: false
+    property string lyricsCustomGeminiRomanizePrompt: ""
 
     property bool gaplessPlayback: true
     property bool soundCheck: false
@@ -133,6 +152,31 @@ QtObject {
         })
     }
 
+    function lyricsConfigJson() {
+        return JSON.stringify({
+            lyricsProviderOrder: lyricsProviderOrder,
+            lyricsSourceOrder: lyricsSourceOrder,
+            customKpoeUrl: lyricsCustomKpoeUrl,
+            preferUnisonVideo: lyricsPreferUnisonVideo,
+            cacheStrategy: lyricsCacheStrategy,
+            translationProvider: lyricsTranslationProvider,
+            romanizationProvider: lyricsRomanizationProvider,
+            transliterationTargetScript: lyricsTransliterationTargetScript,
+            overrideTranslateTarget: lyricsOverrideTranslateTarget,
+            customTranslateTarget: lyricsCustomTranslateTarget,
+            geminiApiKey: lyricsGeminiApiKey,
+            geminiModel: lyricsGeminiModel,
+            geminiRomanizationModel: lyricsGeminiRomanizationModel,
+            openRouterApiKey: lyricsOpenRouterApiKey,
+            openRouterModel: lyricsOpenRouterModel,
+            deeplApiKey: lyricsDeepLApiKey,
+            overrideGeminiPrompt: lyricsOverrideGeminiPrompt,
+            customGeminiPrompt: lyricsCustomGeminiPrompt,
+            overrideGeminiRomanizePrompt: lyricsOverrideGeminiRomanizePrompt,
+            customGeminiRomanizePrompt: lyricsCustomGeminiRomanizePrompt
+        })
+    }
+
     function eqConfigJson() {
         return JSON.stringify({
             enabled: eqEnabled,
@@ -222,6 +266,25 @@ QtObject {
             if (typeof s.lyricsPreferExternal === "boolean") lyricsPreferExternal = s.lyricsPreferExternal
             if (typeof s.lyricsPreferredProvider === "string") lyricsPreferredProvider = s.lyricsPreferredProvider
             if (typeof s.lyricsCustomKpoeUrl === "string") lyricsCustomKpoeUrl = s.lyricsCustomKpoeUrl
+            if (typeof s.lyricsProviderOrder === "string") lyricsProviderOrder = s.lyricsProviderOrder
+            if (typeof s.lyricsSourceOrder === "string") { const ksrc = s.lyricsSourceOrder.split(",").map(x => x.trim().toLowerCase()).filter(x => x === "lyricsplus" || x === "qq"); lyricsSourceOrder = ksrc.length > 0 ? ksrc.join(",") : "lyricsplus,qq" }
+            if (typeof s.lyricsPreferUnisonVideo === "boolean") lyricsPreferUnisonVideo = s.lyricsPreferUnisonVideo
+            if (typeof s.lyricsCacheStrategy === "string") lyricsCacheStrategy = s.lyricsCacheStrategy
+            if (typeof s.lyricsTranslationProvider === "string") lyricsTranslationProvider = s.lyricsTranslationProvider
+            if (typeof s.lyricsRomanizationProvider === "string") lyricsRomanizationProvider = s.lyricsRomanizationProvider
+            if (typeof s.lyricsTransliterationTargetScript === "string") lyricsTransliterationTargetScript = s.lyricsTransliterationTargetScript
+            if (typeof s.lyricsOverrideTranslateTarget === "boolean") lyricsOverrideTranslateTarget = s.lyricsOverrideTranslateTarget
+            if (typeof s.lyricsCustomTranslateTarget === "string") lyricsCustomTranslateTarget = s.lyricsCustomTranslateTarget
+            if (typeof s.lyricsGeminiApiKey === "string") lyricsGeminiApiKey = s.lyricsGeminiApiKey
+            if (typeof s.lyricsGeminiModel === "string") lyricsGeminiModel = s.lyricsGeminiModel
+            if (typeof s.lyricsGeminiRomanizationModel === "string") lyricsGeminiRomanizationModel = s.lyricsGeminiRomanizationModel
+            if (typeof s.lyricsOpenRouterApiKey === "string") lyricsOpenRouterApiKey = s.lyricsOpenRouterApiKey
+            if (typeof s.lyricsOpenRouterModel === "string") lyricsOpenRouterModel = s.lyricsOpenRouterModel
+            if (typeof s.lyricsDeepLApiKey === "string") lyricsDeepLApiKey = s.lyricsDeepLApiKey
+            if (typeof s.lyricsOverrideGeminiPrompt === "boolean") lyricsOverrideGeminiPrompt = s.lyricsOverrideGeminiPrompt
+            if (typeof s.lyricsCustomGeminiPrompt === "string") lyricsCustomGeminiPrompt = s.lyricsCustomGeminiPrompt
+            if (typeof s.lyricsOverrideGeminiRomanizePrompt === "boolean") lyricsOverrideGeminiRomanizePrompt = s.lyricsOverrideGeminiRomanizePrompt
+            if (typeof s.lyricsCustomGeminiRomanizePrompt === "string") lyricsCustomGeminiRomanizePrompt = s.lyricsCustomGeminiRomanizePrompt
             if (typeof s.gaplessPlayback === "boolean") gaplessPlayback = s.gaplessPlayback
             if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
             if (typeof s.dolbyPassthrough === "boolean") dolbyPassthrough = s.dolbyPassthrough
@@ -317,6 +380,25 @@ QtObject {
             lyricsPreferExternal: lyricsPreferExternal,
             lyricsPreferredProvider: lyricsPreferredProvider,
             lyricsCustomKpoeUrl: lyricsCustomKpoeUrl,
+            lyricsProviderOrder: lyricsProviderOrder,
+            lyricsSourceOrder: lyricsSourceOrder,
+            lyricsPreferUnisonVideo: lyricsPreferUnisonVideo,
+            lyricsCacheStrategy: lyricsCacheStrategy,
+            lyricsTranslationProvider: lyricsTranslationProvider,
+            lyricsRomanizationProvider: lyricsRomanizationProvider,
+            lyricsTransliterationTargetScript: lyricsTransliterationTargetScript,
+            lyricsOverrideTranslateTarget: lyricsOverrideTranslateTarget,
+            lyricsCustomTranslateTarget: lyricsCustomTranslateTarget,
+            lyricsGeminiApiKey: lyricsGeminiApiKey,
+            lyricsGeminiModel: lyricsGeminiModel,
+            lyricsGeminiRomanizationModel: lyricsGeminiRomanizationModel,
+            lyricsOpenRouterApiKey: lyricsOpenRouterApiKey,
+            lyricsOpenRouterModel: lyricsOpenRouterModel,
+            lyricsDeepLApiKey: lyricsDeepLApiKey,
+            lyricsOverrideGeminiPrompt: lyricsOverrideGeminiPrompt,
+            lyricsCustomGeminiPrompt: lyricsCustomGeminiPrompt,
+            lyricsOverrideGeminiRomanizePrompt: lyricsOverrideGeminiRomanizePrompt,
+            lyricsCustomGeminiRomanizePrompt: lyricsCustomGeminiRomanizePrompt,
             gaplessPlayback: gaplessPlayback,
             soundCheck: soundCheck,
             dolbyPassthrough: dolbyPassthrough,
@@ -403,6 +485,25 @@ QtObject {
         lyricsPreferExternal = false
         lyricsPreferredProvider = "auto"
         lyricsCustomKpoeUrl = ""
+        lyricsProviderOrder = "kpoe,lrcred,unison,lrclib"
+        lyricsSourceOrder = "lyricsplus,qq"
+        lyricsPreferUnisonVideo = false
+        lyricsCacheStrategy = "aggressive"
+        lyricsTranslationProvider = "google"
+        lyricsRomanizationProvider = "offline"
+        lyricsTransliterationTargetScript = "latin"
+        lyricsOverrideTranslateTarget = false
+        lyricsCustomTranslateTarget = ""
+        lyricsGeminiApiKey = ""
+        lyricsGeminiModel = "gemini-2.5-flash"
+        lyricsGeminiRomanizationModel = "gemini-2.5-flash"
+        lyricsOpenRouterApiKey = ""
+        lyricsOpenRouterModel = "google/gemini-2.0-flash-001"
+        lyricsDeepLApiKey = ""
+        lyricsOverrideGeminiPrompt = false
+        lyricsCustomGeminiPrompt = ""
+        lyricsOverrideGeminiRomanizePrompt = false
+        lyricsCustomGeminiRomanizePrompt = ""
         gaplessPlayback = true
         soundCheck = false
         dolbyPassthrough = false
@@ -484,6 +585,25 @@ QtObject {
     onLyricsPreferExternalChanged: saveSettings()
     onLyricsPreferredProviderChanged: saveSettings()
     onLyricsCustomKpoeUrlChanged: saveSettings()
+    onLyricsProviderOrderChanged: saveSettings()
+    onLyricsSourceOrderChanged: saveSettings()
+    onLyricsPreferUnisonVideoChanged: saveSettings()
+    onLyricsCacheStrategyChanged: saveSettings()
+    onLyricsTranslationProviderChanged: saveSettings()
+    onLyricsRomanizationProviderChanged: saveSettings()
+    onLyricsTransliterationTargetScriptChanged: saveSettings()
+    onLyricsOverrideTranslateTargetChanged: saveSettings()
+    onLyricsCustomTranslateTargetChanged: saveSettings()
+    onLyricsGeminiApiKeyChanged: saveSettings()
+    onLyricsGeminiModelChanged: saveSettings()
+    onLyricsGeminiRomanizationModelChanged: saveSettings()
+    onLyricsOpenRouterApiKeyChanged: saveSettings()
+    onLyricsOpenRouterModelChanged: saveSettings()
+    onLyricsDeepLApiKeyChanged: saveSettings()
+    onLyricsOverrideGeminiPromptChanged: saveSettings()
+    onLyricsCustomGeminiPromptChanged: saveSettings()
+    onLyricsOverrideGeminiRomanizePromptChanged: saveSettings()
+    onLyricsCustomGeminiRomanizePromptChanged: saveSettings()
     onWindowWidthChanged: saveSettings()
     onWindowHeightChanged: saveSettings()
     onWindowXChanged: saveSettings()

@@ -1225,11 +1225,11 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "สร้างคำอ่านออกเสียงอัตโนมัติ"
+    "value": "Allow external source for romanization and translation"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "แสดงคำอ่านออกเสียงบนอุปกรณ์ของคุณเมื่อเนื้อเพลงไม่มีให้"
+    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
@@ -1554,5 +1554,217 @@
   "FUSE.Disc": {
     "description": "Section header label separating discs on multi-disc albums.",
     "value": "แผ่นที่ {discNumber}"
+  },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "Translating..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "Transliterating..."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "ลำดับผู้ให้บริการเนื้อเพลง"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "ลากและวางเพื่อจัดลำดับความสำคัญของผู้ให้บริการที่จะถูกตรวจสอบก่อน ผู้ให้บริการที่อยู่ด้านบนสุดจะถูกเลือกใช้งานเป็นช่องทางหลัก"
+  },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "เพิ่มผู้ให้บริการ"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "URL เซิร์ฟเวอร์ KPoe แบบกำหนดเอง"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "ป้อน URL พื้นฐานสำหรับเซิร์ฟเวอร์ KPoe ที่คุณโฮสต์เอง"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "Prefer Unison for Videos"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "เมื่อเปิดใช้งาน ให้จัดลำดับความสำคัญของบริการ Unison สำหรับเนื้อหาวิดีโอ และละเว้นส่วนของ SponsorBlock เมื่อ Unison เป็นผู้ระบุเนื้อเพลง"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "ลำดับแหล่งข้อมูล Lyrics+"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "ลากและวางเพื่อจัดลำดับแหล่งที่มาสำหรับ Lyrics+"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "เพิ่มแหล่งข้อมูล"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "กลยุทธ์แคช"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "กำหนดระยะเวลาที่จะเก็บเนื้อเพลงไว้ในเครื่องเพื่อลดเวลาในการโหลด"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "เชิงรุก (2 ชั่วโมง)"
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "ปานกลาง (1 ชั่วโมง)"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "ไม่มี (ไม่ใช้แคช)"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "แคชเนื้อเพลง"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "Clear cached external lyrics, translations, and transliterations."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "ล้างแคชเนื้อเพลง"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "Lyrics cache cleared."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "การแปล"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "ผู้ให้บริการแปลภาษา"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "เลือกบริการที่จะใช้แปลเนื้อเพลง"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "Override Target Language"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "Translate lyrics into a specific language instead of your app language."
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "Target Language"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "Choose the language used for translated lyrics."
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "ผู้ให้บริการเขียนคำอ่าน"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "ดึงคำอ่านจาก Lyrics Provider โดยอัตโนมัติหากมี หากไม่มีบริการที่เลือกจะสร้างคำอ่านให้"
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "ในเครื่อง / ออฟไลน์"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "อักษรเป้าหมายการทับศัพท์"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "แปลงเนื้อเพลงเป็นอักษรนี้เพื่อเป็นแนวทางการออกเสียง (เช่น อังกฤษเป็นคาตาคานะญี่ปุ่น) เป้าหมายที่ไม่ใช่ละตินต้องใช้ Gemini หรือ OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "การตั้งค่า Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "คีย์ Gemini AI API"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "รุ่น Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "เลือกรุ่น Gemini AI ที่จะใช้แปลภาษา"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "รุ่นเขียนคำอ่าน Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "เลือกรุ่น Gemini AI ที่จะใช้เขียนคำอ่าน"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "การตั้งค่า OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "คีย์ OpenRouter API"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "รุ่น OpenRouter (เช่น: google/gemini-2.0-flash-001)"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "การตั้งค่า DeepL"
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "DeepL API Key"
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "Show"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "Hide"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "การตั้งค่า Prompt ขั้นสูง (Gemini / OpenRouter)"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "กำหนด Prompt การแปลของ AI เอง"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "ใช้ prompt ที่กำหนดเองสำหรับการแปล Gemini/OpenRouter ใช้ {targetLang} และ {lyrics} เป็นตัวแทน"
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "Custom translation prompt..."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "กำหนด Prompt การเขียนคำอ่านของ AI เอง"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "ใช้ prompt ที่กำหนดเองสำหรับการเขียนคำอ่าน Gemini/OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "Custom romanization prompt..."
   }
 }

@@ -1225,11 +1225,11 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "Gerar pronúncia automaticamente"
+    "value": "Allow external source for romanization and translation"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "Mostrar pronúncia no seu dispositivo quando a letra não a incluir"
+    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
@@ -1554,5 +1554,217 @@
   "FUSE.Disc": {
     "description": "Section header label separating discs on multi-disc albums.",
     "value": "Disco {discNumber}"
+  },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "Translating..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "Transliterating..."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "Ordem dos Provedores de Letras"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "Arraste e solte para priorizar qual provedor é verificado primeiro. O provedor no topo atua como a escolha de caminho rápido."
+  },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "Adicionar Provedor"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "URL do servidor KPoe personalizado"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "Insira a URL base para o seu servidor KPoe auto-hospedado."
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "Preferir Unison para Vídeos"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "Quando ativado, prioriza o serviço Unison para conteúdo de vídeo e ignora segmentos do SponsorBlock quando o Unison fornece as letras."
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Ordem das fontes do Lyrics+"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "Arraste e solte para reordenar as fontes do Lyrics+."
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "Adicionar fonte"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "Estratégia de cache"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "Decide por quanto tempo as letras são armazenadas localmente para reduzir o tempo de carregamento."
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "Agressivo (2 horas)"
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "Moderado (1 hora)"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "Nenhum (Sem cache)"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "Cache de letras"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "Clear cached external lyrics, translations, and transliterations."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "Limpar cache de letras"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "Lyrics cache cleared."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "Tradução"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "Provedor de tradução"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "Selecione o serviço usado para traduzir as letras."
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "Override Target Language"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "Translate lyrics into a specific language instead of your app language."
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "Target Language"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "Choose the language used for translated lyrics."
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "Provedor de romanização"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "Busca automaticamente a romanização da Lyrics Provider se disponível. Se não for fornecida, o serviço selecionado irá gerá-la."
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "Local / Offline"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "Alfabeto de destino para transliteração"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "Converte as letras para este alfabeto para guias de pronúncia (ex.: inglês para katakana japonês). Destinos não latinos requerem Gemini ou OpenRouter."
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Configurações do Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Chave de API do Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Modelo do Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "Selecione o modelo Gemini AI para tradução."
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Modelo de romanização do Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "Selecione o modelo Gemini AI para a romanização."
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "Configurações do OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "Chave de API do OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "Modelo do OpenRouter (ex: google/gemini-2.0-flash-001)"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "Configurações do DeepL"
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "Chave de API do DeepL"
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "Show"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "Hide"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "Configurações avançadas de prompt (Gemini / OpenRouter)"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "Substituir prompt de tradução da AI"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "Use prompts personalizados para tradução no Gemini/OpenRouter. Use as tags {targetLang} e {lyrics}."
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "Custom translation prompt..."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "Substituir prompt de romanização da AI"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "Use prompts personalizados para romanização no Gemini/OpenRouter."
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "Custom romanization prompt..."
   }
 }

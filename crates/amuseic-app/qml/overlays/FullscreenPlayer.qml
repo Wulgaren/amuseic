@@ -298,7 +298,7 @@ Item {
 
     Rectangle {
         id: fsLangPopover
-        visible: opacity > 0.01 && root.rightPaneMode === "lyrics" && (root.hasTranslations || root.hasTransliterations)
+        visible: opacity > 0.01 && root.rightPaneMode === "lyrics" && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
         opacity: root.langMenuOpen ? 1.0 : 0.0
         scale: root.langMenuOpen ? 1.0 : 0.94
         transformOrigin: Item.BottomRight
@@ -343,7 +343,7 @@ Item {
             spacing: 2
 
             Rectangle {
-                visible: root.hasTranslations
+                visible: root.hasTranslations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
                 Layout.fillWidth: true
                 height: 34
                 radius: 8
@@ -366,7 +366,9 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation")
+                        text: (root.lyricsBridge && root.lyricsBridge.translation_loading)
+                            ? Strings.t("Amuseic.Lyrics.Translating")
+                            : (root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation"))
                         font.family: Typography.fontFamily
                         font.pixelSize: 13
                         color: "#ffffff"
@@ -386,7 +388,7 @@ Item {
             }
 
             Rectangle {
-                visible: root.hasTransliterations
+                visible: root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
                 Layout.fillWidth: true
                 height: 34
                 radius: 8
@@ -408,7 +410,9 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation")
+                        text: (root.lyricsBridge && root.lyricsBridge.transliteration_loading)
+                            ? Strings.t("Amuseic.Lyrics.Transliterating")
+                            : (root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation"))
                         font.family: Typography.fontFamily
                         font.pixelSize: 13
                         color: "#ffffff"
@@ -448,7 +452,7 @@ Item {
 
             Rectangle {
                 id: fsLangBtn
-                readonly property bool langAvailable: root.hasTranslations || root.hasTransliterations
+                readonly property bool langAvailable: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
                 visible: root.rightPaneMode === "lyrics"
                 anchors.fill: parent
                 radius: 12

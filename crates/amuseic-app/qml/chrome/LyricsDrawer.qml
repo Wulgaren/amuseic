@@ -164,7 +164,7 @@ Item {
 
     Rectangle {
         id: langPopover
-        visible: opacity > 0.01 && (root.hasTranslations || root.hasTransliterations)
+        visible: opacity > 0.01 && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
         opacity: root.langMenuOpen ? 1.0 : 0.0
         scale: root.langMenuOpen ? 1.0 : 0.92
         transformOrigin: Item.BottomRight
@@ -209,7 +209,7 @@ Item {
             spacing: 2
 
             Rectangle {
-                visible: root.hasTranslations
+                visible: root.hasTranslations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
                 Layout.fillWidth: true
                 height: 32
                 radius: Theme.radiusSm
@@ -232,7 +232,9 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation")
+                        text: (root.lyricsBridge && root.lyricsBridge.translation_loading)
+                            ? Strings.t("Amuseic.Lyrics.Translating")
+                            : (root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation"))
                         font.family: Typography.fontFamily
                         font.pixelSize: 13
                         color: root.effFg
@@ -253,7 +255,7 @@ Item {
             }
 
             Rectangle {
-                visible: root.hasTransliterations
+                visible: root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
                 Layout.fillWidth: true
                 height: 32
                 radius: Theme.radiusSm
@@ -275,7 +277,9 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation")
+                        text: (root.lyricsBridge && root.lyricsBridge.transliteration_loading)
+                            ? Strings.t("Amuseic.Lyrics.Transliterating")
+                            : (root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation"))
                         font.family: Typography.fontFamily
                         font.pixelSize: 13
                         color: root.effFg
@@ -454,14 +458,20 @@ Item {
                 rowSpacing: 4
 
                 Repeater {
-                    model: [
-                        { id: "auto", label: "Auto" },
-                        { id: "apple", label: "Apple" },
-                        { id: "kpoe", label: "Lyrics+" },
-                        { id: "lrcred", label: "lrc.red" },
-                        { id: "unison", label: "Unison" },
-                        { id: "lrclib", label: "LRCLIB" }
-                    ]
+                    model: {
+                        const base = [
+                            { id: "auto", label: "Auto" },
+                            { id: "apple", label: "Apple" },
+                            { id: "kpoe", label: "Lyrics+" },
+                            { id: "lrcred", label: "lrc.red" },
+                            { id: "unison", label: "Unison" },
+                            { id: "lrclib", label: "LRCLIB" }
+                        ];
+                        if (Theme.lyricsCustomKpoeUrl && Theme.lyricsCustomKpoeUrl.trim().length > 0) {
+                            base.push({ id: "customkpoe", label: "Custom" });
+                        }
+                        return base;
+                    }
 
                     Rectangle {
                         required property var modelData
@@ -549,7 +559,7 @@ Item {
 
         Rectangle {
             id: langTriggerBtn
-            visible: root.hasTranslations || root.hasTransliterations
+            visible: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
             width: 36
             height: 36
             radius: 7

@@ -1,3 +1,5 @@
+// Adapted from YouLyPlus (https://github.com/ibratabian17/YouLyPlus), licensed under Apache-2.0.
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -18,13 +20,44 @@ const KPOE_SERVERS: &[&str] = &[
     "https://lyricsplus.binimum.org",
     "https://lyricsplus.prjktla.workers.dev",
 ];
-const KPOE_SOURCE_ORDER: &str = "lyricsplus,qq";
-const EXTERNAL_DISK_CACHE_TTL_SECS: u64 = 5 * 60 * 60;
+const DEFAULT_PROVIDER_ORDER: &str = "kpoe,lrcred,unison,lrclib";
+const DEFAULT_KPOE_SOURCE_ORDER: &str = "lyricsplus,qq";
+const CACHE_TTL_AGGRESSIVE_SECS: u64 = 24 * 60 * 60;
+const CACHE_TTL_MODERATE_SECS: u64 = 12 * 60 * 60;
 const SMART_PICKER_GRACE_MS: u64 = 2000;
 
 const LRCRED_BASE_URL: &str = "https://lrc.red/api/v1";
 const UNISON_BASE_URL: &str = "https://unison.boidu.dev";
 const LRCLIB_BASE_URL: &str = "https://lrclib.net/api/get";
+
+const MODIFIER_KEYWORDS: &[&str] = &[
+    "slowed",
+    "reverb",
+    "remix",
+    "mixed",
+    "dj mix",
+    "mashup",
+    "cover",
+    "tribute",
+    "karaoke",
+    "instrumental",
+    "acoustic",
+    "sped up",
+    "speed up",
+    "live",
+    "edit",
+    "versión",
+    "version",
+    "bpm",
+    "guitar",
+    "piano",
+    "lofi",
+    "lo-fi",
+    "nightcore",
+    "club mix",
+    "extended mix",
+    "radio edit",
+];
 
 static EXT_HTTP_CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::builder()
@@ -35,6 +68,155 @@ static EXT_HTTP_CLIENT: LazyLock<Client> = LazyLock::new(|| {
 });
 
 static LAST_KPOE_SERVER: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LyricsConfig {
+    pub lyrics_provider_order: String,
+    pub lyrics_source_order: String,
+    pub custom_kpoe_url: String,
+    pub prefer_unison_video: bool,
+    pub cache_strategy: String,
+    pub translation_provider: String,
+    pub romanization_provider: String,
+    pub transliteration_target_script: String,
+    pub override_translate_target: bool,
+    pub custom_translate_target: String,
+    pub gemini_api_key: String,
+    pub gemini_model: String,
+    pub gemini_romanization_model: String,
+    pub open_router_api_key: String,
+    pub open_router_model: String,
+    pub deepl_api_key: String,
+    pub override_gemini_prompt: bool,
+    pub custom_gemini_prompt: String,
+    pub override_gemini_romanize_prompt: bool,
+    pub custom_gemini_romanize_prompt: String,
+}
+
+impl Default for LyricsConfig {
+    fn default() -> Self {
+        Self {
+            lyrics_provider_order: DEFAULT_PROVIDER_ORDER.to_owned(),
+            lyrics_source_order: DEFAULT_KPOE_SOURCE_ORDER.to_owned(),
+            custom_kpoe_url: String::new(),
+            prefer_unison_video: false,
+            cache_strategy: "aggressive".to_owned(),
+            translation_provider: "google".to_owned(),
+            romanization_provider: "offline".to_owned(),
+            transliteration_target_script: "latin".to_owned(),
+            override_translate_target: false,
+            custom_translate_target: String::new(),
+            gemini_api_key: String::new(),
+            gemini_model: "gemini-2.5-flash".to_owned(),
+            gemini_romanization_model: "gemini-2.5-flash".to_owned(),
+            open_router_api_key: String::new(),
+            open_router_model: "google/gemini-2.0-flash-001".to_owned(),
+            deepl_api_key: String::new(),
+            override_gemini_prompt: false,
+            custom_gemini_prompt: String::new(),
+            override_gemini_romanize_prompt: false,
+            custom_gemini_romanize_prompt: String::new(),
+        }
+    }
+}
+
+impl LyricsConfig {
+    pub fn from_json(raw: &str) -> Self {
+        serde_json::from_str(raw).unwrap_or_default()
+    }
+
+    pub fn normalized_kpoe_source_order(&self) -> String {
+        let mut sources: Vec<String> = self
+            .lyrics_source_order
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| matches!(s.as_str(), "lyricsplus" | "qq"))
+            .collect();
+        let mut deduped = Vec::new();
+        for s in sources.drain(..) {
+            if !deduped.contains(&s) {
+                deduped.push(s);
+            }
+        }
+        if deduped.is_empty() {
+            DEFAULT_KPOE_SOURCE_ORDER.to_owned()
+        } else {
+            deduped.join(",")
+        }
+    }
+
+    pub fn normalized_provider_order(&self, is_video: bool) -> Vec<String> {
+        let mut list: Vec<String> = self
+            .lyrics_provider_order
+            .split(',')
+            .map(|p| {
+                let t = p.trim();
+                if t.eq_ignore_ascii_case("binilyrics") {
+                    "lrcred".to_owned()
+                } else if t.eq_ignore_ascii_case("customkpoe") {
+                    "customKpoe".to_owned()
+                } else {
+                    t.to_ascii_lowercase()
+                }
+            })
+            .filter(|p| {
+                matches!(
+                    p.as_str(),
+                    "kpoe" | "customKpoe" | "unison" | "lrcred" | "lrclib"
+                )
+            })
+            .collect();
+
+        let mut deduped = Vec::new();
+        for p in list.drain(..) {
+            if !deduped.contains(&p) {
+                deduped.push(p);
+            }
+        }
+
+        if deduped.is_empty() {
+            deduped = vec![
+                "kpoe".to_owned(),
+                "lrcred".to_owned(),
+                "unison".to_owned(),
+                "lrclib".to_owned(),
+            ];
+        }
+
+        if self.custom_kpoe_url.trim().is_empty() {
+            deduped.retain(|p| p != "customKpoe");
+        }
+
+        if self.prefer_unison_video && is_video {
+            if let Some(pos) = deduped.iter().position(|p| p == "unison") {
+                if pos > 0 {
+                    let u = deduped.remove(pos);
+                    deduped.insert(0, u);
+                }
+            }
+        }
+
+        deduped
+    }
+
+    pub fn cache_ttl_secs(&self) -> Option<u64> {
+        match self.cache_strategy.trim().to_ascii_lowercase().as_str() {
+            "none" => None,
+            "moderate" => Some(CACHE_TTL_MODERATE_SECS),
+            _ => Some(CACHE_TTL_AGGRESSIVE_SECS),
+        }
+    }
+
+    pub fn custom_kpoe_url_opt(&self) -> Option<&str> {
+        let trimmed = self.custom_kpoe_url.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedLyricsEntry {
@@ -54,14 +236,17 @@ struct DiskExternalCacheEntry {
 static SESSION_LYRICS_CACHE: LazyLock<Mutex<HashMap<String, CachedLyricsEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn now_epoch_secs() -> u64 {
+static SONG_PROVIDERS_CACHE: LazyLock<Mutex<HashMap<String, HashMap<String, ParsedLyrics>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn now_epoch_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
 }
 
-fn external_lyrics_cache_dir() -> PathBuf {
+pub(crate) fn external_lyrics_cache_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -95,7 +280,7 @@ fn external_lyrics_cache_dir() -> PathBuf {
     base.join("external_lyrics")
 }
 
-fn fnv1a_hex(input: &str) -> String {
+pub(crate) fn fnv1a_hex(input: &str) -> String {
     let mut hash: u64 = 0xcbf29ce484222325;
     for &b in input.as_bytes() {
         hash ^= b as u64;
@@ -122,15 +307,46 @@ pub fn put_cached_session_lyrics(key: String, entry: CachedLyricsEntry) {
     }
 }
 
-pub fn get_cached_external_disk(key: &str) -> Option<CachedLyricsEntry> {
-    let path = external_lyrics_cache_dir().join(format!("{}.json", fnv1a_hex(key)));
-    get_cached_external_disk_at(&path, now_epoch_secs())
+pub fn put_song_provider_cache(song_key: &str, provider: &str, parsed: ParsedLyrics) {
+    if parsed.lines.is_empty() {
+        return;
+    }
+    if let Ok(mut map) = SONG_PROVIDERS_CACHE.lock() {
+        if map.len() >= 32 && !map.contains_key(song_key) {
+            if let Some(first_key) = map.keys().next().cloned() {
+                map.remove(&first_key);
+            }
+        }
+        map.entry(song_key.to_owned())
+            .or_default()
+            .insert(provider.to_ascii_lowercase(), parsed);
+    }
 }
 
-fn get_cached_external_disk_at(path: &std::path::Path, now_secs: u64) -> Option<CachedLyricsEntry> {
+pub fn get_song_provider_cache(song_key: &str, provider: &str) -> Option<ParsedLyrics> {
+    SONG_PROVIDERS_CACHE
+        .lock()
+        .ok()
+        .and_then(|map| {
+            map.get(song_key)
+                .and_then(|m| m.get(&provider.to_ascii_lowercase()).cloned())
+        })
+}
+
+pub fn get_cached_external_disk(key: &str, ttl_secs: Option<u64>) -> Option<CachedLyricsEntry> {
+    let ttl = ttl_secs?;
+    let path = external_lyrics_cache_dir().join(format!("{}.json", fnv1a_hex(key)));
+    get_cached_external_disk_at(&path, now_epoch_secs(), ttl)
+}
+
+fn get_cached_external_disk_at(
+    path: &std::path::Path,
+    now_secs: u64,
+    ttl_secs: u64,
+) -> Option<CachedLyricsEntry> {
     let raw = std::fs::read_to_string(path).ok()?;
     let entry: DiskExternalCacheEntry = serde_json::from_str(&raw).ok()?;
-    if now_secs.saturating_sub(entry.cached_at_epoch_secs) >= EXTERNAL_DISK_CACHE_TTL_SECS {
+    if now_secs.saturating_sub(entry.cached_at_epoch_secs) >= ttl_secs {
         let _ = std::fs::remove_file(path);
         return None;
     }
@@ -141,7 +357,10 @@ fn get_cached_external_disk_at(path: &std::path::Path, now_secs: u64) -> Option<
     })
 }
 
-pub fn put_cached_external_disk(key: &str, entry: &CachedLyricsEntry) {
+pub fn put_cached_external_disk(key: &str, entry: &CachedLyricsEntry, ttl_secs: Option<u64>) {
+    if ttl_secs.is_none() {
+        return;
+    }
     let dir = external_lyrics_cache_dir();
     let path = dir.join(format!("{}.json", fnv1a_hex(key)));
     put_cached_external_disk_at(&path, entry, now_epoch_secs());
@@ -162,6 +381,20 @@ fn put_cached_external_disk_at(path: &std::path::Path, entry: &CachedLyricsEntry
     }
 }
 
+pub fn clear_all_lyrics_caches() {
+    if let Ok(mut map) = SESSION_LYRICS_CACHE.lock() {
+        map.clear();
+    }
+    if let Ok(mut map) = SONG_PROVIDERS_CACHE.lock() {
+        map.clear();
+    }
+    let dir = external_lyrics_cache_dir();
+    if dir.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    crate::lyrics_translation::clear_translation_caches();
+}
+
 #[derive(Debug, Clone)]
 pub struct TrackLyricsQuery {
     pub title: String,
@@ -170,6 +403,17 @@ pub struct TrackLyricsQuery {
     pub duration_secs: f64,
     pub is_video: bool,
     pub isrc: Option<String>,
+}
+
+impl TrackLyricsQuery {
+    pub fn cache_key(&self) -> String {
+        let dur = if self.duration_secs > 0.0 {
+            (self.duration_secs.round() as u64).to_string()
+        } else {
+            String::new()
+        };
+        format!("{} - {} - {} - {}", self.title, self.artist, self.album, dur)
+    }
 }
 
 fn clean_video_title(title: &str) -> String {
@@ -247,6 +491,8 @@ fn prioritized_kpoe_servers() -> Vec<String> {
 async fn fetch_kpoe_from_base(
     base_url: &str,
     query: &TrackLyricsQuery,
+    source_order: &str,
+    force_reload: bool,
     opts: &ParseOptions,
 ) -> Option<ParsedLyrics> {
     let endpoint = format!("{}/v2/lyrics/get", base_url.trim_end_matches('/'));
@@ -262,8 +508,10 @@ async fn fetch_kpoe_from_base(
         let mut params: Vec<(&str, String)> = vec![
             ("title", attempt.title.clone()),
             ("artist", attempt.artist.clone()),
-            ("source", KPOE_SOURCE_ORDER.to_owned()),
         ];
+        if !source_order.trim().is_empty() {
+            params.push(("source", source_order.trim().to_owned()));
+        }
         if attempt.duration_secs > 0.0 {
             params.push((
                 "duration",
@@ -277,6 +525,9 @@ async fn fetch_kpoe_from_base(
             if !isrc.trim().is_empty() {
                 params.push(("isrc", isrc.trim().to_owned()));
             }
+        }
+        if force_reload {
+            params.push(("forceReload", "true".to_owned()));
         }
 
         let Ok(resp) = EXT_HTTP_CLIENT.get(&endpoint).query(&params).send().await else {
@@ -295,6 +546,8 @@ async fn fetch_kpoe_from_base(
                 }
                 return Some(parsed);
             }
+        } else if resp.status().as_u16() == 403 {
+            return None;
         } else if resp.status().as_u16() != 404 {
             return None;
         }
@@ -305,10 +558,14 @@ async fn fetch_kpoe_from_base(
 async fn fetch_kpoe(
     query: &TrackLyricsQuery,
     custom_url: Option<&str>,
+    source_order: &str,
+    force_reload: bool,
     opts: &ParseOptions,
 ) -> Option<ParsedLyrics> {
     if let Some(custom) = custom_url.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some(p) = fetch_kpoe_from_base(custom, query, opts).await {
+        if let Some(p) =
+            fetch_kpoe_from_base(custom, query, source_order, force_reload, opts).await
+        {
             return Some(p);
         }
         if query.is_video {
@@ -316,7 +573,9 @@ async fn fetch_kpoe(
             let mut q2 = query.clone();
             q2.title = clean;
             q2.duration_secs = 0.0;
-            if let Some(p) = fetch_kpoe_from_base(custom, &q2, opts).await {
+            if let Some(p) =
+                fetch_kpoe_from_base(custom, &q2, source_order, force_reload, opts).await
+            {
                 return Some(p);
             }
         }
@@ -324,7 +583,7 @@ async fn fetch_kpoe(
     }
 
     for srv in prioritized_kpoe_servers() {
-        if let Some(p) = fetch_kpoe_from_base(&srv, query, opts).await {
+        if let Some(p) = fetch_kpoe_from_base(&srv, query, source_order, force_reload, opts).await {
             if let Ok(mut guard) = LAST_KPOE_SERVER.lock() {
                 *guard = Some(srv);
             }
@@ -336,7 +595,9 @@ async fn fetch_kpoe(
                 let mut q2 = query.clone();
                 q2.title = clean;
                 q2.duration_secs = 0.0;
-                if let Some(p) = fetch_kpoe_from_base(&srv, &q2, opts).await {
+                if let Some(p) =
+                    fetch_kpoe_from_base(&srv, &q2, source_order, force_reload, opts).await
+                {
                     if let Ok(mut guard) = LAST_KPOE_SERVER.lock() {
                         *guard = Some(srv);
                     }
@@ -346,6 +607,101 @@ async fn fetch_kpoe(
         }
     }
     None
+}
+
+fn normalize_match_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = true;
+    for ch in s.to_lowercase().chars() {
+        if ch.is_alphanumeric() {
+            out.push(ch);
+            prev_space = false;
+        } else if !prev_space {
+            out.push(' ');
+            prev_space = true;
+        }
+    }
+    out.trim().to_owned()
+}
+
+fn strip_bracketed_tags(input: &str) -> String {
+    const TAG_PREFIXES: &[&str] = &[
+        "feat.",
+        "feat",
+        "ft.",
+        "ft",
+        "with",
+        "prod.",
+        "prod",
+        "bonus track",
+        "remastered",
+        "remaster",
+        "official",
+        "music video",
+        "video",
+        "audio",
+        "lyrics",
+        "lyric",
+        "visualizer",
+        "album version",
+        "explicit",
+    ];
+    let chars: Vec<char> = input.chars().collect();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '(' || c == '[' {
+            let close = if c == '(' { ')' } else { ']' };
+            if let Some(rel_end) = chars[i + 1..].iter().position(|&x| x == close) {
+                let inner: String = chars[i + 1..i + 1 + rel_end].iter().collect();
+                let inner_trim = inner.trim().to_lowercase();
+                let is_tag = TAG_PREFIXES.iter().any(|pref| {
+                    inner_trim == *pref
+                        || inner_trim.starts_with(&format!("{pref} "))
+                        || inner_trim.starts_with(&format!("{pref}."))
+                        || inner_trim.starts_with(&format!("{pref}:"))
+                });
+                if is_tag {
+                    i += rel_end + 2;
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn clean_base_title(s: &str) -> String {
+    let stripped = strip_bracketed_tags(s);
+    let lower = stripped.to_lowercase();
+    let mut cut_at = lower.len();
+    for marker in [" feat. ", " feat ", " ft. ", " ft ", " with "] {
+        if let Some(pos) = lower.find(marker) {
+            if pos < cut_at {
+                cut_at = pos;
+            }
+        }
+    }
+    normalize_match_str(&lower[..cut_at])
+}
+
+fn extract_artists(s: &str) -> Vec<String> {
+    let lower = s
+        .to_lowercase()
+        .replace(" feat. ", ",")
+        .replace(" feat ", ",")
+        .replace(" ft. ", ",")
+        .replace(" ft ", ",")
+        .replace(" with ", ",")
+        .replace(" x ", ",");
+    lower
+        .split([',', '&', '/'])
+        .map(normalize_match_str)
+        .filter(|a| !a.is_empty())
+        .collect()
 }
 
 fn pick_best_lrcred_match<'a>(query: &TrackLyricsQuery, results: &'a [Value]) -> Option<&'a Value> {
@@ -365,8 +721,21 @@ fn pick_best_lrcred_match<'a>(query: &TrackLyricsQuery, results: &'a [Value]) ->
         }
     }
 
-    let q_title = query.title.trim().to_ascii_lowercase();
-    let q_artist = query.artist.trim().to_ascii_lowercase();
+    let target_duration = query.duration_secs;
+    let target_full_title = normalize_match_str(&query.title);
+    let target_base_title = clean_base_title(&query.title);
+    let target_artist = normalize_match_str(&query.artist);
+    let target_album = normalize_match_str(&query.album);
+    let target_artists = extract_artists(&query.artist);
+
+    let title_lower = query.title.to_lowercase();
+    let album_lower = query.album.to_lowercase();
+    let target_modifiers: Vec<&str> = MODIFIER_KEYWORDS
+        .iter()
+        .copied()
+        .filter(|kw| title_lower.contains(kw) || album_lower.contains(kw))
+        .collect();
+
     let mut best: Option<(&Value, i32)> = None;
 
     for r in results {
@@ -377,43 +746,98 @@ fn pick_best_lrcred_match<'a>(query: &TrackLyricsQuery, results: &'a [Value]) ->
         if !has_url {
             continue;
         }
+
+        let item_duration = r.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+        if target_duration > 0.0 && item_duration > 0.0 && (item_duration - target_duration).abs() > 2.0
+        {
+            continue;
+        }
+
+        let raw_title = r.get("track_name").and_then(Value::as_str).unwrap_or("");
+        let raw_artist = r.get("artist_name").and_then(Value::as_str).unwrap_or("");
+        let raw_album = r.get("album_name").and_then(Value::as_str).unwrap_or("");
+
+        let item_full_title = normalize_match_str(raw_title);
+        let item_base_title = clean_base_title(raw_title);
+        let item_artist = normalize_match_str(raw_artist);
+        let item_album = normalize_match_str(raw_album);
+
         let mut score = 0i32;
-        let r_title = r
-            .get("track_name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
-        let r_artist = r
-            .get("artist_name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
 
-        if r_title == q_title && !q_title.is_empty() {
+        if !target_full_title.is_empty() && item_full_title == target_full_title {
             score += 50;
-        } else if !q_title.is_empty() && (r_title.contains(&q_title) || q_title.contains(&r_title))
-        {
-            score += 25;
+        } else if !target_base_title.is_empty() && !item_base_title.is_empty() {
+            if target_base_title == item_base_title {
+                score += 35;
+            } else if item_base_title.contains(&target_base_title)
+                || target_base_title.contains(&item_base_title)
+            {
+                score += 15;
+            } else {
+                score -= 40;
+            }
         }
 
-        if r_artist == q_artist && !q_artist.is_empty() {
-            score += 40;
-        } else if !q_artist.is_empty()
-            && (r_artist.contains(&q_artist) || q_artist.contains(&r_artist))
-        {
-            score += 20;
-        }
-
-        if query.duration_secs > 0.0 {
-            if let Some(dur) = r.get("duration").and_then(Value::as_f64) {
-                let diff = (dur - query.duration_secs).abs();
-                if diff <= 2.0 {
-                    score += 30;
-                } else if diff <= 5.0 {
-                    score += 15;
+        if !target_artist.is_empty() && !item_artist.is_empty() {
+            if target_artist == item_artist {
+                score += 30;
+            } else if item_artist.contains(&target_artist) || target_artist.contains(&item_artist) {
+                score += 15;
+            } else {
+                let item_artists = extract_artists(raw_artist);
+                let has_overlap = target_artists.iter().any(|ta| {
+                    item_artists
+                        .iter()
+                        .any(|ia| ia == ta || ia.contains(ta.as_str()) || ta.contains(ia.as_str()))
+                });
+                if has_overlap {
+                    score += 10;
+                } else {
+                    score -= 50;
                 }
+            }
+        }
+
+        if !target_album.is_empty() && !item_album.is_empty() {
+            if target_album == item_album {
+                score += 35;
+            } else if item_album.contains(&target_album) || target_album.contains(&item_album) {
+                score += 20;
+            }
+
+            let target_is_single = target_album.contains("single");
+            let item_is_single = item_album.contains("single");
+            if !target_is_single && item_is_single {
+                score -= 15;
+            } else if target_is_single && item_is_single {
+                score += 10;
+            }
+        }
+
+        if target_duration > 0.0 && item_duration > 0.0 {
+            let diff = (item_duration - target_duration).abs();
+            if diff < 0.001 {
+                score += 25;
+            } else if diff <= 1.0 {
+                score += 20;
+            } else if diff <= 2.0 {
+                score += 15;
+            }
+        }
+
+        match r.get("timing_type").and_then(Value::as_str).unwrap_or("") {
+            "word" => score += 15,
+            "line" => score += 8,
+            _ => score -= 10,
+        }
+
+        let item_title_lower = raw_title.to_lowercase();
+        let item_album_lower = raw_album.to_lowercase();
+        for &kw in MODIFIER_KEYWORDS {
+            if (item_title_lower.contains(kw) || item_album_lower.contains(kw))
+                && !target_modifiers.contains(&kw)
+            {
+                score -= 30;
             }
         }
 
@@ -422,7 +846,7 @@ fn pick_best_lrcred_match<'a>(query: &TrackLyricsQuery, results: &'a [Value]) ->
         }
     }
 
-    best.map(|(v, _)| v)
+    best.filter(|(_, s)| *s > 0).map(|(v, _)| v)
 }
 
 async fn fetch_lrcred_once(query: &TrackLyricsQuery, opts: &ParseOptions) -> Option<ParsedLyrics> {
@@ -570,46 +994,91 @@ async fn fetch_lrclib(query: &TrackLyricsQuery, opts: &ParseOptions) -> Option<P
 pub async fn fetch_external_specific(
     provider: &str,
     query: &TrackLyricsQuery,
-    custom_kpoe_url: Option<&str>,
+    config: &LyricsConfig,
+    force_reload: bool,
     opts: &ParseOptions,
 ) -> Option<(String, ParsedLyrics)> {
     let p = provider.trim().to_ascii_lowercase();
+    let song_key = query.cache_key();
+    if !force_reload {
+        if let Some(cached) = get_song_provider_cache(&song_key, &p) {
+            return Some((p, cached));
+        }
+    }
+
+    let kpoe_order = config.normalized_kpoe_source_order();
     let res = match p.as_str() {
-        "kpoe" | "lyrics+" => fetch_kpoe(query, None, opts).await,
-        "customkpoe" => fetch_kpoe(query, custom_url_or_none(custom_kpoe_url), opts).await,
+        "kpoe" | "lyrics+" => fetch_kpoe(query, None, &kpoe_order, force_reload, opts).await,
+        "customkpoe" => {
+            fetch_kpoe(
+                query,
+                config.custom_kpoe_url_opt(),
+                &kpoe_order,
+                force_reload,
+                opts,
+            )
+            .await
+        }
+        "lyricsplus" | "qq" => {
+            let mut r = fetch_kpoe(query, None, &p, force_reload, opts).await;
+            if r.is_none() && config.custom_kpoe_url_opt().is_some() {
+                r = fetch_kpoe(query, config.custom_kpoe_url_opt(), &p, force_reload, opts).await;
+            }
+            r
+        }
         "lrcred" | "lrc.red" | "binilyrics" => fetch_lrcred(query, opts).await,
         "unison" => fetch_unison(query, opts).await,
         "lrclib" => fetch_lrclib(query, opts).await,
         _ => None,
     }?;
+    put_song_provider_cache(&song_key, &p, res.clone());
     Some((p, res))
-}
-
-fn custom_url_or_none(s: Option<&str>) -> Option<&str> {
-    s.map(str::trim).filter(|v| !v.is_empty())
 }
 
 pub async fn fetch_external_best(
     query: &TrackLyricsQuery,
-    custom_kpoe_url: Option<&str>,
+    config: &LyricsConfig,
+    force_reload: bool,
     opts: &ParseOptions,
 ) -> Option<(String, ParsedLyrics)> {
     if query.title.trim().is_empty() && query.artist.trim().is_empty() {
         return None;
     }
 
-    let providers = ["kpoe", "lrcred", "unison", "lrclib"];
-    let word_providers: HashSet<usize> = [0, 1, 2].into_iter().collect();
+    let providers = config.normalized_provider_order(query.is_video);
+    if providers.is_empty() {
+        return None;
+    }
+
+    let word_providers: HashSet<usize> = providers
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let low = p.to_ascii_lowercase();
+            if matches!(
+                low.as_str(),
+                "kpoe" | "customkpoe" | "unison" | "lrcred" | "binilyrics"
+            ) {
+                Some(i)
+            } else {
+                None
+            }
+        })
+        .collect();
+
     let mut set = JoinSet::new();
     let mut pending: HashSet<usize> = (0..providers.len()).collect();
     let mut results: Vec<Option<(String, ParsedLyrics, u32)>> = vec![None; providers.len()];
+    let song_key = query.cache_key();
 
-    for (priority, &prov) in providers.iter().enumerate() {
+    for (priority, prov) in providers.iter().enumerate() {
         let q = query.clone();
         let o = opts.clone();
-        let custom = custom_kpoe_url.map(str::to_owned);
+        let cfg = config.clone();
+        let prov_owned = prov.clone();
         set.spawn(async move {
-            let parsed = fetch_external_specific(prov, &q, custom.as_deref(), &o).await;
+            let parsed =
+                fetch_external_specific(&prov_owned, &q, &cfg, force_reload, &o).await;
             (priority, parsed)
         });
     }
@@ -667,6 +1136,7 @@ pub async fn fetch_external_best(
                 if let Ok((idx, maybe_res)) = joined {
                     pending.remove(&idx);
                     if let Some((prov, parsed)) = maybe_res {
+                        put_song_provider_cache(&song_key, &prov, parsed.clone());
                         let sc = score_lyrics(&parsed);
                         results[idx] = Some((prov, parsed, sc));
                     }
@@ -721,7 +1191,7 @@ mod tests {
     use amuseic_lyrics::LyricsTiming;
 
     #[test]
-    fn disk_cache_respects_5_hour_ttl() {
+    fn disk_cache_respects_ttl() {
         let dir =
             std::env::temp_dir().join(format!("amuseic_ext_cache_test_{}", std::process::id()));
         let path = dir.join("entry.json");
@@ -736,13 +1206,34 @@ mod tests {
         };
 
         put_cached_external_disk_at(&path, &entry, 1_000_000);
-        let hit = get_cached_external_disk_at(&path, 1_000_000 + EXTERNAL_DISK_CACHE_TTL_SECS - 1);
+        let hit =
+            get_cached_external_disk_at(&path, 1_000_000 + CACHE_TTL_AGGRESSIVE_SECS - 1, CACHE_TTL_AGGRESSIVE_SECS);
         assert!(hit.is_some());
         assert_eq!(hit.unwrap().provider, "lrclib");
 
-        let miss = get_cached_external_disk_at(&path, 1_000_000 + EXTERNAL_DISK_CACHE_TTL_SECS);
+        let miss =
+            get_cached_external_disk_at(&path, 1_000_000 + CACHE_TTL_AGGRESSIVE_SECS, CACHE_TTL_AGGRESSIVE_SECS);
         assert!(miss.is_none());
         assert!(!path.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn provider_order_respects_custom_kpoe_and_unison_video() {
+        let mut cfg = LyricsConfig {
+            lyrics_provider_order: "kpoe,customKpoe,lrcred,unison,lrclib".into(),
+            custom_kpoe_url: String::new(),
+            prefer_unison_video: true,
+            ..Default::default()
+        };
+        let order = cfg.normalized_provider_order(true);
+        assert_eq!(order, vec!["unison", "kpoe", "lrcred", "lrclib"]);
+
+        cfg.custom_kpoe_url = "https://example.com".into();
+        let order2 = cfg.normalized_provider_order(false);
+        assert_eq!(
+            order2,
+            vec!["kpoe", "customKpoe", "lrcred", "unison", "lrclib"]
+        );
     }
 }

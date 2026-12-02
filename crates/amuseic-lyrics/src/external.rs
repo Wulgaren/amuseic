@@ -1,3 +1,5 @@
+// Adapted from YouLyPlus (https://github.com/ibratabian17/YouLyPlus), licensed under Apache-2.0.
+
 use std::collections::HashMap;
 
 use regex::Regex;
@@ -68,6 +70,33 @@ fn is_musical_filler(s: &str) -> bool {
     t.is_empty() || t == "♪" || t == "♪♪" || t == "♫" || t == "♫♫"
 }
 
+fn build_translit_words_from_syllabus(
+    words: &[LyricWord],
+    rom_texts: &[Option<String>],
+) -> Vec<LyricWord> {
+    if words.is_empty() || !rom_texts.iter().any(|r| r.as_deref().is_some_and(|s| !s.trim().is_empty())) {
+        return Vec::new();
+    }
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let raw = rom_texts
+                .get(i)
+                .and_then(|o| o.as_deref())
+                .unwrap_or(&w.content);
+            let has_ws = raw.ends_with(char::is_whitespace) || w.has_trailing_whitespace;
+            LyricWord {
+                begin_ms: w.begin_ms,
+                end_ms: w.end_ms,
+                part_type: w.part_type.clone(),
+                content: raw.trim_end().to_owned(),
+                has_trailing_whitespace: has_ws,
+            }
+        })
+        .collect()
+}
+
 pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyrics> {
     let root: Value = serde_json::from_str(json_str).ok()?;
     let lyrics_arr = root.get("lyrics").and_then(Value::as_array)?;
@@ -118,6 +147,22 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
         })
         .unwrap_or_default();
 
+    let song_parts: Vec<String> = meta
+        .get("songParts")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .map(|p| {
+                    p.get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .to_owned()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     let mut agent_types: HashMap<String, String> = HashMap::new();
     let mut agents: Vec<String> = Vec::new();
     if let Some(obj) = meta.get("agents").and_then(Value::as_object) {
@@ -161,11 +206,22 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
         let part_type = elem
             .get("songPart")
             .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                elem.get("songPartIndex")
+                    .and_then(Value::as_u64)
+                    .and_then(|i| song_parts.get(i as usize))
+                    .filter(|s| !s.is_empty())
+                    .cloned()
+            })
+            .unwrap_or_default();
 
         let mut fg_words = Vec::new();
         let mut bg_words = Vec::new();
+        let mut fg_rom_texts: Vec<Option<String>> = Vec::new();
+        let mut bg_rom_texts: Vec<Option<String>> = Vec::new();
         let mut fg_text_parts = Vec::new();
         let mut bg_text_parts = Vec::new();
 
@@ -182,6 +238,11 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
                     .get("isBackground")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                let rom_opt = syl
+                    .get("romanizedText")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned);
                 let has_ws = raw_text.ends_with(char::is_whitespace);
                 let trimmed = raw_text.trim_end();
                 let word = LyricWord {
@@ -194,9 +255,11 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
                 if is_bg {
                     bg_text_parts.push(raw_text);
                     bg_words.push(word);
+                    bg_rom_texts.push(rom_opt);
                 } else {
                     fg_text_parts.push(raw_text);
                     fg_words.push(word);
+                    fg_rom_texts.push(rom_opt);
                 }
             }
         }
@@ -206,6 +269,94 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
             fg_text_parts.concat().trim().to_owned()
         } else {
             raw_line_text.trim().to_owned()
+        };
+
+        let mut bg_translation: Option<String> = None;
+        let translation = match item.get("translation") {
+            Some(Value::String(s)) if !s.trim().is_empty() => {
+                has_translations = true;
+                Some(s.trim().to_owned())
+            }
+            Some(Value::Object(o)) => {
+                bg_translation = o
+                    .get("backgroundText")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                o.get("text")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| {
+                        has_translations = true;
+                        s.to_owned()
+                    })
+            }
+            _ => None,
+        };
+
+        let mut transliteration = build_translit_words_from_syllabus(&fg_words, &fg_rom_texts);
+        let mut bg_transliteration = build_translit_words_from_syllabus(&bg_words, &bg_rom_texts);
+
+        if transliteration.is_empty() {
+            if let Some(tsyl) = item
+                .get("transliteration")
+                .and_then(|t| t.get("syllabus"))
+                .and_then(Value::as_array)
+            {
+                if tsyl.len() == fg_words.len() && !fg_words.is_empty() {
+                    let texts: Vec<Option<String>> = tsyl
+                        .iter()
+                        .map(|s| s.get("text").and_then(Value::as_str).map(str::to_owned))
+                        .collect();
+                    transliteration = build_translit_words_from_syllabus(&fg_words, &texts);
+                }
+            }
+        }
+
+        let transliteration_text = item
+            .get("transliteration")
+            .and_then(|t| {
+                t.as_str()
+                    .or_else(|| t.get("text").and_then(Value::as_str))
+            })
+            .or_else(|| item.get("romanizedText").and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                if !transliteration.is_empty() {
+                    let mut joined = String::new();
+                    for w in &transliteration {
+                        joined.push_str(&w.content);
+                        if w.has_trailing_whitespace {
+                            joined.push(' ');
+                        }
+                    }
+                    let t = joined.trim().to_owned();
+                    if t.is_empty() { None } else { Some(t) }
+                } else {
+                    None
+                }
+            });
+
+        if transliteration_text.is_some() || !transliteration.is_empty() {
+            has_transliterations = true;
+        }
+
+        let bg_transliteration_text = if !bg_transliteration.is_empty() {
+            let mut joined = String::new();
+            for w in &bg_transliteration {
+                joined.push_str(&w.content);
+                if w.has_trailing_whitespace {
+                    joined.push(' ');
+                }
+            }
+            let t = joined.trim().to_owned();
+            if t.is_empty() { None } else { Some(t) }
+        } else {
+            None
         };
 
         let bg = if !bg_words.is_empty() {
@@ -220,42 +371,14 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
                 end_ms: bg_end,
                 content: bg_text_parts.concat().trim().to_owned(),
                 words: bg_words,
-                translation: None,
-                transliteration: Vec::new(),
-                transliteration_text: None,
+                translation: bg_translation,
+                transliteration: std::mem::take(&mut bg_transliteration),
+                transliteration_text: bg_transliteration_text,
                 keep_parenthesis: false,
             })
         } else {
             None
         };
-
-        let translation = match item.get("translation") {
-            Some(Value::String(s)) if !s.trim().is_empty() => {
-                has_translations = true;
-                Some(s.trim().to_owned())
-            }
-            Some(Value::Object(o)) => o
-                .get("text")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|s| {
-                    has_translations = true;
-                    s.to_owned()
-                }),
-            _ => None,
-        };
-
-        let transliteration_text = item
-            .get("transliteration")
-            .and_then(|t| t.get("text"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| {
-                has_transliterations = true;
-                s.to_owned()
-            });
 
         let align_right = agent == "v2" || agent == "v4";
 
@@ -270,7 +393,7 @@ pub fn parse_kpoe_json(json_str: &str, opts: &ParseOptions) -> Option<ParsedLyri
             words: fg_words,
             bg,
             translation,
-            transliteration: Vec::new(),
+            transliteration,
             transliteration_text,
         });
     }
@@ -528,7 +651,9 @@ pub fn score_lyrics(parsed: &ParsedLyrics) -> u32 {
         rich += 60;
     }
 
-    if parsed.lines.iter().any(|l| !l.part_type.is_empty()) {
+    if parsed.verses.iter().any(|v| !v.part_type.trim().is_empty()) {
+        rich += 80;
+    } else if parsed.lines.iter().any(|l| !l.part_type.is_empty()) {
         rich += 40;
     }
     if parsed.lines.iter().any(|l| l.bg.is_some()) {

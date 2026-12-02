@@ -612,6 +612,7 @@ ApplicationWindow {
             prefer_external_lyrics = Theme.lyricsPreferExternal
             preferred_provider = Theme.lyricsPreferredProvider
             custom_kpoe_url = Theme.lyricsCustomKpoeUrl
+            update_lyrics_config(Theme.lyricsConfigJson())
         }
         onShow_translationChanged: {
             if (root._windowStateReady && !root._isOverlayLaunch) Theme.lyricsShowTranslation = show_translation
@@ -637,7 +638,27 @@ ApplicationWindow {
         }
         function onLyricsCustomKpoeUrlChanged() {
             lyricsBridge.custom_kpoe_url = Theme.lyricsCustomKpoeUrl
+            lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson())
         }
+        function onLyricsProviderOrderChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsSourceOrderChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsPreferUnisonVideoChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsCacheStrategyChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsTranslationProviderChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsRomanizationProviderChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsTransliterationTargetScriptChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsOverrideTranslateTargetChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsCustomTranslateTargetChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsGeminiApiKeyChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsGeminiModelChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsGeminiRomanizationModelChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsOpenRouterApiKeyChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsOpenRouterModelChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsDeepLApiKeyChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsOverrideGeminiPromptChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsCustomGeminiPromptChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsOverrideGeminiRomanizePromptChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
+        function onLyricsCustomGeminiRomanizePromptChanged() { lyricsBridge.update_lyrics_config(Theme.lyricsConfigJson()) }
     }
 
     readonly property bool textInputFocused: root.activeFocusItem !== null
@@ -2834,6 +2855,7 @@ ApplicationWindow {
             offlineStats: root.parsedOfflineStats
             offlineStatusMessage: playerBridge.offline_status_message
             onIsOpenChanged: if (isOpen) playerBridge.refresh_offline_stats()
+            onClearLyricsCacheRequested: lyricsBridge.clear_lyrics_cache()
             onClearCacheRequested: appBridge.clear_cache()
             onSongCacheSettingsChanged: function(en, mb) {
                 Theme.songCacheEnabled = en

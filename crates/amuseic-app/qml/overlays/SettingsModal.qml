@@ -41,6 +41,11 @@ Item {
     property string offlineStatusMessage: ""
     property bool singTechnicalExpanded: false
     property bool discordAdvancedExpanded: false
+    property bool lyricsPromptsExpanded: false
+    property bool showGeminiKey: false
+    property bool showOpenRouterKey: false
+    property bool showDeepLKey: false
+    property string lyricsCacheFeedback: ""
 
     signal closeRequested()
     signal openLocaleRequested()
@@ -55,6 +60,7 @@ Item {
     signal disableSingRequested(bool deleteCache)
     signal singBackendSelected(string backend)
     signal singModelSelected(string model)
+    signal clearLyricsCacheRequested()
     signal clearCacheRequested()
     signal songCacheSettingsChanged(bool enabled, int maxMb)
     signal clearSongCacheRequested()
@@ -1347,6 +1353,555 @@ Item {
                                             checked: Theme.lyricsPreferExternal
                                             onToggled: (v) => Theme.lyricsPreferExternal = v
                                         }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        SortableListRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.ProviderOrder")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.ProviderOrderDesc")
+                                            addButtonText: Strings.t("Amuseic.Settings.Lyrics.AddProvider")
+                                            csvOrder: Theme.lyricsProviderOrder
+                                            allItems: [
+                                                { value: "kpoe", label: "Lyrics+ (KPoe)" },
+                                                { value: "customKpoe", label: "Custom KPoe" },
+                                                { value: "lrcred", label: "lrc.red" },
+                                                { value: "unison", label: "Unison" },
+                                                { value: "lrclib", label: "LRCLIB" }
+                                            ]
+                                            onOrderUpdated: (csv) => Theme.lyricsProviderOrder = csv
+                                        }
+                                        RowSep {
+                                            visible: Theme.lyricsExternalEnabled
+                                                && (Theme.lyricsProviderOrder.indexOf("customKpoe") !== -1 || Theme.lyricsCustomKpoeUrl.length > 0)
+                                        }
+                                        ColumnLayout {
+                                            visible: Theme.lyricsExternalEnabled
+                                                && (Theme.lyricsProviderOrder.indexOf("customKpoe") !== -1 || Theme.lyricsCustomKpoeUrl.length > 0)
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 9
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Lyrics.CustomKpoeUrl")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Strings.t("Amuseic.Settings.Lyrics.CustomKpoeUrlDesc")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 11
+                                                color: Theme.systemTertiary
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            Basic.TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.lyricsCustomKpoeUrl
+                                                placeholderText: "https://example.com/api"
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: Theme.lyricsCustomKpoeUrl = text
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+                                        }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        SwitchRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.PreferUnisonVideo")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.PreferUnisonVideoDesc")
+                                            checked: Theme.lyricsPreferUnisonVideo
+                                            onToggled: (v) => Theme.lyricsPreferUnisonVideo = v
+                                        }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        SortableListRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.KpoeSourceOrder")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.KpoeSourceOrderDesc")
+                                            addButtonText: Strings.t("Amuseic.Settings.Lyrics.AddSource")
+                                            csvOrder: Theme.lyricsSourceOrder
+                                            allItems: [
+                                                { value: "lyricsplus", label: "Lyrics+" },
+                                                { value: "qq", label: "QQ Music" }
+                                            ]
+                                            onOrderUpdated: (csv) => Theme.lyricsSourceOrder = csv
+                                        }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        PopupSelectRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.CacheStrategy")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.CacheStrategyDesc")
+                                            currentValue: Theme.lyricsCacheStrategy
+                                            options: [
+                                                { value: "aggressive", label: Strings.t("Amuseic.Settings.Lyrics.CacheAggressive") },
+                                                { value: "moderate", label: Strings.t("Amuseic.Settings.Lyrics.CacheModerate") },
+                                                { value: "none", label: Strings.t("Amuseic.Settings.Lyrics.CacheNone") }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsCacheStrategy = v
+                                        }
+                                        RowSep { visible: Theme.lyricsExternalEnabled }
+                                        ButtonRow {
+                                            visible: Theme.lyricsExternalEnabled
+                                            title: Strings.t("Amuseic.Settings.Lyrics.ClearLyricsCache")
+                                            subtitle: root.lyricsCacheFeedback.length > 0
+                                                ? root.lyricsCacheFeedback
+                                                : Strings.t("Amuseic.Settings.Lyrics.ClearLyricsCacheDesc")
+                                            buttonText: Strings.t("Amuseic.Settings.Lyrics.Clear")
+                                            onTriggered: {
+                                                root.clearLyricsCacheRequested()
+                                                root.lyricsCacheFeedback = Strings.t("Amuseic.Settings.Lyrics.CacheCleared")
+                                            }
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Lyrics.TranslationSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.TranslationProvider")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.TranslationProviderDesc")
+                                            currentValue: Theme.lyricsTranslationProvider
+                                            options: [
+                                                { value: "google", label: "Google Translate" },
+                                                { value: "gemini", label: "Gemini AI" },
+                                                { value: "openrouter", label: "OpenRouter (LLM)" },
+                                                { value: "deepl", label: "DeepL" },
+                                                { value: "deepl-keyless", label: "DeepL (Keyless)" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsTranslationProvider = v
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.OverrideTranslateTarget")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc")
+                                            checked: Theme.lyricsOverrideTranslateTarget
+                                            onToggled: (v) => Theme.lyricsOverrideTranslateTarget = v
+                                        }
+                                        RowSep { visible: Theme.lyricsOverrideTranslateTarget }
+                                        PopupSelectRow {
+                                            visible: Theme.lyricsOverrideTranslateTarget
+                                            title: Strings.t("Amuseic.Settings.Lyrics.TargetLanguage")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.TargetLanguageDesc")
+                                            currentValue: Theme.lyricsCustomTranslateTarget.length > 0 ? Theme.lyricsCustomTranslateTarget : "auto"
+                                            options: [
+                                                { value: "auto", label: Strings.t("Amuseic.Settings.Appearance.Auto") },
+                                                { value: "en", label: "English (en)" },
+                                                { value: "id", label: "Indonesian (id)" },
+                                                { value: "ja", label: "Japanese (ja)" },
+                                                { value: "ko", label: "Korean (ko)" },
+                                                { value: "zh-CN", label: "Chinese Simplified (zh-CN)" },
+                                                { value: "zh-TW", label: "Chinese Traditional (zh-TW)" },
+                                                { value: "es", label: "Spanish (es)" },
+                                                { value: "fr", label: "French (fr)" },
+                                                { value: "de", label: "German (de)" },
+                                                { value: "pt-BR", label: "Portuguese Brazil (pt-BR)" },
+                                                { value: "ru", label: "Russian (ru)" },
+                                                { value: "ar", label: "Arabic (ar)" },
+                                                { value: "hi", label: "Hindi (hi)" },
+                                                { value: "th", label: "Thai (th)" },
+                                                { value: "vi", label: "Vietnamese (vi)" },
+                                                { value: "tr", label: "Turkish (tr)" },
+                                                { value: "it", label: "Italian (it)" },
+                                                { value: "nl", label: "Dutch (nl)" },
+                                                { value: "pl", label: "Polish (pl)" },
+                                                { value: "uk", label: "Ukrainian (uk)" },
+                                                { value: "ms", label: "Malay (ms)" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsCustomTranslateTarget = (v === "auto" ? "" : v)
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.RomanizationProvider")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.RomanizationProviderDesc")
+                                            currentValue: Theme.lyricsRomanizationProvider
+                                            options: [
+                                                { value: "offline", label: Strings.t("Amuseic.Settings.Lyrics.OfflineRomanizer") },
+                                                { value: "google", label: "Google Translate" },
+                                                { value: "gemini", label: "Gemini AI" },
+                                                { value: "openrouter", label: "OpenRouter (LLM)" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsRomanizationProvider = v
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.TransliterationTargetScript")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc")
+                                            currentValue: Theme.lyricsTransliterationTargetScript
+                                            options: [
+                                                { value: "latin", label: "Latin (Romaji / Phonetic)" },
+                                                { value: "japanese", label: "Japanese (Katakana)" },
+                                                { value: "korean", label: "Korean (Hangul)" },
+                                                { value: "cyrillic", label: "Cyrillic" },
+                                                { value: "devanagari", label: "Devanagari" },
+                                                { value: "arabic", label: "Arabic" },
+                                                { value: "hebrew", label: "Hebrew" },
+                                                { value: "greek", label: "Greek" },
+                                                { value: "thai", label: "Thai" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsTransliterationTargetScript = v
+                                        }
+                                    }
+
+                                    SectionTitle {
+                                        visible: Theme.lyricsTranslationProvider === "gemini"
+                                            || Theme.lyricsRomanizationProvider === "gemini"
+                                            || Theme.lyricsTransliterationTargetScript !== "latin"
+                                        text: Strings.t("Amuseic.Settings.Lyrics.GeminiSection")
+                                        topGap: 6
+                                    }
+
+                                    InsetGroup {
+                                        visible: Theme.lyricsTranslationProvider === "gemini"
+                                            || Theme.lyricsRomanizationProvider === "gemini"
+                                            || Theme.lyricsTransliterationTargetScript !== "latin"
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 9
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Lyrics.GeminiApiKey")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Basic.TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.lyricsGeminiApiKey
+                                                    echoMode: root.showGeminiKey ? TextInput.Normal : TextInput.Password
+                                                    placeholderText: "AIza..."
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: Theme.lyricsGeminiApiKey = text
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 54
+                                                    Layout.preferredHeight: 28
+                                                    radius: 6
+                                                    color: gEyeM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: root.groupBorder
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: root.showGeminiKey ? Strings.t("Amuseic.Settings.Lyrics.Hide") : Strings.t("Amuseic.Settings.Lyrics.Show")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 11
+                                                        color: Theme.systemPrimary
+                                                    }
+                                                    MouseArea {
+                                                        id: gEyeM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.showGeminiKey = !root.showGeminiKey
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.GeminiModel")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.GeminiModelDesc")
+                                            currentValue: Theme.lyricsGeminiModel
+                                            options: [
+                                                { value: "gemini-flash-latest", label: "Gemini Flash Latest" },
+                                                { value: "gemini-flash-lite-latest", label: "Gemini Flash-Lite Latest" },
+                                                { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" },
+                                                { value: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
+                                                { value: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+                                                { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+                                                { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+                                                { value: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
+                                                { value: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
+                                                { value: "gemini-2.0-flash-lite", label: "Gemini 2.0 Flash-Lite" },
+                                                { value: "gemma-4-31b-it", label: "Gemma 4-31B" },
+                                                { value: "gemma-4-26b-a4b-it", label: "Gemma 4-26B MoE" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsGeminiModel = v
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.GeminiRomanizationModel")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc")
+                                            currentValue: Theme.lyricsGeminiRomanizationModel
+                                            options: [
+                                                { value: "gemini-flash-latest", label: "Gemini Flash Latest" },
+                                                { value: "gemini-flash-lite-latest", label: "Gemini Flash-Lite Latest" },
+                                                { value: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+                                                { value: "gemini-3-pro-preview", label: "Gemini 3 Pro Preview" },
+                                                { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+                                                { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+                                                { value: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
+                                                { value: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
+                                                { value: "gemini-2.0-flash-lite", label: "Gemini 2.0 Flash-Lite" },
+                                                { value: "gemma-4-31b-it", label: "Gemma 4-31B" },
+                                                { value: "gemma-4-26b-a4b-it", label: "Gemma 4-26B MoE" }
+                                            ]
+                                            onOptionSelected: (v) => Theme.lyricsGeminiRomanizationModel = v
+                                        }
+                                    }
+
+                                    SectionTitle {
+                                        visible: Theme.lyricsTranslationProvider === "openrouter"
+                                            || Theme.lyricsRomanizationProvider === "openrouter"
+                                            || Theme.lyricsTransliterationTargetScript !== "latin"
+                                        text: Strings.t("Amuseic.Settings.Lyrics.OpenRouterSection")
+                                        topGap: 6
+                                    }
+
+                                    InsetGroup {
+                                        visible: Theme.lyricsTranslationProvider === "openrouter"
+                                            || Theme.lyricsRomanizationProvider === "openrouter"
+                                            || Theme.lyricsTransliterationTargetScript !== "latin"
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 9
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Lyrics.OpenRouterApiKey")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Basic.TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.lyricsOpenRouterApiKey
+                                                    echoMode: root.showOpenRouterKey ? TextInput.Normal : TextInput.Password
+                                                    placeholderText: "sk-or-..."
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: Theme.lyricsOpenRouterApiKey = text
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 54
+                                                    Layout.preferredHeight: 28
+                                                    radius: 6
+                                                    color: orEyeM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: root.groupBorder
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: root.showOpenRouterKey ? Strings.t("Amuseic.Settings.Lyrics.Hide") : Strings.t("Amuseic.Settings.Lyrics.Show")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 11
+                                                        color: Theme.systemPrimary
+                                                    }
+                                                    MouseArea {
+                                                        id: orEyeM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.showOpenRouterKey = !root.showOpenRouterKey
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        RowSep {}
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 9
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Lyrics.OpenRouterModel")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+                                            Basic.TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.lyricsOpenRouterModel
+                                                placeholderText: "google/gemini-2.0-flash-001"
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: Theme.lyricsOpenRouterModel = text
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SectionTitle {
+                                        visible: Theme.lyricsTranslationProvider === "deepl"
+                                        text: Strings.t("Amuseic.Settings.Lyrics.DeepLSection")
+                                        topGap: 6
+                                    }
+
+                                    InsetGroup {
+                                        visible: Theme.lyricsTranslationProvider === "deepl"
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.topMargin: 9
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Text {
+                                                text: Strings.t("Amuseic.Settings.Lyrics.DeepLApiKey")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 13
+                                                color: Theme.systemPrimary
+                                            }
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Basic.TextField {
+                                                    Layout.fillWidth: true
+                                                    text: Theme.lyricsDeepLApiKey
+                                                    echoMode: root.showDeepLKey ? TextInput.Normal : TextInput.Password
+                                                    placeholderText: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx"
+                                                    font.family: Typography.fontFamily
+                                                    font.pixelSize: Typography.calloutSize
+                                                    color: Theme.systemPrimary
+                                                    onTextEdited: Theme.lyricsDeepLApiKey = text
+                                                    background: Rectangle {
+                                                        radius: 7
+                                                        color: Theme.systemQuinary
+                                                        border.width: 1
+                                                        border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 54
+                                                    Layout.preferredHeight: 28
+                                                    radius: 6
+                                                    color: dlEyeM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: root.groupBorder
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: root.showDeepLKey ? Strings.t("Amuseic.Settings.Lyrics.Hide") : Strings.t("Amuseic.Settings.Lyrics.Show")
+                                                        font.family: Typography.fontFamily
+                                                        font.pixelSize: 11
+                                                        color: Theme.systemPrimary
+                                                    }
+                                                    MouseArea {
+                                                        id: dlEyeM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.showDeepLKey = !root.showDeepLKey
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    InsetGroup {
+                                        visible: Theme.lyricsTranslationProvider === "gemini"
+                                            || Theme.lyricsTranslationProvider === "openrouter"
+                                            || Theme.lyricsRomanizationProvider === "gemini"
+                                            || Theme.lyricsRomanizationProvider === "openrouter"
+
+                                        ExpandRow {
+                                            title: Strings.t("Amuseic.Settings.Lyrics.AdvancedPrompts")
+                                            expanded: root.lyricsPromptsExpanded
+                                            onToggled: root.lyricsPromptsExpanded = !root.lyricsPromptsExpanded
+                                        }
+                                        RowSep { visible: root.lyricsPromptsExpanded }
+                                        SwitchRow {
+                                            visible: root.lyricsPromptsExpanded
+                                            title: Strings.t("Amuseic.Settings.Lyrics.OverrideAiPrompt")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OverrideAiPromptDesc")
+                                            checked: Theme.lyricsOverrideGeminiPrompt
+                                            onToggled: (v) => Theme.lyricsOverrideGeminiPrompt = v
+                                        }
+                                        ColumnLayout {
+                                            visible: root.lyricsPromptsExpanded && Theme.lyricsOverrideGeminiPrompt
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Basic.TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.lyricsCustomGeminiPrompt
+                                                placeholderText: Strings.t("Amuseic.Settings.Lyrics.CustomPromptPlaceholder")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: Theme.lyricsCustomGeminiPrompt = text
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+                                        }
+                                        RowSep { visible: root.lyricsPromptsExpanded }
+                                        SwitchRow {
+                                            visible: root.lyricsPromptsExpanded
+                                            title: Strings.t("Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt")
+                                            subtitle: Strings.t("Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc")
+                                            checked: Theme.lyricsOverrideGeminiRomanizePrompt
+                                            onToggled: (v) => Theme.lyricsOverrideGeminiRomanizePrompt = v
+                                        }
+                                        ColumnLayout {
+                                            visible: root.lyricsPromptsExpanded && Theme.lyricsOverrideGeminiRomanizePrompt
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 14
+                                            Layout.rightMargin: 14
+                                            Layout.bottomMargin: 9
+                                            spacing: 4
+                                            Basic.TextField {
+                                                Layout.fillWidth: true
+                                                text: Theme.lyricsCustomGeminiRomanizePrompt
+                                                placeholderText: Strings.t("Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder")
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: Typography.calloutSize
+                                                color: Theme.systemPrimary
+                                                onTextEdited: Theme.lyricsCustomGeminiRomanizePrompt = text
+                                                background: Rectangle {
+                                                    radius: 7
+                                                    color: Theme.systemQuinary
+                                                    border.width: 1
+                                                    border.color: parent.activeFocus ? Theme.accentColor : Theme.glassMaterialInnerStroke
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
@@ -2287,6 +2842,250 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.activeSection = sectionId
+        }
+    }
+
+    component SortableListRow: ColumnLayout {
+        id: sortRow
+        property string title: ""
+        property string subtitle: ""
+        property string addButtonText: "Add"
+        property string csvOrder: ""
+        property var allItems: []
+        signal orderUpdated(string csv)
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 9
+        Layout.bottomMargin: 9
+        spacing: 8
+
+        readonly property var activeList: {
+            const raw = (csvOrder || "").split(",").map(x => x.trim()).filter(x => x.length > 0)
+            const out = []
+            for (let i = 0; i < raw.length; i++) {
+                const v = raw[i]
+                if (out.indexOf(v) === -1) out.push(v)
+            }
+            return out
+        }
+
+        readonly property var availableToAdd: {
+            const act = activeList
+            const out = []
+            for (let i = 0; i < allItems.length; i++) {
+                if (act.indexOf(allItems[i].value) === -1) out.push(allItems[i])
+            }
+            return out
+        }
+
+        function labelFor(val) {
+            for (let i = 0; i < allItems.length; i++) {
+                if (allItems[i].value === val) return allItems[i].label
+            }
+            return val
+        }
+
+        function moveItem(idx, delta) {
+            const arr = activeList.slice()
+            const target = idx + delta
+            if (target < 0 || target >= arr.length) return
+            const tmp = arr[idx]
+            arr[idx] = arr[target]
+            arr[target] = tmp
+            orderUpdated(arr.join(","))
+        }
+
+        function removeItem(idx) {
+            const arr = activeList.slice()
+            if (arr.length <= 1) return
+            arr.splice(idx, 1)
+            orderUpdated(arr.join(","))
+        }
+
+        function addItem(val) {
+            const arr = activeList.slice()
+            if (arr.indexOf(val) === -1) {
+                arr.push(val)
+                orderUpdated(arr.join(","))
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: sortRow.title
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    color: Theme.systemPrimary
+                }
+                Text {
+                    visible: sortRow.subtitle.length > 0
+                    Layout.fillWidth: true
+                    text: sortRow.subtitle
+                    wrapMode: Text.WordWrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemTertiary
+                }
+            }
+
+            Rectangle {
+                id: addBtn
+                visible: sortRow.availableToAdd.length > 0
+                Layout.preferredWidth: addLbl.implicitWidth + 18
+                Layout.preferredHeight: 24
+                radius: 6
+                color: addM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+                border.width: 1
+                border.color: root.groupBorder
+
+                Text {
+                    id: addLbl
+                    anchors.centerIn: parent
+                    text: "+ " + sortRow.addButtonText
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: Theme.systemPrimary
+                }
+
+                MouseArea {
+                    id: addM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: addMenu.open()
+                }
+
+                Menu {
+                    id: addMenu
+                    y: addBtn.height + 4
+                    Repeater {
+                        model: sortRow.availableToAdd
+                        MenuItem {
+                            required property var modelData
+                            text: modelData.label
+                            onTriggered: sortRow.addItem(modelData.value)
+                        }
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 4
+
+            Repeater {
+                model: sortRow.activeList
+                Rectangle {
+                    required property string modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    height: 30
+                    radius: 6
+                    color: Theme.isDark ? "#12ffffff" : "#0a000000"
+                    border.width: 1
+                    border.color: root.groupBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 6
+                        spacing: 6
+
+                        Text {
+                            text: (index + 1) + "."
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: Theme.systemTertiary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: sortRow.labelFor(modelData)
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.systemPrimary
+                            elide: Text.ElideRight
+                        }
+
+                        Rectangle {
+                            width: 22
+                            height: 22
+                            radius: 4
+                            opacity: index > 0 ? 1.0 : 0.3
+                            color: upM.containsMouse && index > 0 ? Theme.systemQuaternary : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "↑"
+                                font.pixelSize: 12
+                                color: Theme.systemPrimary
+                            }
+                            MouseArea {
+                                id: upM
+                                anchors.fill: parent
+                                enabled: index > 0
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sortRow.moveItem(index, -1)
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22
+                            height: 22
+                            radius: 4
+                            opacity: index < sortRow.activeList.length - 1 ? 1.0 : 0.3
+                            color: dnM.containsMouse && index < sortRow.activeList.length - 1 ? Theme.systemQuaternary : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "↓"
+                                font.pixelSize: 12
+                                color: Theme.systemPrimary
+                            }
+                            MouseArea {
+                                id: dnM
+                                anchors.fill: parent
+                                enabled: index < sortRow.activeList.length - 1
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sortRow.moveItem(index, 1)
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22
+                            height: 22
+                            radius: 4
+                            opacity: sortRow.activeList.length > 1 ? 1.0 : 0.3
+                            color: rmM.containsMouse && sortRow.activeList.length > 1 ? Theme.systemQuaternary : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "×"
+                                font.pixelSize: 13
+                                color: Theme.systemSecondary
+                            }
+                            MouseArea {
+                                id: rmM
+                                anchors.fill: parent
+                                enabled: sortRow.activeList.length > 1
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sortRow.removeItem(index)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
