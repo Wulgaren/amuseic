@@ -205,6 +205,15 @@ ApplicationWindow {
     readonly property var parsedShelves: activeEntry ? activeEntry.parsedShelves : []
     readonly property var parsedTracks: activeEntry ? activeEntry.parsedTracks : []
     readonly property var parsedSuggestions: activeEntry ? activeEntry.parsedSuggestions : []
+    readonly property var parsedOfflineStats: {
+        try {
+            const o = JSON.parse(playerBridge.offline_stats_json)
+            return (o && typeof o === "object") ? o : ({})
+        } catch (e) {
+            return ({})
+        }
+    }
+
     readonly property var parsedPins: safeJsonArray(authBridge.pins_json)
     readonly property var parsedPlaylists: safeJsonArray(authBridge.playlists_json)
 
@@ -536,6 +545,19 @@ ApplicationWindow {
             set_listening_history(Theme.useListeningHistory)
             set_sound_check(Theme.soundCheck)
             set_dolby_passthrough(Theme.dolbyPassthrough)
+            set_song_cache_settings(Theme.songCacheEnabled, Theme.songCacheMaxMb)
+            Theme.downloadedIds = root.parsedOfflineStats.downloaded_ids || []
+            Theme.downloadingIds = root.parsedOfflineStats.downloading_ids || []
+        }
+        onOffline_stats_jsonChanged: {
+            const st = root.parsedOfflineStats
+            Theme.downloadedIds = st.downloaded_ids || []
+            Theme.downloadingIds = st.downloading_ids || []
+        }
+        onOffline_revisionChanged: {
+            if (Router.currentPath === "/library/downloaded" || Router.currentPath.indexOf("/library/downloaded/") === 0) {
+                pageModel.load_route(Router.currentPath)
+            }
         }
         onTrack_idChanged: {
             if (Qt.application.arguments.indexOf("--overlay=lyrics") < 0) {
@@ -969,6 +991,7 @@ ApplicationWindow {
             storefront: authBridge.storefront
             pinsList: root.parsedPins
             playlistsList: root.parsedPlaylists
+            activeDownloads: root.parsedOfflineStats.active_downloads || []
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             canGoBack: Router.canGoBack
@@ -2019,6 +2042,8 @@ ApplicationWindow {
                         onToggleFavoriteRequested: (payload) => handleContextAction(payload && payload.is_favorited ? "unfavorite" : "favorite", payload, null)
                         onAddToLibraryRequested: (payload) => handleContextAction("add_library", payload, null)
                         onRemoveFromLibraryRequested: (payload) => handleContextAction("delete_library", payload, null)
+                        onDownloadTracksRequested: (tracks) => playerBridge.download_tracks_json(JSON.stringify(tracks))
+                        onRemoveTracksDownloadRequested: (ids) => playerBridge.remove_tracks_offline_json(JSON.stringify(ids))
                         onSeeAllRequested: (shelfPayload) => root.openSeeAllShelf(shelfPayload)
                         onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
                         onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
@@ -2489,6 +2514,7 @@ ApplicationWindow {
                 storefront: authBridge.storefront
                 pinsList: root.parsedPins
                 playlistsList: root.parsedPlaylists
+                activeDownloads: root.parsedOfflineStats.active_downloads || []
                 currentScrollY: pageFlickable.contentY
                 onItemActivated: root.mobileDrawerOpen = false
                 onSearchEdited: (term) => {
@@ -2688,6 +2714,8 @@ ApplicationWindow {
             isAuthenticated: authBridge.is_authenticated
             userPlaylists: root.parsedPlaylists
             pinsList: root.parsedPins
+            downloadedIds: root.parsedOfflineStats.downloaded_ids || []
+            downloadingIds: root.parsedOfflineStats.downloading_ids || []
             onActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
         }
 
@@ -2738,7 +2766,18 @@ ApplicationWindow {
             }
             onOpenLocaleRequested: localeModal.open()
             onOpenAccountRequested: authModal.open()
+            offlineStats: root.parsedOfflineStats
+            offlineStatusMessage: playerBridge.offline_status_message
+            onIsOpenChanged: if (isOpen) playerBridge.refresh_offline_stats()
             onClearCacheRequested: appBridge.clear_cache()
+            onSongCacheSettingsChanged: function(en, mb) {
+                Theme.songCacheEnabled = en
+                Theme.songCacheMaxMb = mb
+                playerBridge.set_song_cache_settings(en, mb)
+            }
+            onClearSongCacheRequested: playerBridge.clear_song_cache()
+            onClearAllOfflineDownloadsRequested: playerBridge.clear_all_offline_downloads()
+            onVerifyOfflineLeaseRequested: playerBridge.verify_offline_lease()
             onAudioQualitySelected: function(q) {
                 Theme.audioQuality = q
                 playerBridge.select_audio_quality(q)
@@ -3560,6 +3599,25 @@ ApplicationWindow {
         }
         if (actionId === "create_station" && id) {
             playerBridge.create_station(id, kind)
+            return
+        }
+        if (actionId === "download_offline" && id) {
+            playerBridge.download_track_json(JSON.stringify(it))
+            return
+        }
+        if (actionId === "remove_download" && id) {
+            playerBridge.remove_offline_download(it.catalog_id || id)
+            return
+        }
+        if (actionId === "download_container" && id) {
+            playerBridge.download_container_json(JSON.stringify(it))
+            return
+        }
+        if (actionId === "remove_album_download" && id) {
+            playerBridge.remove_album_offline_downloads(id)
+            return
+        }
+        if (actionId === "downloading_offline_noop") {
             return
         }
         if (actionId === "view_credits" && id) {

@@ -535,6 +535,46 @@
     "description": "Window title for the compact floating MiniPlayer window.",
     "value": "Amuseic MiniPlayer"
   },
+  "Amuseic.Offline.DownloadForOffline": {
+    "description": "Context menu action to download an encrypted copy of a song for offline playback.",
+    "value": "Preuzmi"
+  },
+  "Amuseic.Offline.Downloaded": {
+    "description": "Sidebar navigation item and page title for encrypted offline downloaded songs.",
+    "value": "Preuzeto"
+  },
+  "Amuseic.Offline.Downloading": {
+    "description": "Context menu status label shown while a song is currently downloading for offline playback.",
+    "value": "Preuzimanje…"
+  },
+  "Amuseic.Offline.DownloadsActivityTitle": {
+    "description": "Header title in the sidebar downloading activity popover.",
+    "value": "Preuzimanje"
+  },
+  "Amuseic.Offline.EmptyTitle": {
+    "description": "Empty-state heading shown on the Downloaded page when no songs are downloaded.",
+    "value": "Nema preuzetih pjesama"
+  },
+  "Amuseic.Offline.RemoveDownload": {
+    "description": "Context menu action to delete an encrypted offline song download from local storage.",
+    "value": "Ukloni preuzimanje"
+  },
+  "Amuseic.Offline.SongsUnit": {
+    "description": "Plural unit label for song counts in storage and cache summaries.",
+    "value": "pjesama"
+  },
+  "Amuseic.Offline.StageDownloading": {
+    "description": "Progress stage label while downloading audio segments for offline playback.",
+    "value": "Preuzimanje zvuka…"
+  },
+  "Amuseic.Offline.StageEncrypting": {
+    "description": "Progress stage label while encrypting downloaded audio to local storage.",
+    "value": "Šifriranje…"
+  },
+  "Amuseic.Offline.StageResolving": {
+    "description": "Progress stage label while resolving the stream before downloading.",
+    "value": "Priprema…"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "Postavke kvalitete zvuka"
@@ -566,6 +606,34 @@
   "Amuseic.Settings.Advanced.ArtworkCacheCleared": {
     "description": "Confirmation message shown after clearing cached album artwork in Advanced settings.",
     "value": "Predmemorija omota očišćena"
+  },
+  "Amuseic.Settings.Advanced.ClearCacheBtn": {
+    "description": "Button label in Advanced settings to clear the temporary encrypted song cache.",
+    "value": "Očisti predmemoriju"
+  },
+  "Amuseic.Settings.Advanced.ClearSongCache": {
+    "description": "Row title in Advanced settings showing current temporary song cache usage.",
+    "value": "Korištenje privremene predmemorije"
+  },
+  "Amuseic.Settings.Advanced.OfflineDownloadsSection": {
+    "description": "Section heading in Advanced settings for encrypted offline song downloads and 30-day verification.",
+    "value": "Izvanmrežna preuzimanja (šifrirano)"
+  },
+  "Amuseic.Settings.Advanced.OfflineStatusTitle": {
+    "description": "Row title in Advanced settings showing encrypted offline downloads and 30-day online check-in status.",
+    "value": "Izvanmrežna medijateka i 30-dnevna provjera"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllBtn": {
+    "description": "Button label in Advanced settings to delete all downloaded offline songs.",
+    "value": "Ukloni sve"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloads": {
+    "description": "Row title in Advanced settings for deleting every downloaded offline song.",
+    "value": "Ukloni sva izvanmrežna preuzimanja"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloadsDesc": {
+    "description": "Helper description explaining that removing all offline downloads deletes encrypted local audio files.",
+    "value": "Izbriši sve šifrirane izvanmrežne pjesme iz lokalne AMuseic mape"
   },
   "Amuseic.Settings.Advanced.RemoveCache": {
     "description": "Button label in Advanced settings to delete downloaded Sing Mode model data.",
@@ -603,9 +671,33 @@
     "description": "Helper description explaining that removing downloaded Sing Mode data frees disk space.",
     "value": "Uklonite preuzete podatke za stišavanje vokala kako biste oslobodili prostor"
   },
+  "Amuseic.Settings.Advanced.SongCacheEnable": {
+    "description": "Toggle label in Advanced settings to enable or disable temporary encrypted song caching.",
+    "value": "Omogući privremenu predmemoriju pjesama"
+  },
+  "Amuseic.Settings.Advanced.SongCacheEnableDesc": {
+    "description": "Helper description explaining that recently played songs are cached encrypted locally for faster replay.",
+    "value": "Šifrirano spremaj nedavno reproducirane pjesme u lokalnu AMuseic mapu"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimit": {
+    "description": "Dropdown row label in Advanced settings for configuring maximum temporary song cache size.",
+    "value": "Maksimalna veličina predmemorije"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimitDesc": {
+    "description": "Helper description explaining LRU eviction when the temporary song cache reaches its limit.",
+    "value": "Starije pjesme iz predmemorije automatski se brišu po dostizanju ograničenja"
+  },
+  "Amuseic.Settings.Advanced.SongCacheSection": {
+    "description": "Section heading in Advanced settings for temporary encrypted song caching.",
+    "value": "Privremena predmemorija pjesama"
+  },
   "Amuseic.Settings.Advanced.StorageAndCache": {
     "description": "Section heading in Advanced settings grouping cache and downloaded data controls.",
     "value": "Pohrana i predmemorija"
+  },
+  "Amuseic.Settings.Advanced.VerifyOnlineBtn": {
+    "description": "Button label in Advanced settings to verify internet connectivity and renew the 30-day offline lease.",
+    "value": "Provjeri na mreži"
   },
   "Amuseic.Settings.Appearance.AccentColor": {
     "description": "Row label in Appearance settings for picking the app's highlight accent color.",

@@ -535,6 +535,46 @@
     "description": "Window title for the compact floating MiniPlayer window.",
     "value": "Amuseic MiniPlayer"
   },
+  "Amuseic.Offline.DownloadForOffline": {
+    "description": "Context menu action to download an encrypted copy of a song for offline playback.",
+    "value": "Descargar"
+  },
+  "Amuseic.Offline.Downloaded": {
+    "description": "Sidebar navigation item and page title for encrypted offline downloaded songs.",
+    "value": "Descargadas"
+  },
+  "Amuseic.Offline.Downloading": {
+    "description": "Context menu status label shown while a song is currently downloading for offline playback.",
+    "value": "Descargando…"
+  },
+  "Amuseic.Offline.DownloadsActivityTitle": {
+    "description": "Header title in the sidebar downloading activity popover.",
+    "value": "Descargando"
+  },
+  "Amuseic.Offline.EmptyTitle": {
+    "description": "Empty-state heading shown on the Downloaded page when no songs are downloaded.",
+    "value": "No hay canciones descargadas"
+  },
+  "Amuseic.Offline.RemoveDownload": {
+    "description": "Context menu action to delete an encrypted offline song download from local storage.",
+    "value": "Eliminar descarga"
+  },
+  "Amuseic.Offline.SongsUnit": {
+    "description": "Plural unit label for song counts in storage and cache summaries.",
+    "value": "canciones"
+  },
+  "Amuseic.Offline.StageDownloading": {
+    "description": "Progress stage label while downloading audio segments for offline playback.",
+    "value": "Descargando audio…"
+  },
+  "Amuseic.Offline.StageEncrypting": {
+    "description": "Progress stage label while encrypting downloaded audio to local storage.",
+    "value": "Encriptando…"
+  },
+  "Amuseic.Offline.StageResolving": {
+    "description": "Progress stage label while resolving the stream before downloading.",
+    "value": "Preparando…"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "Configuración de calidad de audio"
@@ -566,6 +606,34 @@
   "Amuseic.Settings.Advanced.ArtworkCacheCleared": {
     "description": "Confirmation message shown after clearing cached album artwork in Advanced settings.",
     "value": "Caché de carátulas borrada"
+  },
+  "Amuseic.Settings.Advanced.ClearCacheBtn": {
+    "description": "Button label in Advanced settings to clear the temporary encrypted song cache.",
+    "value": "Borrar caché"
+  },
+  "Amuseic.Settings.Advanced.ClearSongCache": {
+    "description": "Row title in Advanced settings showing current temporary song cache usage.",
+    "value": "Uso de caché temporal de canciones"
+  },
+  "Amuseic.Settings.Advanced.OfflineDownloadsSection": {
+    "description": "Section heading in Advanced settings for encrypted offline song downloads and 30-day verification.",
+    "value": "Descargas sin conexión (encriptadas)"
+  },
+  "Amuseic.Settings.Advanced.OfflineStatusTitle": {
+    "description": "Row title in Advanced settings showing encrypted offline downloads and 30-day online check-in status.",
+    "value": "Biblioteca sin conexión y verificación cada 30 días"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllBtn": {
+    "description": "Button label in Advanced settings to delete all downloaded offline songs.",
+    "value": "Eliminar todo"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloads": {
+    "description": "Row title in Advanced settings for deleting every downloaded offline song.",
+    "value": "Eliminar todas las descargas"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloadsDesc": {
+    "description": "Helper description explaining that removing all offline downloads deletes encrypted local audio files.",
+    "value": "Elimina todas las canciones encriptadas sin conexión de tu carpeta local de AMuseic"
   },
   "Amuseic.Settings.Advanced.RemoveCache": {
     "description": "Button label in Advanced settings to delete downloaded Sing Mode model data.",
@@ -603,9 +671,33 @@
     "description": "Helper description explaining that removing downloaded Sing Mode data frees disk space.",
     "value": "Elimina los datos descargados de reducción de voz para liberar espacio"
   },
+  "Amuseic.Settings.Advanced.SongCacheEnable": {
+    "description": "Toggle label in Advanced settings to enable or disable temporary encrypted song caching.",
+    "value": "Activar caché temporal de canciones"
+  },
+  "Amuseic.Settings.Advanced.SongCacheEnableDesc": {
+    "description": "Helper description explaining that recently played songs are cached encrypted locally for faster replay.",
+    "value": "Guarda temporalmente y encriptadas las canciones recientes en tu carpeta local de AMuseic"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimit": {
+    "description": "Dropdown row label in Advanced settings for configuring maximum temporary song cache size.",
+    "value": "Tamaño máximo de caché de canciones"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimitDesc": {
+    "description": "Helper description explaining LRU eviction when the temporary song cache reaches its limit.",
+    "value": "Las canciones más antiguas en caché se eliminan automáticamente al alcanzar este límite"
+  },
+  "Amuseic.Settings.Advanced.SongCacheSection": {
+    "description": "Section heading in Advanced settings for temporary encrypted song caching.",
+    "value": "Caché temporal de canciones"
+  },
   "Amuseic.Settings.Advanced.StorageAndCache": {
     "description": "Section heading in Advanced settings grouping cache and downloaded data controls.",
     "value": "Almacenamiento y caché"
+  },
+  "Amuseic.Settings.Advanced.VerifyOnlineBtn": {
+    "description": "Button label in Advanced settings to verify internet connectivity and renew the 30-day offline lease.",
+    "value": "Verificar en línea"
   },
   "Amuseic.Settings.Appearance.AccentColor": {
     "description": "Row label in Appearance settings for picking the app's highlight accent color.",

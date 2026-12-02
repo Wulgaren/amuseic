@@ -25,6 +25,8 @@ Rectangle {
     readonly property bool isCurrentTrack: activeTrackId.length > 0 && (trackIdVal === activeTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === activeTrackId))
     readonly property bool isHighlightedTrack: highlightedTrackId.length > 0 && (trackIdVal === highlightedTrackId || (trackCatalogIdVal.length > 0 && trackCatalogIdVal === highlightedTrackId))
     readonly property bool showPointerDot: isHighlightedTrack
+    readonly property bool isDownloaded: Theme.isTrackDownloaded(trackIdVal, trackCatalogIdVal)
+    readonly property bool isDownloading: Theme.isTrackDownloading(trackIdVal, trackCatalogIdVal)
 
     readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || subArtistMouse.containsMouse || colArtistMouse.containsMouse || colAlbumMouse.containsMouse
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark
@@ -42,17 +44,18 @@ Rectangle {
     readonly property int numColW: showNumber ? 24 : 0
     readonly property int artColW: showArtwork ? 40 : 0
     readonly property int timeColW: 44
+    readonly property int dlColW: 26
     readonly property int favColW: 26
     readonly property int moreColW: 26
 
     readonly property int playlistFixedWidth: {
-        // margins + dot + (number?) + (artwork?) + time + fav + more + spacing between visible items
-        let count = 6 // dot, title, artist, album, time, fav, more -> 7 items => 6 gaps
+        // margins + dot + (number?) + (artwork?) + time + dl + fav + more + spacing between visible items
+        let count = 7 // dot, title, artist, album, time, dl, fav, more -> 8 items => 7 gaps
         if (showNumber) count += 1
         if (showArtwork) count += 1
         return rowPaddingLeft + rowPaddingRight
             + dotColW + numColW + artColW
-            + timeColW + favColW + moreColW
+            + timeColW + dlColW + favColW + moreColW
             + (count * colSpacing)
     }
     readonly property real playlistFlexWidth: Math.max(120, root.width - playlistFixedWidth)
@@ -316,6 +319,28 @@ Rectangle {
             font.family: Typography.fontFamily
             font.pixelSize: Typography.calloutSize
             color: root.fgSecondary
+        }
+
+        // Fixed-width Downloaded icon slot (mirrors Favorite star slot)
+        Item {
+            id: trackDlBadge
+            Layout.preferredWidth: root.dlColW
+            Layout.minimumWidth: root.dlColW
+            Layout.maximumWidth: root.dlColW
+            Layout.preferredHeight: 26
+            Layout.alignment: Qt.AlignVCenter
+            opacity: root.isDownloaded ? 1.0 : (root.isDownloading ? 0.55 : 0.0)
+            Behavior on opacity { NumberAnimation { duration: 100 } }
+
+            SvgIcon {
+                anchors.centerIn: parent
+                width: 13
+                height: 13
+                iconWidth: 13
+                iconHeight: 13
+                source: "qrc:/icons/download.svg"
+                iconColor: root.isDownloaded ? Theme.systemRed : root.fgSecondary
+            }
         }
 
         // Fixed-width Favorite star slot (always reserves space so columns never shift)

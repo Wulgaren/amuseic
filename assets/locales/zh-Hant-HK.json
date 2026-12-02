@@ -535,6 +535,46 @@
     "description": "Window title for the compact floating MiniPlayer window.",
     "value": "Amuseic 迷你播放器"
   },
+  "Amuseic.Offline.DownloadForOffline": {
+    "description": "Context menu action to download an encrypted copy of a song for offline playback.",
+    "value": "下載"
+  },
+  "Amuseic.Offline.Downloaded": {
+    "description": "Sidebar navigation item and page title for encrypted offline downloaded songs.",
+    "value": "已下載"
+  },
+  "Amuseic.Offline.Downloading": {
+    "description": "Context menu status label shown while a song is currently downloading for offline playback.",
+    "value": "正在下載…"
+  },
+  "Amuseic.Offline.DownloadsActivityTitle": {
+    "description": "Header title in the sidebar downloading activity popover.",
+    "value": "正在下載"
+  },
+  "Amuseic.Offline.EmptyTitle": {
+    "description": "Empty-state heading shown on the Downloaded page when no songs are downloaded.",
+    "value": "沒有已下載的歌曲"
+  },
+  "Amuseic.Offline.RemoveDownload": {
+    "description": "Context menu action to delete an encrypted offline song download from local storage.",
+    "value": "移除下載項目"
+  },
+  "Amuseic.Offline.SongsUnit": {
+    "description": "Plural unit label for song counts in storage and cache summaries.",
+    "value": "首歌曲"
+  },
+  "Amuseic.Offline.StageDownloading": {
+    "description": "Progress stage label while downloading audio segments for offline playback.",
+    "value": "正在下載音訊…"
+  },
+  "Amuseic.Offline.StageEncrypting": {
+    "description": "Progress stage label while encrypting downloaded audio to local storage.",
+    "value": "正在加密…"
+  },
+  "Amuseic.Offline.StageResolving": {
+    "description": "Progress stage label while resolving the stream before downloading.",
+    "value": "正在準備…"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "音質設定"
@@ -566,6 +606,34 @@
   "Amuseic.Settings.Advanced.ArtworkCacheCleared": {
     "description": "Confirmation message shown after clearing cached album artwork in Advanced settings.",
     "value": "已清除插圖快取"
+  },
+  "Amuseic.Settings.Advanced.ClearCacheBtn": {
+    "description": "Button label in Advanced settings to clear the temporary encrypted song cache.",
+    "value": "清除快取"
+  },
+  "Amuseic.Settings.Advanced.ClearSongCache": {
+    "description": "Row title in Advanced settings showing current temporary song cache usage.",
+    "value": "暫存歌曲快取用量"
+  },
+  "Amuseic.Settings.Advanced.OfflineDownloadsSection": {
+    "description": "Section heading in Advanced settings for encrypted offline song downloads and 30-day verification.",
+    "value": "離線下載（已加密）"
+  },
+  "Amuseic.Settings.Advanced.OfflineStatusTitle": {
+    "description": "Row title in Advanced settings showing encrypted offline downloads and 30-day online check-in status.",
+    "value": "離線資料庫與 30 日網上驗證"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllBtn": {
+    "description": "Button label in Advanced settings to delete all downloaded offline songs.",
+    "value": "全部移除"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloads": {
+    "description": "Row title in Advanced settings for deleting every downloaded offline song.",
+    "value": "移除所有離線下載"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloadsDesc": {
+    "description": "Helper description explaining that removing all offline downloads deletes encrypted local audio files.",
+    "value": "從本機 AMuseic 儲存目錄刪除所有已加密的離線歌曲"
   },
   "Amuseic.Settings.Advanced.RemoveCache": {
     "description": "Button label in Advanced settings to delete downloaded Sing Mode model data.",
@@ -603,9 +671,33 @@
     "description": "Helper description explaining that removing downloaded Sing Mode data frees disk space.",
     "value": "移除已下載的人聲減弱資料以釋放空間"
   },
+  "Amuseic.Settings.Advanced.SongCacheEnable": {
+    "description": "Toggle label in Advanced settings to enable or disable temporary encrypted song caching.",
+    "value": "啟用暫存歌曲快取"
+  },
+  "Amuseic.Settings.Advanced.SongCacheEnableDesc": {
+    "description": "Helper description explaining that recently played songs are cached encrypted locally for faster replay.",
+    "value": "將最近播放的歌曲加密快取至本機 AMuseic 目錄"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimit": {
+    "description": "Dropdown row label in Advanced settings for configuring maximum temporary song cache size.",
+    "value": "歌曲快取上限"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimitDesc": {
+    "description": "Helper description explaining LRU eviction when the temporary song cache reaches its limit.",
+    "value": "達到此上限時會自動移除較舊的快取歌曲"
+  },
+  "Amuseic.Settings.Advanced.SongCacheSection": {
+    "description": "Section heading in Advanced settings for temporary encrypted song caching.",
+    "value": "暫存歌曲快取"
+  },
   "Amuseic.Settings.Advanced.StorageAndCache": {
     "description": "Section heading in Advanced settings grouping cache and downloaded data controls.",
     "value": "儲存空間與快取"
+  },
+  "Amuseic.Settings.Advanced.VerifyOnlineBtn": {
+    "description": "Button label in Advanced settings to verify internet connectivity and renew the 30-day offline lease.",
+    "value": "網上驗證"
   },
   "Amuseic.Settings.Appearance.AccentColor": {
     "description": "Row label in Appearance settings for picking the app's highlight accent color.",

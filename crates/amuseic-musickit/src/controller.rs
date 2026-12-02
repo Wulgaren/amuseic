@@ -2,6 +2,9 @@ use crate::instance::{
     MusicKitEvent, MusicKitInstance, PlaybackStates, PlayerRepeatMode, PlayerShuffleMode,
 };
 use crate::media_item::{MediaItem, MediaItemState};
+use crate::offline::{
+    OfflineStorageManager, OfflineStorageStats, OfflineTrackRecord, canonical_track_id,
+};
 use crate::queue::{AdvanceOutcome, QueueManager};
 use crate::resolver::{MKPlayableAssetResolver, ResolverOptions};
 use amuseic_api::activity::{
@@ -147,6 +150,7 @@ pub struct MusicKitController {
     autoplay_inflight: AtomicBool,
     listening_history_enabled: AtomicBool,
     sound_check_enabled: AtomicBool,
+    offline: Arc<OfflineStorageManager>,
 }
 
 impl MusicKitController {
@@ -207,6 +211,7 @@ impl MusicKitController {
             autoplay_inflight: AtomicBool::new(false),
             listening_history_enabled: AtomicBool::new(true),
             sound_check_enabled: AtomicBool::new(false),
+            offline: Arc::new(OfflineStorageManager::new_default()),
         });
 
         let ctrl_ap = Arc::clone(&ctrl);
@@ -975,6 +980,51 @@ impl MusicKitController {
 
         let ctrl = Arc::clone(self);
         tokio::spawn(async move {
+            if !next_item.is_live {
+                let next_cid = next_item.play_params.catalog_id.as_deref().unwrap_or("");
+                if let Some(hit) = ctrl
+                    .offline
+                    .load_local_audio(&next_item.id, next_cid, audio_quality)
+                {
+                    if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
+                        return;
+                    }
+                    let same_album = (!cur_album_id.is_empty() && cur_album_id == next_item.album_id)
+                        || (!cur_album_name.is_empty()
+                            && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
+                    let crossfade_ms = match cf_cfg.mode {
+                        CrossfadeMode::Off => 0,
+                        CrossfadeMode::Manual => cf_cfg.manual_duration_ms.clamp(1000, 12000),
+                        CrossfadeMode::Automatic => if same_album { 0 } else { 2500 },
+                    };
+                    let meta = MediaMetadata {
+                        title: next_item.title.clone(),
+                        artist: next_item.artist_name.clone(),
+                        album: next_item.album_name.clone(),
+                        artwork_url: next_item.artwork_url_for(300, 300, 2.0),
+                        duration_ms: next_item.duration_ms,
+                        is_preview: false,
+                        audio_format: hit.format,
+                    };
+                    let src = LoadSource {
+                        url: if hit.is_offline_download {
+                            format!("offline://{}", next_item.id)
+                        } else {
+                            format!("cache://{}", next_item.id)
+                        },
+                        metadata: meta,
+                        audio_quality,
+                        adam_id: (!next_item.id.is_empty()).then(|| next_item.id.clone()),
+                        catalog_id: next_item.play_params.catalog_id.clone(),
+                        is_library: next_item.is_library_item(),
+                        preloaded_bytes: Some(hit.bytes),
+                        ..Default::default()
+                    };
+                    let _ = ctrl.backend.prepare_next(src, crossfade_ms).await;
+                    return;
+                }
+            }
+
             let is_auth = ctrl
                 .instance
                 .storekit
@@ -1094,6 +1144,7 @@ impl MusicKitController {
                 catalog_id: next_item.play_params.catalog_id.clone(),
                 is_library: eff_is_library,
                 loudness_db: next_loudness_db,
+                preloaded_bytes: None,
             };
             let _ = ctrl.backend.prepare_next(src, crossfade_ms).await;
         });
@@ -1137,6 +1188,93 @@ impl MusicKitController {
         });
         self.emit_snapshot().await;
 
+        let is_video_item = matches!(
+            media_item.kind.as_str(),
+            "music-videos" | "library-music-videos" | "uploaded-videos"
+        );
+        let audio_quality = { self.inner.read().await.audio_quality };
+
+        if !is_video_item && !media_item.is_live {
+            let cid = media_item.play_params.catalog_id.as_deref().unwrap_or("");
+            if let Some(hit) = self
+                .offline
+                .load_local_audio(&media_item.id, cid, audio_quality)
+            {
+                let meta = MediaMetadata {
+                    title: media_item.title.clone(),
+                    artist: media_item.artist_name.clone(),
+                    album: media_item.album_name.clone(),
+                    artwork_url: media_item.artwork_url_for(300, 300, 2.0),
+                    duration_ms: media_item.duration_ms,
+                    is_preview: false,
+                    audio_format: hit.format,
+                };
+                self.media_controls.update_metadata(&meta);
+                let local_source = LoadSource {
+                    url: if hit.is_offline_download {
+                        format!("offline://{}", media_item.id)
+                    } else {
+                        format!("cache://{}", media_item.id)
+                    },
+                    metadata: meta,
+                    audio_quality,
+                    adam_id: (!media_item.id.is_empty()).then(|| media_item.id.clone()),
+                    catalog_id: media_item.play_params.catalog_id.clone(),
+                    is_library: media_item.is_library_item(),
+                    preloaded_bytes: Some(hit.bytes),
+                    ..Default::default()
+                };
+                let load_res = self.backend.load(local_source).await;
+                if self.play_seq.load(Ordering::SeqCst) != my_seq
+                    || load_res
+                        .as_ref()
+                        .is_err_and(|e| e.to_string().contains("preempted"))
+                {
+                    return Ok(());
+                }
+                if load_res.is_ok() {
+                    let be_dur = self.backend.duration_ms();
+                    {
+                        let mut g = self.inner.write().await;
+                        g.is_preview = false;
+                        g.audio_format = self.backend.current_format();
+                        if be_dur > 0 {
+                            g.duration_ms = be_dur;
+                        }
+                        g.active_play_started_ms = Some(0);
+                        if let Some(c) = g.queue.current_item_mut() {
+                            c.transition_state(MediaItemState::Playing);
+                        }
+                    }
+                    self.backend.play().await.map_err(|e| e.to_string())?;
+                    let mut effective_pos = 0u64;
+                    if let Some(resume_ms) = resume_pos {
+                        if resume_ms > 0 {
+                            let target = if be_dur > 0 {
+                                resume_ms.min(be_dur.saturating_sub(1000))
+                            } else {
+                                resume_ms
+                            };
+                            if target > 0 && self.backend.seek(target).await.is_ok() {
+                                effective_pos = target;
+                                let mut g = self.inner.write().await;
+                                g.position_ms = target;
+                                g.active_play_started_ms = Some(target);
+                            }
+                        }
+                    }
+                    {
+                        let mut g = self.inner.write().await;
+                        g.state = PlaybackStates::Playing;
+                    }
+                    self.media_controls.update_playback(true, true, effective_pos);
+                    self.emit_snapshot().await;
+                    self.autoplay_notify.notify_one();
+                    return Ok(());
+                }
+            }
+        }
+
         let dev_tok = self.client.developer_token(false).await.ok();
         if let Some(ref dev) = dev_tok {
             if self.instance.storekit.developer_token().await.is_empty() {
@@ -1166,7 +1304,6 @@ impl MusicKitController {
             }
         };
         let drm_ready = self.backend.has_drm_cdm();
-        let audio_quality = { self.inner.read().await.audio_quality };
         let opts = ResolverOptions::new_preview_or_stream(has_sub, drm_ready)
             .with_audio_quality(audio_quality);
         let resolved = self
@@ -1180,6 +1317,7 @@ impl MusicKitController {
             )
             .await
             .map_err(|e| e.to_string())?;
+        self.offline.record_online_checkin();
         if self.play_seq.load(Ordering::SeqCst) != my_seq {
             return Ok(());
         }
@@ -1219,11 +1357,6 @@ impl MusicKitController {
         } else {
             media_item.is_library_item()
         };
-        let is_video_item = matches!(
-            media_item.kind.as_str(),
-            "music-videos" | "library-music-videos" | "uploaded-videos"
-        );
-
         let load_source = LoadSource {
             url: resolved.url.clone(),
             metadata: meta.clone(),
@@ -1237,6 +1370,7 @@ impl MusicKitController {
             catalog_id: media_item.play_params.catalog_id.clone(),
             is_library: eff_is_library,
             loudness_db: None,
+            preloaded_bytes: None,
         };
 
         if is_video_item {
@@ -1318,6 +1452,7 @@ impl MusicKitController {
             return Ok(());
         }
 
+        let bg_cache_source = load_source.clone();
         let load_res = self.backend.load(load_source).await;
         if self.play_seq.load(Ordering::SeqCst) != my_seq
             || load_res
@@ -1379,6 +1514,38 @@ impl MusicKitController {
             }
             if let Some(c) = g.queue.current_item_mut() {
                 c.transition_state(MediaItemState::Playing);
+            }
+        }
+
+        if !loaded_is_preview && !media_item.is_live && self.offline.is_cache_enabled() {
+            let tid = media_item.id.clone();
+            let cid = media_item.play_params.catalog_id.clone().unwrap_or_default();
+            let canon = canonical_track_id(&tid, &cid);
+            if !canon.is_empty() && self.offline.try_begin_temp_cache(&canon, audio_quality) {
+                let offline = Arc::clone(&self.offline);
+                let backend = Arc::clone(&self.backend);
+                let detected_fmt = self.backend.current_format();
+                let dur_ms = be_dur.max(media_item.duration_ms);
+                tokio::spawn(async move {
+                    if let Ok((bytes, fetched_fmt)) =
+                        backend.fetch_full_audio(bg_cache_source).await
+                    {
+                        let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
+                            fetched_fmt
+                        } else {
+                            detected_fmt
+                        };
+                        let _ = offline.store_temp_cache(
+                            &tid,
+                            &cid,
+                            audio_quality,
+                            eff_fmt,
+                            dur_ms,
+                            &bytes,
+                        );
+                    }
+                    offline.finish_temp_cache(&canon, audio_quality);
+                });
             }
         }
 
@@ -2028,6 +2195,199 @@ impl MusicKitController {
     pub fn set_listening_history_enabled(&self, enabled: bool) {
         self.listening_history_enabled
             .store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn offline_storage(&self) -> &Arc<OfflineStorageManager> {
+        &self.offline
+    }
+
+    pub fn set_song_cache_config(&self, enabled: bool, max_bytes: u64) {
+        self.offline.set_cache_config(enabled, max_bytes);
+    }
+
+    pub fn clear_song_cache(&self) {
+        self.offline.clear_temp_cache();
+    }
+
+    pub fn remove_offline_download(&self, track_id: &str) -> bool {
+        self.offline.remove_offline_download(track_id)
+    }
+
+    pub fn clear_all_offline_downloads(&self) {
+        self.offline.clear_all_offline_downloads();
+    }
+
+    pub fn list_downloaded_tracks(&self) -> Vec<TrackItem> {
+        self.offline.list_downloaded_tracks()
+    }
+
+    pub fn offline_storage_stats(&self) -> OfflineStorageStats {
+        self.offline.stats()
+    }
+
+    pub fn record_online_checkin(&self) {
+        self.offline.record_online_checkin();
+    }
+
+    pub fn enforce_offline_lease(&self) -> usize {
+        self.offline.enforce_offline_lease()
+    }
+
+    pub async fn download_track_for_offline(
+        &self,
+        track: TrackItem,
+    ) -> Result<OfflineTrackRecord, String> {
+        let canon = canonical_track_id(&track.id, &track.catalog_id);
+        if canon.is_empty() {
+            return Err("Track has no valid identifier".into());
+        }
+        if !self.offline.begin_download_task(&canon, &track) {
+            return Err("Download already in progress".into());
+        }
+
+        let res = self.download_track_for_offline_inner(&canon, track).await;
+        self.offline.finish_download_task(&canon);
+        res
+    }
+
+    async fn download_track_for_offline_inner(
+        &self,
+        canon: &str,
+        track: TrackItem,
+    ) -> Result<OfflineTrackRecord, String> {
+        let (sf, lang, audio_quality) = {
+            let g = self.inner.read().await;
+            (g.locale_sf.clone(), g.locale_lang.clone(), g.audio_quality)
+        };
+        let mut media_item = MediaItem::from_track_item(&track, None);
+        if media_item.is_live
+            || matches!(
+                media_item.kind.as_str(),
+                "music-videos" | "library-music-videos" | "uploaded-videos" | "stations"
+            )
+        {
+            return Err("Only songs can be downloaded for offline playback".into());
+        }
+
+        let dev_tok = self.client.developer_token(false).await.ok();
+        if let Some(ref dev) = dev_tok {
+            if self.instance.storekit.developer_token().await.is_empty() {
+                self.instance
+                    .storekit
+                    .set_developer_token(dev.as_str())
+                    .await;
+            }
+        }
+        let is_auth = self
+            .instance
+            .storekit
+            .authorization_status()
+            .await
+            .is_authorized();
+        let has_sub = if !is_auth {
+            false
+        } else {
+            self.instance
+                .storekit
+                .has_music_subscription()
+                .await
+                .unwrap_or(true)
+        };
+        let drm_ready = self.backend.has_drm_cdm();
+        let opts = ResolverOptions::new_preview_or_stream(has_sub, drm_ready)
+            .with_audio_quality(audio_quality);
+        let resolved = self
+            .resolver
+            .resolve_asset(
+                &mut media_item,
+                &opts,
+                &self.client,
+                &self.instance.storekit,
+                &lang,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+
+        self.offline.record_online_checkin();
+
+        if resolved.is_preview {
+            return Err(
+                "Sign in with an active Apple Music subscription and Widevine CDM to download full songs for offline playback."
+                    .into(),
+            );
+        }
+
+        let user_tok = self.instance.storekit.user_token().await;
+        let eff_adam_id = resolved
+            .resolved_adam_id
+            .clone()
+            .or_else(|| (!media_item.id.is_empty()).then(|| media_item.id.clone()));
+        let eff_is_library = if resolved.resolved_adam_id.is_some() {
+            resolved.resolved_is_library
+        } else {
+            media_item.is_library_item()
+        };
+        let meta = MediaMetadata {
+            title: media_item.title.clone(),
+            artist: media_item.artist_name.clone(),
+            album: media_item.album_name.clone(),
+            artwork_url: media_item.artwork_url_for(300, 300, 2.0),
+            duration_ms: media_item.duration_ms,
+            is_preview: false,
+            audio_format: resolved.audio_format,
+        };
+        let load_source = LoadSource {
+            url: resolved.url,
+            metadata: meta,
+            audio_quality,
+            bearer_token: dev_tok,
+            user_token: user_tok,
+            key_server_url: resolved.key_server_url,
+            widevine_cert_url: resolved.widevine_cert_url,
+            fairplay_cert_url: resolved.fairplay_cert_url,
+            adam_id: eff_adam_id,
+            catalog_id: media_item.play_params.catalog_id.clone(),
+            is_library: eff_is_library,
+            loudness_db: None,
+            preloaded_bytes: None,
+        };
+
+        self.offline
+            .update_download_progress(canon, 0.35, "downloading");
+        let (bytes, fetched_fmt) = self
+            .backend
+            .fetch_full_audio(load_source)
+            .await
+            .map_err(|e| e.to_string())?;
+        let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
+            fetched_fmt
+        } else {
+            resolved.audio_format
+        };
+
+        self.offline
+            .update_download_progress(canon, 0.85, "encrypting");
+        let tid = track.id.clone();
+        let cid = track.catalog_id.clone();
+        let rec = self
+            .offline
+            .store_offline_download(track, audio_quality, eff_fmt, &bytes)?;
+
+        let lyrics_id = if !cid.is_empty() { cid.as_str() } else { tid.as_str() };
+        if !lyrics_id.is_empty() {
+            if let Ok(payload) = endpoints::fetch_song_lyrics(&self.client, &sf, &lang, lyrics_id).await {
+                if !payload.ttml.trim().is_empty() {
+                    let _ = self.offline.store_offline_lyrics(
+                        &tid,
+                        &cid,
+                        "ttml",
+                        "apple",
+                        &payload.ttml,
+                    );
+                }
+            }
+        }
+        Ok(rec)
     }
 
     pub fn listening_history_enabled(&self) -> bool {

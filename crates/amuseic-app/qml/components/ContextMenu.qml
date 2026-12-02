@@ -14,6 +14,8 @@ Item {
     property var targetItem: ({})
     property var userPlaylists: []
     property var pinsList: []
+    property var downloadedIds: []
+    property var downloadingIds: []
     property real anchorX: 0
     property real anchorY: 0
     property int highlightedIndex: -1
@@ -27,6 +29,28 @@ Item {
         if (!id) return false
         for (let i = 0; i < pinsList.length; i++) {
             if (pinsList[i].id === id) return true
+        }
+        return false
+    }
+
+    readonly property bool isDownloaded: {
+        const id = targetItem.id || ""
+        const cid = targetItem.catalog_id || ""
+        if (!id && !cid) return false
+        for (let i = 0; i < downloadedIds.length; i++) {
+            const v = downloadedIds[i]
+            if ((id && v === id) || (cid && v === cid)) return true
+        }
+        return false
+    }
+
+    readonly property bool isDownloading: {
+        const id = targetItem.id || ""
+        const cid = targetItem.catalog_id || ""
+        if (!id && !cid) return false
+        for (let i = 0; i < downloadingIds.length; i++) {
+            const v = downloadingIds[i]
+            if ((id && v === id) || (cid && v === cid)) return true
         }
         return false
     }
@@ -62,7 +86,7 @@ Item {
         const isStation = kind === "stations"
         const isTrack = kind === "songs" || kind === "library-songs" || kind === "music-videos" || kind === "library-music-videos"
         const isSocialProfile = kind === "social-profiles" || kind === "personal-social-profiles"
-        const isContainer = kind === "albums" || kind === "library-albums" || kind === "playlists" || kind === "library-playlists"
+        const isContainer = kind === "albums" || kind === "library-albums" || kind === "downloaded-albums" || kind === "playlists" || kind === "library-playlists"
         const list = []
 
         if (isSocialProfile) {
@@ -112,6 +136,41 @@ Item {
                 icon: "qrc:/icons/add-to-playlist.svg",
                 hasSubMenu: true
             })
+
+            if (kind === "songs" || kind === "library-songs") {
+                if (root.isDownloading) {
+                    list.push({
+                        id: "downloading_offline_noop",
+                        label: Strings.t("Amuseic.Offline.Downloading"),
+                        icon: "qrc:/icons/download.svg"
+                    })
+                } else if (root.isDownloaded) {
+                    list.push({
+                        id: "remove_download",
+                        label: Strings.t("Amuseic.Offline.RemoveDownload"),
+                        icon: "qrc:/icons/trash.svg"
+                    })
+                } else {
+                    list.push({
+                        id: "download_offline",
+                        label: Strings.t("Amuseic.Offline.DownloadForOffline"),
+                        icon: "qrc:/icons/download.svg"
+                    })
+                }
+            }
+            if (kind === "downloaded-albums") {
+                list.push({
+                    id: "remove_album_download",
+                    label: Strings.t("Amuseic.Offline.RemoveDownload"),
+                    icon: "qrc:/icons/trash.svg"
+                })
+            } else if (kind === "albums" || kind === "library-albums" || kind === "playlists" || kind === "library-playlists") {
+                list.push({
+                    id: "download_container",
+                    label: Strings.t("Amuseic.Offline.DownloadForOffline"),
+                    icon: "qrc:/icons/download.svg"
+                })
+            }
 
             list.push({ id: "sep2", separator: true })
         }

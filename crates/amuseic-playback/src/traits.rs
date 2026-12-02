@@ -150,6 +150,7 @@ pub struct LoadSource {
     pub catalog_id: Option<String>,
     pub is_library: bool,
     pub loudness_db: Option<f64>,
+    pub preloaded_bytes: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -274,4 +275,14 @@ pub trait PlaybackBackend: Send + Sync {
     /// Send AC-3/E-AC-3 untouched as IEC 61937 to an HDMI/S-PDIF receiver.
     fn set_dolby_passthrough(&self, _enabled: bool) {}
     fn set_current_loudness_db(&self, _loudness_db: Option<f64>) {}
+    fn fetch_full_audio(
+        &self,
+        _source: LoadSource,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, AudioFormat), PlaybackError>> {
+        Box::pin(async {
+            Err(PlaybackError::Io(
+                "full audio download is not supported by this backend".into(),
+            ))
+        })
+    }
 }

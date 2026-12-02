@@ -98,6 +98,29 @@ ColumnLayout {
     signal toggleFavoriteRequested(var payload)
     signal addToLibraryRequested(var payload)
     signal removeFromLibraryRequested(var payload)
+    signal downloadTracksRequested(var tracks)
+    signal removeTracksDownloadRequested(var trackIds)
+    readonly property bool allTracksDownloaded: {
+        const arr = root.tracks || []
+        if (arr.length === 0) return false
+        let downloadable = 0
+        for (let i = 0; i < arr.length; i++) {
+            const t = arr[i]
+            const k = (t.kind || "songs").toLowerCase()
+            if (k.indexOf("video") !== -1 || k === "stations") continue
+            downloadable += 1
+            if (!Theme.isTrackDownloaded(t.id || "", t.catalog_id || "")) return false
+        }
+        return downloadable > 0
+    }
+    readonly property bool anyTrackDownloading: {
+        const arr = root.tracks || []
+        for (let i = 0; i < arr.length; i++) {
+            const t = arr[i]
+            if (Theme.isTrackDownloading(t.id || "", t.catalog_id || "")) return true
+        }
+        return false
+    }
     signal seeAllRequested(var shelfPayload)
     signal artistBioRequested(string title, string notes, string artworkUrl)
     signal artistClicked(string artistId, string artistName)
@@ -469,6 +492,48 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         onClicked: root.playRequested(root.headerPayload(), false)
+                    }
+                }
+
+                Rectangle {
+                    visible: !root.isStation && root.tracks.length > 0
+                    width: 36
+                    height: 36
+                    radius: 18
+                    opacity: root.anyTrackDownloading ? 0.55 : 1.0
+                    color: root.allTracksDownloaded
+                        ? (detailDlMouse.containsMouse ? "#38fa233b" : "#24fa233b")
+                        : (detailDlMouse.containsMouse ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary))
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: "qrc:/icons/download.svg"
+                        iconColor: root.allTracksDownloaded ? Theme.systemRed : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailDlMouse
+                        anchors.fill: parent
+                        enabled: !root.anyTrackDownloading
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                            if (root.allTracksDownloaded) {
+                                const ids = []
+                                for (let i = 0; i < root.tracks.length; i++) {
+                                    const t = root.tracks[i]
+                                    const tid = t.catalog_id || t.id || ""
+                                    if (tid) ids.push(tid)
+                                }
+                                root.removeTracksDownloadRequested(ids)
+                            } else {
+                                root.downloadTracksRequested(root.tracks)
+                            }
+                        }
                     }
                 }
 
@@ -1536,7 +1601,7 @@ ColumnLayout {
             Layout.preferredHeight: 24
             Layout.bottomMargin: 4
 
-            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 44 + 26 + 26 + 7 * 12))
+            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 44 + 26 + 26 + 26 + 8 * 12))
             readonly property real titleW: Math.floor(flexW * 0.44)
             readonly property real artistW: Math.floor(flexW * 0.28)
             readonly property real albumW: Math.max(0, flexW - titleW - artistW)
@@ -1594,6 +1659,7 @@ ColumnLayout {
                     color: root.fgSecondary
                 }
 
+                Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
             }

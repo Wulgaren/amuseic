@@ -76,6 +76,10 @@ pub enum Route {
         scope: Option<String>,
     },
     LibrarySongs,
+    LibraryDownloaded,
+    LibraryDownloadedAlbum {
+        id: String,
+    },
     LibraryMusicVideos,
     LibraryAlbums,
     LibraryAlbum {
@@ -401,6 +405,10 @@ impl Route {
                 None => Self::SearchLanding,
             },
             ["library", "songs"] => Self::LibrarySongs,
+            ["library", "downloaded"] => Self::LibraryDownloaded,
+            ["library", "downloaded", "album", id] => Self::LibraryDownloadedAlbum {
+                id: (*id).to_owned(),
+            },
             ["library", "music-videos"] => Self::LibraryMusicVideos,
             ["library", "albums"] => Self::LibraryAlbums,
             ["library", "albums", id] => Self::LibraryAlbum {
@@ -514,6 +522,8 @@ impl Route {
                 format!("/search?term={}", percent_encode_component(term))
             }
             Self::LibrarySongs => "/library/songs".into(),
+            Self::LibraryDownloaded => "/library/downloaded".into(),
+            Self::LibraryDownloadedAlbum { id } => format!("/library/downloaded/album/{id}"),
             Self::LibraryMusicVideos => "/library/music-videos".into(),
             Self::LibraryAlbums => "/library/albums".into(),
             Self::LibraryAlbum { id } => format!("/library/albums/{id}"),

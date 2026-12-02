@@ -535,6 +535,46 @@
     "description": "Window title for the compact floating MiniPlayer window.",
     "value": "Amuseic 미니 플레이어"
   },
+  "Amuseic.Offline.DownloadForOffline": {
+    "description": "Context menu action to download an encrypted copy of a song for offline playback.",
+    "value": "다운로드"
+  },
+  "Amuseic.Offline.Downloaded": {
+    "description": "Sidebar navigation item and page title for encrypted offline downloaded songs.",
+    "value": "다운로드됨"
+  },
+  "Amuseic.Offline.Downloading": {
+    "description": "Context menu status label shown while a song is currently downloading for offline playback.",
+    "value": "다운로드 중…"
+  },
+  "Amuseic.Offline.DownloadsActivityTitle": {
+    "description": "Header title in the sidebar downloading activity popover.",
+    "value": "다운로드 중"
+  },
+  "Amuseic.Offline.EmptyTitle": {
+    "description": "Empty-state heading shown on the Downloaded page when no songs are downloaded.",
+    "value": "다운로드된 노래 없음"
+  },
+  "Amuseic.Offline.RemoveDownload": {
+    "description": "Context menu action to delete an encrypted offline song download from local storage.",
+    "value": "다운로드 제거"
+  },
+  "Amuseic.Offline.SongsUnit": {
+    "description": "Plural unit label for song counts in storage and cache summaries.",
+    "value": "곡"
+  },
+  "Amuseic.Offline.StageDownloading": {
+    "description": "Progress stage label while downloading audio segments for offline playback.",
+    "value": "오디오 다운로드 중…"
+  },
+  "Amuseic.Offline.StageEncrypting": {
+    "description": "Progress stage label while encrypting downloaded audio to local storage.",
+    "value": "암호화 중…"
+  },
+  "Amuseic.Offline.StageResolving": {
+    "description": "Progress stage label while resolving the stream before downloading.",
+    "value": "준비 중…"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "오디오 음질 설정"
@@ -566,6 +606,34 @@
   "Amuseic.Settings.Advanced.ArtworkCacheCleared": {
     "description": "Confirmation message shown after clearing cached album artwork in Advanced settings.",
     "value": "아트워크 캐시 삭제됨"
+  },
+  "Amuseic.Settings.Advanced.ClearCacheBtn": {
+    "description": "Button label in Advanced settings to clear the temporary encrypted song cache.",
+    "value": "캐시 지우기"
+  },
+  "Amuseic.Settings.Advanced.ClearSongCache": {
+    "description": "Row title in Advanced settings showing current temporary song cache usage.",
+    "value": "임시 노래 캐시 사용량"
+  },
+  "Amuseic.Settings.Advanced.OfflineDownloadsSection": {
+    "description": "Section heading in Advanced settings for encrypted offline song downloads and 30-day verification.",
+    "value": "오프라인 다운로드(암호화됨)"
+  },
+  "Amuseic.Settings.Advanced.OfflineStatusTitle": {
+    "description": "Row title in Advanced settings showing encrypted offline downloads and 30-day online check-in status.",
+    "value": "오프라인 보관함 및 30일 온라인 확인"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllBtn": {
+    "description": "Button label in Advanced settings to delete all downloaded offline songs.",
+    "value": "모두 제거"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloads": {
+    "description": "Row title in Advanced settings for deleting every downloaded offline song.",
+    "value": "모든 오프라인 다운로드 제거"
+  },
+  "Amuseic.Settings.Advanced.RemoveAllDownloadsDesc": {
+    "description": "Helper description explaining that removing all offline downloads deletes encrypted local audio files.",
+    "value": "로컬 AMuseic 저장 폴더에서 암호화된 오프라인 노래를 모두 삭제합니다"
   },
   "Amuseic.Settings.Advanced.RemoveCache": {
     "description": "Button label in Advanced settings to delete downloaded Sing Mode model data.",
@@ -603,9 +671,33 @@
     "description": "Helper description explaining that removing downloaded Sing Mode data frees disk space.",
     "value": "다운로드된 보컬 감소 데이터를 제거하여 저장 공간을 확보합니다"
   },
+  "Amuseic.Settings.Advanced.SongCacheEnable": {
+    "description": "Toggle label in Advanced settings to enable or disable temporary encrypted song caching.",
+    "value": "임시 노래 캐시 활성화"
+  },
+  "Amuseic.Settings.Advanced.SongCacheEnableDesc": {
+    "description": "Helper description explaining that recently played songs are cached encrypted locally for faster replay.",
+    "value": "최근 재생한 노래를 로컬 AMuseic 폴더에 암호화하여 임시 저장합니다"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimit": {
+    "description": "Dropdown row label in Advanced settings for configuring maximum temporary song cache size.",
+    "value": "최대 노래 캐시 크기"
+  },
+  "Amuseic.Settings.Advanced.SongCacheLimitDesc": {
+    "description": "Helper description explaining LRU eviction when the temporary song cache reaches its limit.",
+    "value": "제한에 도달하면 오래된 캐시 노래가 자동으로 제거됩니다"
+  },
+  "Amuseic.Settings.Advanced.SongCacheSection": {
+    "description": "Section heading in Advanced settings for temporary encrypted song caching.",
+    "value": "임시 노래 캐시"
+  },
   "Amuseic.Settings.Advanced.StorageAndCache": {
     "description": "Section heading in Advanced settings grouping cache and downloaded data controls.",
     "value": "저장 공간 및 캐시"
+  },
+  "Amuseic.Settings.Advanced.VerifyOnlineBtn": {
+    "description": "Button label in Advanced settings to verify internet connectivity and renew the 30-day offline lease.",
+    "value": "온라인 확인"
   },
   "Amuseic.Settings.Appearance.AccentColor": {
     "description": "Row label in Appearance settings for picking the app's highlight accent color.",

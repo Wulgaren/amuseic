@@ -36,6 +36,8 @@ Item {
     property string currentTrackArtwork: ""
     property string activeSection: "general"
     property string cacheFeedback: ""
+    property var offlineStats: ({})
+    property string offlineStatusMessage: ""
     property bool singTechnicalExpanded: false
     property bool discordAdvancedExpanded: false
 
@@ -52,6 +54,18 @@ Item {
     signal singBackendSelected(string backend)
     signal singModelSelected(string model)
     signal clearCacheRequested()
+    signal songCacheSettingsChanged(bool enabled, int maxMb)
+    signal clearSongCacheRequested()
+    signal clearAllOfflineDownloadsRequested()
+    signal verifyOfflineLeaseRequested()
+
+    function formatBytes(bytes) {
+        const n = Number(bytes) || 0
+        if (n < 1024) return n + " B"
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB"
+        if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB"
+        return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
+    }
 
     readonly property color sheetBg: Theme.isDark ? "#e6242428" : "#f2f5f5f7"
     readonly property color railBg: Theme.isDark ? "#eb1d1d21" : "#f2ececf0"
@@ -2043,6 +2057,63 @@ Item {
                                             subtitle: Strings.t("Amuseic.Settings.Advanced.SingModelCacheDesc")
                                             buttonText: Strings.t("Amuseic.Settings.Advanced.RemoveCache")
                                             onTriggered: root.disableSingRequested(true)
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Advanced.SongCacheSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.SongCacheEnable")
+                                            subtitle: Strings.t("Amuseic.Settings.Advanced.SongCacheEnableDesc")
+                                            checked: Theme.songCacheEnabled
+                                            onToggled: (v) => root.songCacheSettingsChanged(v, Theme.songCacheMaxMb)
+                                        }
+                                        RowSep {}
+                                        PopupSelectRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.SongCacheLimit")
+                                            subtitle: Strings.t("Amuseic.Settings.Advanced.SongCacheLimitDesc")
+                                            currentValue: String(Theme.songCacheMaxMb)
+                                            options: [
+                                                { value: "256", label: "256 MB" },
+                                                { value: "512", label: "512 MB" },
+                                                { value: "1024", label: "1 GB" },
+                                                { value: "2048", label: "2 GB" },
+                                                { value: "5120", label: "5 GB" }
+                                            ]
+                                            onOptionSelected: (v) => root.songCacheSettingsChanged(Theme.songCacheEnabled, parseInt(v) || 512)
+                                        }
+                                        RowSep {}
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.ClearSongCache")
+                                            subtitle: (root.offlineStats.cache_track_count || 0) + " " + Strings.t("Amuseic.Offline.SongsUnit") + " · " + root.formatBytes(root.offlineStats.cache_used_bytes || 0)
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.ClearCacheBtn")
+                                            onTriggered: root.clearSongCacheRequested()
+                                        }
+                                    }
+
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.Advanced.OfflineDownloadsSection"); topGap: 6 }
+
+                                    InsetGroup {
+                                        ButtonRow {
+                                            title: Strings.t("Amuseic.Settings.Advanced.OfflineStatusTitle")
+                                            subtitle: {
+                                                const count = root.offlineStats.offline_track_count || 0
+                                                const used = root.formatBytes(root.offlineStats.offline_used_bytes || 0)
+                                                const days = (typeof root.offlineStats.days_remaining === "number") ? root.offlineStats.days_remaining : 30
+                                                const base = count + " " + Strings.t("Amuseic.Offline.SongsUnit") + " · " + used + " · " + days + "d / 30d"
+                                                return root.offlineStatusMessage.length > 0 ? (base + " — " + root.offlineStatusMessage) : base
+                                            }
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.VerifyOnlineBtn")
+                                            onTriggered: root.verifyOfflineLeaseRequested()
+                                        }
+                                        RowSep { visible: (root.offlineStats.offline_track_count || 0) > 0 }
+                                        ButtonRow {
+                                            visible: (root.offlineStats.offline_track_count || 0) > 0
+                                            title: Strings.t("Amuseic.Settings.Advanced.RemoveAllDownloads")
+                                            subtitle: Strings.t("Amuseic.Settings.Advanced.RemoveAllDownloadsDesc")
+                                            buttonText: Strings.t("Amuseic.Settings.Advanced.RemoveAllBtn")
+                                            onTriggered: root.clearAllOfflineDownloadsRequested()
                                         }
                                     }
 

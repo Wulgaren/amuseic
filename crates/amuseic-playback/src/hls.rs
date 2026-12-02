@@ -785,7 +785,7 @@ pub async fn fetch_playable_audio_with_cdm(
                     None => None,
                 };
 
-                let seg_urls: Vec<String> = segments.into_iter().take(128).map(|s| s.uri).collect();
+                let seg_urls: Vec<String> = segments.into_iter().take(512).map(|s| s.uri).collect();
                 eprintln!(
                     "[amuseic-drm] hls media is_encrypted={} keys={} init={} segs={}",
                     is_encrypted,

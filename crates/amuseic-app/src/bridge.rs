@@ -409,6 +409,9 @@ pub mod qobject {
         #[qproperty(QString, lastfm_auth_url)]
         #[qproperty(QString, lastfm_session_key)]
         #[qproperty(QString, lastfm_username)]
+        #[qproperty(QString, offline_stats_json)]
+        #[qproperty(QString, offline_status_message)]
+        #[qproperty(i32, offline_revision)]
         type PlayerBridge = super::PlayerBridgeRust;
 
         #[qinvokable]
@@ -572,6 +575,39 @@ pub mod qobject {
         fn disconnect_lastfm(self: Pin<&mut PlayerBridge>);
         #[qinvokable]
         fn set_dolby_passthrough(self: &PlayerBridge, enabled: bool);
+
+        #[qinvokable]
+        fn refresh_offline_stats(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn set_song_cache_settings(self: Pin<&mut PlayerBridge>, enabled: bool, max_mb: i32);
+
+        #[qinvokable]
+        fn clear_song_cache(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn download_track_json(self: Pin<&mut PlayerBridge>, track_json: &QString);
+
+        #[qinvokable]
+        fn remove_offline_download(self: Pin<&mut PlayerBridge>, track_id: &QString);
+
+        #[qinvokable]
+        fn clear_all_offline_downloads(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn verify_offline_lease(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn download_tracks_json(self: Pin<&mut PlayerBridge>, tracks_json: &QString);
+
+        #[qinvokable]
+        fn download_container_json(self: Pin<&mut PlayerBridge>, payload_json: &QString);
+
+        #[qinvokable]
+        fn remove_album_offline_downloads(self: Pin<&mut PlayerBridge>, album_key: &QString);
+
+        #[qinvokable]
+        fn remove_tracks_offline_json(self: Pin<&mut PlayerBridge>, track_ids_json: &QString);
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
@@ -1596,6 +1632,7 @@ impl qobject::AuthBridge {
 
             if let Ok(dev) = client.developer_token(false).await {
                 sk.set_developer_token(dev).await;
+                shared_controller().record_online_checkin();
             }
             let status = sk.authorization_status().await;
             let ut = sk.user_token().await;
@@ -3016,6 +3053,91 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Songs"))
                     }
                 }
+                Route::LibraryDownloaded => {
+                    let ctrl = shared_controller();
+                    let tracks = ctrl.list_downloaded_tracks();
+                    let stats = ctrl.offline_storage_stats();
+                    let albums = group_downloaded_tracks_into_albums(&tracks);
+                    let subtitle = if albums.is_empty() {
+                        if stats.last_purged_count > 0 {
+                            format!(
+                                "{} downloaded track(s) expired after {} days offline. Reconnect to download again.",
+                                stats.last_purged_count, stats.lease_days
+                            )
+                        } else {
+                            "Encrypted offline songs stored locally. Connect to the internet at least once every 30 days to keep downloads active.".into()
+                        }
+                    } else {
+                        format!(
+                            "{} albums · {} songs · Encrypted · {}d / {}d",
+                            albums.len(),
+                            tracks.len(),
+                            stats.days_remaining,
+                            stats.lease_days
+                        )
+                    };
+                    let shelves = if albums.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![ShelfSection {
+                            id: "downloaded-albums".into(),
+                            title: "Downloaded".into(),
+                            kind: "albums".into(),
+                            items: albums,
+                            ..Default::default()
+                        }]
+                    };
+                    Ok(PageData {
+                        title: "Downloaded".into(),
+                        subtitle,
+                        shelves,
+                        ..Default::default()
+                    })
+                }
+                Route::LibraryDownloadedAlbum { id } => {
+                    let ctrl = shared_controller();
+                    let tracks = ctrl.list_downloaded_tracks();
+                    let mut album_tracks: Vec<TrackItem> = tracks
+                        .into_iter()
+                        .filter(|t| offline_album_key(t) == id)
+                        .collect();
+                    album_tracks.sort_by(|a, b| {
+                        a.disc_number
+                            .cmp(&b.disc_number)
+                            .then_with(|| a.track_number.cmp(&b.track_number))
+                            .then_with(|| a.title.cmp(&b.title))
+                    });
+                    let first = album_tracks.first();
+                    let title = first
+                        .map(|t| {
+                            if !t.album_name.is_empty() {
+                                t.album_name.clone()
+                            } else {
+                                t.title.clone()
+                            }
+                        })
+                        .unwrap_or_else(|| "Downloaded".into());
+                    let subtitle = first
+                        .map(|t| t.artist_name.clone())
+                        .unwrap_or_default();
+                    let artwork_url = first
+                        .map(|t| t.artwork_url.clone())
+                        .unwrap_or_default();
+                    let artist_id = first
+                        .map(|t| t.artist_id.clone())
+                        .unwrap_or_default();
+                    Ok(PageData {
+                        title,
+                        subtitle,
+                        artist_id,
+                        artwork_url,
+                        resource_id: id,
+                        resource_kind: "downloaded-albums".into(),
+                        in_library: true,
+                        tracks: album_tracks,
+                        ..Default::default()
+                    })
+                }
                 Route::LibraryMadeForYou { sort } => {
                     if is_mock {
                         Ok(mock_library_page("Made for You"))
@@ -3276,7 +3398,10 @@ fn route_kind_name(r: &Route) -> &'static str {
         Route::Credits { .. } => "credits",
         Route::Radio => "radio",
         Route::SearchLanding | Route::SearchResults { .. } => "search",
-        Route::Album { .. } | Route::LibraryAlbum { .. } | Route::Song { .. } => "album",
+        Route::Album { .. }
+        | Route::LibraryAlbum { .. }
+        | Route::LibraryDownloadedAlbum { .. }
+        | Route::Song { .. } => "album",
         Route::Playlist { .. } | Route::LibraryPlaylist { .. } | Route::LibraryMix { .. } => {
             "playlist"
         }
@@ -3286,6 +3411,77 @@ fn route_kind_name(r: &Route) -> &'static str {
         Route::LibraryArtist { id } if id != "all" => "artist",
         _ => "library",
     }
+}
+
+fn offline_album_key(t: &TrackItem) -> String {
+    let raw_aid = t.album_id.trim();
+    if !raw_aid.is_empty()
+        && raw_aid
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_')
+    {
+        return raw_aid.to_owned();
+    }
+    let basis = if !t.album_name.trim().is_empty() {
+        format!(
+            "{}::{}",
+            t.album_name.trim().to_ascii_lowercase(),
+            t.artist_name.trim().to_ascii_lowercase()
+        )
+    } else {
+        format!("single::{}", t.id)
+    };
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in basis.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("alb-{h:016x}")
+}
+
+fn group_downloaded_tracks_into_albums(tracks: &[TrackItem]) -> Vec<LockupItem> {
+    let mut order: Vec<String> = Vec::new();
+    let mut map: std::collections::HashMap<String, Vec<&TrackItem>> =
+        std::collections::HashMap::new();
+    for t in tracks {
+        let key = offline_album_key(t);
+        if !map.contains_key(&key) {
+            order.push(key.clone());
+        }
+        map.entry(key).or_default().push(t);
+    }
+    let mut albums = Vec::with_capacity(order.len());
+    for key in order {
+        if let Some(group) = map.get(&key) {
+            if let Some(first) = group.first() {
+                let title = if !first.album_name.trim().is_empty() {
+                    first.album_name.clone()
+                } else {
+                    first.title.clone()
+                };
+                let subtitle = first.artist_name.clone();
+                let artwork_url = group
+                    .iter()
+                    .find(|t| !t.artwork_url.is_empty())
+                    .map(|t| t.artwork_url.clone())
+                    .unwrap_or_default();
+                let is_explicit = group.iter().any(|t| t.is_explicit);
+                albums.push(LockupItem {
+                    id: key.clone(),
+                    kind: "downloaded-albums".into(),
+                    title,
+                    subtitle,
+                    artwork_url,
+                    route_path: format!("/library/downloaded/album/{key}"),
+                    is_explicit,
+                    aspect_ratio: "1:1".into(),
+                    in_library: true,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    albums
 }
 
 fn unauthenticated_library_page(title: &str) -> PageData {
@@ -3746,6 +3942,9 @@ pub struct PlayerBridgeRust {
     lastfm_auth_url: QString,
     lastfm_session_key: QString,
     lastfm_username: QString,
+    offline_stats_json: QString,
+    offline_status_message: QString,
+    offline_revision: i32,
     last_video_seek_seq: u64,
 }
 
@@ -3804,6 +4003,9 @@ impl Default for PlayerBridgeRust {
             lastfm_auth_url: QString::default(),
             lastfm_session_key: QString::default(),
             lastfm_username: QString::default(),
+            offline_stats_json: QString::from("{}"),
+            offline_status_message: QString::default(),
+            offline_revision: 0,
             last_video_seek_seq: 0,
         }
     }
@@ -4066,6 +4268,21 @@ async fn resolve_tracks_from_payload_json(
         }
     }
 
+    if !id.is_empty() && kind == "downloaded-albums" {
+        let mut album_tracks: Vec<TrackItem> = shared_controller()
+            .list_downloaded_tracks()
+            .into_iter()
+            .filter(|t| offline_album_key(t) == id)
+            .collect();
+        album_tracks.sort_by(|a, b| {
+            a.disc_number
+                .cmp(&b.disc_number)
+                .then_with(|| a.track_number.cmp(&b.track_number))
+                .then_with(|| a.title.cmp(&b.title))
+        });
+        return Ok((album_tracks, Some(id)));
+    }
+
     if !id.is_empty() && !kind.is_empty() {
         let tracks = endpoints::fetch_container_tracks(shared_client(), sf, lang, &kind, &id)
             .await
@@ -4073,6 +4290,92 @@ async fn resolve_tracks_from_payload_json(
         return Ok((tracks, Some(id)));
     }
     Err("missing playable id or track payload".into())
+}
+
+fn spawn_batch_track_downloads(
+    qt_thread: cxx_qt::CxxQtThread<qobject::PlayerBridge>,
+    ctrl: Arc<MusicKitController>,
+    tracks: Vec<TrackItem>,
+) {
+    shared_runtime().spawn(async move {
+        let pending: Vec<TrackItem> = tracks
+            .into_iter()
+            .filter(|t| {
+                !matches!(
+                    t.kind.as_str(),
+                    "music-videos" | "library-music-videos" | "uploaded-videos" | "stations"
+                ) && !ctrl.offline_storage().is_track_downloaded(&t.id, &t.catalog_id)
+            })
+            .collect();
+
+        if pending.is_empty() {
+            let stats = serde_json::to_string(&ctrl.offline_storage_stats())
+                .unwrap_or_else(|_| "{}".into());
+            let _ = qt_thread.queue(move |mut q| {
+                q.as_mut().set_offline_stats_json(QString::from(&stats));
+                q.as_mut()
+                    .set_offline_status_message(QString::from("Album is already downloaded"));
+            });
+            return;
+        }
+
+        let poll_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let poll_done_bg = Arc::clone(&poll_done);
+        let ctrl_poll = Arc::clone(&ctrl);
+        let qt_poll = qt_thread.clone();
+        tokio::spawn(async move {
+            let mut prev = String::new();
+            while !poll_done_bg.load(std::sync::atomic::Ordering::Relaxed) {
+                let json = serde_json::to_string(&ctrl_poll.offline_storage_stats())
+                    .unwrap_or_else(|_| "{}".into());
+                if json != prev {
+                    prev = json.clone();
+                    let _ = qt_poll.queue(move |mut q| {
+                        q.as_mut().set_offline_stats_json(QString::from(&json));
+                    });
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        });
+
+        let sem = Arc::new(tokio::sync::Semaphore::new(2));
+        let mut handles = Vec::with_capacity(pending.len());
+        for track in pending {
+            let sem_c = Arc::clone(&sem);
+            let ctrl_c = Arc::clone(&ctrl);
+            handles.push(tokio::spawn(async move {
+                let _permit = sem_c.acquire_owned().await;
+                ctrl_c.download_track_for_offline(track).await.is_ok()
+            }));
+        }
+
+        let mut ok_count = 0usize;
+        let mut fail_count = 0usize;
+        for h in handles {
+            match h.await {
+                Ok(true) => ok_count += 1,
+                _ => fail_count += 1,
+            }
+        }
+        poll_done.store(true, std::sync::atomic::Ordering::Relaxed);
+
+        let stats_done = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        let msg = if fail_count == 0 {
+            format!("Downloaded {ok_count} song(s)")
+        } else if ok_count == 0 {
+            format!("Album download failed ({fail_count} song(s))")
+        } else {
+            format!("Downloaded {ok_count} song(s), {fail_count} failed")
+        };
+        let _ = qt_thread.queue(move |mut q| {
+            q.as_mut()
+                .set_offline_stats_json(QString::from(&stats_done));
+            q.as_mut().set_offline_status_message(QString::from(&msg));
+            let rev = *q.offline_revision() + 1;
+            q.as_mut().set_offline_revision(rev);
+        });
+    });
 }
 
 impl qobject::PlayerBridge {
@@ -4100,6 +4403,34 @@ impl qobject::PlayerBridge {
             self.as_mut().set_drm_cdm_loaded(true);
             self.as_mut()
                 .set_drm_device_info(QString::from(&format_wvd_info(&info)));
+        }
+        if let Some(settings_path) = settings_file_path() {
+            if let Ok(raw) = std::fs::read_to_string(&settings_path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let cache_enabled = val
+                        .get("songCacheEnabled")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    let cache_max_mb = val
+                        .get("songCacheMaxMb")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(512);
+                    ctrl.set_song_cache_config(
+                        cache_enabled,
+                        cache_max_mb.saturating_mul(1024 * 1024),
+                    );
+                }
+            }
+        }
+        let purged = ctrl.enforce_offline_lease();
+        let initial_stats_json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut()
+            .set_offline_stats_json(QString::from(&initial_stats_json));
+        if purged > 0 {
+            self.as_mut().set_offline_status_message(QString::from(&format!(
+                "{purged} offline download(s) expired after 30 days offline."
+            )));
         }
         let qt_thread = self.qt_thread();
         let qt_thread_pos = self.qt_thread();
@@ -4941,6 +5272,317 @@ impl qobject::PlayerBridge {
 
     pub fn set_dolby_passthrough(&self, enabled: bool) {
         shared_controller().set_dolby_passthrough(enabled);
+    }
+
+    pub fn refresh_offline_stats(mut self: Pin<&mut Self>) {
+        let ctrl = shared_controller();
+        let _ = ctrl.enforce_offline_lease();
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+    }
+
+    pub fn set_song_cache_settings(mut self: Pin<&mut Self>, enabled: bool, max_mb: i32) {
+        let clamped_mb = max_mb.max(64) as u64;
+        let ctrl = shared_controller();
+        ctrl.set_song_cache_config(enabled, clamped_mb.saturating_mul(1024 * 1024));
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
+    }
+
+    pub fn clear_song_cache(mut self: Pin<&mut Self>) {
+        let ctrl = shared_controller();
+        ctrl.clear_song_cache();
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        self.as_mut()
+            .set_offline_status_message(QString::from("Temporary song cache cleared"));
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
+    }
+
+    pub fn download_track_json(mut self: Pin<&mut Self>, track_json: &QString) {
+        let raw = track_json.to_string();
+        let val: serde_json::Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => {
+                self.as_mut().set_offline_status_message(QString::from(&format!(
+                    "Invalid track data: {e}"
+                )));
+                return;
+            }
+        };
+        let track = match parse_track_from_payload(&val) {
+            Some(t) => t,
+            None => {
+                let id = val
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_owned();
+                if id.is_empty() {
+                    self.as_mut()
+                        .set_offline_status_message(QString::from("Track cannot be downloaded"));
+                    return;
+                }
+                TrackItem {
+                    id,
+                    catalog_id: val
+                        .get("catalog_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    title: val
+                        .get("title")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Unknown Track")
+                        .to_owned(),
+                    artist_name: val
+                        .get("artist_name")
+                        .or_else(|| val.get("subtitle"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    album_name: val
+                        .get("album_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    artwork_url: val
+                        .get("artwork_url")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    duration_ms: val
+                        .get("duration_ms")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
+                    kind: val
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("songs")
+                        .to_owned(),
+                    artist_id: val
+                        .get("artist_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    album_id: val
+                        .get("album_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    ..Default::default()
+                }
+            }
+        };
+
+        let title = track.title.clone();
+        self.as_mut().set_offline_status_message(QString::from(&format!(
+            "Downloading \"{title}\"..."
+        )));
+        let qt_thread = self.qt_thread();
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            let poll_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let poll_done_bg = Arc::clone(&poll_done);
+            let ctrl_poll = Arc::clone(&ctrl);
+            let qt_poll = qt_thread.clone();
+            tokio::spawn(async move {
+                let mut prev = String::new();
+                while !poll_done_bg.load(std::sync::atomic::Ordering::Relaxed) {
+                    let json = serde_json::to_string(&ctrl_poll.offline_storage_stats())
+                        .unwrap_or_else(|_| "{}".into());
+                    if json != prev {
+                        prev = json.clone();
+                        let _ = qt_poll.queue(move |mut q| {
+                            q.as_mut().set_offline_stats_json(QString::from(&json));
+                        });
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+            });
+
+            let res = ctrl.download_track_for_offline(track).await;
+            poll_done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let stats_done = serde_json::to_string(&ctrl.offline_storage_stats())
+                .unwrap_or_else(|_| "{}".into());
+            let msg = match res {
+                Ok(rec) => format!("Downloaded \"{}\"", rec.track.title),
+                Err(err) => format!("Download failed: {err}"),
+            };
+            let _ = qt_thread.queue(move |mut q| {
+                q.as_mut()
+                    .set_offline_stats_json(QString::from(&stats_done));
+                q.as_mut().set_offline_status_message(QString::from(&msg));
+                let rev = *q.offline_revision() + 1;
+                q.as_mut().set_offline_revision(rev);
+            });
+        });
+    }
+
+    pub fn remove_offline_download(mut self: Pin<&mut Self>, track_id: &QString) {
+        let tid = track_id.to_string();
+        let ctrl = shared_controller();
+        let removed = ctrl.remove_offline_download(&tid);
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        if removed {
+            self.as_mut()
+                .set_offline_status_message(QString::from("Removed offline download"));
+        }
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
+    }
+
+    pub fn clear_all_offline_downloads(mut self: Pin<&mut Self>) {
+        let ctrl = shared_controller();
+        ctrl.clear_all_offline_downloads();
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        self.as_mut()
+            .set_offline_status_message(QString::from("All offline downloads removed"));
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
+    }
+
+    pub fn verify_offline_lease(self: Pin<&mut Self>) {
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        let ctrl = Arc::clone(shared_controller());
+        shared_runtime().spawn(async move {
+            let msg = match client.developer_token(true).await {
+                Ok(_) => {
+                    ctrl.record_online_checkin();
+                    "Online check-in verified (30-day offline lease renewed)".to_owned()
+                }
+                Err(_) => {
+                    let purged = ctrl.enforce_offline_lease();
+                    if purged > 0 {
+                        format!(
+                            "Offline: {purged} download(s) expired after 30 days without internet"
+                        )
+                    } else {
+                        "Unable to reach internet to renew offline lease".to_owned()
+                    }
+                }
+            };
+            let json = serde_json::to_string(&ctrl.offline_storage_stats())
+                .unwrap_or_else(|_| "{}".into());
+            let _ = qt_thread.queue(move |mut q| {
+                q.as_mut().set_offline_stats_json(QString::from(&json));
+                q.as_mut().set_offline_status_message(QString::from(&msg));
+                let rev = *q.offline_revision() + 1;
+                q.as_mut().set_offline_revision(rev);
+            });
+        });
+    }
+
+    pub fn download_tracks_json(mut self: Pin<&mut Self>, tracks_json: &QString) {
+        let raw = tracks_json.to_string();
+        let tracks: Vec<TrackItem> = match serde_json::from_str(&raw) {
+            Ok(list) => list,
+            Err(e) => {
+                self.as_mut().set_offline_status_message(QString::from(&format!(
+                    "Invalid album track list: {e}"
+                )));
+                return;
+            }
+        };
+        if tracks.is_empty() {
+            return;
+        }
+        let qt_thread = self.qt_thread();
+        let ctrl = Arc::clone(shared_controller());
+        self.as_mut().set_offline_status_message(QString::from(&format!(
+            "Downloading {} song(s)...",
+            tracks.len()
+        )));
+        spawn_batch_track_downloads(qt_thread, ctrl, tracks);
+    }
+
+    pub fn download_container_json(mut self: Pin<&mut Self>, payload_json: &QString) {
+        let raw = payload_json.to_string();
+        let qt_thread = self.qt_thread();
+        let ctrl = Arc::clone(shared_controller());
+        let (sf, lang) = current_locale();
+        self.as_mut()
+            .set_offline_status_message(QString::from("Preparing album download..."));
+        shared_runtime().spawn(async move {
+            match resolve_tracks_from_payload_json(&raw, &sf, &lang).await {
+                Ok((tracks, _)) if !tracks.is_empty() => {
+                    spawn_batch_track_downloads(qt_thread, ctrl, tracks);
+                }
+                Ok(_) => {
+                    let _ = qt_thread.queue(move |mut q| {
+                        q.as_mut()
+                            .set_offline_status_message(QString::from("No downloadable songs found"));
+                    });
+                }
+                Err(err) => {
+                    let _ = qt_thread.queue(move |mut q| {
+                        q.as_mut().set_offline_status_message(QString::from(&format!(
+                            "Download failed: {err}"
+                        )));
+                    });
+                }
+            }
+        });
+    }
+
+    pub fn remove_album_offline_downloads(mut self: Pin<&mut Self>, album_key: &QString) {
+        let key = album_key.to_string();
+        let ctrl = shared_controller();
+        let to_remove: Vec<String> = ctrl
+            .list_downloaded_tracks()
+            .into_iter()
+            .filter(|t| offline_album_key(t) == key)
+            .map(|t| if !t.catalog_id.is_empty() { t.catalog_id } else { t.id })
+            .collect();
+        let mut removed = 0usize;
+        for tid in to_remove {
+            if ctrl.remove_offline_download(&tid) {
+                removed += 1;
+            }
+        }
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        if removed > 0 {
+            self.as_mut().set_offline_status_message(QString::from(&format!(
+                "Removed {removed} downloaded song(s)"
+            )));
+        }
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
+    }
+
+    pub fn remove_tracks_offline_json(mut self: Pin<&mut Self>, track_ids_json: &QString) {
+        let raw = track_ids_json.to_string();
+        let ids: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+        let ctrl = shared_controller();
+        let mut removed = 0usize;
+        for tid in ids {
+            if !tid.is_empty() && ctrl.remove_offline_download(&tid) {
+                removed += 1;
+            }
+        }
+        let json = serde_json::to_string(&ctrl.offline_storage_stats())
+            .unwrap_or_else(|_| "{}".into());
+        self.as_mut().set_offline_stats_json(QString::from(&json));
+        if removed > 0 {
+            self.as_mut().set_offline_status_message(QString::from(&format!(
+                "Removed {removed} downloaded song(s)"
+            )));
+        }
+        let rev = *self.offline_revision() + 1;
+        self.as_mut().set_offline_revision(rev);
     }
 
     pub fn set_sound_check(&self, enabled: bool) {
@@ -5827,6 +6469,65 @@ impl qobject::LyricsBridge {
                             } else {
                                 LyricsOutcome::Error(err.to_string())
                             }
+                        }
+                    }
+                };
+
+                let res = match res {
+                    LyricsOutcome::Found {
+                        song_id,
+                        provider,
+                        parsed,
+                    } => {
+                        let offline_mgr = Arc::clone(shared_controller().offline_storage());
+                        if offline_mgr.is_track_downloaded(&sid, &song_id) {
+                            if let Ok(parsed_json) = serde_json::to_string(&parsed) {
+                                let tid_c = sid.clone();
+                                let cid_c = song_id.clone();
+                                let prov_c = provider.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    let _ = offline_mgr.store_offline_lyrics(
+                                        &tid_c,
+                                        &cid_c,
+                                        "parsed_json",
+                                        &prov_c,
+                                        &parsed_json,
+                                    );
+                                });
+                            }
+                        }
+                        LyricsOutcome::Found {
+                            song_id,
+                            provider,
+                            parsed,
+                        }
+                    }
+                    other => {
+                        let offline_mgr = Arc::clone(shared_controller().offline_storage());
+                        let sid_off = sid.clone();
+                        let off_payload = tokio::task::spawn_blocking(move || {
+                            offline_mgr.load_offline_lyrics(&sid_off, &sid_off)
+                        })
+                        .await
+                        .ok()
+                        .flatten();
+                        if let Some(off) = off_payload {
+                            let parsed_opt = if off.kind == "ttml" {
+                                parse_lyrics_with_options(&off.data, &opts).ok()
+                            } else {
+                                serde_json::from_str::<ParsedLyrics>(&off.data).ok()
+                            };
+                            if let Some(parsed) = parsed_opt {
+                                LyricsOutcome::Found {
+                                    song_id: sid.clone(),
+                                    provider: off.provider,
+                                    parsed,
+                                }
+                            } else {
+                                other
+                            }
+                        } else {
+                            other
                         }
                     }
                 };

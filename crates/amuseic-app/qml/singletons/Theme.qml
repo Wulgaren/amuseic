@@ -46,6 +46,30 @@ QtObject {
     property real eqBassBoost: 0.0
     property real eqClarity: 0.0
     property string audioQuality: "aac"
+    property bool songCacheEnabled: true
+    property int songCacheMaxMb: 512
+    property var downloadedIds: []
+    property var downloadingIds: []
+
+    function isTrackDownloaded(id, catalogId) {
+        if (!id && !catalogId) return false
+        const arr = downloadedIds || []
+        for (let i = 0; i < arr.length; i++) {
+            const v = arr[i]
+            if ((id && v === id) || (catalogId && v === catalogId)) return true
+        }
+        return false
+    }
+
+    function isTrackDownloading(id, catalogId) {
+        if (!id && !catalogId) return false
+        const arr = downloadingIds || []
+        for (let i = 0; i < arr.length; i++) {
+            const v = arr[i]
+            if ((id && v === id) || (catalogId && v === catalogId)) return true
+        }
+        return false
+    }
     property bool singFeatureEnabled: false
     property string singBackend: "onnx_gpu"
     property string singModel: "htdemucs"
@@ -199,6 +223,8 @@ QtObject {
             if (typeof s.eqBassBoost === "number") eqBassBoost = Math.max(0, Math.min(1, s.eqBassBoost))
             if (typeof s.eqClarity === "number") eqClarity = Math.max(0, Math.min(1, s.eqClarity))
             if (typeof s.audioQuality === "string") audioQuality = s.audioQuality
+            if (typeof s.songCacheEnabled === "boolean") songCacheEnabled = s.songCacheEnabled
+            if (typeof s.songCacheMaxMb === "number") songCacheMaxMb = Math.max(64, Math.min(8192, Math.round(s.songCacheMaxMb)))
             if (typeof s.singFeatureEnabled === "boolean") singFeatureEnabled = s.singFeatureEnabled
             if (typeof s.singBackend === "string") singBackend = s.singBackend
             if (typeof s.singModel === "string") singModel = s.singModel
@@ -290,6 +316,8 @@ QtObject {
             eqBassBoost: eqBassBoost,
             eqClarity: eqClarity,
             audioQuality: audioQuality,
+            songCacheEnabled: songCacheEnabled,
+            songCacheMaxMb: songCacheMaxMb,
             singFeatureEnabled: singFeatureEnabled,
             singBackend: singBackend,
             singModel: singModel,
@@ -371,6 +399,8 @@ QtObject {
         eqSpatializer = 0.0
         eqBassBoost = 0.0
         eqClarity = 0.0
+        songCacheEnabled = true
+        songCacheMaxMb = 512
         appLanguage = "auto"
         authStorefront = ""
         _loadingSettings = false
@@ -407,6 +437,8 @@ QtObject {
     onEqBassBoostChanged: saveSettings()
     onEqClarityChanged: saveSettings()
     onAudioQualityChanged: saveSettings()
+    onSongCacheEnabledChanged: saveSettings()
+    onSongCacheMaxMbChanged: saveSettings()
     onAppLanguageChanged: saveSettings()
     onAuthStorefrontChanged: saveSettings()
     onSingFeatureEnabledChanged: saveSettings()

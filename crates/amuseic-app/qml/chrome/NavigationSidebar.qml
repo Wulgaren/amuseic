@@ -19,6 +19,8 @@ Rectangle {
     property string ambientBgColor: ""
     property bool ambientIsDark: false
     property bool accountMenuOpen: false
+    property var activeDownloads: []
+    property bool downloadsPopoverOpen: false
     property bool canGoBack: false
     property bool canGoForward: false
     property bool hasLeftTrafficLights: Qt.platform.os === "osx"
@@ -257,6 +259,12 @@ Rectangle {
                     label: Strings.t("ASE.Web.Music.SideBar.Songs")
                     iconSource: "qrc:/icons/library-songs.svg"
                     routePath: "/library/songs"
+                }
+                NavRow {
+                    visible: true
+                    label: Strings.t("Amuseic.Offline.Downloaded")
+                    iconSource: "qrc:/icons/download.svg"
+                    routePath: "/library/downloaded"
                 }
                 NavRow {
                     visible: root.isAuthenticated
@@ -499,6 +507,256 @@ Rectangle {
                             root.accountMenuOpen = false
                             root.signOutRequested()
                         }
+                    }
+                }
+            }
+        }
+
+        // Expandable Downloading Activity Popover (above Downloading bar & account name)
+        Rectangle {
+            visible: root.downloadsPopoverOpen && root.activeDownloads.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 6
+            Layout.preferredHeight: Math.min(220, dlPopoverCol.implicitHeight + 16)
+            radius: Theme.radiusMd
+            color: Theme.isDark ? "#f02c2c2e" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.navigationBorderColor
+
+            ColumnLayout {
+                id: dlPopoverCol
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.Offline.DownloadsActivityTitle")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        font.weight: Font.DemiBold
+                        color: Theme.systemSecondary
+                    }
+
+                    Text {
+                        text: String(root.activeDownloads.length)
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.caption1Size
+                        font.weight: Font.DemiBold
+                        color: Theme.accentColor
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(176, dlItemsCol.implicitHeight)
+                    contentHeight: dlItemsCol.implicitHeight
+                    clip: true
+
+                    ColumnLayout {
+                        id: dlItemsCol
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: root.activeDownloads
+                            delegate: RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                ArtworkImage {
+                                    Layout.preferredWidth: 30
+                                    Layout.preferredHeight: 30
+                                    cornerRadius: 4
+                                    sourceUrl: modelData.artwork_url || ""
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: Theme.systemPrimary
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                const st = modelData.stage || "downloading"
+                                                if (st === "resolving") return Strings.t("Amuseic.Offline.StageResolving")
+                                                if (st === "encrypting") return Strings.t("Amuseic.Offline.StageEncrypting")
+                                                return Strings.t("Amuseic.Offline.StageDownloading")
+                                            }
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 10
+                                            color: Theme.systemSecondary
+                                        }
+
+                                        Text {
+                                            text: Math.round((Number(modelData.progress) || 0) * 100) + "%"
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                            color: Theme.systemSecondary
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 3
+                                        radius: 1.5
+                                        color: Theme.isDark ? "#24ffffff" : "#18000000"
+
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: Math.max(6, parent.width * Math.max(0, Math.min(1, Number(modelData.progress) || 0)))
+                                            radius: 1.5
+                                            color: Theme.accentColor
+                                            Behavior on width {
+                                                NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apple Music macOS-style Downloading status bar directly above the Account row
+        Item {
+            id: dlStatusBar
+            visible: root.activeDownloads.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: 46
+
+            readonly property real avgProgress: {
+                const list = root.activeDownloads || []
+                if (list.length === 0) return 0
+                let sum = 0
+                for (let i = 0; i < list.length; i++) sum += (Number(list[i].progress) || 0)
+                return sum / list.length
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Theme.navigationBorderColor
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 5
+                anchors.bottomMargin: 5
+                radius: Theme.radiusSm + 2
+                color: dlBarMouse.pressed ? Theme.systemQuaternary : (dlBarMouse.containsMouse ? Theme.systemQuinary : "transparent")
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    anchors.topMargin: 4
+                    anchors.bottomMargin: 4
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        SvgIcon {
+                            width: 14
+                            height: 14
+                            iconWidth: 14
+                            iconHeight: 14
+                            source: "qrc:/icons/download.svg"
+                            iconColor: Theme.accentColor
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: {
+                                const n = root.activeDownloads.length
+                                const first = n > 0 ? (root.activeDownloads[0].title || "") : ""
+                                return n === 1
+                                    ? (Strings.t("Amuseic.Offline.Downloading") + " " + first)
+                                    : (Strings.t("Amuseic.Offline.Downloading") + " (" + n + ")")
+                            }
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: root.fg
+                        }
+
+                        SvgIcon {
+                            width: 11
+                            height: 11
+                            iconWidth: 10
+                            iconHeight: 6
+                            rotation: root.downloadsPopoverOpen ? 180 : 0
+                            Behavior on rotation {
+                                enabled: !Theme.reducedMotion
+                                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                            }
+                            source: "qrc:/icons/chevron.svg"
+                            iconColor: Theme.systemSecondary
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 3
+                        radius: 1.5
+                        color: Theme.isDark ? "#24ffffff" : "#18000000"
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: Math.max(8, parent.width * Math.max(0, Math.min(1, dlStatusBar.avgProgress)))
+                            radius: 1.5
+                            color: Theme.accentColor
+                            Behavior on width {
+                                NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                            }
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: dlBarMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.accountMenuOpen = false
+                        root.downloadsPopoverOpen = !root.downloadsPopoverOpen
                     }
                 }
             }

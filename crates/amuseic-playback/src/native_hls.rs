@@ -3,7 +3,8 @@ use crate::eq::{EqAudioProcessor, MuseicEqConfig, SharedEqEngine};
 use crate::fairplay::{FairPlayCdmManager, FairPlayKeyProvider};
 use crate::hls::{
     HlsFallbackStream, HlsStreamEncryption, PreparedAudioStream, PreparedSegment,
-    ResolvedVideoPlayback, fetch_and_decrypt_hls_segment, fetch_playable_video_with_cdm,
+    ResolvedVideoPlayback, fetch_and_decrypt_hls_segment, fetch_playable_audio_with_cdm,
+    fetch_playable_video_with_cdm,
     inspect_fmp4_segment, prepare_audio_stream_with_cdm, refresh_live_hls_segments,
 };
 use crate::resampler::StereoResampler;
@@ -4055,7 +4056,7 @@ fn run_live_icy_decoder(
 impl PlaybackBackend for NativeHlsBackend {
     fn load(&self, source: LoadSource) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async move {
-            if source.url.trim().is_empty() {
+            if source.preloaded_bytes.is_none() && source.url.trim().is_empty() {
                 return Err(PlaybackError::MissingSource);
             }
             let rt_handle = tokio::runtime::Handle::current();
@@ -4096,7 +4097,15 @@ impl PlaybackBackend for NativeHlsBackend {
             }
             self.shared.set_state(BackendState::Loading);
 
-            let prepared = match prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await
+            let prepared_res = if let Some(bytes) = source.preloaded_bytes {
+                Ok(PreparedAudioStream::Progressive {
+                    bytes,
+                    format: source.metadata.audio_format,
+                })
+            } else {
+                prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await
+            };
+            let prepared = match prepared_res
             {
                 Ok(v) => v,
                 Err(e) => {
@@ -4497,13 +4506,22 @@ impl PlaybackBackend for NativeHlsBackend {
             .store(val.to_bits(), Ordering::SeqCst);
     }
 
+    fn fetch_full_audio(
+        &self,
+        source: LoadSource,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, AudioFormat), PlaybackError>> {
+        Box::pin(async move {
+            fetch_playable_audio_with_cdm(&self.http, &source, &self.cdm).await
+        })
+    }
+
     fn prepare_next(
         &self,
         source: LoadSource,
         crossfade_ms: u64,
     ) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async move {
-            if source.url.trim().is_empty() {
+            if source.preloaded_bytes.is_none() && source.url.trim().is_empty() {
                 return Err(PlaybackError::MissingSource);
             }
             let rt_handle = tokio::runtime::Handle::current();
@@ -4511,7 +4529,14 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared.clear_next_sync();
             let my_next_gen = self.shared.next_gen.load(Ordering::SeqCst);
 
-            let prepared = prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await?;
+            let prepared = if let Some(bytes) = source.preloaded_bytes {
+                PreparedAudioStream::Progressive {
+                    bytes,
+                    format: source.metadata.audio_format,
+                }
+            } else {
+                prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await?
+            };
             if self.shared.generation.load(Ordering::SeqCst) != active_gen
                 || self.shared.next_gen.load(Ordering::SeqCst) != my_next_gen
             {

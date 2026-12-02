@@ -32,7 +32,7 @@ ColumnLayout {
     spacing: 20
 
     Rectangle {
-        visible: !root.isAuthenticated && root.primaryItems.length === 0 && root.tracks.length === 0
+        visible: !root.isAuthenticated && root.currentPath !== "/library/downloaded" && root.primaryItems.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -95,7 +95,7 @@ ColumnLayout {
     }
 
     Rectangle {
-        visible: root.isAuthenticated && root.primaryItems.length === 0 && root.tracks.length === 0
+        visible: (root.isAuthenticated || root.currentPath === "/library/downloaded") && root.primaryItems.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -111,9 +111,11 @@ ColumnLayout {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: root.currentPath.indexOf("made-for-you") !== -1
-                    ? Strings.t("ASE.Web.Music.Library.MadeForYou.Empty")
-                    : Strings.t("ASE.Web.Music.Error.EmptyLibraryState.Header")
+                text: root.currentPath === "/library/downloaded"
+                    ? Strings.t("Amuseic.Offline.EmptyTitle")
+                    : (root.currentPath.indexOf("made-for-you") !== -1
+                        ? Strings.t("ASE.Web.Music.Library.MadeForYou.Empty")
+                        : Strings.t("ASE.Web.Music.Error.EmptyLibraryState.Header"))
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.title3Size
                 font.weight: Font.DemiBold
@@ -199,7 +201,7 @@ ColumnLayout {
             Layout.preferredHeight: 24
             Layout.bottomMargin: 4
 
-            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 44 + 26 + 26 + 7 * 12))
+            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 44 + 26 + 26 + 26 + 8 * 12))
             readonly property real titleW: Math.floor(flexW * 0.44)
             readonly property real artistW: Math.floor(flexW * 0.28)
             readonly property real albumW: Math.max(0, flexW - titleW - artistW)
@@ -257,6 +259,7 @@ ColumnLayout {
                     color: Theme.systemSecondary
                 }
 
+                Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 26; Layout.preferredHeight: 18 }
             }
