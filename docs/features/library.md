@@ -8,11 +8,20 @@ After sign-in, the sidebar exposes library destinations for:
 - Songs
 - Music Videos
 - Made for You
+- Downloaded
 - Playlists and pinned items, when present
 
 Select an item to view its details. Track and collection context menus can
-offer actions such as play, favorite, remove from library or add to a
-playlist. Available actions depend on the item type and account authorization.
+offer actions such as play, favorite, download for offline playback, remove from
+library or add to a playlist. Available actions depend on the item type and
+account authorization.
 
-Library content comes from Apple Music and is not an offline copy of the
-catalog.
+## Offline downloads and song cache
+
+- **Downloaded tracks**: You can download supported tracks, albums, and
+  playlists for offline playback. Downloaded audio and lyrics are encrypted
+  locally and governed by a 30-day offline lease (which can be verified or
+  cleared in Settings → Advanced). Active downloads appear in a status bar and
+  activity popover in the sidebar.
+- **Song cache**: AMuseic can also keep an encrypted temporary cache of recently
+  streamed tracks (with configurable size limits in Settings → Advanced).

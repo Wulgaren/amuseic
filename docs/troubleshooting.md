@@ -36,9 +36,18 @@ account only if necessary; signing out clears the app's authorized session.
 
 Check that you are signed in, that your Apple Music subscription is active for
 subscription content, and that the item is available in your storefront.
-Playback quality and supported media can vary by content and device. If a
-problem persists, include the app version, platform, item type and a
-redacted error message in a bug report.
+For Lossless or Dolby Atmos playback, verify that the Apple Music Android
+Wrapper is running and configured in Settings → Integrations. Playback quality
+and supported media can vary by content and device. If a problem persists,
+include the app version, platform, item type and a redacted error message in a
+bug report.
+
+## Cast devices do not appear
+
+Ensure your computer and the target speaker or TV are on the same local
+network, and that your firewall allows mDNS (UDP 5353) and SSDP (UDP 1900)
+discovery as well as incoming connections to the local cast audio server. Open
+the **Speakers & TVs** picker in the player bar and refresh the scan.
 
 ## Sing Mode is unavailable
 

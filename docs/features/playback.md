@@ -1,13 +1,21 @@
 # Playback
 
 Use the player bar to play or pause the current item, go to the previous or
-next item, seek, change volume, mute, shuffle or cycle repeat mode. The player
-also displays track information, artwork, progress and an audio-format badge
-when one is available.
+next item, seek, change volume, mute, shuffle, cycle repeat mode, or open the
+**Speakers & TVs** cast picker. The player also displays track information,
+artwork, progress and an audio-format badge when one is available.
 
-AMuseic uses its native playback backend for supported Apple Music streams and
-can play music videos through a separate video view. Playback availability is
-subject to Apple Music authorization, subscription and content restrictions.
+AMuseic uses its native playback backend for supported Apple Music streams,
+supports offline playback for downloaded tracks and encrypted temporary audio
+caching, and can play music videos through a separate video view. Playback
+availability is subject to Apple Music authorization, subscription and content
+restrictions.
+
+## Casting
+
+You can cast audio to **Google Cast (Chromecast)**, **AirPlay**, and **DLNA /
+UPnP** devices on your local network from the player bar. See
+[Casting](casting.md) for details.
 
 ## Playback settings
 

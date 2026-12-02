@@ -6,17 +6,30 @@ highlighting the active text. Select a line to seek to its position.
 
 ## Display options
 
-Settings include lyrics text size, fullscreen text size, inactive-line blur,
-scroll behavior and a choice to emphasize romanized text. Offline romanization
-is available for supported scripts. Translation display appears only when the
-track has a translation source.
+Settings → Lyrics includes:
+
+- **Lyrics Renderer**: Switch between **YouLyPlus** (Android style with dynamic
+  artwork background) and **yourLyrics** (Apple devices / iOS style).
+- **Text & Reading**: Lyrics text size, fullscreen text size, inactive-line
+  blur, relaxed scroll behavior, and romanization emphasis.
 
 ## External lyrics
 
-External lookup can be enabled in Settings. You can choose whether to prefer
-external results over service-provided lyrics; the app caches external results
-temporarily. Results, translation and timing depend on the source, and external
-services may be unavailable.
+External lookup can be enabled in Settings → Lyrics. You can choose whether to
+prefer external results over service-provided lyrics, configure the provider
+order, and manage the local lyrics cache. Results and timing depend on the
+source, and external services may be unavailable.
+
+## Translation and romanization
+
+Offline romanization is available for supported scripts. You can also configure
+external translation and romanization providers in Settings → Lyrics:
+
+- **Translation providers**: Google Translate, Gemini AI, OpenRouter (LLM),
+  DeepL, and DeepL (Keyless), with optional target language override.
+- **Romanization / transliteration providers**: Offline Romanizer, Google
+  Translate, Gemini AI, and OpenRouter (LLM), with selectable target script
+  (such as Latin, Japanese Katakana, or Korean Hangul).
 
 ## Sing Mode
 

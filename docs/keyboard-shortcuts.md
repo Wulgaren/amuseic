@@ -17,6 +17,7 @@ receive keystrokes instead of playback shortcuts.
 | Navigate back / forward | `Ctrl+[` / `Ctrl+]` | Alternative bindings. |
 | Close the topmost open panel or overlay | `Escape` | |
 | Toggle appearance | `Ctrl+Shift+D` | This QML binding uses Ctrl. |
+| Toggle MiniPlayer | `Ctrl+Shift+M` | The macOS menu uses `⇧⌘M`. |
 | Open or close Settings | System Preferences shortcut; also `Ctrl+,` | The macOS menu uses `⌘,`. |
 
 ## macOS menu shortcuts

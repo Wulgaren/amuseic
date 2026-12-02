@@ -16,11 +16,13 @@ see results.
 ## Play music
 
 The player bar provides playback, track navigation, seek, volume, mute, shuffle
-and repeat controls. The current item can expose artist and album navigation,
-favorite, lyrics and queue actions. Available controls depend on the content.
+and repeat controls, plus a **Speakers & TVs** cast picker for Google Cast,
+AirPlay and DLNA devices. The current item can expose artist and album
+navigation, favorite, lyrics and queue actions. Available controls depend on the
+content.
 
 Open the fullscreen player with `F`. Use the mini-player from the app's View or
-Window menu on macOS, or the corresponding UI action where shown.
+Window menu on macOS, or `Ctrl+Shift+M` (`⇧⌘M` on macOS).
 
 ## Edit the queue
 
@@ -41,9 +43,11 @@ adjust its vocal control in the lyrics view.
 
 ## Settings
 
-Settings include playback quality, Sing Mode, audio effects, appearance,
-lyrics, language, listening history and cache actions. Preferences are saved
-automatically. See [Configuration](configuration.md) for where the settings
-file is stored.
+Settings are organized into General, Playback, Equalizer, Lyrics, Appearance,
+Integrations and Advanced. They cover playback quality, Sing Mode, audio
+effects, appearance, lyrics renderers and providers, Discord/Last.fm/Wrapper
+integrations, language, listening history, offline downloads and cache actions.
+Preferences are saved automatically. See [Configuration](configuration.md) for
+where the settings file is stored.
 
 For exact key bindings, see [Keyboard shortcuts](keyboard-shortcuts.md).

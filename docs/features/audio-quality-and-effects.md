@@ -2,13 +2,16 @@
 
 ## Streaming quality
 
-Settings expose AAC, Lossless and Hi-Res Lossless quality choices, plus a
-Dolby Atmos option. The player can show a format badge when the stream reports
-Lossless, Dolby Atmos or related audio metadata.
+Settings expose AAC, Lossless and Hi-Res Lossless quality choices, plus
+**Dolby Atmos** and **Dolby Passthrough** (AC-3 / E-AC-3 IEC 61937 passthrough
+to compatible receivers) options. The player can show a format badge when the
+stream reports Lossless, Dolby Atmos or related audio metadata.
 
-Selecting a quality does not guarantee that every track will be delivered in
-that format. Availability depends on the Apple Music item, account, storefront
-and playback device.
+Lossless playback requires connecting AMuseic to the
+[Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) in Settings →
+Integrations because of web API DRM restrictions. Selecting a quality does not
+guarantee that every track will be delivered in that format; availability depends
+on the Apple Music item, account, storefront and playback device.
 
 ## Equalizer
 

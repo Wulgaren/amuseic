@@ -46,18 +46,24 @@ sequenceDiagram
 ## Components
 
 - **`amuseic-app`** owns the application entry point, QML pages and overlays,
-  shared state bridges, settings access and platform integration.
+  shared state bridges, settings access, animated artwork caching, external
+  lyrics translation/romanization, and platform/service integrations (Discord
+  Rich Presence, Last.fm, Apple Music Android Wrapper).
 - **`amuseic-core`** contains common models, route handling, artwork helpers and
   localization.
 - **`amuseic-api`** provides the HTTP client, endpoint operations and response
-  models used by browsing, search, library and account actions.
+  models used by browsing, search, library, concerts, playlist editing and
+  account actions.
 - **`amuseic-musickit`** coordinates account credentials, storefront,
-  playback, queue state and item resolution.
+  playback, queue state, item resolution, encrypted song caching and offline
+  downloads.
 - **`amuseic-playback`** handles native HLS playback, decoding, media controls,
-  audio effects and video support. Platform-specific code includes macOS
-  integration and optional hardware acceleration paths.
+  audio effects, Dolby passthrough (AC-3 / E-AC-3 IEC 61937), video support,
+  and LAN casting (Google Cast, AirPlay, DLNA / UPnP). Platform-specific code
+  includes macOS integration and optional hardware acceleration paths.
 - **`amuseic-lyrics`** parses and synchronizes timed lyrics, applies optional
-  romanization and provides the Qt lyrics renderer used by the app.
+  offline romanization and provides both the **YouLyPlus** and **yourLyrics**
+  Qt lyrics renderers used by the app.
 - **`amuseic-auth-helper`** hosts the Apple authorization flow in a separate
   webview executable.
 
@@ -86,7 +92,11 @@ macOS, Linux, and Windows are all supported desktop targets:
 ## Data and external services
 
 The app contacts Apple Music services for account, catalog, library and
-playback resources. When enabled, external lyrics lookup contacts its configured
-providers. Sing Mode obtains its model from the configured download endpoint
-and stores it in the application cache. See [Configuration](configuration.md)
-for local settings and credential locations.
+playback resources. When enabled, external lyrics lookup, translation and
+romanization contact their configured providers (such as Google Translate,
+Gemini AI, OpenRouter or DeepL). Optional integrations can connect to Discord
+Rich Presence, Last.fm and an Apple Music Android Wrapper service for lossless
+keys. Sing Mode obtains its model from the configured download endpoint and
+stores it in the application cache. Local network discovery (mDNS/SSDP) is used
+when scanning for Cast, AirPlay and DLNA devices. See
+[Configuration](configuration.md) for local settings and credential locations.

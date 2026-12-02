@@ -17,24 +17,26 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 
 ## Features
 
-**Sing Mode**
-- Vocal reduction support choose an ONNX compute backend, or Apple Neural Engine on macOS. The model is downloaded and cached on first setup.
-- Get ready with smooth Word-by-word sync. and Apple Music Android-like animation
-- Optional external lyrics providers with local caching.
+**Sing Mode & Lyrics**
+- Vocal reduction with selectable **HTDemucs** (Studio) and **UVR-MDX-NET** (Fast) models, using an ONNX compute backend (CPU/GPU) or Apple Neural Engine (CoreML) on macOS. Models are downloaded and cached on first setup.
+- Word-by-word synchronized lyrics with selectable **YouLyPlus** (Android style) and **yourLyrics** (Apple/iOS style) renderers and dynamic artwork background.
+- Optional external lyrics providers with local caching, plus offline romanization and external translation/romanization via Google Translate, Gemini AI, OpenRouter, or DeepL.
 
 **Browse and manage**
-- Home, New and Radio pages, charts, and item details.
+- Home, New and Radio pages, charts, **Concerts**, and item details (including multi-disc separators and clickable related artists).
 - Catalog and library search, with suggestions and recent searches.
-- Library songs, albums, artists, music videos and Made for You.
-- Playlists, pins, favorites, Suggest Less, radio stations, sharing links and social profiles.
+- Library songs, albums, artists, music videos, Made for You, and **Downloaded** tracks for offline playback.
+- Playlists (create, edit metadata/artwork, reorder and manage tracks), pins, favorites, Suggest Less, radio stations, sharing links and social profiles.
 
-**Playback**
+**Playback & Casting**
 - Standard transport controls, Up Next queue management, autoplay and history.
-- Ten-band equalizer, Sound Check, gapless playback and crossfade.
-- Mini-player, fullscreen player, video player and desktop media controls.
+- Lossless, Hi-Res Lossless, Dolby Atmos, and Dolby Passthrough (AC-3 / E-AC-3) support, plus ten-band equalizer, Sound Check, gapless playback and crossfade.
+- **Cast** to **Google Cast (Chromecast)**, **AirPlay**, and **DLNA / UPnP** speakers and TVs from the player bar.
+- Mini-player, fullscreen player, video player, encrypted song caching, and desktop media controls.
 
-**Customization**
-- Light, dark or automatic appearance, accent colors, ambient artwork tint, and contrast and motion settings.
+**Customization & Integrations**
+- **Discord Rich Presence** with customizable status formatting and **Last.fm** scrobbling, plus **Apple Music Android Wrapper** integration in Settings → Integrations.
+- Light, dark or automatic appearance, accent colors, ambient artwork tint, animated artwork caching, and contrast and motion settings.
 - 40 bundled interface locales, plus Apple Music storefront and language selection.
 
 See the [feature guides](docs/index.md) for details.

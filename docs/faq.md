@@ -19,14 +19,16 @@ will be fully removed. See [Sing Mode](features/sing-mode.md).
 
 ## Why is a Sing Mode download needed?
 
-The vocal-separation model is downloaded and cached the first time Sing Mode is
-enabled. The model can be removed in Settings → Advanced.
+The vocal-separation model (HTDemucs or UVR-MDX-NET) is downloaded and cached
+the first time Sing Mode is enabled. Cached models can be removed in Settings →
+Playback or Settings → Advanced.
 
 ## Why are lyrics missing or not synchronized?
 
 Lyrics and their timing depend on the selected track and available lyric
-source. Try enabling external lyrics in Settings → Appearance/lyrics options
-and check whether romanization or translation is available for that track.
+source. Try enabling external lyrics in Settings → Lyrics, switching between
+the YouLyPlus and yourLyrics renderers, and checking the configured translation
+or romanization provider for that track.
 
 ## Where are preferences and credentials stored?
 

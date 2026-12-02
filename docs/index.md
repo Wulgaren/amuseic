@@ -21,10 +21,12 @@ that matches what you want to do:
 - [Your library](features/library.md)
 - [Playlists](features/playlists.md)
 - [Playback](features/playback.md)
+- [Casting](features/casting.md)
 - [Queue and history](features/queue.md)
 - [Sharing and social profiles](features/sharing-and-social.md)
 - [Audio quality and effects](features/audio-quality-and-effects.md)
 - [Music videos](features/music-videos.md)
+- [Integrations](features/integrations.md)
 - [Appearance and settings](features/appearance-and-settings.md)
 - [Account and region](features/account-and-regions.md)
 

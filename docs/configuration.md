@@ -10,10 +10,12 @@ AMuseic saves interface and playback preferences as JSON:
 | Other platforms with `XDG_CONFIG_HOME` set | `$XDG_CONFIG_HOME/amuseic/settings.json` |
 | Other platforms otherwise | `~/.config/amuseic/settings.json` |
 
-Settings include appearance, lyrics, audio quality, Sing Mode backend,
-equalizer, transitions, language, accessibility preferences and integration
-settings. They are updated automatically by the app. You normally do not need
-to edit this file by hand. Back it up before manual changes.
+Settings include appearance, lyrics (renderer, external sources, translation and
+romanization providers), audio quality, Dolby passthrough, Sing Mode model and
+backend, equalizer, transitions, language, accessibility preferences, cache
+limits and integration settings (Discord, Last.fm, Wrapper). They are updated
+automatically by the app. You normally do not need to edit this file by hand.
+Back it up before manual changes.
 
 ## Credentials
 
@@ -23,9 +25,12 @@ attach this file to a bug report.
 
 ## Cache
 
-Artwork uses the app's cache and can be cleared from Settings → Advanced.
-External lyrics are cached for a limited time. The Sing Mode model is stored
-in the app's cache and can be removed from its settings.
+Artwork and animated artwork use the app's cache and can be cleared from
+Settings → Advanced. External lyrics and translations are cached for a
+configurable duration. Encrypted temporary song caching and offline downloaded
+tracks (with a 30-day lease) are also managed in Settings → Advanced. The Sing
+Mode model is stored in the app's cache and can be removed from Settings →
+Playback or Settings → Advanced.
 
 ## Wrapper integration
 
