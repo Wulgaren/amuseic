@@ -272,7 +272,10 @@ ColumnLayout {
     Item {
         visible: root.isArtist
         Layout.fillWidth: true
-        Layout.preferredHeight: root.hasArtistHeroVisual ? root.heroHeight : 206
+        readonly property bool isCircularArtist: !root.hasArtistHeroVisual && root.artworkUrl.length > 0
+        Layout.preferredHeight: root.hasArtistHeroVisual
+            ? root.heroHeight
+            : (isCircularArtist ? (root.width >= 1000 ? 486 : 400) : 192)
         clip: true
 
         ArtworkImage {
@@ -383,6 +386,19 @@ ColumnLayout {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 22
             spacing: 14
+
+            ArtworkImage {
+                visible: !root.hasArtistHeroVisual && root.artworkUrl.length > 0
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: 4
+                readonly property int circleDim: root.width >= 1000 ? 190 : 174
+                Layout.preferredWidth: circleDim
+                Layout.preferredHeight: circleDim
+                width: circleDim
+                height: circleDim
+                cornerRadius: circleDim * 0.5
+                sourceUrl: (!root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+            }
 
             Item {
                 id: heroConcertPill

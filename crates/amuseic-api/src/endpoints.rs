@@ -2516,6 +2516,22 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
         }
     }
 
+    let centered_fullscreen_art = artist
+        .pointer("/attributes/editorialArtwork/centeredFullscreenBackground/url")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(|raw| {
+            format_artwork_url(
+                raw,
+                2400,
+                933,
+                Some("sr"),
+                Some(60),
+                ArtworkFormat::Webp,
+                1.0,
+            )
+        });
+
     let identity_hero_art = artist
         .pointer("/attributes/hero/0/content/0/artwork")
         .and_then(|art| {
@@ -2523,44 +2539,76 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
                 .get("url")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())?;
-            let crops: Vec<&str> = art
+            let has_vf = art
                 .get("recommendedCropCodes")
                 .and_then(Value::as_array)
-                .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            let chosen_crop = ["vf", "va", "vb", "sr"]
-                .into_iter()
-                .find(|c| crops.contains(c))
-                .unwrap_or("vf");
+                .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some("vf")));
+            if !has_vf {
+                return None;
+            }
             Some(format_artwork_url(
                 raw,
-                960,
-                540,
-                Some(chosen_crop),
-                None,
+                2400,
+                933,
+                Some("vf"),
+                Some(60),
                 ArtworkFormat::Webp,
-                2.0,
+                1.0,
             ))
         });
 
-    let video_preview_art = artist
-        .pointer("/attributes/editorialVideo/motionArtistFullscreen16x9/previewFrame/url")
-        .or_else(|| {
-            artist.pointer("/attributes/editorialVideo/motionArtistWide16x9/previewFrame/url")
-        })
-        .or_else(|| {
-            artist.pointer("/attributes/editorialVideo/motionArtistSingular16x9/previewFrame/url")
-        })
-        .or_else(|| {
-            artist.pointer("/attributes/editorialVideo/motionArtistSquare1x1/previewFrame/url")
-        })
+    let wide_video_preview_art = [
+        ("motionArtistFullscreen16x9", "sr"),
+        ("motionArtistWide16x9", "sr"),
+        ("motionArtistSingular16x9", "cc"),
+    ]
+    .into_iter()
+    .find_map(|(key, crop)| {
+        artist
+            .pointer(&format!("/attributes/editorialVideo/{key}/previewFrame/url"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(|raw| {
+                format_artwork_url(
+                    raw,
+                    2400,
+                    933,
+                    Some(crop),
+                    Some(60),
+                    ArtworkFormat::Webp,
+                    1.0,
+                )
+            })
+    });
+
+    let hero_artwork_url = centered_fullscreen_art
+        .or(identity_hero_art)
+        .or(wide_video_preview_art)
+        .unwrap_or_default();
+
+    let artist_portrait_url = artist
+        .pointer("/attributes/editorialArtwork/vipSquare/url")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
-        .map(|raw| format_artwork_url(raw, 1200, 675, Some("sr"), None, ArtworkFormat::Webp, 2.0));
-
-    let hero_artwork_url = editorial_artwork_from_value(artist, 1280, 600)
-        .or(video_preview_art)
-        .or(identity_hero_art)
+        .map(|raw| format_artwork_url(raw, 380, 380, Some("sr"), None, ArtworkFormat::Webp, 2.0))
+        .or_else(|| {
+            artist
+                .pointer("/attributes/hero/0/content/0/artwork/url")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(|raw| {
+                    format_artwork_url(raw, 380, 380, Some("sr"), None, ArtworkFormat::Webp, 2.0)
+                })
+        })
+        .or_else(|| {
+            artist
+                .pointer("/attributes/artwork/url")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(|raw| {
+                    format_artwork_url(raw, 380, 380, Some("ac"), None, ArtworkFormat::Webp, 2.0)
+                })
+        })
         .unwrap_or_default();
 
     let key_color = artist
@@ -2621,7 +2669,7 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        artwork_url: artwork_from_value(artist, 300),
+        artwork_url: artist_portrait_url,
         hero_artwork_url,
         logo_artwork_url,
         video_url,
@@ -2804,13 +2852,9 @@ fn artist_hero_bg_color_and_dark(v: &Value) -> (String, bool) {
         "/attributes/editorialVideo/motionArtistFullscreen16x9/previewFrame/bgColor",
         "/attributes/editorialVideo/motionArtistWide16x9/previewFrame/bgColor",
         "/attributes/editorialVideo/motionArtistSingular16x9/previewFrame/bgColor",
-        "/attributes/editorialVideo/motionArtistSquare1x1/previewFrame/bgColor",
         "/attributes/editorialArtwork/centeredFullscreenBackground/bgColor",
-        "/attributes/editorialArtwork/superHeroWide/bgColor",
-        "/attributes/editorialArtwork/storeFlowcase/bgColor",
-        "/attributes/editorialArtwork/subscriptionHero/bgColor",
-        "/attributes/hero/0/content/0/artwork/bgColor",
         "/attributes/editorialArtwork/vipSquare/bgColor",
+        "/attributes/hero/0/content/0/artwork/bgColor",
         "/attributes/artwork/bgColor",
     ];
     for ptr in HERO_BG_POINTERS {

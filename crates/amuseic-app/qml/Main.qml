@@ -69,7 +69,12 @@ ApplicationWindow {
     property string artistBioNotes: ""
     property string artistBioArtwork: ""
     readonly property bool artistHeroFlush: activeEntry ? activeEntry.artistHeroFlush : false
-    readonly property int artistHeroHeight: Math.min(580, Math.max(360, Math.round((width - sidebarWidth - dockedRightInset) / 2.0)))
+    readonly property int artistHeroHeight: {
+        const contentW = Math.max(320, width - sidebarWidth - dockedRightInset)
+        const hasVideo = pageModel && pageModel.video_url && pageModel.video_url.length > 0
+        const aspect = contentW >= 1260 ? 2.5714285714 : (hasVideo ? 2.11921 : 2.2857142857)
+        return Math.min(654, Math.max(324, Math.round(contentW / aspect)))
+    }
     color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
 
     function openSeeAllShelf(shelfPayload) {
@@ -1353,7 +1358,7 @@ ApplicationWindow {
                     Item {
                         id: heroReflections
                         anchors.fill: parent
-                        opacity: artistViewportBackdrop.artworkOpacity
+                        opacity: artistViewportBackdrop.scrollBlur > 0.005 ? 1.0 : artistViewportBackdrop.artworkOpacity
 
                         Item {
                             id: topRowWrap
@@ -1452,19 +1457,20 @@ ApplicationWindow {
                         id: heroCompositeSource
                         anchors.fill: parent
                         visible: false
+                        hideSource: artistViewportBackdrop.scrollBlur > 0.005
                         smooth: true
                         mipmap: false
                         sourceItem: heroReflections
                         textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
-                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.01)
+                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
                     Item {
                         id: heroScrollBlurWrap
                         anchors.fill: parent
                         clip: true
-                        visible: artistViewportBackdrop.scrollBlur > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
-                        opacity: Math.min(1.0, artistViewportBackdrop.scrollBlur * 2.2) * artistViewportBackdrop.artworkOpacity
+                        visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
+                        opacity: artistViewportBackdrop.artworkOpacity
 
                         MultiEffect {
                             id: heroScrollBlurPass
@@ -1546,8 +1552,9 @@ ApplicationWindow {
                         id: heroProgBlurWrap
                         anchors.fill: parent
                         clip: true
-                        visible: artistViewportBackdrop.blurFrameOpacity > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
-                        opacity: artistViewportBackdrop.blurFrameOpacity
+                        readonly property real effOpacity: artistViewportBackdrop.blurFrameOpacity * Math.max(0.0, 1.0 - artistViewportBackdrop.scrollBlur * 2.0)
+                        visible: effOpacity > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
+                        opacity: effOpacity
                         layer.enabled: visible
                         layer.effect: MultiEffect {
                             maskEnabled: true
