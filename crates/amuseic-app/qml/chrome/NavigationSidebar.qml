@@ -30,6 +30,7 @@ Rectangle {
     signal signInRequested()
     signal signOutRequested()
     signal openMyProfileRequested()
+    signal newFolderRequested()
     signal goBackRequested()
     signal goForwardRequested()
     signal settingsRequested()
@@ -397,9 +398,41 @@ Rectangle {
                     }
                 }
 
-                SectionHeader {
+                RowLayout {
                     visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.Library.Playlists")
+                    Layout.fillWidth: true
+                    Layout.rightMargin: 12
+                    spacing: 4
+
+                    SectionHeader {
+                        Layout.fillWidth: true
+                        label: Strings.t("ASE.Web.Music.Library.Playlists")
+                    }
+
+                    Rectangle {
+                        width: 22
+                        height: 22
+                        radius: 6
+                        color: newFolderBtnM.containsMouse ? Theme.systemQuinary : "transparent"
+
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 13
+                            height: 13
+                            iconWidth: 13
+                            iconHeight: 13
+                            source: "qrc:/icons/folder.svg"
+                            iconColor: newFolderBtnM.containsMouse ? root.fg : Theme.systemSecondary
+                        }
+
+                        MouseArea {
+                            id: newFolderBtnM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.newFolderRequested()
+                        }
+                    }
                 }
                 NavRow {
                     visible: root.isAuthenticated

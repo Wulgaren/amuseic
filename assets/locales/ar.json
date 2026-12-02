@@ -1490,5 +1490,65 @@
   "Amuseic.Playlist.MoveDown": {
     "description": "Context menu action to move a track down in an editable playlist.",
     "value": "نقل لأسفل"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "الأغاني المقترحة"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "معاينة وإضافة إلى قائمة التشغيل"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "تحديث"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "العنوان"
+  },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "المضاف حديثًا"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "نقل إلى مجلد"
+  },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "الافتراضي: تشغيل"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "الافتراضي: خلط"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "الإشعارات"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "الفنانون والعروض"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "احصل على إشعارات حول الإصدارات والعروض الجديدة"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "الأصدقاء"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "احصل على إشعارات عندما يتابعك الأصدقاء أو يشاركون الموسيقى"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "مجلد جديد"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "اسم المجلد"
   }
 }

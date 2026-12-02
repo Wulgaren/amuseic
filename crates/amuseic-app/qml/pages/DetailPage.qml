@@ -53,7 +53,6 @@ ColumnLayout {
             return []
         }
     }
-    onResourceIdChanged: friendsPopoverOpen = false
     readonly property var detailSocialBadges: root.isProfile ? [] : Theme.socialBadgesFor(root.resourceId, root.catalogId, 12)
     property var shelves: []
     property var tracks: []
@@ -135,6 +134,61 @@ ColumnLayout {
     signal removeFollowerRequested(string profileId)
     signal editProfileRequested()
     signal editPlaylistRequested()
+    signal addSuggestedTrackRequested(string playlistId, var trackData)
+    signal refreshSuggestionsRequested(string playlistId)
+
+    property string playlistSortKey: "default"
+    property bool playlistSortAsc: true
+    onResourceIdChanged: {
+        friendsPopoverOpen = false
+        playlistSortKey = "default"
+        playlistSortAsc = true
+    }
+
+    readonly property var sortedTracks: {
+        if (!root.isPlaylist || root.playlistSortKey === "default" || root.tracks.length <= 1) return root.tracks
+        const copy = root.tracks.slice()
+        const dir = root.playlistSortAsc ? 1 : -1
+        copy.sort((a, b) => {
+            let va = ""
+            let vb = ""
+            if (root.playlistSortKey === "artist") {
+                va = String(a.artist_name || "").toLowerCase()
+                vb = String(b.artist_name || "").toLowerCase()
+            } else if (root.playlistSortKey === "album") {
+                va = String(a.album_name || "").toLowerCase()
+                vb = String(b.album_name || "").toLowerCase()
+            } else {
+                va = String(a.title || "").toLowerCase()
+                vb = String(b.title || "").toLowerCase()
+            }
+            if (va < vb) return -1 * dir
+            if (va > vb) return 1 * dir
+            return 0
+        })
+        return copy
+    }
+
+    function togglePlaylistSort(key) {
+        if (playlistSortKey === key) {
+            if (playlistSortAsc) {
+                playlistSortAsc = false
+            } else {
+                playlistSortKey = "default"
+                playlistSortAsc = true
+            }
+        } else {
+            playlistSortKey = key
+            playlistSortAsc = true
+        }
+    }
+
+    readonly property var suggestedSongsShelf: {
+        for (let i = 0; i < shelves.length; i++) {
+            if ((shelves[i].kind || "") === "suggested_songs") return shelves[i]
+        }
+        return null
+    }
 
     function headerPayload() {
         const effKind = root.resourceKind.length > 0
@@ -175,7 +229,7 @@ ColumnLayout {
         const out = []
         for (let i = 0; i < shelves.length; i++) {
             const k = shelves[i].kind || ""
-            if (k === "latest_release" || k === "credit_category") continue
+            if (k === "latest_release" || k === "credit_category" || k === "suggested_songs") continue
             if (isArtist && k === "song_grid") continue
             if (isCredits && k === "circle_lockup") continue
             out.push(shelves[i])
@@ -1652,10 +1706,16 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.titleW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.playlistSortKey === "title" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: root.fgSecondary
+                    font.weight: root.playlistSortKey === "title" ? Font.DemiBold : Font.Normal
+                    color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePlaylistSort("title")
+                    }
                 }
 
                 Text {
@@ -1663,10 +1723,16 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.artistW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.playlistSortKey === "artist" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: root.fgSecondary
+                    font.weight: root.playlistSortKey === "artist" ? Font.DemiBold : Font.Normal
+                    color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePlaylistSort("artist")
+                    }
                 }
 
                 Text {
@@ -1674,10 +1740,16 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.albumW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.playlistSortKey === "album" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: root.fgSecondary
+                    font.weight: root.playlistSortKey === "album" ? Font.DemiBold : Font.Normal
+                    color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePlaylistSort("album")
+                    }
                 }
 
                 Text {
@@ -1696,7 +1768,7 @@ ColumnLayout {
         }
 
         Repeater {
-            model: root.tracks
+            model: root.sortedTracks
             delegate: Item {
                 id: detailTrackSlot
                 required property var modelData
@@ -1727,9 +1799,9 @@ ColumnLayout {
                     activeTrackId: root.activeTrackId
                     highlightedTrackId: root.highlightedTrackId
                     isPlaying: root.isPlaying
-                    onPlayRequested: (td, idx) => root.playTrackListRequested(root.tracks, idx)
+                    onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
                     onContextMenuRequested: (payload, gx, gy) => {
-                        if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.")) {
+                        if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
                             const enriched = Object.assign({}, payload, {
                                 playlist_id: root.resourceId,
                                 can_edit: true,
@@ -1776,6 +1848,118 @@ ColumnLayout {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.itemActivated("/album/" + root.catalogId)
+        }
+    }
+
+    ColumnLayout {
+        visible: root.isPlaylist && root.canEdit && root.suggestedSongsShelf !== null && (root.suggestedSongsShelf.tracks || []).length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: 8
+        spacing: 8
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Text {
+                    text: Strings.t("ASE.Web.Music.Library.Playlists.Suggested")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title2Size
+                    font.weight: Font.Bold
+                    color: root.fgPrimary
+                }
+
+                Text {
+                    text: Strings.t("ASE.Web.Music.Library.Playlists.Suggested.Subtitle")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    color: root.fgSecondary
+                }
+            }
+
+            Rectangle {
+                width: Math.max(88, sugRefreshTxt.implicitWidth + 28)
+                height: 30
+                radius: 15
+                color: sugRefreshMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                Text {
+                    id: sugRefreshTxt
+                    anchors.centerIn: parent
+                    text: Strings.t("ASE.Web.Music.Library.Playlists.Suggested.Refresh")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.weight: Font.DemiBold
+                    color: root.fgPrimary
+                }
+
+                MouseArea {
+                    id: sugRefreshMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.refreshSuggestionsRequested(root.resourceId)
+                }
+            }
+        }
+
+        Repeater {
+            model: root.suggestedSongsShelf ? (root.suggestedSongsShelf.tracks || []) : []
+            delegate: RowLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 8
+
+                TrackRow {
+                    Layout.fillWidth: true
+                    trackData: modelData
+                    rowIndex: index
+                    isPlaylist: false
+                    showNumber: false
+                    showArtwork: true
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.effectiveDark
+                    activeTrackId: root.activeTrackId
+                    isPlaying: root.isPlaying
+                    onPlayRequested: (td, idx) => root.playTrackListRequested(root.suggestedSongsShelf ? (root.suggestedSongsShelf.tracks || []) : [td], idx)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                }
+
+                Rectangle {
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: addSugMouse.containsMouse ? Theme.systemRed : root.subtleBg
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        iconWidth: 14
+                        iconHeight: 14
+                        source: "qrc:/icons/add-to-library.svg"
+                        iconColor: addSugMouse.containsMouse ? "#ffffff" : Theme.systemRed
+                    }
+
+                    MouseArea {
+                        id: addSugMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.addSuggestedTrackRequested(root.resourceId, modelData)
+                    }
+                }
+            }
         }
     }
 

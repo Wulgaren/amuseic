@@ -592,6 +592,22 @@ pub async fn resolve_library_playlist_catalog(
         .await
 }
 
+pub async fn create_library_playlist_folder(
+    client: &AmpClient,
+    lang: &str,
+    name: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    let body = json!({
+        "attributes": { "name": name }
+    });
+    let res = client
+        .post_json("/v1/me/library/playlist-folders", &q, Some(body))
+        .await?;
+    client.invalidate_cache_containing("/v1/me/library/playlist-folders").await;
+    Ok(res)
+}
+
 pub async fn move_library_playlist_to_folder(
     client: &AmpClient,
     lang: &str,
@@ -609,6 +625,7 @@ pub async fn move_library_playlist_to_folder(
             Some(body),
         )
         .await?;
+    client.invalidate_cache_containing("/v1/me/library/playlist-folders").await;
     Ok(())
 }
 

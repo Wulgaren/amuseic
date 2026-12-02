@@ -1490,5 +1490,65 @@
   "Amuseic.Playlist.MoveDown": {
     "description": "Context menu action to move a track down in an editable playlist.",
     "value": "Μετακίνηση κάτω"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "Προτεινόμενα τραγούδια"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "Προεπισκόπηση και προσθήκη στη λίστα"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "Ανανέωση"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "Τίτλος"
+  },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "Πρόσφατες προσθήκες"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "Μετακίνηση σε φάκελο"
+  },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "Προεπιλογή: Αναπαραγωγή"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "Προεπιλογή: Τυχαία"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "Γνωστοποιήσεις"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "Καλλιτέχνες και εκπομπές"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "Λάβετε ειδοποιήσεις για νέες κυκλοφορίες και εκπομπές"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "Φίλοι"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "Λάβετε ειδοποιήσεις όταν φίλοι σάς ακολουθούν ή μοιράζονται μουσική"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "Νέος φάκελος"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "Όνομα φακέλου"
   }
 }

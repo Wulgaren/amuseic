@@ -1490,5 +1490,65 @@
   "Amuseic.Playlist.MoveDown": {
     "description": "Context menu action to move a track down in an editable playlist.",
     "value": "Flytta ned"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "Föreslagna låtar"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "Förhandslyssna och lägg till i spellista"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "Uppdatera"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "Titel"
+  },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "Senast tillagda"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "Flytta till mapp"
+  },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "Standard: Spela"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "Standard: Blanda"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "Notiser"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "Artister och program"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "Få notiser om nya släpp och program"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "Vänner"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "Få notiser när vänner följer dig eller delar musik"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "Ny mapp"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "Mappnamn"
   }
 }

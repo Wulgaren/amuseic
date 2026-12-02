@@ -1490,5 +1490,65 @@
   "Amuseic.Playlist.MoveDown": {
     "description": "Context menu action to move a track down in an editable playlist.",
     "value": "Posunout dolů"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "Navrhované skladby"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "Náhled a přidání do playlistu"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "Obnovit"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "Název"
+  },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "Nedávno přidané"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "Přesunout do složky"
+  },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "Výchozí: Přehrát"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "Výchozí: Náhodně"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "Oznámení"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "Umělci a pořady"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "Dostávejte oznámení o nových vydáních a pořadech"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "Přátelé"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "Dostávejte oznámení, když vás přátelé sledují nebo sdílejí hudbu"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "Nová složka"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "Název složky"
   }
 }

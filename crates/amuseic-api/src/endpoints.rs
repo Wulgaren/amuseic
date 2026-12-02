@@ -26,7 +26,34 @@ pub async fn fetch_radio_page(
     lang: &str,
 ) -> Result<PageData, ApiError> {
     let body = fetch_grouping(client, sf, lang, "radio").await?;
-    let shelves = parse_grouping_shelves(&body);
+    let mut shelves = parse_grouping_shelves(&body);
+    if client.has_user_token().await {
+        if let Ok(recent_body) =
+            crate::extended_endpoints::fetch_recent_radio_stations(client, lang).await
+        {
+            let mapper = ResourceMapper::from_response(&recent_body);
+            let items: Vec<LockupItem> = extract_data_identifiers(&recent_body)
+                .into_iter()
+                .filter_map(|ident| {
+                    let res = mapper.resource(&ident.id, &ident.resource_type)?;
+                    Some(lockup_from_value(res))
+                })
+                .collect();
+            if !items.is_empty() {
+                shelves.insert(
+                    0,
+                    ShelfSection {
+                        id: "radio-recently-played".into(),
+                        title: "Recently Played".into(),
+                        kind: "lockup".into(),
+                        items,
+                        tracks: Vec::new(),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
     Ok(PageData {
         title: "Radio".into(),
         shelves,
@@ -2209,12 +2236,48 @@ pub async fn fetch_playlist(
         .or_else(|| body.pointer("/data/0"))
         .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/{sf}/playlists/{id}")))?;
 
-    let tracks: Vec<TrackItem> = mapper
+    let mut tracks: Vec<TrackItem> = mapper
         .related(playlist, "tracks")
         .into_iter()
         .enumerate()
         .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
         .collect();
+
+    let mut next_tracks_href = playlist
+        .pointer("/relationships/tracks/next")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned);
+    for _ in 0..30 {
+        let Some(href) = next_tracks_href.take() else {
+            break;
+        };
+        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
+            client,
+            crate::client::AmpHost::Default,
+            &href,
+            lang,
+        )
+        .await
+        else {
+            break;
+        };
+        let next_mapper = ResourceMapper::from_response(&next_body);
+        if let Some(arr) = next_body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&next_mapper, item);
+                let num = (tracks.len() + 1) as u32;
+                tracks.push(track_with_catalog_fallback(&next_mapper, resolved, num));
+            }
+        }
+        next_tracks_href = next_body
+            .get("next")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned);
+    }
 
     let mut shelves = Vec::new();
     let featured_artists = view_lockups(&mapper, playlist, "featured-artists");
@@ -4234,10 +4297,25 @@ pub async fn fetch_library_artist_detail(
         .into_iter()
         .map(|alb| {
             let mut l = lockup_from_value(alb);
+            let cat = mapper.related(alb, "catalog").into_iter().next();
             if l.artwork_url.is_empty() {
-                if let Some(cat) = mapper.related(alb, "catalog").into_iter().next() {
-                    l.artwork_url = artwork_from_value(cat, 300);
+                if let Some(c) = cat {
+                    l.artwork_url = artwork_from_value(c, 300);
                 }
+            }
+            if l.catalog_id.is_empty() {
+                if let Some(c) = cat {
+                    l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                }
+            }
+            let rel = attr_str(alb, "releaseDate");
+            let rel = if rel.is_empty() {
+                cat.map(|c| attr_str(c, "releaseDate")).unwrap_or_default()
+            } else {
+                rel
+            };
+            if rel.len() >= 4 {
+                l.subtitle = rel[..4].to_owned();
             }
             l
         })
@@ -4645,12 +4723,48 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         .or_else(|| body.pointer("/data/0"))
         .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/playlists/{id}")))?;
 
-    let tracks: Vec<TrackItem> = mapper
+    let mut tracks: Vec<TrackItem> = mapper
         .related(playlist, "tracks")
         .into_iter()
         .enumerate()
         .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
         .collect();
+
+    let mut next_tracks_href = playlist
+        .pointer("/relationships/tracks/next")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned);
+    for _ in 0..30 {
+        let Some(href) = next_tracks_href.take() else {
+            break;
+        };
+        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
+            client,
+            crate::client::AmpHost::Default,
+            &href,
+            lang,
+        )
+        .await
+        else {
+            break;
+        };
+        let next_mapper = ResourceMapper::from_response(&next_body);
+        if let Some(arr) = next_body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&next_mapper, item);
+                let num = (tracks.len() + 1) as u32;
+                tracks.push(track_with_catalog_fallback(&next_mapper, resolved, num));
+            }
+        }
+        next_tracks_href = next_body
+            .get("next")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned);
+    }
     let cat = mapper.related(playlist, "catalog").into_iter().next();
     let (bg_color, is_dark_ambient) = cat
         .map(bg_color_and_dark)
@@ -4725,7 +4839,57 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         &mut page,
     )
     .await;
+    if page.can_edit {
+        if let Ok(sug_shelf) = fetch_playlist_suggested_songs_shelf(client, lang, id, &page.tracks).await {
+            if !sug_shelf.tracks.is_empty() {
+                page.shelves.push(sug_shelf);
+            }
+        }
+    }
     Ok(page)
+}
+
+pub async fn fetch_playlist_suggested_songs_shelf(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    existing_tracks: &[TrackItem],
+) -> Result<ShelfSection, ApiError> {
+    let body = crate::extended_endpoints::fetch_playlist_suggested_songs(
+        client,
+        lang,
+        playlist_id,
+        false,
+    )
+    .await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let existing_ids: std::collections::HashSet<&str> = existing_tracks
+        .iter()
+        .flat_map(|t| [t.id.as_str(), t.catalog_id.as_str()])
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut suggested_tracks = Vec::new();
+    if let Some(arr) = body.pointer("/results/suggested").and_then(Value::as_array) {
+        for item in arr {
+            let sid = item.get("id").and_then(Value::as_str).unwrap_or("");
+            if !sid.is_empty() && existing_ids.contains(sid) {
+                continue;
+            }
+            let resolved = resolve_or_inline(&mapper, item);
+            let tr = track_with_catalog_fallback(&mapper, resolved, (suggested_tracks.len() + 1) as u32);
+            if !tr.id.is_empty() && !existing_ids.contains(tr.id.as_str()) {
+                suggested_tracks.push(tr);
+            }
+        }
+    }
+    Ok(ShelfSection {
+        id: "playlist-suggested-songs".into(),
+        title: "Suggested Songs".into(),
+        kind: "suggested_songs".into(),
+        items: Vec::new(),
+        tracks: suggested_tracks,
+        ..Default::default()
+    })
 }
 
 pub async fn fetch_library_favorite_songs_mix(
@@ -4912,9 +5076,16 @@ fn map_library_items(body: &Value) -> Vec<LockupItem> {
         .filter_map(|ident| {
             let res = mapper.resource(&ident.id, &ident.resource_type)?;
             let mut lockup = lockup_from_value(res);
-            if lockup.artwork_url.is_empty() {
-                if let Some(cat) = mapper.related(res, "catalog").into_iter().next() {
+            if let Some(cat) = mapper.related(res, "catalog").into_iter().next() {
+                if lockup.artwork_url.is_empty() {
                     lockup.artwork_url = artwork_from_value(cat, 300);
+                }
+                if lockup.catalog_id.is_empty() {
+                    lockup.catalog_id = cat
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
                 }
             }
             Some(lockup)

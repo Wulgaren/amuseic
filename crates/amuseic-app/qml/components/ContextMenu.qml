@@ -20,6 +20,7 @@ Item {
     property real anchorY: 0
     property int highlightedIndex: -1
     property bool subMenuOpen: false
+    property string subMenuMode: "playlist"
 
     signal actionTriggered(string actionId, var item, var extra)
     signal closed()
@@ -64,6 +65,7 @@ Item {
         anchorY = mapped.y
         highlightedIndex = 0
         subMenuOpen = false
+        subMenuMode = "playlist"
         isOpen = true
         menuFocusScope.forceActiveFocus()
     }
@@ -119,6 +121,9 @@ Item {
         if (!isArtist && !isStation) {
             if (kind === "library-playlists" && !!it.can_edit) {
                 list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/settings.svg" })
+            }
+            if (kind === "library-playlists" && root.userPlaylists.some(p => !!p.is_folder)) {
+                list.push({ id: "move_to_folder_menu", label: Strings.t("Amuseic.Playlist.MoveToFolder"), icon: "qrc:/icons/folder.svg", hasSubMenu: true, subMenuMode: "folder" })
             }
             if (inLib) {
                 list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
@@ -210,6 +215,9 @@ Item {
             })
         }
         if (isPinContext) {
+            const defAct = (it.default_action || "play").toLowerCase()
+            list.push({ id: "pin_action_play", label: Strings.t("Amuseic.Pins.DefaultPlay"), icon: defAct !== "shuffle" ? "qrc:/icons/checkmark.svg" : "qrc:/icons/play.svg" })
+            list.push({ id: "pin_action_shuffle", label: Strings.t("Amuseic.Pins.DefaultShuffle"), icon: defAct === "shuffle" ? "qrc:/icons/checkmark.svg" : "qrc:/icons/shuffle.svg" })
             list.push({ id: "move_pin_top", label: Strings.t("Amuseic.ContextMenu.MoveToTop"), icon: "qrc:/icons/chevron.svg" })
         }
 
@@ -430,10 +438,14 @@ Item {
                                 hoverEnabled: true
                                 onEntered: {
                                     root.highlightedIndex = index
+                                    if (modelData.hasSubMenu) {
+                                        root.subMenuMode = modelData.subMenuMode || "playlist"
+                                    }
                                     root.subMenuOpen = !!modelData.hasSubMenu
                                 }
                                 onClicked: {
                                     if (modelData.hasSubMenu) {
+                                        root.subMenuMode = modelData.subMenuMode || "playlist"
                                         root.subMenuOpen = !root.subMenuOpen
                                     } else {
                                         root.actionTriggered(modelData.id, root.targetItem, null)
@@ -478,7 +490,7 @@ Item {
                     spacing: 2
 
                     Rectangle {
-                        visible: root.isAuthenticated
+                        visible: root.isAuthenticated && root.subMenuMode === "playlist"
                         Layout.fillWidth: true
                         height: 30
                         radius: 6
@@ -521,7 +533,7 @@ Item {
                     }
 
                     Rectangle {
-                        visible: root.isAuthenticated && root.userPlaylists.length > 0
+                        visible: root.isAuthenticated && root.subMenuMode === "playlist" && root.userPlaylists.length > 0
                         Layout.fillWidth: true
                         Layout.leftMargin: 8
                         Layout.rightMargin: 8
@@ -529,8 +541,97 @@ Item {
                         color: Theme.navigationBorderColor
                     }
 
+                    Rectangle {
+                        visible: root.isAuthenticated && root.subMenuMode === "folder"
+                        Layout.fillWidth: true
+                        height: 30
+                        radius: 6
+                        color: rootFolderMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            SvgIcon {
+                                width: 14
+                                height: 14
+                                iconWidth: 14
+                                iconHeight: 14
+                                source: "qrc:/icons/library-all-playlists.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: Strings.t("ASE.Web.Music.AllPlaylists.Pageheader")
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                color: Theme.systemPrimary
+                            }
+                        }
+
+                        MouseArea {
+                            id: rootFolderMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                root.actionTriggered("move_to_folder", root.targetItem, { id: "p.playlistsroot", title: Strings.t("ASE.Web.Music.AllPlaylists.Pageheader") })
+                                root.close()
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: root.isAuthenticated && root.subMenuMode === "folder" ? root.userPlaylists.filter(p => !!p.is_folder) : []
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            height: 30
+                            radius: 6
+                            color: folderPickMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
+
+                                SvgIcon {
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: "qrc:/icons/folder.svg"
+                                    iconColor: Theme.systemSecondary
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.title || ""
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.bodySize
+                                    color: Theme.systemPrimary
+                                }
+                            }
+
+                            MouseArea {
+                                id: folderPickMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    root.actionTriggered("move_to_folder", root.targetItem, modelData)
+                                    root.close()
+                                }
+                            }
+                        }
+                    }
+
                     Text {
-                        visible: !root.isAuthenticated || root.userPlaylists.length === 0
+                        visible: (!root.isAuthenticated || root.userPlaylists.length === 0) && root.subMenuMode === "playlist"
                         Layout.fillWidth: true
                         Layout.margins: 8
                         text: root.isAuthenticated
@@ -543,7 +644,7 @@ Item {
                     }
 
                     Repeater {
-                        model: root.isAuthenticated ? root.userPlaylists : []
+                        model: root.isAuthenticated && root.subMenuMode === "playlist" ? root.userPlaylists.filter(p => !p.is_folder) : []
                         delegate: Rectangle {
                             required property var modelData
                             Layout.fillWidth: true

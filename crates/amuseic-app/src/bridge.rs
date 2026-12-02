@@ -246,6 +246,23 @@ pub mod qobject {
         );
 
         #[qinvokable]
+        fn move_playlist_to_folder(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            folder_id: &QString,
+        );
+
+        #[qinvokable]
+        fn create_playlist_folder(self: Pin<&mut AuthBridge>, name: &QString);
+
+        #[qinvokable]
+        fn update_notification_settings(
+            self: Pin<&mut AuthBridge>,
+            artists_and_shows: bool,
+            friends: bool,
+        );
+
+        #[qinvokable]
         fn follow_social_profile(self: Pin<&mut AuthBridge>, profile_id: &QString, follow: bool);
 
         #[qinvokable]
@@ -335,6 +352,8 @@ pub mod qobject {
         #[qproperty(QString, shelves_json)]
         #[qproperty(QString, tracks_json)]
         #[qproperty(QString, suggestions_json)]
+        #[qproperty(QString, selected_artist_json)]
+        #[qproperty(bool, selected_artist_loading)]
         type PageModel = super::PageModelRust;
 
         #[qinvokable]
@@ -368,6 +387,12 @@ pub mod qobject {
 
         #[qinvokable]
         fn apply_playlist_tracks_json(self: Pin<&mut PageModel>, tracks_json: &QString);
+
+        #[qinvokable]
+        fn refresh_playlist_suggestions(self: Pin<&mut PageModel>, playlist_id: &QString);
+
+        #[qinvokable]
+        fn load_library_artist_detail(self: Pin<&mut PageModel>, artist_id: &QString);
 
         #[qinvokable]
         fn resolve_track_route(
@@ -2294,6 +2319,103 @@ impl qobject::AuthBridge {
         });
     }
 
+    pub fn move_playlist_to_folder(
+        self: Pin<&mut Self>,
+        playlist_id: &QString,
+        folder_id: &QString,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let fid = folder_id.to_string().trim().to_owned();
+        if pid.is_empty() || fid.is_empty() {
+            return;
+        }
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::move_library_playlist_to_folder(
+                &client, &lang, &pid, &fid,
+            )
+            .await
+            {
+                Ok(_) => {
+                    if let Ok(pl_page) =
+                        endpoints::fetch_library_all_playlists(&client, &lang).await
+                    {
+                        let items: Vec<amuseic_core::models::LockupItem> =
+                            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
+                        let pl_json =
+                            serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
+                        let _ = qt_thread.queue(move |mut qobj| {
+                            qobj.as_mut().set_playlists_json(QString::from(&pl_json));
+                        });
+                    }
+                    queue_library_mutated(qt_thread, "Moved playlist to folder".into());
+                }
+                Err(e) => log_error("library", &format!("Move playlist to folder failed: {e}")),
+            }
+        });
+    }
+
+    pub fn create_playlist_folder(self: Pin<&mut Self>, name: &QString) {
+        let folder_name = name.to_string().trim().to_owned();
+        if folder_name.is_empty() {
+            return;
+        }
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            match amuseic_api::extended_endpoints::create_library_playlist_folder(
+                &client,
+                &lang,
+                &folder_name,
+            )
+            .await
+            {
+                Ok(_) => {
+                    if let Ok(pl_page) =
+                        endpoints::fetch_library_all_playlists(&client, &lang).await
+                    {
+                        let items: Vec<amuseic_core::models::LockupItem> =
+                            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
+                        let pl_json =
+                            serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
+                        let _ = qt_thread.queue(move |mut qobj| {
+                            qobj.as_mut().set_playlists_json(QString::from(&pl_json));
+                        });
+                    }
+                    queue_library_mutated(
+                        qt_thread,
+                        format!("Created folder “{folder_name}”"),
+                    );
+                }
+                Err(e) => log_error("library", &format!("Create playlist folder failed: {e}")),
+            }
+        });
+    }
+
+    pub fn update_notification_settings(
+        self: Pin<&mut Self>,
+        artists_and_shows: bool,
+        friends: bool,
+    ) {
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            if let Err(e) = amuseic_api::extended_endpoints::update_notification_settings(
+                &client,
+                &lang,
+                artists_and_shows,
+                friends,
+            )
+            .await
+            {
+                log_error("settings", &format!("Update notification settings failed: {e}"));
+            }
+        });
+    }
+
     pub fn follow_social_profile(mut self: Pin<&mut Self>, profile_id: &QString, follow: bool) {
         let pid = profile_id.to_string();
         if pid.is_empty() {
@@ -2823,8 +2945,11 @@ pub struct PageModelRust {
     shelves_json: QString,
     tracks_json: QString,
     suggestions_json: QString,
+    selected_artist_json: QString,
+    selected_artist_loading: bool,
     active_request_id: u64,
     active_suggestion_id: u64,
+    active_artist_detail_req_id: u64,
 }
 
 impl Default for PageModelRust {
@@ -2874,8 +2999,11 @@ impl Default for PageModelRust {
             shelves_json: QString::from("[]"),
             tracks_json: QString::from("[]"),
             suggestions_json: QString::from("[]"),
+            selected_artist_json: QString::default(),
+            selected_artist_loading: false,
             active_request_id: 0,
             active_suggestion_id: 0,
+            active_artist_detail_req_id: 0,
         }
     }
 }
@@ -3414,6 +3542,74 @@ impl qobject::PageModel {
     pub fn apply_playlist_tracks_json(mut self: Pin<&mut Self>, tracks_json: &QString) {
         let raw = tracks_json.to_string();
         self.as_mut().set_tracks_json(QString::from(&raw));
+    }
+
+    pub fn refresh_playlist_suggestions(self: Pin<&mut Self>, playlist_id: &QString) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        let existing_tracks: Vec<TrackItem> =
+            serde_json::from_str(&self.tracks_json().to_string()).unwrap_or_default();
+        let raw_shelves = self.shelves_json().to_string();
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            if let Ok(sug_shelf) = endpoints::fetch_playlist_suggested_songs_shelf(
+                &client,
+                &lang,
+                &pid,
+                &existing_tracks,
+            )
+            .await
+            {
+                let mut shelves: Vec<ShelfSection> =
+                    serde_json::from_str(&raw_shelves).unwrap_or_default();
+                if let Some(pos) = shelves.iter().position(|s| s.kind == "suggested_songs") {
+                    if sug_shelf.tracks.is_empty() {
+                        shelves.remove(pos);
+                    } else {
+                        shelves[pos] = sug_shelf;
+                    }
+                } else if !sug_shelf.tracks.is_empty() {
+                    shelves.push(sug_shelf);
+                }
+                if let Ok(updated) = serde_json::to_string(&shelves) {
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        if qobj.resource_id().to_string() == pid {
+                            qobj.as_mut().set_shelves_json(QString::from(&updated));
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    pub fn load_library_artist_detail(mut self: Pin<&mut Self>, artist_id: &QString) {
+        let aid = artist_id.to_string().trim().to_owned();
+        if aid.is_empty() {
+            return;
+        }
+        let req_id = self.active_artist_detail_req_id.wrapping_add(1);
+        self.as_mut().rust_mut().active_artist_detail_req_id = req_id;
+        self.as_mut().set_selected_artist_loading(true);
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            let json = match endpoints::fetch_library_artist_detail(&client, &lang, &aid).await {
+                Ok(page) => serde_json::to_string(&page).unwrap_or_else(|_| "{}".into()),
+                Err(_) => "{}".into(),
+            };
+            let _ = qt_thread.queue(move |mut qobj| {
+                if qobj.as_ref().active_artist_detail_req_id != req_id {
+                    return;
+                }
+                qobj.as_mut().set_selected_artist_json(QString::from(&json));
+                qobj.as_mut().set_selected_artist_loading(false);
+            });
+        });
     }
 
     pub fn set_track_item_favorited(mut self: Pin<&mut Self>, track_id: &QString, favorited: bool) {

@@ -26,8 +26,127 @@ ColumnLayout {
     property bool isPlaying: false
     signal albumClicked(string albumId, string albumName, string trackId, string trackKind)
     signal toggleFavoriteRequested(var payload)
+    signal selectLibraryArtistRequested(string artistId)
+    signal playShuffledRequested(var payload)
 
-    readonly property var primaryItems: (shelves.length > 0 && shelves[0].items) ? shelves[0].items : []
+    property string selectedArtistJson: ""
+    property bool selectedArtistLoading: false
+    property string selectedArtistId: ""
+    property bool artistsSortAsc: true
+    readonly property bool isArtistsSplitView: currentPath === "/library/artist/all" || currentPath === "/library/artists" || currentPath === "/library/artists/"
+
+    readonly property var parsedSelectedArtist: {
+        if (!selectedArtistJson || selectedArtistJson.length === 0) return null
+        try {
+            const p = JSON.parse(selectedArtistJson)
+            return (p && typeof p === "object") ? p : null
+        } catch (e) {
+            return null
+        }
+    }
+
+    readonly property var sortedArtistsList: {
+        const copy = rawPrimaryItems.slice()
+        const dir = artistsSortAsc ? 1 : -1
+        copy.sort((a, b) => {
+            const va = String(a.title || "").toLowerCase()
+            const vb = String(b.title || "").toLowerCase()
+            if (va < vb) return -1 * dir
+            if (va > vb) return 1 * dir
+            return 0
+        })
+        return copy
+    }
+
+    readonly property var selectedArtistItem: {
+        for (let i = 0; i < sortedArtistsList.length; i++) {
+            if ((sortedArtistsList[i].id || "") === selectedArtistId) return sortedArtistsList[i]
+        }
+        return sortedArtistsList.length > 0 ? sortedArtistsList[0] : null
+    }
+
+    readonly property var selectedArtistAlbums: {
+        if (!parsedSelectedArtist || !Array.isArray(parsedSelectedArtist.shelves) || parsedSelectedArtist.shelves.length === 0) return []
+        return Array.isArray(parsedSelectedArtist.shelves[0].items) ? parsedSelectedArtist.shelves[0].items : []
+    }
+
+    function selectArtist(artistObj) {
+        if (!artistObj || !artistObj.id) return
+        selectedArtistId = String(artistObj.id)
+        selectLibraryArtistRequested(selectedArtistId)
+    }
+
+    function ensureInitialArtistSelected() {
+        if (isArtistsSplitView && rawPrimaryItems.length > 0) {
+            const stillExists = rawPrimaryItems.some(a => (a.id || "") === selectedArtistId)
+            if (!stillExists && sortedArtistsList.length > 0) {
+                selectArtist(sortedArtistsList[0])
+            }
+        }
+    }
+
+    onShelvesChanged: ensureInitialArtistSelected()
+    Component.onCompleted: ensureInitialArtistSelected()
+
+    property string sortKey: "default"
+    property bool sortAsc: true
+    onCurrentPathChanged: {
+        sortKey = "default"
+        sortAsc = true
+        ensureInitialArtistSelected()
+    }
+
+    readonly property var rawPrimaryItems: (shelves.length > 0 && shelves[0].items) ? shelves[0].items : []
+    readonly property var primaryItems: {
+        if (sortKey === "default" || rawPrimaryItems.length <= 1) return rawPrimaryItems
+        const copy = rawPrimaryItems.slice()
+        const dir = sortAsc ? 1 : -1
+        copy.sort((a, b) => {
+            const va = String((sortKey === "artist" ? (a.subtitle || "") : (a.title || ""))).toLowerCase()
+            const vb = String((sortKey === "artist" ? (b.subtitle || "") : (b.title || ""))).toLowerCase()
+            if (va < vb) return -1 * dir
+            if (va > vb) return 1 * dir
+            return 0
+        })
+        return copy
+    }
+    readonly property var sortedTracks: {
+        if (sortKey === "default" || tracks.length <= 1) return tracks
+        const copy = tracks.slice()
+        const dir = sortAsc ? 1 : -1
+        copy.sort((a, b) => {
+            let va = ""
+            let vb = ""
+            if (sortKey === "artist") {
+                va = String(a.artist_name || "").toLowerCase()
+                vb = String(b.artist_name || "").toLowerCase()
+            } else if (sortKey === "album") {
+                va = String(a.album_name || "").toLowerCase()
+                vb = String(b.album_name || "").toLowerCase()
+            } else {
+                va = String(a.title || "").toLowerCase()
+                vb = String(b.title || "").toLowerCase()
+            }
+            if (va < vb) return -1 * dir
+            if (va > vb) return 1 * dir
+            return 0
+        })
+        return copy
+    }
+
+    function toggleSort(key) {
+        if (sortKey === key) {
+            if (sortAsc) {
+                sortAsc = false
+            } else {
+                sortKey = "default"
+                sortAsc = true
+            }
+        } else {
+            sortKey = key
+            sortAsc = true
+        }
+    }
 
     spacing: 20
 
@@ -136,7 +255,451 @@ ColumnLayout {
 
     // Wrapper Item keeps Flow.implicitWidth (single-row sum) out of ColumnLayout sizing.
     Item {
-        visible: root.primaryItems.length > 0
+        id: artistsSplitContainer
+        visible: root.isArtistsSplitView && root.rawPrimaryItems.length > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.max(520, root.viewportHeight > 120 ? (root.viewportHeight - 24) : 640)
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 42
+
+                Text {
+                    anchors.centerIn: parent
+                    text: root.title.length > 0 ? root.title : Strings.t("ASE.Web.Music.SideBar.Artists")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title3Size
+                    font.weight: Font.DemiBold
+                    color: Theme.systemPrimary
+                }
+
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 26
+                    width: artistSortRow.implicitWidth + 16
+                    radius: 6
+                    color: artistSortM.containsMouse ? Theme.systemQuinary : "transparent"
+
+                    RowLayout {
+                        id: artistSortRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Text {
+                            text: root.artistsSortAsc ? "↑↓" : "↓↑"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: Theme.systemSecondary
+                        }
+
+                        SvgIcon {
+                            width: 8
+                            height: 8
+                            iconWidth: 8
+                            iconHeight: 5
+                            source: "qrc:/icons/chevron.svg"
+                            iconColor: Theme.systemSecondary
+                        }
+                    }
+
+                    MouseArea {
+                        id: artistSortM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.artistsSortAsc = !root.artistsSortAsc
+                    }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: Theme.navigationBorderColor
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                Item {
+                    Layout.preferredWidth: 240
+                    Layout.minimumWidth: 200
+                    Layout.maximumWidth: 260
+                    Layout.fillHeight: true
+
+                    Flickable {
+                        anchors.fill: parent
+                        contentHeight: artistMasterCol.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: artistMasterCol
+                            width: parent.width
+
+                            Repeater {
+                                model: root.sortedArtistsList
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool isSel: root.selectedArtistItem && (root.selectedArtistItem.id || "") === (modelData.id || "")
+                                    width: artistMasterCol.width
+                                    height: 54
+                                    color: isSel
+                                        ? (Theme.isDark ? "#2c2c2e" : "#dcdce0")
+                                        : (artistRowM.containsMouse ? Theme.systemQuinary : "transparent")
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 10
+
+                                        ArtworkImage {
+                                            Layout.preferredWidth: 36
+                                            Layout.preferredHeight: 36
+                                            width: 36
+                                            height: 36
+                                            cornerRadius: 18
+                                            sourceUrl: modelData.artwork_url || ""
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.title || ""
+                                            elide: Text.ElideRight
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 13
+                                            font.weight: isSel ? Font.DemiBold : Font.Normal
+                                            color: Theme.systemPrimary
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 14
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: 1
+                                        color: Theme.navigationBorderColor
+                                        opacity: isSel ? 0.0 : 0.65
+                                    }
+
+                                    MouseArea {
+                                        id: artistRowM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                const pt = artistRowM.mapToGlobal(mouse.x, mouse.y)
+                                                root.contextMenuRequested(modelData, pt.x, pt.y)
+                                                return
+                                            }
+                                            root.selectArtist(modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        width: 1
+                        color: Theme.navigationBorderColor
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentHeight: artistDetailCol.implicitHeight + 48
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ColumnLayout {
+                        id: artistDetailCol
+                        width: parent.width
+                        spacing: 20
+
+                        RowLayout {
+                            id: artistDetailHeaderRow
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 28
+                            Layout.rightMargin: 28
+                            Layout.topMargin: 20
+                            spacing: 12
+
+                            readonly property var curArtist: root.parsedSelectedArtist || root.selectedArtistItem || ({})
+                            readonly property string curTitle: curArtist.title || ""
+                            readonly property string curCatalogId: (root.parsedSelectedArtist && root.parsedSelectedArtist.catalog_id)
+                                ? String(root.parsedSelectedArtist.catalog_id)
+                                : ((root.selectedArtistItem && root.selectedArtistItem.catalog_id) ? String(root.selectedArtistItem.catalog_id) : "")
+                            readonly property string curLibId: (root.selectedArtistItem && root.selectedArtistItem.id) ? String(root.selectedArtistItem.id) : ""
+                            readonly property var curPayload: ({
+                                id: curCatalogId.length > 0 ? curCatalogId : curLibId,
+                                kind: curCatalogId.length > 0 ? "artists" : "library-artists",
+                                title: curTitle,
+                                artwork_url: curArtist.artwork_url || "",
+                                catalog_id: curCatalogId,
+                                in_library: true,
+                                is_favorited: !!(root.parsedSelectedArtist && root.parsedSelectedArtist.is_favorited)
+                            })
+
+                            Row {
+                                spacing: 4
+                                Layout.fillWidth: true
+
+                                Text {
+                                    text: artistDetailHeaderRow.curTitle
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 22
+                                    font.weight: Font.Bold
+                                    color: Theme.systemPrimary
+                                    font.underline: artistNameLinkM.containsMouse
+
+                                    MouseArea {
+                                        id: artistNameLinkM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const cid = artistDetailHeaderRow.curCatalogId
+                                            const lid = artistDetailHeaderRow.curLibId
+                                            if (cid.length > 0) root.itemActivated("/artist/" + cid)
+                                            else if (lid.length > 0) root.itemActivated("/library/artist/" + lid)
+                                        }
+                                    }
+                                }
+
+                                SvgIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 12
+                                    height: 12
+                                    iconWidth: 12
+                                    iconHeight: 8
+                                    rotation: -90
+                                    source: "qrc:/icons/chevron.svg"
+                                    iconColor: Theme.systemSecondary
+                                }
+                            }
+
+                            Rectangle {
+                                width: 32
+                                height: 32
+                                radius: 16
+                                color: artPlayM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 12
+                                    height: 12
+                                    iconWidth: 12
+                                    iconHeight: 12
+                                    source: "qrc:/icons/play.svg"
+                                    iconColor: Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    id: artPlayM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.playRequested(artistDetailHeaderRow.curPayload)
+                                }
+                            }
+
+                            Rectangle {
+                                width: 32
+                                height: 32
+                                radius: 16
+                                color: artShufM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: "qrc:/icons/shuffle.svg"
+                                    iconColor: Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    id: artShufM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.playShuffledRequested(artistDetailHeaderRow.curPayload)
+                                }
+                            }
+
+                            Rectangle {
+                                width: 32
+                                height: 32
+                                radius: 16
+                                color: artFavM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: (artistDetailHeaderRow.curPayload.is_favorited) ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                                    iconColor: (artistDetailHeaderRow.curPayload.is_favorited) ? Theme.favoriteColor : Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    id: artFavM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleFavoriteRequested(artistDetailHeaderRow.curPayload)
+                                }
+                            }
+
+                            Rectangle {
+                                id: artMoreBtn
+                                width: 32
+                                height: 32
+                                radius: 16
+                                color: artMoreM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 14
+                                    height: 14
+                                    iconWidth: 14
+                                    iconHeight: 14
+                                    source: "qrc:/icons/more.svg"
+                                    iconColor: Theme.systemPrimary
+                                }
+
+                                MouseArea {
+                                    id: artMoreM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const pt = artMoreBtn.mapToGlobal(artMoreBtn.width / 2, artMoreBtn.height)
+                                        root.contextMenuRequested(artistDetailHeaderRow.curPayload, pt.x, pt.y)
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 28
+                            Layout.rightMargin: 28
+                            Layout.preferredHeight: artistAlbumsFlow.implicitHeight
+
+                            Flow {
+                                id: artistAlbumsFlow
+                                width: parent.width
+                                spacing: 20
+
+                                readonly property int cols: {
+                                    const w = Math.max(200, width)
+                                    if (w >= 960) return 5
+                                    if (w >= 720) return 4
+                                    if (w >= 500) return 3
+                                    return 2
+                                }
+                                readonly property int cardW: Math.min(200, Math.max(140, Math.floor((width - (cols - 1) * spacing) / cols)))
+
+                                Repeater {
+                                    model: root.selectedArtistAlbums
+                                    delegate: LockupCard {
+                                        required property var modelData
+                                        itemData: modelData
+                                        cardWidth: artistAlbumsFlow.cardW
+                                        onActivated: (path) => root.itemActivated(path)
+                                        onPlayRequested: (payload) => root.playRequested(payload)
+                                        onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        visible: !root.isArtistsSplitView && (root.rawPrimaryItems.length > 1 || root.tracks.length > 1)
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 8
+
+        Item { Layout.fillWidth: true }
+
+        Repeater {
+            model: [
+                { key: "default", label: Strings.t("ASE.Web.Music.Sorts.RecentlyAdded") },
+                { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
+                { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") }
+            ]
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool isSel: root.sortKey === modelData.key
+                height: 26
+                width: sortChipRow.implicitWidth + 18
+                radius: 13
+                color: isSel ? Theme.systemRed : (sortChipMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                RowLayout {
+                    id: sortChipRow
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Text {
+                        text: modelData.label + (isSel && modelData.key !== "default" ? (root.sortAsc ? " ↑" : " ↓") : "")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: isSel ? Font.DemiBold : Font.Normal
+                        color: isSel ? "#ffffff" : Theme.systemPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: sortChipMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (modelData.key === "default") {
+                            root.sortKey = "default"
+                            root.sortAsc = true
+                        } else {
+                            root.toggleSort(modelData.key)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Item {
+        visible: !root.isArtistsSplitView && root.primaryItems.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -264,7 +827,7 @@ ColumnLayout {
         }
 
         Repeater {
-            model: root.tracks
+            model: root.sortedTracks
             delegate: Item {
                 id: trackSlot
                 required property var modelData
@@ -292,7 +855,7 @@ ColumnLayout {
                     activeTrackId: root.activeTrackId
                     highlightedTrackId: root.highlightedTrackId
                     isPlaying: root.isPlaying
-                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.tracks, rowIndex)
+                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                     onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
                     onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)

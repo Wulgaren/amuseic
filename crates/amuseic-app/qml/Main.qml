@@ -52,6 +52,7 @@ ApplicationWindow {
     property string editPlaylistTitle: ""
     property string editPlaylistDescription: ""
     property bool editPlaylistIsPublic: false
+    property bool newFolderModalOpen: false
 
     function openEditPlaylistModal(it) {
         if (!it || !it.id) return
@@ -1166,7 +1167,7 @@ ApplicationWindow {
             }
 
             function canSwipeBack() {
-                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.newPlaylistModalOpen || root.editPlaylistModalOpen) {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.newPlaylistModalOpen || root.editPlaylistModalOpen || root.newFolderModalOpen) {
                     return false
                 }
                 return root.activeSeeAllShelf !== null || (Router.canGoBack && _backEntries.length >= 2)
@@ -1814,7 +1815,7 @@ ApplicationWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                visible: pageModel.route_kind !== "album" && pageModel.route_kind !== "playlist" && pageModel.route_kind !== "artist" && pageModel.route_kind !== "search" && pageModel.route_kind !== "music-video"
+                                visible: pageModel.route_kind !== "album" && pageModel.route_kind !== "playlist" && pageModel.route_kind !== "artist" && pageModel.route_kind !== "search" && pageModel.route_kind !== "music-video" && entryHost.routePath !== "/library/artist/all" && entryHost.routePath !== "/library/artists"
                                 text: pageModel.title.length > 0 ? pageModel.title : routeTitleFor(entryHost.routePath)
                                 font.family: Typography.fontFamily
                                 font.pixelSize: Typography.largeTitleSize
@@ -2098,6 +2099,21 @@ ApplicationWindow {
                         onRemoveFollowerRequested: (pid) => {
                             if (authBridge.is_authenticated) authBridge.remove_follower(pid)
                         }
+                        onAddSuggestedTrackRequested: (pid, td) => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            const tid = (td && (td.catalog_id || td.id)) ? String(td.catalog_id || td.id) : ""
+                            const tkind = (td && td.kind) ? String(td.kind) : "songs"
+                            if (pid && tid) {
+                                authBridge.add_to_playlist(pid, tid, tkind)
+                                pageModel.refresh_playlist_suggestions(pid)
+                            }
+                        }
+                        onRefreshSuggestionsRequested: (pid) => {
+                            if (pid) pageModel.refresh_playlist_suggestions(pid)
+                        }
                         onEditPlaylistRequested: () => {
                             if (!authBridge.is_authenticated) {
                                 authModal.open()
@@ -2143,9 +2159,13 @@ ApplicationWindow {
                         activeTrackId: playerBridge.track_id
                         highlightedTrackId: root.highlightedTrackId
                         isPlaying: playerBridge.is_playing
+                        selectedArtistJson: pageModel.selected_artist_json
+                        selectedArtistLoading: pageModel.selected_artist_loading
+                        onSelectLibraryArtistRequested: (aid) => pageModel.load_library_artist_detail(aid)
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSignInRequested: authModal.open()
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)
+                        onPlayShuffledRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), true)
                         onPlayTrackListRequested: (tracks, startIndex) => playerBridge.play_tracks_json(JSON.stringify(tracks), startIndex, false, "")
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                         onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
@@ -2764,6 +2784,7 @@ ApplicationWindow {
 
         SettingsModal {
             id: settingsModal
+            onNotificationSettingsChanged: (artistsAndShows, friends) => authBridge.update_notification_settings(artistsAndShows, friends)
             backdropSource: scrollViewportContainer
             currentStorefront: authBridge.storefront
             currentLanguage: authBridge.language
@@ -3856,6 +3877,147 @@ ApplicationWindow {
         }
     }
 
+    Item {
+        visible: root.newFolderModalOpen
+        anchors.fill: parent
+        z: Theme.zModal + 3
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: root.newFolderModalOpen = false
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#66000000"
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(360, parent.width - 48)
+            height: newFolderCol.implicitHeight + 40
+            radius: 14
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.navigationBorderColor
+
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                id: newFolderCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 20
+                spacing: 12
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Playlist.NewFolder")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title2Size
+                    font.weight: Font.Bold
+                    color: Theme.systemPrimary
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 36
+                    radius: 8
+                    color: Theme.systemQuinary
+                    border.width: 1
+                    border.color: newFolderNameInput.activeFocus ? Theme.systemRed : Theme.navigationBorderColor
+
+                    TextInput {
+                        id: newFolderNameInput
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemPrimary
+                        clip: true
+                        onAccepted: {
+                            const nm = text.trim()
+                            if (nm.length > 0) {
+                                authBridge.create_playlist_folder(nm)
+                                text = ""
+                                root.newFolderModalOpen = false
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: newFolderNameInput.text.length === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        text: Strings.t("Amuseic.Playlist.FolderNamePlaceholder")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.bodySize
+                        color: Theme.systemTertiary
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        width: 84
+                        height: 32
+                        radius: 8
+                        color: Theme.systemQuinary
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("ASE.Web.Music.Cancel")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            color: Theme.systemPrimary
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.newFolderModalOpen = false
+                        }
+                    }
+
+                    Rectangle {
+                        width: 84
+                        height: 32
+                        radius: 8
+                        color: newFolderNameInput.text.trim().length > 0 ? Theme.systemRed : Theme.systemQuaternary
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("ASE.Web.Music.Library.PlaylistCreation.Create")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodySize
+                            font.weight: Font.DemiBold
+                            color: "#ffffff"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: newFolderNameInput.text.trim().length > 0
+                            onClicked: {
+                                const nm = newFolderNameInput.text.trim()
+                                if (nm.length > 0) {
+                                    authBridge.create_playlist_folder(nm)
+                                    newFolderNameInput.text = ""
+                                    root.newFolderModalOpen = false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
     function handleContextAction(actionId, item, extra) {
         const it = item || ({})
         const id = it.id || ""
@@ -3999,6 +4161,9 @@ ApplicationWindow {
         else if (actionId === "pin" && id) authBridge.pin_item(id)
         else if (actionId === "unpin" && id) authBridge.unpin_item(id)
         else if (actionId === "move_pin_top" && id) authBridge.move_pin(id, "top")
+        else if (actionId === "pin_action_play" && id) authBridge.update_pin_action(id, "play")
+        else if (actionId === "pin_action_shuffle" && id) authBridge.update_pin_action(id, "shuffle")
+        else if (actionId === "move_to_folder" && id && extra && extra.id) authBridge.move_playlist_to_folder(id, extra.id)
         else if (actionId === "new_playlist") {
             root.newPlaylistItem = it
             root.newPlaylistModalOpen = true

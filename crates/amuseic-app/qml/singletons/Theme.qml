@@ -12,6 +12,8 @@ QtObject {
     property bool animatedArt: true
     property bool miniPlayerOnTop: false
     property bool useListeningHistory: true
+    property bool notifyArtistsAndShows: true
+    property bool notifyFriends: true
     property bool ambientPageTint: true
 
     property bool sidebarBlurBleed: true
@@ -193,6 +195,8 @@ QtObject {
             if (typeof s.animatedArt === "boolean") animatedArt = s.animatedArt
             if (typeof s.miniPlayerOnTop === "boolean") miniPlayerOnTop = s.miniPlayerOnTop
             if (typeof s.useListeningHistory === "boolean") useListeningHistory = s.useListeningHistory
+            if (typeof s.notifyArtistsAndShows === "boolean") notifyArtistsAndShows = s.notifyArtistsAndShows
+            if (typeof s.notifyFriends === "boolean") notifyFriends = s.notifyFriends
             if (typeof s.ambientPageTint === "boolean") ambientPageTint = s.ambientPageTint
             if (typeof s.sidebarBlurBleed === "boolean") sidebarBlurBleed = s.sidebarBlurBleed
             if (typeof s.glassTintOpacity === "number") glassTintOpacity = Math.max(0.15, Math.min(0.85, s.glassTintOpacity))
@@ -286,6 +290,8 @@ QtObject {
             animatedArt: animatedArt,
             miniPlayerOnTop: miniPlayerOnTop,
             useListeningHistory: useListeningHistory,
+            notifyArtistsAndShows: notifyArtistsAndShows,
+            notifyFriends: notifyFriends,
             ambientPageTint: ambientPageTint,
             sidebarBlurBleed: sidebarBlurBleed,
             glassTintOpacity: glassTintOpacity,
@@ -370,6 +376,8 @@ QtObject {
         animatedArt = true
         miniPlayerOnTop = false
         useListeningHistory = true
+        notifyArtistsAndShows = true
+        notifyFriends = true
         ambientPageTint = true
         sidebarBlurBleed = true
         glassTintOpacity = 0.42

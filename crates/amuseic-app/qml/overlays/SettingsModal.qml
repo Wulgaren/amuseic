@@ -43,6 +43,7 @@ Item {
 
     signal closeRequested()
     signal openLocaleRequested()
+    signal notificationSettingsChanged(bool artistsAndShows, bool friends)
     signal openAccountRequested()
     signal integrationsChanged()
     signal startLastfmAuthRequested(string apiKey, string apiSecret)
@@ -400,6 +401,35 @@ Item {
                                             subtitle: Strings.t("Amuseic.Settings.General.UseListeningHistoryDesc")
                                             checked: Theme.useListeningHistory
                                             onToggled: (v) => Theme.useListeningHistory = v
+                                        }
+                                    }
+
+                                    SectionTitle {
+                                        visible: root.isAuthenticated
+                                        text: Strings.t("Amuseic.Settings.Notifications.SectionTitle")
+                                        topGap: 6
+                                    }
+
+                                    InsetGroup {
+                                        visible: root.isAuthenticated
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Notifications.ArtistsAndShows")
+                                            subtitle: Strings.t("Amuseic.Settings.Notifications.ArtistsAndShowsDesc")
+                                            checked: Theme.notifyArtistsAndShows
+                                            onToggled: (v) => {
+                                                Theme.notifyArtistsAndShows = v
+                                                root.notificationSettingsChanged(Theme.notifyArtistsAndShows, Theme.notifyFriends)
+                                            }
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.Notifications.Friends")
+                                            subtitle: Strings.t("Amuseic.Settings.Notifications.FriendsDesc")
+                                            checked: Theme.notifyFriends
+                                            onToggled: (v) => {
+                                                Theme.notifyFriends = v
+                                                root.notificationSettingsChanged(Theme.notifyArtistsAndShows, Theme.notifyFriends)
+                                            }
                                         }
                                     }
 
