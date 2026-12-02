@@ -116,7 +116,9 @@ ColumnLayout {
         ListView {
             id: swooshList
             anchors.top: parent.top
+            anchors.topMargin: -16
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: -28
             anchors.left: parent.left
             anchors.leftMargin: Theme.sidebarBlurBleed ? -Theme.dockedLeftInset : 0
             anchors.right: parent.right
@@ -126,6 +128,8 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
+            reuseItems: true
+            cacheBuffer: 420
             model: root.items
 
             delegate: Item {
@@ -143,19 +147,27 @@ ColumnLayout {
                 readonly property bool isHovered: cardMouse.containsMouse || playBtnMouse.containsMouse || moreBtnMouse.containsMouse
 
                 width: cardW
-                height: cardH + 8
+                height: cardH + 44
 
                 Item {
                     id: posterCard
                     anchors.top: parent.top
+                    anchors.topMargin: 16
                     width: cardRoot.cardW
                     height: cardRoot.cardH
 
-                    RectShadow {
-                        radius: 10
-                        offsetY: cardRoot.isTall ? 7 : 4
-                        blur: cardRoot.isTall ? 16 : 20
-                        color: cardRoot.isTall ? "#47000000" : "#33000000"
+                    Item {
+                        anchors.fill: parent
+                        anchors.leftMargin: cardRoot.isTall ? 6 : 5
+                        anchors.rightMargin: cardRoot.isTall ? 6 : 5
+                        anchors.topMargin: cardRoot.isTall ? 0 : 20
+
+                        RectShadow {
+                            radius: 10
+                            offsetY: cardRoot.isTall ? 7 : 4
+                            blur: cardRoot.isTall ? 16 : 20
+                            color: cardRoot.isTall ? "#47000000" : "#33000000"
+                        }
                     }
 
                     Rectangle {
@@ -292,10 +304,13 @@ ColumnLayout {
                             height: cardRoot.cardW
 
                             ArtworkImage {
+                                id: chinArt
                                 anchors.fill: parent
                                 cornerRadius: 0
                                 sourceUrl: !cardRoot.isTall ? (cardRoot.modelData.artwork_url || "") : ""
                                 videoUrl: !cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
+                                onImageReadyChanged: if (imageReady && !cardRoot.isTall) chinReflectionSource.scheduleUpdate()
+                                onSourceUrlChanged: if (!cardRoot.isTall) Qt.callLater(chinReflectionSource.scheduleUpdate)
                             }
                         }
 
@@ -318,7 +333,9 @@ ColumnLayout {
                                 sourceItem: chinSquareArt
                                 smooth: true
                                 mipmap: false
-                                live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast
+                                live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast && ((cardRoot.modelData.video_url || "").length > 0 || !chinArt.imageReady)
+                                onWidthChanged: if (!live && !cardRoot.isTall) scheduleUpdate()
+                                onHeightChanged: if (!live && !cardRoot.isTall) scheduleUpdate()
                                 visible: false
                                 textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
                                 sourceRect: Qt.rect(

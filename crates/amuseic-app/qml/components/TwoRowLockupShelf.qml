@@ -109,6 +109,8 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
+            reuseItems: true
+            cacheBuffer: 420
             model: root.columns
 
             delegate: ColumnLayout {

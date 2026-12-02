@@ -12,6 +12,7 @@ Item {
     readonly property string effectiveVideoUrl: ((root.height > root.width * 1.15 || (Window.window && Theme.isXSmall(Window.window.width))) && root.videoUrlMobile.length > 0)
         ? root.videoUrlMobile
         : root.videoUrl
+    readonly property string resolvedVideoUrl: root.effectiveVideoUrl.length > 0 ? Theme.cachedVideoUrl(root.effectiveVideoUrl) : ""
     property int cornerRadius: Theme.artworkRadius
     property bool circular: false
     property real verticalAlign: 0.5
@@ -98,6 +99,7 @@ Item {
     }
 
     readonly property int effectiveRadius: circular ? Math.min(width, height) / 2 : cornerRadius
+    readonly property bool imageReady: roundedImg.ready || img.status === Image.Ready
 
     property bool inViewport: false
     property bool nearViewport: false
@@ -233,7 +235,7 @@ Item {
 
     Timer {
         id: viewportPollTimer
-        interval: 180
+        interval: root.effectiveVideoUrl.length > 0 ? 80 : (260 + ((root.sourceUrl.length * 17) % 80))
         repeat: true
         running: root.visible && root.Window.window !== null && root._needsViewportTracking()
         onTriggered: root.updateViewportVisibility()
@@ -329,6 +331,7 @@ Item {
         Loader {
             id: videoLoader
             anchors.fill: parent
+            asynchronous: !root.forceAnimation
             active: root.visible && root.effectiveVideoUrl.length > 0 && (root.forceAnimation || root.nearViewport)
             sourceComponent: Item {
                 id: videoItem
@@ -341,7 +344,7 @@ Item {
                     property bool hasDecodedFrame: false
                     property bool videoReady: false
                     readonly property bool wantPlay: root.shouldPlay
-                    source: root.effectiveVideoUrl
+                    source: root.resolvedVideoUrl
                     loops: MediaPlayer.Infinite
                     autoPlay: root.shouldPlay
                     videoOutput: motionOutput

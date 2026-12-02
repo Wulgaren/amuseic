@@ -63,10 +63,10 @@ Item {
 
             RectShadow {
                 radius: root.isArtist ? root.cardWidth * 0.5 : Theme.artworkRadius
-                offsetY: 8
-                blur: 18
+                offsetY: 6
+                blur: 14
                 spread: -2
-                color: Theme.isDark ? "#40000000" : "#1f000000"
+                color: Theme.isDark ? "#33000000" : "#1a000000"
             }
 
             ArtworkImage {

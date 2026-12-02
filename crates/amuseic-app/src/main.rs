@@ -1,5 +1,6 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+mod animated_artwork_cache;
 mod bridge;
 mod external_lyrics;
 mod integrations;

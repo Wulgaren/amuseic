@@ -177,6 +177,14 @@ QtObject {
     }
 
     property var _appBridge: null
+
+    function cachedVideoUrl(url) {
+        if (!url || url.length === 0) return ""
+        if (_appBridge && typeof _appBridge.cached_video_url === "function") {
+            return _appBridge.cached_video_url(url)
+        }
+        return url
+    }
     property bool _loadingSettings: false
     property bool _savePending: false
 

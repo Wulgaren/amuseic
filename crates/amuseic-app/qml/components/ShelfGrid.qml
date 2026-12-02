@@ -136,7 +136,9 @@ ColumnLayout {
         ListView {
             id: shelfList
             anchors.top: parent.top
+            anchors.topMargin: -12
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: -16
             anchors.left: parent.left
             anchors.leftMargin: Theme.sidebarBlurBleed ? -Theme.dockedLeftInset : 0
             anchors.right: parent.right
@@ -146,17 +148,26 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
+            reuseItems: true
+            cacheBuffer: 420
             model: root.visible ? root.items : []
 
-            delegate: LockupCard {
+            delegate: Item {
                 required property var modelData
-                itemData: modelData
-                cardWidth: root.computedCardW
-                hasAmbientBg: root.hasAmbientBg
-                isDarkAmbient: root.isDarkAmbient
-                onActivated: (path) => root.itemActivated(path)
-                onPlayRequested: (payload) => root.playRequested(payload)
-                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                width: root.computedCardW
+                height: lockupCard.height + 28
+
+                LockupCard {
+                    id: lockupCard
+                    y: 12
+                    itemData: parent.modelData
+                    cardWidth: root.computedCardW
+                    hasAmbientBg: root.hasAmbientBg
+                    isDarkAmbient: root.isDarkAmbient
+                    onActivated: (path) => root.itemActivated(path)
+                    onPlayRequested: (payload) => root.playRequested(payload)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                }
             }
         }
 

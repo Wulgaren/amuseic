@@ -108,6 +108,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn clear_cache(self: &AppBridge);
+
+        #[qinvokable]
+        fn cached_video_url(self: &AppBridge, url: &QString) -> QString;
     }
 
     impl cxx_qt::Threading for AppBridge {}
@@ -1511,6 +1514,15 @@ impl qobject::AppBridge {
         unsafe {
             amuseic_clear_image_cache();
         }
+        crate::animated_artwork_cache::clear_cache();
+    }
+
+    pub fn cached_video_url(&self, url: &QString) -> QString {
+        let raw = url.to_string();
+        QString::from(&crate::animated_artwork_cache::cached_url(
+            &raw,
+            shared_runtime().handle(),
+        ))
     }
 
     pub fn toggle_play(self: Pin<&mut Self>) {
