@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.app 1.0
+import com.amuseic.rhi 1.0
 import "singletons"
 import "chrome"
 import "components"
@@ -1478,12 +1479,14 @@ ApplicationWindow {
                     ShaderEffectSource {
                         id: heroCompositeSource
                         anchors.fill: parent
-                        visible: false
+                        visible: live
+                        opacity: 0.001
                         hideSource: artistViewportBackdrop.scrollBlur > 0.005
                         smooth: true
-                        mipmap: false
+                        mipmap: true
                         sourceItem: heroReflections
-                        textureSize: Qt.size(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)))
+                        readonly property real heroDpr: (root.Window.window && root.Window.window.devicePixelRatio > 0) ? root.Window.window.devicePixelRatio : 1.0
+                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr / 2)), Math.max(1, Math.round(height * heroDpr / 2)))
                         live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
@@ -1494,20 +1497,14 @@ ApplicationWindow {
                         visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
                         opacity: artistViewportBackdrop.artworkOpacity
 
-                        MultiEffect {
+                        DualKawaseRhiBackdrop {
                             id: heroScrollBlurPass
-                            width: Math.max(1, Math.round(heroScrollBlurWrap.width / 2))
-                            height: Math.max(1, Math.round(heroScrollBlurWrap.height / 2))
-                            smooth: true
-                            source: heroCompositeSource
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blur: artistViewportBackdrop.scrollBlur
-                            blurMax: 36
-                            transform: Scale {
-                                xScale: heroScrollBlurPass.width > 0 ? heroScrollBlurWrap.width / heroScrollBlurPass.width : 1
-                                yScale: heroScrollBlurPass.height > 0 ? heroScrollBlurWrap.height / heroScrollBlurPass.height : 1
-                            }
+                            anchors.fill: parent
+                            visible: heroScrollBlurWrap.visible
+                            textureSource: heroCompositeSource
+                            blurStrength: Math.max(0.1, artistViewportBackdrop.scrollBlur * 1.15)
+                            saturation: 1.0
+                            iterations: artistViewportBackdrop.scrollBlur < 0.25 ? 1 : (artistViewportBackdrop.scrollBlur < 0.5 ? 2 : (artistViewportBackdrop.scrollBlur < 0.75 ? 3 : 4))
                         }
                     }
 
@@ -1585,21 +1582,14 @@ ApplicationWindow {
                             maskSpreadAtMin: 0.65
                         }
 
-                        MultiEffect {
+                        DualKawaseRhiBackdrop {
                             id: heroProgBlurPass
-                            width: Math.max(1, Math.round(heroProgBlurWrap.width / 2))
-                            height: Math.max(1, Math.round(heroProgBlurWrap.height / 2))
-                            smooth: true
-                            source: heroCompositeSource
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blur: 1.0
-                            blurMax: 32
+                            anchors.fill: parent
+                            visible: heroProgBlurWrap.visible
+                            textureSource: heroCompositeSource
+                            blurStrength: 0.95
                             saturation: 1.08
-                            transform: Scale {
-                                xScale: heroProgBlurPass.width > 0 ? heroProgBlurWrap.width / heroProgBlurPass.width : 1
-                                yScale: heroProgBlurPass.height > 0 ? heroProgBlurWrap.height / heroProgBlurPass.height : 1
-                            }
+                            iterations: 4
                         }
                     }
 
@@ -1663,7 +1653,8 @@ ApplicationWindow {
                     y: -pageFlickable.contentY
                     width: parent.width
                     height: 620
-                    visible: false
+                    visible: !artistViewportBackdrop.hasVisual && entryHost.artistHeroFlush
+                    opacity: 0.001
                     source: (entryHost.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
                     sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
@@ -1679,21 +1670,14 @@ ApplicationWindow {
                     clip: true
                     opacity: (entryHost.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
 
-                    MultiEffect {
+                    DualKawaseRhiBackdrop {
                         id: artistNoHeroBlurPass
-                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 2))
-                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 2))
-                        smooth: true
-                        source: artistNoHeroSource
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blur: 1.0
-                        blurMax: 40
+                        anchors.fill: parent
+                        visible: artistNoHeroBlurWrap.visible
+                        textureSource: artistNoHeroSource
+                        blurStrength: 1.15
                         saturation: 1.2
-                        transform: Scale {
-                            xScale: artistNoHeroBlurPass.width > 0 ? artistNoHeroBlurWrap.width / artistNoHeroBlurPass.width : 1
-                            yScale: artistNoHeroBlurPass.height > 0 ? artistNoHeroBlurWrap.height / artistNoHeroBlurPass.height : 1
-                        }
+                        iterations: 4
                     }
                 }
 

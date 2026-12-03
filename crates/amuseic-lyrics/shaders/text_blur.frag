@@ -18,7 +18,11 @@ void main() {
         return;
     }
 
+    vec2 texPx = vec2(textureSize(source, 0));
+    float dprScale = max(1.0, texPx.x / max(uTexSize.x, 1.0));
     float stepPx = max(0.35, (uSigma * 3.0) / 6.0);
+    float stepPhys = stepPx * dprScale;
+    float lod = max(0.0, log2(max(1.0, stepPhys)));
     vec2 stepUv = stepPx / max(uTexSize, vec2(1.0));
     float s2 = (stepPx * stepPx) / (2.0 * uSigma * uSigma);
 
@@ -51,7 +55,7 @@ void main() {
             float ux = qt_TexCoord0.x + offs[ix] * stepUv.x;
             if (ux < 0.0 || ux > 1.0) continue;
             float w = wy * wts[ix];
-            sum += texture(source, vec2(ux, uy)) * w;
+            sum += textureLod(source, vec2(ux, uy), lod) * w;
             wSum += w;
         }
     }

@@ -24,8 +24,17 @@ pub fn crate_name() -> &'static str {
 }
 
 #[cfg(feature = "qt")]
+unsafe extern "C" {
+    fn amuseic_lyrics_register_rhi_qml_types();
+}
+
+#[cfg(feature = "qt")]
 #[inline(never)]
 pub fn init_qt_module() {
+    static REGISTER_RHI: std::sync::Once = std::sync::Once::new();
+    REGISTER_RHI.call_once(|| unsafe {
+        amuseic_lyrics_register_rhi_qml_types();
+    });
     std::hint::black_box(std::any::type_name::<qt_bridge::YouLyRendererBridgeRust>());
     std::hint::black_box(std::any::type_name::<
         yourlyrics_qt_bridge::YourLyricsRendererBridgeRust,

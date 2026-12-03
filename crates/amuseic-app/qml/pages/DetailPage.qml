@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import com.amuseic.rhi 1.0
 import "../singletons"
 import "../components"
 
@@ -293,7 +294,8 @@ ColumnLayout {
         Image {
             id: noArtAmbientSource
             anchors.fill: parent
-            visible: false
+            visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0
+            opacity: 0.001
             source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
@@ -306,21 +308,14 @@ ColumnLayout {
             visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && noArtAmbientSource.status === Image.Ready
             opacity: root.effectiveDark ? 0.48 : 0.28
 
-            MultiEffect {
+            DualKawaseRhiBackdrop {
                 id: detailAmbientBlurPass
-                width: Math.max(1, Math.round(detailAmbientBlurWrap.width / 2))
-                height: Math.max(1, Math.round(detailAmbientBlurWrap.height / 2))
-                smooth: true
-                source: noArtAmbientSource
-                autoPaddingEnabled: false
-                blurEnabled: true
-                blur: 1.0
-                blurMax: 40
+                anchors.fill: parent
+                visible: detailAmbientBlurWrap.visible
+                textureSource: noArtAmbientSource
+                blurStrength: 1.15
                 saturation: 1.15
-                transform: Scale {
-                    xScale: detailAmbientBlurPass.width > 0 ? detailAmbientBlurWrap.width / detailAmbientBlurPass.width : 1
-                    yScale: detailAmbientBlurPass.height > 0 ? detailAmbientBlurWrap.height / detailAmbientBlurPass.height : 1
-                }
+                iterations: 4
             }
         }
 

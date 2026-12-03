@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.lyrics 1.0
+import com.amuseic.lyrics.rhi 1.0
 
 Item {
     id: root
@@ -1310,19 +1311,37 @@ Item {
                     Item {
                         id: metadataBlurWrap
                         readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
+                        readonly property bool blurActive: lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
                         visible: lineRoot.isMetadataLine && root.hasMetadataFooter
                         x: root.lineBaseSidePad - blurPad
                         y: Math.round(root.fontSizePx * 0.6) - blurPad
                         width: Math.max(1, lineRoot.width - root.lineBaseSidePad * 2) + blurPad * 2
                         height: metadataCol.implicitHeight + blurPad * 2
-                        layer.enabled: lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
-                        layer.smooth: true
-                        layer.textureSize: Qt.size(Math.max(1, Math.ceil(metadataBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(metadataBlurWrap.height * root.dpr)))
-                        layer.effect: ShaderEffect {
-                            property real uSigma: lineRoot.animBlurSigma
-                            property vector2d uTexSize: Qt.vector2d(Math.max(1.0, metadataBlurWrap.width), Math.max(1.0, metadataBlurWrap.height))
-                            fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+
+                        ShaderEffectSource {
+                            id: metadataBlurSource
+                            width: 1
+                            height: 1
+                            visible: metadataBlurWrap.blurActive
+                            opacity: 0.001
+                            smooth: true
+                            mipmap: false
+                            sourceItem: metadataBlurHost
+                            live: metadataBlurWrap.blurActive
+                            hideSource: metadataBlurWrap.blurActive
+                            textureSize: Qt.size(Math.max(1, Math.ceil(metadataBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(metadataBlurWrap.height * root.dpr)))
                         }
+
+                        TextBlurRhi {
+                            anchors.fill: parent
+                            visible: metadataBlurWrap.blurActive
+                            textureSource: metadataBlurSource
+                            sigma: lineRoot.animBlurSigma
+                        }
+
+                        Item {
+                            id: metadataBlurHost
+                            anchors.fill: parent
 
                         Column {
                             id: metadataCol
@@ -1360,6 +1379,7 @@ Item {
                                 wrapMode: Text.WordWrap
                                 onLinkActivated: (link) => Qt.openUrlExternally(link)
                             }
+                        }
                         }
                     }
 
@@ -1412,19 +1432,36 @@ Item {
                         id: contentBlurWrap
                         readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
+                        readonly property bool blurActive: lineRoot.animBlurSigma > 0.05
                         x: root.lineBaseSidePad + lineRoot.dualPadLeft - blurPad
                         y: (root.isPlainTextMode ? 0 : 10) - blurPad
                         width: Math.max(1, lineRoot.width - (root.lineBaseSidePad + lineRoot.dualPadLeft) - (root.lineBaseSidePad + lineRoot.dualPadRight)) + blurPad * 2
                         height: contentCol.implicitHeight + blurPad * 2
 
-                        layer.enabled: lineRoot.animBlurSigma > 0.05
-                        layer.smooth: true
-                        layer.textureSize: Qt.size(Math.max(1, Math.ceil(contentBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(contentBlurWrap.height * root.dpr)))
-                        layer.effect: ShaderEffect {
-                            property real uSigma: lineRoot.animBlurSigma
-                            property vector2d uTexSize: Qt.vector2d(Math.max(1.0, contentBlurWrap.width), Math.max(1.0, contentBlurWrap.height))
-                            fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+                        ShaderEffectSource {
+                            id: contentBlurSource
+                            width: 1
+                            height: 1
+                            visible: contentBlurWrap.blurActive
+                            opacity: 0.001
+                            smooth: true
+                            mipmap: false
+                            sourceItem: contentBlurHost
+                            live: contentBlurWrap.blurActive
+                            hideSource: contentBlurWrap.blurActive
+                            textureSize: Qt.size(Math.max(1, Math.ceil(contentBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(contentBlurWrap.height * root.dpr)))
                         }
+
+                        TextBlurRhi {
+                            anchors.fill: parent
+                            visible: contentBlurWrap.blurActive
+                            textureSource: contentBlurSource
+                            sigma: lineRoot.animBlurSigma
+                        }
+
+                        Item {
+                            id: contentBlurHost
+                            anchors.fill: parent
 
                     Column {
                         id: contentCol
@@ -1863,24 +1900,43 @@ Item {
                                                                             width: charText.implicitWidth + glowPad * 2
                                                                             height: sylWrap.sylHeight + glowPad * 2
                                                                             opacity: Math.min(1.0, charItem.cGlow)
-                                                                            layer.enabled: visible
-                                                                            layer.smooth: true
-                                                                            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
-                                                                            layer.effect: ShaderEffect {
-                                                                                property real uSigma: Math.max(1.0, root.fontSizePx * 0.1)
-                                                                                property vector2d uTexSize: Qt.vector2d(Math.max(1.0, charGlowBox.width), Math.max(1.0, charGlowBox.height))
-                                                                                fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+
+                                                                            ShaderEffectSource {
+                                                                                id: charGlowSource
+                                                                                width: 1
+                                                                                height: 1
+                                                                                visible: charGlowBox.visible
+                                                                                opacity: 0.001
+                                                                                smooth: true
+                                                                                mipmap: false
+                                                                                sourceItem: charGlowHost
+                                                                                live: charGlowBox.visible
+                                                                                hideSource: charGlowBox.visible
+                                                                                textureSize: Qt.size(Math.max(1, Math.ceil(charGlowBox.width * root.dpr)), Math.max(1, Math.ceil(charGlowBox.height * root.dpr)))
                                                                             }
-                                                                            Text {
-                                                                                x: parent.glowPad
-                                                                                y: parent.glowPad
-                                                                                height: sylWrap.sylHeight
-                                                                                verticalAlignment: Text.AlignVCenter
-                                                                                text: charItem.modelData
-                                                                                color: "#ffffff"
-                                                                                font.family: root.fontFamily
-                                                                                font.pixelSize: Math.round(root.fontSizePx)
-                                                                                font.weight: Font.Bold
+
+                                                                            TextBlurRhi {
+                                                                                anchors.fill: parent
+                                                                                visible: charGlowBox.visible
+                                                                                textureSource: charGlowSource
+                                                                                sigma: Math.max(1.0, root.fontSizePx * 0.1)
+                                                                            }
+
+                                                                            Item {
+                                                                                id: charGlowHost
+                                                                                anchors.fill: parent
+
+                                                                                Text {
+                                                                                    x: charGlowBox.glowPad
+                                                                                    y: charGlowBox.glowPad
+                                                                                    height: sylWrap.sylHeight
+                                                                                    verticalAlignment: Text.AlignVCenter
+                                                                                    text: charItem.modelData
+                                                                                    color: "#ffffff"
+                                                                                    font.family: root.fontFamily
+                                                                                    font.pixelSize: Math.round(root.fontSizePx)
+                                                                                    font.weight: Font.Bold
+                                                                                }
                                                                             }
                                                                         }
 
@@ -2293,6 +2349,7 @@ Item {
                     }
 
                     }
+                    }
 
                     Item {
                         id: bgContainer
@@ -2326,19 +2383,45 @@ Item {
                             }
                         ]
 
-                        layer.enabled: bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
-                        layer.smooth: true
-                        layer.textureSize: Qt.size(Math.max(1, Math.ceil(bgContainer.width * root.dpr)), Math.max(1, Math.ceil(bgContainer.height * root.dpr)))
-                        layer.effect: ShaderEffect {
-                            property real uSigma: lineRoot.animBlurSigma
-                            property vector2d uTexSize: Qt.vector2d(Math.max(1.0, bgContainer.width), Math.max(1.0, bgContainer.height))
-                            fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+                        readonly property int blurPad: lineRoot.animBlurSigma > 0.05 ? Math.ceil(lineRoot.animBlurSigma * 3.0) : 0
+                        readonly property bool blurActive: bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
+
+                        ShaderEffectSource {
+                            id: bgBlurSource
+                            width: 1
+                            height: 1
+                            visible: bgContainer.blurActive
+                            opacity: 0.001
+                            smooth: true
+                            mipmap: false
+                            sourceItem: bgBlurHost
+                            live: bgContainer.blurActive
+                            hideSource: bgContainer.blurActive
+                            textureSize: Qt.size(Math.max(1, Math.ceil(bgBlurHost.width * root.dpr)), Math.max(1, Math.ceil(bgBlurHost.height * root.dpr)))
                         }
+
+                        TextBlurRhi {
+                            x: -bgContainer.blurPad
+                            y: -bgContainer.blurPad
+                            width: bgBlurHost.width
+                            height: bgBlurHost.height
+                            visible: bgContainer.blurActive
+                            textureSource: bgBlurSource
+                            sigma: lineRoot.animBlurSigma
+                        }
+
+                        Item {
+                            id: bgBlurHost
+                            x: -bgContainer.blurPad
+                            y: -bgContainer.blurPad
+                            width: bgContainer.width + bgContainer.blurPad * 2
+                            height: bgContainer.height + bgContainer.blurPad * 2
 
                         Flow {
                             id: bgWordFlow
-                            width: parent.width
-                            y: modelData.bgOnTop ? 0 : Math.round(root.fontSizePx * 0.36)
+                            x: bgContainer.blurPad
+                            width: bgContainer.width
+                            y: bgContainer.blurPad + (modelData.bgOnTop ? 0 : Math.round(root.fontSizePx * 0.36))
                             layoutDirection: lineRoot.isRtlLine ? Qt.RightToLeft : Qt.LeftToRight
                             spacing: 0
 
@@ -2443,6 +2526,7 @@ Item {
                                     }
                                 }
                             }
+                        }
                         }
                     }
 

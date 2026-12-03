@@ -332,7 +332,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 sourceItem: chinSquareArt
                                 smooth: true
-                                mipmap: false
+                                mipmap: true
                                 live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast && ((cardRoot.modelData.video_url || "").length > 0 || !chinArt.imageReady)
                                 onWidthChanged: if (!live && !cardRoot.isTall) scheduleUpdate()
                                 onHeightChanged: if (!live && !cardRoot.isTall) scheduleUpdate()

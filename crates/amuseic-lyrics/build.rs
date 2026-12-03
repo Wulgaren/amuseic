@@ -84,7 +84,13 @@ fn main() {
     std::fs::create_dir_all(&shaders_out_dir).expect("create OUT_DIR/shaders");
     println!("cargo::rerun-if-changed={}", shaders_src_dir.display());
 
-    let shader_files = ["syllable_mask.frag", "text_blur.frag", "yourlyrics_mask.frag"];
+    let shader_files = [
+        "syllable_mask.frag",
+        "text_blur.frag",
+        "text_blur_rhi.vert",
+        "text_blur_rhi.frag",
+        "yourlyrics_mask.frag",
+    ];
     let qsb = find_qt_tool("qsb", "QSB_PATH");
 
     let mut qrc = String::from("<RCC>\n    <qresource prefix=\"/amuseic_lyrics/shaders\">\n");
@@ -126,6 +132,41 @@ fn main() {
 
     println!("cargo::rerun-if-changed=src/text_layout_metrics.h");
     println!("cargo::rerun-if-changed=src/text_layout_metrics.cpp");
+    println!("cargo::rerun-if-changed=src/text_blur_rhi.h");
+    println!("cargo::rerun-if-changed=src/text_blur_rhi.cpp");
+
+    let moc = find_qt_tool("moc", "MOC_PATH");
+    let moc_out = out_dir.join("moc_text_blur_rhi.cpp");
+    let moc_status = Command::new(&moc)
+        .arg(manifest_dir.join("src/text_blur_rhi.h"))
+        .arg("-o")
+        .arg(&moc_out)
+        .status()
+        .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
+    assert!(moc_status.success(), "moc failed on src/text_blur_rhi.h");
+
+    let mut private_includes = Vec::new();
+    if let Some(qt_ver) = qmake_query("QT_VERSION") {
+        if let Some(libs_dir) = qmake_query("QT_INSTALL_LIBS") {
+            let fw_priv = PathBuf::from(libs_dir)
+                .join("QtGui.framework")
+                .join("Headers")
+                .join(&qt_ver)
+                .join("QtGui");
+            if fw_priv.exists() {
+                private_includes.push(fw_priv);
+            }
+        }
+        if let Some(hdrs_dir) = qmake_query("QT_INSTALL_HEADERS") {
+            let inc_priv = PathBuf::from(hdrs_dir)
+                .join("QtGui")
+                .join(&qt_ver)
+                .join("QtGui");
+            if inc_priv.exists() {
+                private_includes.push(inc_priv);
+            }
+        }
+    }
 
     let mut builder = CxxQtBuilder::new_qml_module(
         QmlModule::new("com.amuseic.lyrics")
@@ -148,7 +189,11 @@ fn main() {
             } else {
                 cc.flag_if_supported("-std=c++17");
             }
-            cc.file("src/text_layout_metrics.cpp").include("src");
+            cc.file("src/text_layout_metrics.cpp")
+                .file("src/text_blur_rhi.cpp")
+                .file(&moc_out)
+                .include("src")
+                .includes(&private_includes);
         })
     };
 

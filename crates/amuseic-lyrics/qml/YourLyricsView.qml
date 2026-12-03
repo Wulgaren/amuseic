@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.lyrics 1.0
+import com.amuseic.lyrics.rhi 1.0
 
 Item {
     id: root
@@ -1293,21 +1295,39 @@ Item {
                 Item {
                     id: blurWrapper
                     readonly property real blurPad: lineItem.blurRadius > 0.1 ? Math.ceil(lineItem.blurRadius * 3.0) : 0
+                    readonly property bool blurActive: lineItem.inViewport && lineItem.blurRadius > 0.1
                     x: -blurPad
                     y: -blurPad
                     width: lineItem.width + blurPad * 2
                     height: lineContentCol.implicitHeight + blurPad * 2
-                    layer.enabled: lineItem.inViewport && lineItem.blurRadius > 0.1
-                    layer.smooth: true
-                    layer.textureSize: Qt.size(
-                        Math.max(1, Math.ceil(width * root.dpr)),
-                        Math.max(1, Math.ceil(height * root.dpr))
-                    )
-                    layer.effect: ShaderEffect {
-                        property real uSigma: lineItem.blurRadius
-                        property vector2d uTexSize: Qt.vector2d(Math.max(1.0, blurWrapper.width), Math.max(1.0, blurWrapper.height))
-                        fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+
+                    ShaderEffectSource {
+                        id: lineBlurSource
+                        width: 1
+                        height: 1
+                        visible: blurWrapper.blurActive
+                        opacity: 0.001
+                        smooth: true
+                        mipmap: false
+                        sourceItem: lineBlurHost
+                        live: blurWrapper.blurActive
+                        hideSource: blurWrapper.blurActive
+                        textureSize: Qt.size(
+                            Math.max(1, Math.ceil(blurWrapper.width * root.dpr)),
+                            Math.max(1, Math.ceil(blurWrapper.height * root.dpr))
+                        )
                     }
+
+                    TextBlurRhi {
+                        anchors.fill: parent
+                        visible: blurWrapper.blurActive
+                        textureSource: lineBlurSource
+                        sigma: lineItem.blurRadius
+                    }
+
+                    Item {
+                        id: lineBlurHost
+                        anchors.fill: parent
 
                     Column {
                         id: lineContentCol
@@ -1515,27 +1535,45 @@ Item {
                                                                 width: glyphText.implicitWidth + glowPad * 2
                                                                 height: glyphText.implicitHeight + glowPad * 2
                                                                 opacity: charFrame ? charFrame.glow : 0.0
-                                                                layer.enabled: visible
-                                                                layer.smooth: true
-                                                                layer.textureSize: Qt.size(
-                                                                    Math.max(1, Math.ceil(width * root.dpr)),
-                                                                    Math.max(1, Math.ceil(height * root.dpr))
-                                                                )
-                                                                layer.effect: ShaderEffect {
-                                                                    property real uSigma: root.fontSizePx * 0.14
-                                                                    property vector2d uTexSize: Qt.vector2d(Math.max(1.0, glyphGlowWrap.width), Math.max(1.0, glyphGlowWrap.height))
-                                                                    fragmentShader: "qrc:/amuseic_lyrics/shaders/text_blur.frag.qsb"
+
+                                                                ShaderEffectSource {
+                                                                    id: glyphGlowSource
+                                                                    width: 1
+                                                                    height: 1
+                                                                    visible: glyphGlowWrap.visible
+                                                                    opacity: 0.001
+                                                                    smooth: true
+                                                                    mipmap: false
+                                                                    sourceItem: glyphGlowHost
+                                                                    live: glyphGlowWrap.visible
+                                                                    hideSource: glyphGlowWrap.visible
+                                                                    textureSize: Qt.size(
+                                                                        Math.max(1, Math.ceil(glyphGlowWrap.width * root.dpr)),
+                                                                        Math.max(1, Math.ceil(glyphGlowWrap.height * root.dpr))
+                                                                    )
                                                                 }
 
-                                                                Text {
-                                                                    x: glyphGlowWrap.glowPad
-                                                                    y: glyphGlowWrap.glowPad
-                                                                    text: modelData.ch
-                                                                    color: Qt.rgba(root.lyricColor.r, root.lyricColor.g, root.lyricColor.b, 0.75)
-                                                                    font.family: lineItem.effectiveFontFamily
-                                                                    font.pixelSize: Math.round(root.fontSizePx)
-                                                                    font.weight: Font.Bold
-                                                                    lineHeight: root.lineHeightRatio
+                                                                TextBlurRhi {
+                                                                    anchors.fill: parent
+                                                                    visible: glyphGlowWrap.visible
+                                                                    textureSource: glyphGlowSource
+                                                                    sigma: root.fontSizePx * 0.14
+                                                                }
+
+                                                                Item {
+                                                                    id: glyphGlowHost
+                                                                    anchors.fill: parent
+
+                                                                    Text {
+                                                                        x: glyphGlowWrap.glowPad
+                                                                        y: glyphGlowWrap.glowPad
+                                                                        text: modelData.ch
+                                                                        color: Qt.rgba(root.lyricColor.r, root.lyricColor.g, root.lyricColor.b, 0.75)
+                                                                        font.family: lineItem.effectiveFontFamily
+                                                                        font.pixelSize: Math.round(root.fontSizePx)
+                                                                        font.weight: Font.Bold
+                                                                        lineHeight: root.lineHeightRatio
+                                                                    }
                                                                 }
                                                             }
 
@@ -2024,6 +2062,7 @@ Item {
                                 }
                             }
                         }
+                    }
                     }
                 }
 
