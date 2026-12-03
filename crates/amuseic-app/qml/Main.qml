@@ -6,6 +6,7 @@ import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.app 1.0
 import com.amuseic.rhi 1.0
+import com.amuseic.lyrics.rhi 1.0
 import "singletons"
 import "chrome"
 import "components"
@@ -1483,10 +1484,10 @@ ApplicationWindow {
                         opacity: 0.001
                         hideSource: artistViewportBackdrop.scrollBlur > 0.005
                         smooth: true
-                        mipmap: true
+                        mipmap: false
                         sourceItem: heroReflections
                         readonly property real heroDpr: (root.Window.window && root.Window.window.devicePixelRatio > 0) ? root.Window.window.devicePixelRatio : 1.0
-                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr / 2)), Math.max(1, Math.round(height * heroDpr / 2)))
+                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr)), Math.max(1, Math.round(height * heroDpr)))
                         live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
@@ -1497,14 +1498,12 @@ ApplicationWindow {
                         visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
                         opacity: artistViewportBackdrop.artworkOpacity
 
-                        DualKawaseRhiBackdrop {
+                        TextBlurRhi {
                             id: heroScrollBlurPass
                             anchors.fill: parent
                             visible: heroScrollBlurWrap.visible
                             textureSource: heroCompositeSource
-                            blurStrength: Math.max(0.1, artistViewportBackdrop.scrollBlur * 1.15)
-                            saturation: 1.0
-                            iterations: artistViewportBackdrop.scrollBlur < 0.25 ? 1 : (artistViewportBackdrop.scrollBlur < 0.5 ? 2 : (artistViewportBackdrop.scrollBlur < 0.75 ? 3 : 4))
+                            sigma: artistViewportBackdrop.scrollBlur * 10.0
                         }
                     }
 

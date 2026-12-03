@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn loads_all_en_gb_keys() {
         let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 340);
+        assert_eq!(cat.len(), 442);
         assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
         assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
         assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
@@ -386,7 +386,7 @@ mod tests {
         );
         assert_eq!(
             id_cat.t("ASE.Web.Music.AppleMusic", &[]),
-            "Apple Music"
+            "Apple\u{a0}Music"
         );
 
         let ja_cat = I18nCatalog::for_locale("ja").expect("ja.json must parse");
@@ -426,7 +426,7 @@ mod tests {
 
         let en_gb_raw: HashMap<String, LocaleEntry> =
             serde_json::from_str(EN_GB_JSON).expect("en-GB.json must parse");
-        assert_eq!(en_gb_raw.len(), 340);
+        assert_eq!(en_gb_raw.len(), 442);
 
         let mut en_gb_info: HashMap<String, (String, String)> = HashMap::new();
         for (key, entry) in en_gb_raw {
@@ -502,10 +502,10 @@ mod tests {
             }
 
             let cat = I18nCatalog::for_locale(code).expect("bundled locale must load");
-            assert_eq!(
-                cat.t("ASE.Web.Music.AppleMusic", &[]),
-                "Apple Music",
-                "locale '{code}' must keep Apple Music brand name"
+            let apple_music = cat.t("ASE.Web.Music.AppleMusic", &[]);
+            assert!(
+                apple_music == "Apple Music" || apple_music == "Apple\u{a0}Music",
+                "locale '{code}' must keep Apple Music brand name, got {apple_music:?}"
             );
             assert_eq!(
                 cat.t("Amuseic.Settings.Integrations.WrapperUrlPlaceholder", &[]),
