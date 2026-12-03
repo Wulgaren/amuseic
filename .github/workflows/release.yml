@@ -75,6 +75,16 @@ jobs:
       artifact-name: AMuseic-macos-arm64
       cache-prefix: release
 
+  macos-intel:
+    name: Bundle (macOS x86_64)
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: macos-x86_64
+      artifact-name: AMuseic-macos-x86_64
+      cache-prefix: release
+
   linux:
     name: Bundle (Linux x86_64)
     needs: check-version
@@ -83,6 +93,16 @@ jobs:
     with:
       platform: linux-x86_64
       artifact-name: AMuseic-linux-x86_64
+      cache-prefix: release
+
+  linux-arm:
+    name: Bundle (Linux aarch64)
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: linux-aarch64
+      artifact-name: AMuseic-linux-aarch64
       cache-prefix: release
 
   windows:
@@ -95,9 +115,19 @@ jobs:
       artifact-name: AMuseic-windows-x64
       cache-prefix: release
 
+  windows-arm:
+    name: Bundle (Windows arm64)
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: windows-arm64
+      artifact-name: AMuseic-windows-arm64
+      cache-prefix: release
+
   publish:
     name: Publish GitHub Release (${{ needs.check-version.outputs.tag }})
-    needs: [check-version, macos, linux, windows]
+    needs: [check-version, macos, macos-intel, linux, linux-arm, windows, windows-arm]
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 10

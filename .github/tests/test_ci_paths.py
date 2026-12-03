@@ -30,7 +30,7 @@ class TestCiPaths(unittest.TestCase):
     def test_crates_change_selects_all(self):
         result = ci_paths.classify(["crates/amuseic-app/src/main.rs"])
         self.assertEqual(result, {"test": True, "macos": True, "linux": True, "windows": True})
-        self.assertEqual(len(json.loads(ci_paths.build_matrix_json(result))), 3)
+        self.assertEqual(len(json.loads(ci_paths.build_matrix_json(result))), 6)
 
     def test_release_workflow_change_skips_ci_builds(self):
         result = ci_paths.classify([".github/workflows/nightly.yml", ".github/workflows/release.yml"])

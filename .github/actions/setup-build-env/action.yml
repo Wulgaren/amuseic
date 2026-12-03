@@ -55,6 +55,8 @@ runs:
     - name: Setup MSVC environment
       if: runner.os == 'Windows'
       uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'amd64' }}
 
     - name: Install Rust toolchain
       uses: dtolnay/rust-toolchain@stable
@@ -86,11 +88,21 @@ runs:
       shell: bash
       run: |
         if [[ "${{ runner.os }}" == "Linux" ]]; then
-          echo "host=linux" >> "${GITHUB_OUTPUT}"
-          echo "arch=linux_gcc_64" >> "${GITHUB_OUTPUT}"
+          if [[ "${{ runner.arch }}" == "ARM64" ]]; then
+            echo "host=linux_arm64" >> "${GITHUB_OUTPUT}"
+            echo "arch=linux_gcc_arm64" >> "${GITHUB_OUTPUT}"
+          else
+            echo "host=linux" >> "${GITHUB_OUTPUT}"
+            echo "arch=linux_gcc_64" >> "${GITHUB_OUTPUT}"
+          fi
         elif [[ "${{ runner.os }}" == "Windows" ]]; then
-          echo "host=windows" >> "${GITHUB_OUTPUT}"
-          echo "arch=win64_msvc2022_64" >> "${GITHUB_OUTPUT}"
+          if [[ "${{ runner.arch }}" == "ARM64" ]]; then
+            echo "host=windows_arm64" >> "${GITHUB_OUTPUT}"
+            echo "arch=win64_msvc2022_arm64" >> "${GITHUB_OUTPUT}"
+          else
+            echo "host=windows" >> "${GITHUB_OUTPUT}"
+            echo "arch=win64_msvc2022_64" >> "${GITHUB_OUTPUT}"
+          fi
         else
           echo "Unsupported OS: ${{ runner.os }}" >&2
           exit 1
@@ -128,7 +140,9 @@ runs:
         QMAKE_FOUND=""
         for candidate in \
           "${QT_ROOT}/${{ inputs.qt-version }}/gcc_64/bin/qmake" \
-          "${QT_ROOT}/${{ inputs.qt-version }}/linux_gcc_64/bin/qmake"; do
+          "${QT_ROOT}/${{ inputs.qt-version }}/linux_gcc_64/bin/qmake" \
+          "${QT_ROOT}/${{ inputs.qt-version }}/gcc_arm64/bin/qmake" \
+          "${QT_ROOT}/${{ inputs.qt-version }}/linux_gcc_arm64/bin/qmake"; do
           if [[ -f "${candidate}" ]]; then
             QMAKE_FOUND="${candidate}"
             break
@@ -173,7 +187,9 @@ runs:
         $qtVersion = "${{ inputs.qt-version }}"
         $candidates = @(
           (Join-Path $qtRoot "$qtVersion\msvc2022_64\bin\qmake.exe"),
-          (Join-Path $qtRoot "$qtVersion\win64_msvc2022_64\bin\qmake.exe")
+          (Join-Path $qtRoot "$qtVersion\win64_msvc2022_64\bin\qmake.exe"),
+          (Join-Path $qtRoot "$qtVersion\msvc2022_arm64\bin\qmake.exe"),
+          (Join-Path $qtRoot "$qtVersion\win64_msvc2022_arm64\bin\qmake.exe")
         )
         $qmake = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
         if (-not $qmake) {

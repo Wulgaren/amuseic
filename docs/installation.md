@@ -4,9 +4,12 @@
 
 Prebuilt desktop bundles are published on the repository's **GitHub Releases** page for:
 
-- **macOS (arm64)**: `Amuseic-macos-arm64.zip`
-- **Linux (x86_64)**: `Amuseic-linux-x86_64.tar.gz`
-- **Windows (x64)**: `Amuseic-windows-x64.zip`
+- **macOS (arm64)**: `AMuseic-macos-arm64.zip`
+- **macOS (Intel x86_64)**: `AMuseic-macos-x86_64.zip`
+- **Linux (x86_64)**: `AMuseic-linux-x86_64.tar.gz`
+- **Linux (arm64 / aarch64)**: `AMuseic-linux-aarch64.tar.gz`
+- **Windows (x64)**: `AMuseic-windows-x64.zip`
+- **Windows (arm64)**: `AMuseic-windows-arm64.zip`
 
 Tagged releases are published when the workspace version increases, and a rolling `nightly` prerelease is updated from `main`. Only download binaries from the official repository releases.
 

@@ -63,6 +63,15 @@ jobs:
       artifact-name: nightly-macos-arm64
       cache-prefix: nightly
 
+  macos-intel:
+    name: macOS x86_64
+    needs: version
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: macos-x86_64
+      artifact-name: nightly-macos-x86_64
+      cache-prefix: nightly
+
   linux:
     name: Linux x86_64
     needs: version
@@ -72,6 +81,15 @@ jobs:
       artifact-name: nightly-linux-x86_64
       cache-prefix: nightly
 
+  linux-arm:
+    name: Linux aarch64
+    needs: version
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: linux-aarch64
+      artifact-name: nightly-linux-aarch64
+      cache-prefix: nightly
+
   windows:
     name: Windows x64
     needs: version
@@ -79,6 +97,15 @@ jobs:
     with:
       platform: windows-x64
       artifact-name: nightly-windows-x64
+      cache-prefix: nightly
+
+  windows-arm:
+    name: Windows arm64
+    needs: version
+    uses: ./.github/workflows/reusable-bundle.yml
+    with:
+      platform: windows-arm64
+      artifact-name: nightly-windows-arm64
       cache-prefix: nightly
 
   notes:
@@ -137,7 +164,7 @@ jobs:
 
   publish:
     name: Publish nightly prerelease
-    needs: [version, notes, macos, linux, windows]
+    needs: [version, notes, macos, macos-intel, linux, linux-arm, windows, windows-arm]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -149,44 +176,32 @@ jobs:
           name: nightly-notes
           path: artifacts/notes
 
-      - name: Download macOS bundle
+      - name: Download nightly bundles
         uses: actions/download-artifact@v4
         with:
-          name: nightly-macos-arm64
-          path: artifacts/macos
-
-      - name: Download Linux bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: nightly-linux-x86_64
-          path: artifacts/linux
-
-      - name: Download Windows bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: nightly-windows-x64
-          path: artifacts/windows
+          pattern: nightly-*
+          path: artifacts/bundles
+          merge-multiple: true
 
       - name: Prepare nightly assets
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          macos_zips=(artifacts/macos/*.zip)
-          linux_tarballs=(artifacts/linux/*.tar.gz)
-          windows_zips=(artifacts/windows/*.zip)
-          [[ ${#macos_zips[@]} -eq 1 && ${#linux_tarballs[@]} -eq 1 && ${#windows_zips[@]} -eq 1 ]] || {
-            echo "Expected one macOS zip, one Linux tar.gz, and one Windows zip" >&2
-            exit 1
-          }
-          for file in "${macos_zips[0]}" "${linux_tarballs[0]}" "${windows_zips[0]}"; do
-            test -s "$file" || { echo "Empty nightly asset: $file" >&2; exit 1; }
-          done
           # Fixed asset names so latest-nightly download links never change.
+          expected=(
+            AMuseic-macos-arm64.zip
+            AMuseic-macos-x86_64.zip
+            AMuseic-linux-x86_64.tar.gz
+            AMuseic-linux-aarch64.tar.gz
+            AMuseic-windows-x64.zip
+            AMuseic-windows-arm64.zip
+          )
           mkdir -p nightly-assets
-          cp "${macos_zips[0]}" nightly-assets/AMuseic-macos-arm64.zip
-          cp "${linux_tarballs[0]}" nightly-assets/AMuseic-linux-x86_64.tar.gz
-          cp "${windows_zips[0]}" nightly-assets/AMuseic-windows-x64.zip
+          for name in "${expected[@]}"; do
+            src="artifacts/bundles/$name"
+            test -s "$src" || { echo "Missing or empty nightly asset: $src" >&2; exit 1; }
+            cp "$src" "nightly-assets/$name"
+          done
 
       - name: Publish nightly prerelease
         shell: bash

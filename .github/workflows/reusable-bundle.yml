@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       platform:
-        description: Target platform (macos-arm64, linux-x86_64, windows-x64)
+        description: Target platform (macos-arm64, macos-x86_64, linux-x86_64, linux-aarch64, windows-x64, windows-arm64)
         required: true
         type: string
       artifact-name:
@@ -28,7 +28,7 @@ env:
 jobs:
   bundle:
     name: ${{ inputs.platform }}
-    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","linux-x86_64":"ubuntu-26.04","windows-x64":"windows-latest"}')[inputs.platform] }}
+    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","macos-x86_64":"macos-15-intel","linux-x86_64":"ubuntu-26.04","linux-aarch64":"ubuntu-26.04-arm","windows-x64":"windows-latest","windows-arm64":"windows-11-arm"}')[inputs.platform] }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -43,32 +43,32 @@ jobs:
           cache-read-only: "false"
 
       - name: Bundle macOS app
-        if: inputs.platform == 'macos-arm64'
+        if: startsWith(inputs.platform, 'macos-')
         run: |
           bash scripts/bundle-macos.sh release
-          ditto -c -k --sequesterRsrc --keepParent target/AMuseic.app target/AMuseic-macos-arm64.zip
+          ditto -c -k --sequesterRsrc --keepParent target/AMuseic.app "target/AMuseic-${{ inputs.platform }}.zip"
 
       - name: Bundle Linux archive
-        if: inputs.platform == 'linux-x86_64'
+        if: startsWith(inputs.platform, 'linux-')
         run: bash scripts/bundle-linux.sh release
 
       - name: Bundle Windows portable zip
-        if: inputs.platform == 'windows-x64'
+        if: startsWith(inputs.platform, 'windows-')
         shell: pwsh
         run: |
           .\scripts\bundle-windows.ps1 -Profile release
-          Move-Item -Force target\AMuseic-windows.zip target\AMuseic-windows-x64.zip
+          Move-Item -Force target\AMuseic-windows.zip "target\AMuseic-${{ inputs.platform }}.zip"
 
       - name: Upload macOS artifact
-        if: inputs.platform == 'macos-arm64'
+        if: startsWith(inputs.platform, 'macos-')
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/AMuseic-macos-arm64.zip
+          path: target/AMuseic-${{ inputs.platform }}.zip
           if-no-files-found: error
 
       - name: Upload Linux artifact
-        if: inputs.platform == 'linux-x86_64'
+        if: startsWith(inputs.platform, 'linux-')
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
@@ -76,9 +76,9 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Windows artifact
-        if: inputs.platform == 'windows-x64'
+        if: startsWith(inputs.platform, 'windows-')
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/AMuseic-windows-x64.zip
+          path: target/AMuseic-${{ inputs.platform }}.zip
           if-no-files-found: error
