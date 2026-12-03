@@ -109,11 +109,12 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
-            reuseItems: true
-            cacheBuffer: 420
+            reuseItems: false
+            cacheBuffer: 100000
             model: root.columns
 
             delegate: ColumnLayout {
+                visible: !ListView.view || ((x + width) >= (ListView.view.contentX - 240) && x <= (ListView.view.contentX + ListView.view.width + 240))
                 required property var modelData
                 width: Math.max(260, Math.floor((root.width - root.gutter * 2 - 40) / 3))
                 spacing: 24

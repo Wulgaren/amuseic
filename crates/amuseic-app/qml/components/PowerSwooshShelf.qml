@@ -128,11 +128,12 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
-            reuseItems: true
-            cacheBuffer: 420
+            reuseItems: false
+            cacheBuffer: 100000
             model: root.items
 
             delegate: Item {
+                visible: !ListView.view || ((x + width) >= (ListView.view.contentX - 240) && x <= (ListView.view.contentX + ListView.view.width + 240))
                 id: cardRoot
                 required property var modelData
                 readonly property int cardW: listContainer.computedCardWidth

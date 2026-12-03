@@ -109,7 +109,7 @@ Window {
             Image {
                 id: miniBgArt
                 anchors.fill: parent
-                source: miniWin.visible ? miniWin.artworkUrl : ""
+                source: miniWin.artworkUrl
                 sourceSize: Qt.size(160, 160)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
@@ -541,6 +541,8 @@ Window {
 
             ListView {
                 visible: miniWin.paneMode === "queue"
+                reuseItems: false
+                cacheBuffer: 100000
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -548,6 +550,7 @@ Window {
                 model: miniWin.upcomingQueue
 
                 delegate: Rectangle {
+                    visible: !ListView.view || ((y + height) >= (ListView.view.contentY - 120) && y <= (ListView.view.contentY + ListView.view.height + 120))
                     required property var modelData
                     width: ListView.view.width
                     height: 44
