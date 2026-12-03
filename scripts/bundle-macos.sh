@@ -42,6 +42,26 @@ cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
 chmod +x "${CONTENTS}/MacOS/AMuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
 cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
 
+# Deploy Qt 6 frameworks, plugins, and QML modules into the .app bundle
+MACDEPLOYQT=""
+if [[ -n "${QT_DIR:-}" && -x "${QT_DIR}/bin/macdeployqt" ]]; then
+    MACDEPLOYQT="${QT_DIR}/bin/macdeployqt"
+elif [[ -n "${QMAKE:-}" && -x "$(dirname "${QMAKE}")/macdeployqt" ]]; then
+    MACDEPLOYQT="$(dirname "${QMAKE}")/macdeployqt"
+elif command -v macdeployqt >/dev/null 2>&1; then
+    MACDEPLOYQT="$(command -v macdeployqt)"
+fi
+
+if [[ -n "${MACDEPLOYQT}" ]]; then
+    echo "==> Deploying Qt 6 runtime with ${MACDEPLOYQT}..."
+    "${MACDEPLOYQT}" "${APP_BUNDLE}" \
+        -qmldir="${ROOT_DIR}/crates/amuseic-app/qml" \
+        -qmldir="${ROOT_DIR}/crates/amuseic-lyrics/qml" \
+        -always-overwrite
+else
+    echo "Warning: macdeployqt not found; Qt 6 frameworks were not bundled." >&2
+fi
+
 # Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin)
 shopt -s nullglob
 ORT_DYLIBS=("${BIN_DIR}"/libonnxruntime*.dylib)
