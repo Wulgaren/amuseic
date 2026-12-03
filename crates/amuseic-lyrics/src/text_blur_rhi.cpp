@@ -152,6 +152,9 @@ public:
             return;
         }
 
+        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
+        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
+
         const bool tempResized = (m_tempSize != outSize || !m_tempTex || !m_tempRt || !m_pipeH);
         ensureTempTarget(outSize);
         if (!m_tempRt || !m_pipeH) {
@@ -193,8 +196,6 @@ public:
 
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
-        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
         const int radius = (physSigma > 0.05f)
             ? std::clamp(static_cast<int>(std::ceil(physSigma * 3.0f)), 1, 64)
             : 0;

@@ -216,7 +216,7 @@ Item {
         readonly property real bgDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
         sourceItem: fsBackdropLayer
         textureSize: Qt.size(Math.max(1, Math.round(width * bgDpr)), Math.max(1, Math.round(height * bgDpr)))
-        live: root.visible
+        live: root.isOpen && root.visible
         hideSource: true
         visible: root.visible
         smooth: true
@@ -1342,7 +1342,7 @@ Item {
                                         Item {
                                             id: singShimmerWrapper
                                             readonly property int glowPad: 10
-                                            visible: fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
+                                            visible: root.isOpen && root.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                             x: -glowPad
                                             y: -glowPad
                                             width: badgeTextItem.implicitWidth + glowPad * 2
@@ -1380,7 +1380,7 @@ Item {
                                                     }
 
                                                     SequentialAnimation on x {
-                                                        running: fsQualityBadgeAnchor.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
+                                                        running: root.isOpen && root.visible && fsQualityBadgeAnchor.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                                         loops: Animation.Infinite
                                                         NumberAnimation {
                                                             from: -singShimmerSweep.width
@@ -1395,7 +1395,7 @@ Item {
                                         }
 
                                         MultiEffect {
-                                            visible: fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
+                                            visible: root.isOpen && root.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                             anchors.fill: singShimmerWrapper
                                             z: 0
                                             source: singShimmerWrapper

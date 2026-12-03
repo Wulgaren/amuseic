@@ -648,24 +648,39 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
     m_frameTimer.setInterval(33);
     connect(&m_frameTimer, &QTimer::timeout, this, [this]() {
         if (!isVisible()) {
+            m_frameTimer.stop();
             return;
+        }
+        if (!m_playing || m_reducedMotion) {
+            if (m_settleFrames > 0) {
+                --m_settleFrames;
+            } else {
+                m_frameTimer.stop();
+                return;
+            }
         }
         update();
     });
-    if (isVisible()) {
-        m_frameTimer.start();
+    syncFrameTimer();
+}
+
+void YouLyRhiBkg::syncFrameTimer() {
+    const bool needFrames = isVisible() && ((m_playing && !m_reducedMotion) || m_settleFrames > 0);
+    if (needFrames) {
+        if (!m_frameTimer.isActive()) {
+            m_frameTimer.start();
+        }
+    } else {
+        m_frameTimer.stop();
     }
 }
 
 void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
     QQuickRhiItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
+        syncFrameTimer();
         if (value.boolValue) {
-            if (!m_frameTimer.isActive()) {
-                m_frameTimer.start();
-            }
-        } else {
-            m_frameTimer.stop();
+            update();
         }
     }
 }
@@ -785,13 +800,15 @@ void YouLyRhiBkg::setArtworkImage(const QImage &img) {
     m_previousArtworkImage = m_artworkImage;
     m_artworkImage = img;
     ++m_artworkGeneration;
+    m_settleFrames = m_reducedMotion ? 1 : 45;
+    syncFrameTimer();
     emit artworkImageChanged();
     update();
 }
 
-void YouLyRhiBkg::setPlaying(bool v) { if (m_playing != v) { m_playing = v; emit paramsChanged(); update(); } }
+void YouLyRhiBkg::setPlaying(bool v) { if (m_playing != v) { m_playing = v; syncFrameTimer(); emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setLightweight(bool v) { if (m_lightweight != v) { m_lightweight = v; emit paramsChanged(); update(); } }
-void YouLyRhiBkg::setReducedMotion(bool v) { if (m_reducedMotion != v) { m_reducedMotion = v; emit paramsChanged(); update(); } }
+void YouLyRhiBkg::setReducedMotion(bool v) { if (m_reducedMotion != v) { m_reducedMotion = v; if (m_reducedMotion) { m_settleFrames = 0; } syncFrameTimer(); emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setBlackScrim(double v) { if (m_blackScrim != v) { m_blackScrim = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setWhiteScrim(double v) { if (m_whiteScrim != v) { m_whiteScrim = v; emit paramsChanged(); update(); } }
 void YouLyRhiBkg::setBrightness(double v) { if (m_brightness != v) { m_brightness = v; emit paramsChanged(); update(); } }
@@ -1644,8 +1661,6 @@ void DualKawaseRhiBackdrop::itemChange(ItemChange change, const ItemChangeData &
                     if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
                         if (m_armed->exchange(false, std::memory_order_acq_rel)) {
                             update();
-                        } else {
-                            m_armed->store(true, std::memory_order_release);
                         }
                     }
                 },

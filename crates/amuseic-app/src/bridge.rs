@@ -5038,14 +5038,13 @@ impl qobject::PlayerBridge {
         let qt_thread_cast_pos = self.qt_thread();
         let ctrl_cast_pos = Arc::clone(&ctrl);
         shared_runtime().spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_millis(250));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
-                interval.tick().await;
                 let cast = shared_cast_manager();
                 let Some(remote_ms) = cast.remote_position_ms() else {
+                    tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
                     continue;
                 };
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 let snap = ctrl_cast_pos.snapshot().await;
                 if !snap.has_track {
                     continue;

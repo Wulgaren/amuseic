@@ -5,8 +5,6 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.app 1.0
-import com.amuseic.rhi 1.0
-import com.amuseic.lyrics.rhi 1.0
 import "singletons"
 import "chrome"
 import "components"
@@ -1140,7 +1138,7 @@ ApplicationWindow {
                 const entry = _createEntry(path)
                 if (entry) {
                     b.push(entry)
-                    while (b.length > 12) {
+                    while (b.length > 8) {
                         const oldest = b.shift()
                         if (oldest) oldest.destroy()
                     }
@@ -1154,6 +1152,9 @@ ApplicationWindow {
                 const b = _backEntries.slice()
                 if (b.length <= 1) {
                     resetStack(targetPath)
+                    if (activeEntry && Router.scrollMemory && Router.scrollMemory[targetPath] > 0) {
+                        activeEntry.pendingRestoreScrollY = Router.scrollMemory[targetPath]
+                    }
                     return
                 }
                 const popped = b.pop()
@@ -1162,7 +1163,13 @@ ApplicationWindow {
                     popped.isPeeking = false
                 }
                 const f = _forwardEntries.slice()
-                if (popped) f.push(popped)
+                if (popped) {
+                    f.push(popped)
+                    while (f.length > 4) {
+                        const oldestFwd = f.shift()
+                        if (oldestFwd) oldestFwd.destroy()
+                    }
+                }
                 const prev = b[b.length - 1]
                 if (prev) {
                     prev.isPeeking = false
@@ -1284,6 +1291,12 @@ ApplicationWindow {
                     property string routePath: ""
                     property bool isActive: false
                     property bool isPeeking: false
+                    property real pendingRestoreScrollY: -1
+                    readonly property bool isHomeRoute: pageModel.route_kind === "home"
+                    readonly property bool isCatalogRoute: pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts"
+                    readonly property bool isSearchRoute: pageModel.route_kind === "search"
+                    readonly property bool isDetailRoute: pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts"
+                    readonly property bool isLibraryRoute: pageModel.route_kind === "library"
                     readonly property alias model: pageModel
                     readonly property alias flickable: pageFlickable
                     readonly property alias searchPageItem: searchPage
@@ -1480,14 +1493,13 @@ ApplicationWindow {
                     ShaderEffectSource {
                         id: heroCompositeSource
                         anchors.fill: parent
-                        visible: live
-                        opacity: 0.001
+                        visible: false
                         hideSource: artistViewportBackdrop.scrollBlur > 0.005
                         smooth: true
-                        mipmap: false
+                        mipmap: true
                         sourceItem: heroReflections
                         readonly property real heroDpr: (root.Window.window && root.Window.window.devicePixelRatio > 0) ? root.Window.window.devicePixelRatio : 1.0
-                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr)), Math.max(1, Math.round(height * heroDpr)))
+                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr / 2)), Math.max(1, Math.round(height * heroDpr / 2)))
                         live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
@@ -1498,12 +1510,15 @@ ApplicationWindow {
                         visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
                         opacity: artistViewportBackdrop.artworkOpacity
 
-                        TextBlurRhi {
+                        MultiEffect {
                             id: heroScrollBlurPass
                             anchors.fill: parent
-                            visible: heroScrollBlurWrap.visible
-                            textureSource: heroCompositeSource
-                            sigma: artistViewportBackdrop.scrollBlur * 10.0
+                            smooth: true
+                            source: heroCompositeSource
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blur: artistViewportBackdrop.scrollBlur
+                            blurMax: 36
                         }
                     }
 
@@ -1581,21 +1596,23 @@ ApplicationWindow {
                             maskSpreadAtMin: 0.65
                         }
 
-                        DualKawaseRhiBackdrop {
+                        MultiEffect {
                             id: heroProgBlurPass
                             anchors.fill: parent
-                            visible: heroProgBlurWrap.visible
-                            textureSource: heroCompositeSource
-                            blurStrength: 0.95
+                            smooth: true
+                            source: heroCompositeSource
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blur: 1.0
+                            blurMax: 32
                             saturation: 1.08
-                            iterations: 4
                         }
                     }
 
                     Canvas {
                         id: artworkTintCanvas
                         anchors.fill: parent
-                        visible: artistViewportBackdrop.artworkOpacity > 0.01 || artistViewportBackdrop.blurFrameOpacity > 0.01
+                        visible: (entryHost.isActive || entryHost.isPeeking) && (artistViewportBackdrop.artworkOpacity > 0.01 || artistViewportBackdrop.blurFrameOpacity > 0.01)
                         readonly property color tintColor: artistViewportBackdrop.pageBaseColor
                         readonly property int sbW: root.sidebarWidth
                         readonly property real rInset: root.dockedRightInset
@@ -1652,8 +1669,7 @@ ApplicationWindow {
                     y: -pageFlickable.contentY
                     width: parent.width
                     height: 620
-                    visible: !artistViewportBackdrop.hasVisual && entryHost.artistHeroFlush
-                    opacity: 0.001
+                    visible: false
                     source: (entryHost.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
                     sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
@@ -1669,14 +1685,21 @@ ApplicationWindow {
                     clip: true
                     opacity: (entryHost.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
 
-                    DualKawaseRhiBackdrop {
+                    MultiEffect {
                         id: artistNoHeroBlurPass
-                        anchors.fill: parent
-                        visible: artistNoHeroBlurWrap.visible
-                        textureSource: artistNoHeroSource
-                        blurStrength: 1.15
+                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 2))
+                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 2))
+                        smooth: true
+                        source: artistNoHeroSource
+                        autoPaddingEnabled: false
+                        blurEnabled: true
+                        blur: 1.0
+                        blurMax: 40
                         saturation: 1.2
-                        iterations: 4
+                        transform: Scale {
+                            xScale: artistNoHeroBlurPass.width > 0 ? artistNoHeroBlurWrap.width / artistNoHeroBlurPass.width : 1
+                            yScale: artistNoHeroBlurPass.height > 0 ? artistNoHeroBlurWrap.height / artistNoHeroBlurPass.height : 1
+                        }
                     }
                 }
 
@@ -1700,6 +1723,13 @@ ApplicationWindow {
                 anchors.fill: parent
                 contentWidth: width
                 contentHeight: pageContent.isArtistsSplitRoute ? height : Math.max(pageContent.implicitHeight + 112, height)
+                onContentHeightChanged: {
+                    if (entryHost.pendingRestoreScrollY >= 0 && !pageModel.loading && contentHeight > height) {
+                        const maxY = Math.max(0, contentHeight - height)
+                        contentY = Math.min(entryHost.pendingRestoreScrollY, maxY)
+                        entryHost.pendingRestoreScrollY = -1
+                    }
+                }
                 interactive: !pageContent.isArtistsSplitRoute
                 boundsBehavior: pageContent.isArtistsSplitRoute ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 clip: true
@@ -1914,8 +1944,8 @@ ApplicationWindow {
                         subtitle: pageModel.subtitle
                         editorialNotes: pageModel.editorial_notes
                         heroArtworkUrl: pageModel.hero_artwork_url
-                        shelves: entryHost.parsedShelves
-                        tracks: entryHost.parsedTracks
+                        shelves: entryHost.isHomeRoute ? entryHost.parsedShelves : []
+                        tracks: entryHost.isHomeRoute ? entryHost.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
@@ -1942,8 +1972,8 @@ ApplicationWindow {
                             const target = parts.length > 0 ? ("/concerts?" + parts.join("&")) : "/concerts"
                             Router.navigate(target, 0)
                         }
-                        shelves: entryHost.parsedShelves
-                        tracks: entryHost.parsedTracks
+                        shelves: entryHost.isCatalogRoute ? entryHost.parsedShelves : []
+                        tracks: entryHost.isCatalogRoute ? entryHost.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height
@@ -1962,8 +1992,8 @@ ApplicationWindow {
                         loading: pageModel.loading
                         isAuthenticated: authBridge.is_authenticated
                         hasActiveQuery: entryHost.routePath.startsWith("/search?term=")
-                        shelves: entryHost.parsedShelves
-                        tracks: entryHost.parsedTracks
+                        shelves: entryHost.isSearchRoute ? entryHost.parsedShelves : []
+                        tracks: entryHost.isSearchRoute ? entryHost.parsedTracks : []
                         suggestions: visible ? entryHost.parsedSuggestions : []
                         gutter: Theme.bodyGutterFor(root.width)
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
@@ -2058,8 +2088,8 @@ ApplicationWindow {
                         concertTicketUrl: pageModel.concert_ticket_url
                         concertTicketProvider: pageModel.concert_ticket_provider
                         concertTicketsJson: pageModel.concert_tickets_json
-                        shelves: entryHost.parsedShelves
-                        tracks: entryHost.parsedTracks
+                        shelves: entryHost.isDetailRoute ? entryHost.parsedShelves : []
+                        tracks: entryHost.isDetailRoute ? entryHost.parsedTracks : []
                         activeTrackId: playerBridge.track_id
                         highlightedTrackId: root.highlightedTrackId
                         isPlaying: playerBridge.is_playing
@@ -2170,8 +2200,8 @@ ApplicationWindow {
                         currentPath: entryHost.routePath
                         title: pageModel.title
                         subtitle: pageModel.subtitle
-                        shelves: entryHost.parsedShelves
-                        tracks: entryHost.parsedTracks
+                        shelves: entryHost.isLibraryRoute ? entryHost.parsedShelves : []
+                        tracks: entryHost.isLibraryRoute ? entryHost.parsedTracks : []
                         gutter: Theme.bodyGutterFor(root.width)
                         scrollY: pageFlickable.contentY
                         viewportHeight: pageFlickable.height

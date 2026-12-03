@@ -19,15 +19,16 @@ layout(binding = 1) uniform sampler2D uTexture;
 
 void main() {
     vec2 hp = uHalfPixel * uOffset;
-    vec4 sum = texture(uTexture, vUv + vec2(-hp.x * 2.0, 0.0));
-    sum += texture(uTexture, vUv + vec2(-hp.x, hp.y)) * 2.0;
-    sum += texture(uTexture, vUv + vec2(0.0, hp.y * 2.0));
-    sum += texture(uTexture, vUv + vec2(hp.x, hp.y)) * 2.0;
-    sum += texture(uTexture, vUv + vec2(hp.x * 2.0, 0.0));
-    sum += texture(uTexture, vUv + vec2(hp.x, -hp.y)) * 2.0;
-    sum += texture(uTexture, vUv + vec2(0.0, -hp.y * 2.0));
-    sum += texture(uTexture, vUv + vec2(-hp.x, -hp.y)) * 2.0;
-    vec4 col = sum / 12.0;
+    vec4 sum = texture(uTexture, vUv) * 4.0;
+    sum += texture(uTexture, vUv + vec2(-hp.x, 0.0)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(hp.x, 0.0)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(0.0, -hp.y)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(0.0, hp.y)) * 2.0;
+    sum += texture(uTexture, vUv + vec2(-hp.x, -hp.y));
+    sum += texture(uTexture, vUv + vec2(hp.x, -hp.y));
+    sum += texture(uTexture, vUv + vec2(-hp.x, hp.y));
+    sum += texture(uTexture, vUv + vec2(hp.x, hp.y));
+    vec4 col = sum / 16.0;
 
     if (abs(uSaturation - 1.0) > 0.001 && col.a > 1e-4) {
         vec3 rgb = col.rgb / col.a;

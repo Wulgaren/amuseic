@@ -1466,8 +1466,12 @@ Item {
                                                     lineHeight: root.lineHeightRatio
                                                     y: wordFrame ? wordFrame.dy : 0.0
 
-                                                    opacity: lineItem.needsWordMask ? 1.0 : 0.92
-                                                    layer.enabled: visible && lineItem.needsWordMask
+                                                    readonly property real _fillVal: wordFrame ? wordFrame.fill : -1000.0
+                                                    readonly property real _fadeW: (wordFrame && wordFrame.fadeWidth > 0) ? wordFrame.fadeWidth : (height * 0.4)
+                                                    readonly property bool _isSweeping: lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                                    readonly property bool _isSung: _fillVal >= width - 0.25
+                                                    opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                                    layer.enabled: visible && _isSweeping
                                                     layer.smooth: true
                                                     layer.textureSize: Qt.size(
                                                         Math.max(1, Math.ceil(width * root.dpr)),
@@ -1586,8 +1590,12 @@ Item {
                                                                 font.weight: Font.Bold
                                                                 lineHeight: root.lineHeightRatio
 
-                                                                opacity: lineItem.needsWordMask ? 1.0 : 0.92
-                                                                layer.enabled: !charMotionBox.isSpace && lineItem.needsWordMask
+                                                                readonly property real _fillVal: charFrame ? charFrame.fill : -1000.0
+                                                                readonly property real _fadeW: (wordFrame && wordFrame.fadeWidth > 0) ? wordFrame.fadeWidth : (height * 0.4)
+                                                                readonly property bool _isSweeping: !charMotionBox.isSpace && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                                                readonly property bool _isSung: _fillVal >= width - 0.25
+                                                                opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                                                layer.enabled: _isSweeping
                                                                 layer.smooth: true
                                                                 layer.textureSize: Qt.size(
                                                                     Math.max(1, Math.ceil(width * root.dpr)),
@@ -1636,7 +1644,11 @@ Item {
                                                 font.weight: Font.Bold
                                                 lineHeight: 1.22
                                                 y: chunkCol.hasPron ? chunkPronWrap.topGap : (-root.fontSizePx * 0.48 * 0.45)
-                                                opacity: chunkCol.hasPron ? (lineItem.needsWordMask ? 1.0 : 0.92) : 0.0
+                                                readonly property real _fillVal: chunkCol.pronFrame ? chunkCol.pronFrame.fill : -1000.0
+                                                readonly property real _fadeW: (chunkCol.pronFrame && chunkCol.pronFrame.fadeWidth > 0) ? chunkCol.pronFrame.fadeWidth : (height * 0.4)
+                                                readonly property bool _isSweeping: chunkCol.hasPron && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                                readonly property bool _isSung: _fillVal >= width - 0.25
+                                                opacity: chunkCol.hasPron ? (!lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))) : 0.0
                                                 Behavior on y {
                                                     enabled: root._hasMeasuredOnce && !root.reducedMotion
                                                     NumberAnimation {
@@ -1653,7 +1665,7 @@ Item {
                                                         easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
                                                     }
                                                 }
-                                                layer.enabled: chunkCol.hasPron && lineItem.needsWordMask
+                                                layer.enabled: _isSweeping
                                                 layer.smooth: true
                                                 layer.textureSize: Qt.size(
                                                     Math.max(1, Math.ceil(width * root.dpr)),
@@ -1690,8 +1702,12 @@ Item {
                                         font.pixelSize: Math.round(root.fontSizePx * 0.48)
                                         font.weight: Font.Bold
                                         lineHeight: 1.22
-                                        opacity: lineItem.needsWordMask ? 1.0 : 0.92
-                                        layer.enabled: visible && lineItem.useRtlSubrows && lineItem.needsWordMask
+                                        readonly property real _fillVal: pwFrame ? pwFrame.fill : -1000.0
+                                        readonly property real _fadeW: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (height * 0.4)
+                                        readonly property bool _isSweeping: visible && lineItem.useRtlSubrows && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                        readonly property bool _isSung: _fillVal >= width - 0.25
+                                        opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                        layer.enabled: _isSweeping
                                         layer.smooth: true
                                         layer.textureSize: Qt.size(
                                             Math.max(1, Math.ceil(width * root.dpr)),
@@ -1980,8 +1996,12 @@ Item {
                                             font.pixelSize: Math.round(root.fontSizePx * 0.52)
                                             font.weight: Font.Bold
                                             lineHeight: 1.28
-                                            opacity: lineItem.needsWordMask ? 1.0 : 0.92
-                                            layer.enabled: visible && pronWrap.shown && lineItem.needsWordMask
+                                            readonly property real _fillVal: pwFrame ? pwFrame.fill : -1000.0
+                                            readonly property real _fadeW: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (height * 0.4)
+                                            readonly property bool _isSweeping: visible && pronWrap.shown && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                            readonly property bool _isSung: _fillVal >= width - 0.25
+                                            opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                            layer.enabled: _isSweeping
                                             layer.smooth: true
                                             layer.textureSize: Qt.size(
                                                 Math.max(1, Math.ceil(width * root.dpr)),

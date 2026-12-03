@@ -133,6 +133,7 @@ pub struct YourLyricsRendererBridgeRust {
     is_scrolling: bool,
     user_offset_ms: f64,
     layout_generation: i32,
+    last_frame_json: String,
     engine: YourLyricsEngine,
 }
 
@@ -145,6 +146,7 @@ impl Default for YourLyricsRendererBridgeRust {
             is_scrolling: false,
             user_offset_ms: 0.0,
             layout_generation: 0,
+            last_frame_json: String::new(),
             engine: YourLyricsEngine::new(),
         }
     }
@@ -157,7 +159,11 @@ impl qobject::YourLyricsRendererBridge {
         self.as_mut().set_has_active_motion(moving);
         self.as_mut().set_is_scrolling(scrolling);
         if let Some(json) = frame_json {
-            self.as_mut().set_frame_json(QString::from(&json));
+            if self.rust().last_frame_json != json {
+                let q = QString::from(&json);
+                self.as_mut().rust_mut().last_frame_json = json;
+                self.as_mut().set_frame_json(q);
+            }
         }
     }
 

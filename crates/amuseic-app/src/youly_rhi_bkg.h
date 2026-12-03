@@ -108,6 +108,7 @@ protected:
 
 private:
     void decodeArtworkAsync(const QByteArray &bytes, quint64 gen);
+    void syncFrameTimer();
 
     QUrl m_artworkUrl;
     QNetworkAccessManager m_nam;
@@ -137,6 +138,7 @@ private:
     std::array<double, 4> m_audioEnergy = {0.0, 0.0, 0.0, 0.0};
 
     QTimer m_frameTimer;
+    int m_settleFrames = 0;
 };
 
 class RoundedArtworkItem : public QQuickItem {

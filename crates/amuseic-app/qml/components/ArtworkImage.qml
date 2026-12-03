@@ -235,9 +235,9 @@ Item {
 
     Timer {
         id: viewportPollTimer
-        interval: root.effectiveVideoUrl.length > 0 ? 80 : (260 + ((root.sourceUrl.length * 17) % 80))
+        interval: root.effectiveVideoUrl.length > 0 ? 250 : (800 + ((root.sourceUrl.length * 37) % 400))
         repeat: true
-        running: root.visible && root.Window.window !== null && root._needsViewportTracking()
+        running: root.visible && root.windowActive && root._needsViewportTracking()
         onTriggered: root.updateViewportVisibility()
     }
 

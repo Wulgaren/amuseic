@@ -2,7 +2,9 @@ use crate::cenc::{self, TrackEncryptionDefaults};
 use crate::hls::should_send_apple_auth;
 use reqwest::Client;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+
+const MAX_VIDEO_CACHE_BYTES: usize = 48 * 1024 * 1024;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -72,9 +74,50 @@ impl std::fmt::Debug for LocalHlsServerHandle {
     }
 }
 
+struct SegmentCache {
+    map: HashMap<String, Arc<Vec<u8>>>,
+    order: VecDeque<(String, usize)>,
+    total_bytes: usize,
+}
+
+impl SegmentCache {
+    fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            total_bytes: 0,
+        }
+    }
+
+    fn get(&self, key: &str) -> Option<&Arc<Vec<u8>>> {
+        self.map.get(key)
+    }
+
+    fn contains_key(&self, key: &str) -> bool {
+        self.map.contains_key(key)
+    }
+
+    fn insert(&mut self, key: String, data: Arc<Vec<u8>>) {
+        let len = data.len();
+        if let Some(prev) = self.map.insert(key.clone(), data) {
+            self.total_bytes = self.total_bytes.saturating_sub(prev.len());
+        }
+        self.total_bytes = self.total_bytes.saturating_add(len);
+        self.order.push_back((key, len));
+        while self.total_bytes > MAX_VIDEO_CACHE_BYTES && self.map.len() > 2 {
+            let Some((old_key, _)) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(removed) = self.map.remove(&old_key) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.len());
+            }
+        }
+    }
+}
+
 struct LazyState {
     fetcher: LazyHlsFetcher,
-    cache: RwLock<HashMap<String, Arc<Vec<u8>>>>,
+    cache: RwLock<SegmentCache>,
     in_flight: Mutex<HashMap<String, Arc<Notify>>>,
 }
 
@@ -191,7 +234,7 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
     let lazy_state = media.lazy.map(|fetcher| {
         Arc::new(LazyState {
             fetcher,
-            cache: RwLock::new(HashMap::new()),
+            cache: RwLock::new(SegmentCache::new()),
             in_flight: Mutex::new(HashMap::new()),
         })
     });
