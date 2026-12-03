@@ -1158,7 +1158,9 @@ Item {
 
                 readonly property real renderedY: lineFrame ? lineFrame.y : baseLayoutY
                 readonly property bool inViewport: !root._hasMeasuredOnce || ((renderedY + height >= -300) && (renderedY <= root.height + 300))
+                readonly property real pronDarkAlpha: (!modelData.hasWords && isActive) ? 0.38 : darkAlpha
                 readonly property bool needsWordMask: inViewport && (isActive || darkAlpha < 0.995)
+                readonly property bool needsPronMask: inViewport && (isActive || pronDarkAlpha < 0.995)
 
                 visible: inViewport
                 width: Math.max(1, lyricsTrack.width * root.widthCoefficient)
@@ -1630,11 +1632,20 @@ Item {
                                             readonly property real topGap: root.fontSizePx * 0.48 * 0.14
                                             width: chunkCol.width
                                             height: chunkCol.hasPron ? (chunkPronText.implicitHeight + topGap + 2) : 0
+                                            opacity: chunkCol.hasPron ? 1.0 : 0.0
                                             clip: !chunkCol.hasPron
                                             Behavior on height {
                                                 enabled: root._hasMeasuredOnce && !root.reducedMotion
                                                 NumberAnimation {
                                                     duration: 700
+                                                    easing.type: Easing.BezierSpline
+                                                    easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
+                                                }
+                                            }
+                                            Behavior on opacity {
+                                                enabled: root._hasMeasuredOnce && !root.reducedMotion
+                                                NumberAnimation {
+                                                    duration: 550
                                                     easing.type: Easing.BezierSpline
                                                     easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
                                                 }
@@ -1652,21 +1663,13 @@ Item {
                                                 y: chunkCol.hasPron ? chunkPronWrap.topGap : (-root.fontSizePx * 0.48 * 0.45)
                                                 readonly property real _fillVal: chunkCol.pronFrame ? chunkCol.pronFrame.fill : -1000.0
                                                 readonly property real _fadeW: (chunkCol.pronFrame && chunkCol.pronFrame.fadeWidth > 0) ? chunkCol.pronFrame.fadeWidth : (height * 0.4)
-                                                readonly property bool _isSweeping: chunkCol.hasPron && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                                readonly property bool _isSweeping: chunkCol.hasPron && lineItem.needsPronMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
                                                 readonly property bool _isSung: _fillVal >= width - 0.25
-                                                opacity: chunkCol.hasPron ? (!lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))) : 0.0
+                                                opacity: !lineItem.needsPronMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.pronDarkAlpha))
                                                 Behavior on y {
                                                     enabled: root._hasMeasuredOnce && !root.reducedMotion
                                                     NumberAnimation {
                                                         duration: 700
-                                                        easing.type: Easing.BezierSpline
-                                                        easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
-                                                    }
-                                                }
-                                                Behavior on opacity {
-                                                    enabled: root._hasMeasuredOnce && !root.reducedMotion
-                                                    NumberAnimation {
-                                                        duration: 550
                                                         easing.type: Easing.BezierSpline
                                                         easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
                                                     }
@@ -1684,7 +1687,7 @@ Item {
                                                         ? chunkCol.pronFrame.fadeWidth
                                                         : (chunkPronText.height * 0.4)
                                                     property real uBrightAlpha: 0.92
-                                                    property real uDarkAlpha: lineItem.darkAlpha
+                                                    property real uDarkAlpha: lineItem.pronDarkAlpha
                                                     property real uRtl: lineItem.isRtl ? 1.0 : 0.0
                                                     fragmentShader: "qrc:/amuseic_lyrics/shaders/yourlyrics_mask.frag.qsb"
                                                 }
@@ -1710,9 +1713,9 @@ Item {
                                         lineHeight: 1.22
                                         readonly property real _fillVal: pwFrame ? pwFrame.fill : -1000.0
                                         readonly property real _fadeW: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (height * 0.4)
-                                        readonly property bool _isSweeping: visible && lineItem.useRtlSubrows && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                        readonly property bool _isSweeping: visible && lineItem.useRtlSubrows && lineItem.needsPronMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
                                         readonly property bool _isSung: _fillVal >= width - 0.25
-                                        opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                        opacity: !lineItem.needsPronMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.pronDarkAlpha))
                                         layer.enabled: _isSweeping
                                         layer.smooth: true
                                         layer.textureSize: Qt.size(
@@ -1724,7 +1727,7 @@ Item {
                                             property real uItemWidth: Math.max(1.0, rtlSubPronText.width)
                                             property real uFadeWidth: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (rtlSubPronText.height * 0.4)
                                             property real uBrightAlpha: 0.92
-                                            property real uDarkAlpha: lineItem.darkAlpha
+                                            property real uDarkAlpha: lineItem.pronDarkAlpha
                                             property real uRtl: modelData.isRtl ? 1.0 : 0.0
                                             fragmentShader: "qrc:/amuseic_lyrics/shaders/yourlyrics_mask.frag.qsb"
                                         }
@@ -2004,9 +2007,9 @@ Item {
                                             lineHeight: 1.28
                                             readonly property real _fillVal: pwFrame ? pwFrame.fill : -1000.0
                                             readonly property real _fadeW: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (height * 0.4)
-                                            readonly property bool _isSweeping: visible && pronWrap.shown && lineItem.needsWordMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
+                                            readonly property bool _isSweeping: visible && pronWrap.shown && lineItem.needsPronMask && (_fillVal > -_fadeW + 0.25) && (_fillVal < width - 0.25)
                                             readonly property bool _isSung: _fillVal >= width - 0.25
-                                            opacity: !lineItem.needsWordMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.darkAlpha))
+                                            opacity: !lineItem.needsPronMask ? 0.92 : (_isSweeping ? 1.0 : (_isSung ? 0.92 : lineItem.pronDarkAlpha))
                                             layer.enabled: _isSweeping
                                             layer.smooth: true
                                             layer.textureSize: Qt.size(
@@ -2018,7 +2021,7 @@ Item {
                                                 property real uItemWidth: Math.max(1.0, pronWordText.width)
                                                 property real uFadeWidth: (pwFrame && pwFrame.fadeWidth > 0) ? pwFrame.fadeWidth : (pronWordText.height * 0.4)
                                                 property real uBrightAlpha: 0.92
-                                                property real uDarkAlpha: lineItem.darkAlpha
+                                                property real uDarkAlpha: lineItem.pronDarkAlpha
                                                 property real uRtl: modelData.isRtl ? 1.0 : 0.0
                                                 fragmentShader: "qrc:/amuseic_lyrics/shaders/yourlyrics_mask.frag.qsb"
                                             }
