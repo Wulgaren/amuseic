@@ -356,19 +356,15 @@ ColumnLayout {
 
                                 MultiEffect {
                                     id: chinBlurPass
-                                    width: Math.max(1, Math.round(parent.width / 2))
-                                    height: Math.max(1, Math.round(parent.height / 2))
+                                    anchors.fill: parent
                                     smooth: true
                                     source: chinReflectionSource
                                     autoPaddingEnabled: false
                                     blurEnabled: true
                                     blur: 1.0
                                     blurMax: 32
+                                    blurMultiplier: 0.5
                                     saturation: 1.4
-                                    transform: Scale {
-                                        xScale: chinBlurPass.width > 0 ? chinBar.width / chinBlurPass.width : 1
-                                        yScale: chinBlurPass.height > 0 ? chinBar.height / chinBlurPass.height : 1
-                                    }
                                 }
                             }
 
@@ -494,7 +490,7 @@ ColumnLayout {
 
                         FrostedPillBackdrop {
                             anchors.fill: parent
-                            sourceItem: cardRoot.isTall ? tallContent : squareContent
+                            sourceItem: cardRoot.isTall ? tallContent : chinContent
                             radius: 17
                             variant: "darkPlatter"
                             hovered: playBtnMouse.containsMouse
@@ -533,7 +529,7 @@ ColumnLayout {
 
                         FrostedPillBackdrop {
                             anchors.fill: parent
-                            sourceItem: cardRoot.isTall ? tallContent : squareContent
+                            sourceItem: cardRoot.isTall ? tallContent : chinContent
                             radius: 15
                             variant: "darkPlatter"
                             hovered: moreBtnMouse.containsMouse

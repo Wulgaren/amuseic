@@ -346,6 +346,7 @@ pub struct CastAudioServer {
     lan_ip: Ipv4Addr,
     proxy_source: Arc<RwLock<Option<CastDirectSource>>>,
     stop: Arc<AtomicBool>,
+    stop_notify: Arc<tokio::sync::Notify>,
 }
 
 impl CastAudioServer {
@@ -359,12 +360,14 @@ impl CastAudioServer {
             .port();
         let lan_ip = detect_lan_ipv4();
         let stop = Arc::new(AtomicBool::new(false));
+        let stop_notify = Arc::new(tokio::sync::Notify::new());
         let proxy_source: Arc<RwLock<Option<CastDirectSource>>> = Arc::new(RwLock::new(None));
         let (pcm_tx, _) = broadcast::channel::<Arc<Vec<u8>>>(128);
 
         Self::spawn_pcm_pump(Arc::clone(&tap), pcm_tx.clone(), Arc::clone(&stop));
 
         let srv_stop = Arc::clone(&stop);
+        let srv_stop_notify = Arc::clone(&stop_notify);
         let srv_tap = Arc::clone(&tap);
         let srv_proxy = Arc::clone(&proxy_source);
         tokio::spawn(async move {
@@ -374,7 +377,7 @@ impl CastAudioServer {
                 }
                 let accept_res = tokio::select! {
                     res = listener.accept() => res,
-                    _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => continue,
+                    _ = srv_stop_notify.notified() => break,
                 };
                 let Ok((mut stream, _peer)) = accept_res else {
                     continue;
@@ -578,6 +581,7 @@ impl CastAudioServer {
             lan_ip,
             proxy_source,
             stop,
+            stop_notify,
         })
     }
 
@@ -730,5 +734,6 @@ impl CastAudioServer {
 impl Drop for CastAudioServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        self.stop_notify.notify_waiters();
     }
 }

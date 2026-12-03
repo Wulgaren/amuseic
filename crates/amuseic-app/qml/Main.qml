@@ -1395,7 +1395,7 @@ ApplicationWindow {
                     Item {
                         id: heroReflections
                         anchors.fill: parent
-                        opacity: artistViewportBackdrop.scrollBlur > 0.005 ? 1.0 : artistViewportBackdrop.artworkOpacity
+                        opacity: artistViewportBackdrop.scrollBlur >= 0.15 ? 1.0 : artistViewportBackdrop.artworkOpacity
 
                         Item {
                             id: topRowWrap
@@ -1494,12 +1494,12 @@ ApplicationWindow {
                         id: heroCompositeSource
                         anchors.fill: parent
                         visible: false
-                        hideSource: artistViewportBackdrop.scrollBlur > 0.005
+                        hideSource: artistViewportBackdrop.scrollBlur >= 0.15
                         smooth: true
-                        mipmap: true
+                        mipmap: false
                         sourceItem: heroReflections
-                        readonly property real heroDpr: (root.Window.window && root.Window.window.devicePixelRatio > 0) ? root.Window.window.devicePixelRatio : 1.0
-                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr / 2)), Math.max(1, Math.round(height * heroDpr / 2)))
+                        readonly property real heroDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : 1.0
+                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr)), Math.max(1, Math.round(height * heroDpr)))
                         live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
@@ -1507,8 +1507,9 @@ ApplicationWindow {
                         id: heroScrollBlurWrap
                         anchors.fill: parent
                         clip: true
+                        readonly property real blendIn: Math.min(1.0, artistViewportBackdrop.scrollBlur / 0.15)
                         visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
-                        opacity: artistViewportBackdrop.artworkOpacity
+                        opacity: artistViewportBackdrop.artworkOpacity * blendIn
 
                         MultiEffect {
                             id: heroScrollBlurPass
@@ -1518,7 +1519,8 @@ ApplicationWindow {
                             autoPaddingEnabled: false
                             blurEnabled: true
                             blur: artistViewportBackdrop.scrollBlur
-                            blurMax: 36
+                            blurMax: 32
+                            blurMultiplier: 0.5
                         }
                     }
 
@@ -1605,6 +1607,7 @@ ApplicationWindow {
                             blurEnabled: true
                             blur: 1.0
                             blurMax: 32
+                            blurMultiplier: 0.5
                             saturation: 1.08
                         }
                     }
@@ -1687,19 +1690,15 @@ ApplicationWindow {
 
                     MultiEffect {
                         id: artistNoHeroBlurPass
-                        width: Math.max(1, Math.round(artistNoHeroBlurWrap.width / 2))
-                        height: Math.max(1, Math.round(artistNoHeroBlurWrap.height / 2))
+                        anchors.fill: parent
                         smooth: true
                         source: artistNoHeroSource
                         autoPaddingEnabled: false
                         blurEnabled: true
                         blur: 1.0
-                        blurMax: 40
+                        blurMax: 32
+                        blurMultiplier: 0.5
                         saturation: 1.2
-                        transform: Scale {
-                            xScale: artistNoHeroBlurPass.width > 0 ? artistNoHeroBlurWrap.width / artistNoHeroBlurPass.width : 1
-                            yScale: artistNoHeroBlurPass.height > 0 ? artistNoHeroBlurWrap.height / artistNoHeroBlurPass.height : 1
-                        }
                     }
                 }
 
@@ -2872,7 +2871,7 @@ ApplicationWindow {
             offlineStatusMessage: playerBridge.offline_status_message
             onIsOpenChanged: if (isOpen) playerBridge.refresh_offline_stats()
             onClearLyricsCacheRequested: lyricsBridge.clear_lyrics_cache()
-            onClearCacheRequested: appBridge.clear_cache()
+            onClearCacheRequested: bridge.clear_cache()
             onSongCacheSettingsChanged: function(en, mb) {
                 Theme.songCacheEnabled = en
                 Theme.songCacheMaxMb = mb

@@ -11,14 +11,15 @@ Item {
     property bool live: true
     property real blurStrength: Theme.glassBlurStrength
     property real saturation: Theme.glassSaturation
-    property real downscale: 2.0
+    property real downscale: 1.0
     property int iterations: 4
     property real cornerRadius: 0.0
 
-    readonly property bool activeCapture: root.visible && root.live && root.sourceItem !== null && root.width > 0 && root.height > 0
-    readonly property real effectiveDownscale: Math.max(1.0, Math.min(2.0, root.downscale))
-    readonly property int captureWidth: Math.max(8, Math.round(Math.min(root.width, Math.max(64, root.width / effectiveDownscale))) & ~1)
-    readonly property int captureHeight: Math.max(8, Math.round(Math.min(root.height, Math.max(64, root.height / effectiveDownscale))) & ~1)
+    readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+    readonly property bool activeCapture: root.visible && root.live && root.windowActive && root.sourceItem !== null && root.width > 0 && root.height > 0
+    readonly property real captureDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Math.min(2.0, Window.window.devicePixelRatio) : 1.0
+    readonly property int captureWidth: Math.max(16, (Math.round(root.width * captureDpr) + 15) & ~15)
+    readonly property int captureHeight: Math.max(16, (Math.round(root.height * captureDpr) + 15) & ~15)
 
     ShaderEffectSource {
         id: captureSource

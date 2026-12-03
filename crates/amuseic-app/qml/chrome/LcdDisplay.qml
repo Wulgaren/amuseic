@@ -188,7 +188,7 @@ Item {
                     id: lcdSubViewport
                     anchors.fill: parent
                     clip: true
-                    layer.enabled: lcdSubClip.overflows
+                    layer.enabled: root.visible && lcdSubClip.overflows
                     layer.smooth: true
                     layer.effect: MultiEffect {
                         maskEnabled: true
@@ -319,6 +319,7 @@ Item {
 
                         SequentialAnimation on x {
                             running: root.visible && lcdSubClip.overflows && !Theme.reducedMotion && !lcdSubClip.subHovered
+                                && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
                             loops: Animation.Infinite
                             PauseAnimation { duration: 1500 }
                             NumberAnimation {
@@ -336,7 +337,7 @@ Item {
                     id: lcdSubFadeMask
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: lcdSubClip.overflows
+                    layer.enabled: root.visible && lcdSubClip.overflows
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0.00; color: lcdSubClip.scrolling ? "#00ffffff" : "#ffffffff" }
@@ -346,12 +347,17 @@ Item {
                     }
                 }
 
-                onOverflowsChanged: if (!overflows) lcdSubTrack.x = 0
+                function _resetSubTrackX() {
+                    lcdSubTrack.x = Qt.binding(function() {
+                        return lcdSubClip.overflows ? 0 : Math.max(0, (lcdSubViewport.width - lcdSubCopy1.implicitWidth) / 2)
+                    })
+                }
+                onOverflowsChanged: if (!overflows) _resetSubTrackX()
                 Connections {
                     target: root
-                    function onArtistNameChanged() { lcdSubTrack.x = 0 }
-                    function onAlbumNameChanged() { lcdSubTrack.x = 0 }
-                    function onSubtitleChanged() { lcdSubTrack.x = 0 }
+                    function onArtistNameChanged() { lcdSubClip._resetSubTrackX() }
+                    function onAlbumNameChanged() { lcdSubClip._resetSubTrackX() }
+                    function onSubtitleChanged() { lcdSubClip._resetSubTrackX() }
                 }
             }
 

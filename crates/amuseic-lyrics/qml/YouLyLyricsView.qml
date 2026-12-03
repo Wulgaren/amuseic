@@ -449,9 +449,11 @@ Item {
         onTriggered: root._toastVisible = false
     }
 
+    readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+
     FrameAnimation {
         id: frameDriver
-        running: root.active && root.visible && !root.isPlainTextMode && (root.isPlaying || root._pauseSettleActive) && (root.assembledData.lines && root.assembledData.lines.length > 0)
+        running: root.active && root.visible && root.windowActive && !root.isPlainTextMode && (root.isPlaying || root._pauseSettleActive) && (root.assembledData.lines && root.assembledData.lines.length > 0)
         onTriggered: {
             const now = Date.now();
             const posMs = root._effectivePositionMs(now);
@@ -650,6 +652,11 @@ Item {
 
                     readonly property var evalState: root.lineEvalAt(index)
                     readonly property bool isActive: evalState ? !!evalState.isActive : false
+                    readonly property bool inViewport: {
+                        const top = flick.contentY - 260
+                        const bot = flick.contentY + flick.height + 260
+                        return (y + height) >= top && y <= bot
+                    }
                     readonly property bool isCatchingUp: evalState ? !!evalState.isCatchingUp : false
                     readonly property bool isNoFade: evalState ? !!evalState.isNoFade : false
                     readonly property string posClass: evalState ? (evalState.positionClass || "") : ""
@@ -1311,7 +1318,7 @@ Item {
                     Item {
                         id: metadataBlurWrap
                         readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
-                        readonly property bool blurActive: lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
+                        readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
                         visible: lineRoot.isMetadataLine && root.hasMetadataFooter
                         x: root.lineBaseSidePad - blurPad
                         y: Math.round(root.fontSizePx * 0.6) - blurPad
@@ -1432,7 +1439,7 @@ Item {
                         id: contentBlurWrap
                         readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
-                        readonly property bool blurActive: lineRoot.animBlurSigma > 0.05
+                        readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.animBlurSigma > 0.05
                         x: root.lineBaseSidePad + lineRoot.dualPadLeft - blurPad
                         y: (root.isPlainTextMode ? 0 : 10) - blurPad
                         width: Math.max(1, lineRoot.width - (root.lineBaseSidePad + lineRoot.dualPadLeft) - (root.lineBaseSidePad + lineRoot.dualPadRight)) + blurPad * 2
@@ -2384,7 +2391,7 @@ Item {
                         ]
 
                         readonly property int blurPad: lineRoot.animBlurSigma > 0.05 ? Math.ceil(lineRoot.animBlurSigma * 3.0) : 0
-                        readonly property bool blurActive: bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
+                        readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
 
                         ShaderEffectSource {
                             id: bgBlurSource

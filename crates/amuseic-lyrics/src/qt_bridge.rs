@@ -89,6 +89,7 @@ pub struct YouLyRendererBridgeRust {
     is_word_by_word: bool,
     layout_generation: i32,
     user_offset_ms: f64,
+    last_frame_json: String,
     engine: YouLyFrameEngine,
 }
 
@@ -103,6 +104,7 @@ impl Default for YouLyRendererBridgeRust {
             is_word_by_word: true,
             layout_generation: 0,
             user_offset_ms: 0.0,
+            last_frame_json: "{}".to_owned(),
             engine: YouLyFrameEngine::new(),
         }
     }
@@ -194,7 +196,10 @@ impl qobject::YouLyRendererBridge {
         self.as_mut().set_target_scroll_top(res.target_scroll_top);
         self.as_mut()
             .set_primary_active_index(res.primary_active_index);
-        self.as_mut().set_frame_json(QString::from(&res.frame_json));
+        if self.rust().last_frame_json != res.frame_json {
+            self.as_mut().rust_mut().last_frame_json = res.frame_json.clone();
+            self.as_mut().set_frame_json(QString::from(&res.frame_json));
+        }
     }
 
     pub fn eval_char_emphasis(

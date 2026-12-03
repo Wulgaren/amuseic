@@ -21,7 +21,7 @@ Item {
         id: marqueeViewport
         anchors.fill: parent
         clip: true
-        layer.enabled: root.overflows
+        layer.enabled: root.visible && root.overflows
         layer.smooth: true
         layer.effect: MultiEffect {
             maskEnabled: true
@@ -56,6 +56,7 @@ Item {
 
             SequentialAnimation on x {
                 running: root.visible && root.overflows && !Theme.reducedMotion && !hoverArea.containsMouse
+                    && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
                 loops: Animation.Infinite
                 PauseAnimation { duration: 1500 }
                 NumberAnimation {
@@ -73,7 +74,7 @@ Item {
         id: marqueeFadeMask
         anchors.fill: parent
         visible: false
-        layer.enabled: root.overflows
+        layer.enabled: root.visible && root.overflows
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0.00; color: root.scrolling ? "#00ffffff" : "#ffffffff" }
@@ -83,8 +84,13 @@ Item {
         }
     }
 
-    onTextChanged: marqueeTrack.x = 0
-    onOverflowsChanged: if (!overflows) marqueeTrack.x = 0
+    function _resetTrackX() {
+        marqueeTrack.x = Qt.binding(function() {
+            return root.overflows ? 0 : (root.horizontalAlignment === Text.AlignHCenter ? Math.max(0, (marqueeViewport.width - label.implicitWidth) / 2) : 0)
+        })
+    }
+    onTextChanged: _resetTrackX()
+    onOverflowsChanged: if (!overflows) _resetTrackX()
 
     MouseArea {
         id: hoverArea

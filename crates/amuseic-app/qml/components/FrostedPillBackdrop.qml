@@ -38,8 +38,10 @@ Item {
     property int borderWidth: 0
     property bool active: root.visible
 
+    readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
     readonly property bool liveCapture: root.active
         && root.visible
+        && root.windowActive
         && root.sourceItem !== null
         && !Theme.increasedContrast
         && root.width > 0

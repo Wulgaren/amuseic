@@ -24,9 +24,15 @@ static MLMultiArray *make_input_array(
     NSArray<NSNumber *> *strides = arr.strides;
     const bool is_f16 = (dtype == MLMultiArrayDataTypeFloat16);
 
+    if (!src) {
+        return nil;
+    }
     if (shape.count == 3) {
         const size_t d1 = shape[1].unsignedLongValue;
         const size_t d2 = shape[2].unsignedLongValue;
+        if (count < d1 * d2) {
+            return nil;
+        }
         const size_t s1 = strides[1].unsignedLongValue;
         const size_t s2 = strides[2].unsignedLongValue;
         for (size_t c = 0; c < d1; ++c) {
@@ -54,6 +60,9 @@ static MLMultiArray *make_input_array(
         const size_t d1 = shape[1].unsignedLongValue;
         const size_t d2 = shape[2].unsignedLongValue;
         const size_t d3 = shape[3].unsignedLongValue;
+        if (count < d1 * d2 * d3) {
+            return nil;
+        }
         const size_t s1 = strides[1].unsignedLongValue;
         const size_t s2 = strides[2].unsignedLongValue;
         const size_t s3 = strides[3].unsignedLongValue;
@@ -116,6 +125,10 @@ extern "C" void *amuseic_coreml_load(const char *mlmodelc_path, char *err_buf, s
             return nullptr;
         }
         NSString *pathStr = [NSString stringWithUTF8String:mlmodelc_path];
+        if (!pathStr) {
+            write_err(err_buf, err_len, @"invalid UTF-8 mlmodelc path");
+            return nullptr;
+        }
         NSURL *url = [NSURL fileURLWithPath:pathStr];
         MLModelConfiguration *cfg = [[MLModelConfiguration alloc] init];
         cfg.computeUnits = MLComputeUnitsAll;
@@ -171,6 +184,10 @@ extern "C" int amuseic_coreml_run(
             }
         }
 
+        if (!time_in || !spec_in || !out_spec || !out_time || time_len < 2 || (time_len % 2) != 0 || spec_len < 4 * 2048 * 336) {
+            write_err(err_buf, err_len, @"invalid CoreML input/output buffers or lengths");
+            return -2;
+        }
         NSError *err = nil;
         MLMultiArray *timeArr = make_input_array(
             @[@1, @2, @(time_len / 2)],
@@ -228,7 +245,10 @@ extern "C" int amuseic_coreml_run(
         }
 
         const size_t vocalStemIdx = 3;
-        if (specOut.shape.count != 5 || timeOut.shape.count != 4 ||
+        if (!out_spec || !out_time ||
+            specOut.shape.count != 5 || timeOut.shape.count != 4 ||
+            specOut.shape[1].unsignedLongValue <= vocalStemIdx ||
+            timeOut.shape[1].unsignedLongValue <= vocalStemIdx ||
             static_cast<size_t>(specOut.count) < (vocalStemIdx + 1) * out_spec_len ||
             static_cast<size_t>(timeOut.count) < (vocalStemIdx + 1) * out_time_len) {
             write_err(err_buf, err_len, @"unexpected CoreML output tensor shape/count");
@@ -312,6 +332,10 @@ extern "C" int amuseic_coreml_run_mdx(
             }
         }
 
+        if (!spec_in || !out_spec || dim_f == 0 || dim_t == 0) {
+            write_err(err_buf, err_len, @"invalid CoreML MDX input/output buffers or dimensions");
+            return -3;
+        }
         const size_t total = 4 * dim_f * dim_t;
         NSError *err = nil;
         MLMultiArray *specArr = make_input_array(

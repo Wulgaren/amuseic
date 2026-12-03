@@ -6,7 +6,10 @@
 
 use crate::traits::PlaybackError;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoInitializeEx};
+use std::sync::OnceLock;
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize,
+};
 use windows::core::{GUID, Interface};
 
 fn err(msg: impl Into<String>) -> PlaybackError {
@@ -18,6 +21,17 @@ pub struct MfDolbyDecoder {
     is_eac3: bool,
     sample_rate: u32,
     out_buf_size: u32,
+    com_initialized: bool,
+}
+
+fn ensure_mf_started() -> Result<(), PlaybackError> {
+    static MF_INIT: OnceLock<Result<(), String>> = OnceLock::new();
+    MF_INIT
+        .get_or_init(|| unsafe {
+            MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(|e| format!("MFStartup: {e}"))
+        })
+        .clone()
+        .map_err(err)
 }
 
 // The MFT is only ever used from the decoder thread that owns it.
@@ -26,8 +40,18 @@ unsafe impl Send for MfDolbyDecoder {}
 impl MfDolbyDecoder {
     pub fn new(is_eac3: bool, sample_rate: u32, in_channels: u32) -> Result<Self, PlaybackError> {
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(|e| err(format!("MFStartup: {e}")))?;
+            let com_hr = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let com_initialized = com_hr.is_ok();
+            struct ComGuard(bool);
+            impl Drop for ComGuard {
+                fn drop(&mut self) {
+                    if self.0 {
+                        unsafe { CoUninitialize(); }
+                    }
+                }
+            }
+            let mut com_guard = ComGuard(com_initialized);
+            ensure_mf_started()?;
 
             let subtype: GUID = if is_eac3 {
                 MFAudioFormat_Dolby_DDPlus
@@ -107,11 +131,13 @@ impl MfDolbyDecoder {
             let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
             let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
 
+            com_guard.0 = false;
             Ok(Self {
                 mft,
                 is_eac3,
                 sample_rate,
                 out_buf_size: info.cbSize.max(1536 * 8 * 4),
+                com_initialized,
             })
         }
     }
@@ -176,7 +202,32 @@ impl MfDolbyDecoder {
                         }
                     }
                     Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => break,
-                    Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => continue,
+                    Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
+                        let mut renegotiated = false;
+                        let mut idx = 0u32;
+                        while let Ok(t) = self.mft.GetOutputAvailableType(0, idx) {
+                            idx += 1;
+                            if t.GetGUID(&MF_MT_SUBTYPE).ok() != Some(MFAudioFormat_Float) {
+                                continue;
+                            }
+                            let _ = t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2);
+                            let _ = t.SetUINT32(&MF_MT_AUDIO_CHANNEL_MASK, 0x3);
+                            let _ = t.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 8);
+                            let _ = t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, self.sample_rate * 8);
+                            let _ = t.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, self.sample_rate);
+                            if self.mft.SetOutputType(0, &t, 0).is_ok() {
+                                renegotiated = true;
+                                break;
+                            }
+                        }
+                        if !renegotiated {
+                            return Err(err("Dolby MFT stream change renegotiation failed"));
+                        }
+                        if let Ok(info) = self.mft.GetOutputStreamInfo(0) {
+                            self.out_buf_size = info.cbSize.max(1536 * 8 * 4);
+                        }
+                        continue;
+                    }
                     Err(e) => return Err(err(format!("ProcessOutput: {e}"))),
                 }
             }
@@ -190,6 +241,9 @@ impl Drop for MfDolbyDecoder {
         unsafe {
             let _ = self.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
             let _ = self.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+            if self.com_initialized {
+                CoUninitialize();
+            }
         }
         let _ = CLSCTX_INPROC_SERVER;
     }

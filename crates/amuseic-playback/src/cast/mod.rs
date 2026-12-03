@@ -549,6 +549,9 @@ impl CastManager {
                 if let Ok(mut g) = self.remote_clock.lock() {
                     *g = None;
                 }
+                if let Some(srv) = self.server.lock().await.take() {
+                    srv.set_proxy_source(None).await;
+                }
                 let friendly = if err.contains("HomeKit") || err.contains("PIN") {
                     format!(
                         "{} requires AirPlay pairing. Try selecting it in your system Sound settings.",
@@ -580,6 +583,9 @@ impl CastManager {
         let prev = self.active.lock().await.take();
         if let Some(sess) = prev {
             sess.disconnect().await;
+        }
+        if let Some(srv) = self.server.lock().await.take() {
+            srv.set_proxy_source(None).await;
         }
         let mut st = self.status.write().await;
         st.connected = false;
@@ -630,6 +636,8 @@ impl CastManager {
             return;
         };
         self.tap.set_mode(true, media.uses_live_tap);
+        self.live_tap_mode
+            .store(media.uses_live_tap, Ordering::SeqCst);
         let guard = self.active.lock().await;
         if let Some(ref sess) = *guard {
             let _ = sess.load_media(&media, start_pos_ms, &meta).await;

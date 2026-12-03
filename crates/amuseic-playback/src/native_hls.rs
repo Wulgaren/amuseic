@@ -1221,10 +1221,7 @@ fn spawn_sing_worker(shared: Arc<SharedAudio>) {
                         }
 
                         if !shared.sing.is_enabled() {
-                            let Ok((g, _)) = shared
-                                .sing_pipe_cv
-                                .wait_timeout(pipe, Duration::from_millis(100))
-                            else {
+                            let Ok(g) = shared.sing_pipe_cv.wait(pipe) else {
                                 return;
                             };
                             pipe = g;
@@ -4030,17 +4027,44 @@ fn run_live_icy_decoder(
             return;
         }
         let mut resp = resp;
-        while shared_net.generation.load(Ordering::SeqCst) == gen_id {
-            match resp.chunk().await {
-                Ok(Some(chunk)) => {
-                    if !chunk.is_empty() && tx.send(chunk.to_vec()).is_err() {
-                        break;
+        while shared_net.generation.load(Ordering::SeqCst) == gen_id
+            && !shared_net.shutdown.load(Ordering::Relaxed)
+        {
+            let chunk_res =
+                tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await;
+            match chunk_res {
+                Ok(Ok(Some(chunk))) => {
+                    if chunk.is_empty() {
+                        continue;
+                    }
+                    let mut pending = chunk.to_vec();
+                    loop {
+                        match tx.try_send(pending) {
+                            Ok(()) => break,
+                            Err(std::sync::mpsc::TrySendError::Full(buf)) => {
+                                if shared_net.generation.load(Ordering::SeqCst) != gen_id
+                                    || shared_net.shutdown.load(Ordering::Relaxed)
+                                {
+                                    return;
+                                }
+                                pending = buf;
+                                tokio::time::sleep(Duration::from_millis(15)).await;
+                            }
+                            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return,
+                        }
                     }
                 }
-                Ok(None) => break,
-                Err(e) => {
+                Ok(Ok(None)) => break,
+                Ok(Err(e)) => {
                     eprintln!("[amuseic-radio] stream chunk error: {e}");
                     break;
+                }
+                Err(_) => {
+                    if shared_net.generation.load(Ordering::SeqCst) != gen_id
+                        || shared_net.shutdown.load(Ordering::Relaxed)
+                    {
+                        break;
+                    }
                 }
             }
         }
@@ -4440,6 +4464,9 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared.paused.store(true, Ordering::SeqCst);
             self.shared.seeking.store(false, Ordering::SeqCst);
             self.shared.clear_next_sync();
+            if let Ok(mut src) = self.shared.current_source.lock() {
+                *src = None;
+            }
             self.shared.clear_samples();
             self.shared.reset_clock(0);
             self.shared

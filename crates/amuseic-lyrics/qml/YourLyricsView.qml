@@ -407,9 +407,11 @@ Item {
     onFadeCompletedEnabledChanged: bridge.set_fade_completed(fadeCompletedEnabled)
     onAccelerateFillEnabledChanged: bridge.set_accelerate_fill(accelerateFillEnabled)
 
+    readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+
     FrameAnimation {
         id: frameAnim
-        running: root.active && root.visible && !root.isPlainTextMode
+        running: root.active && root.visible && root.windowActive && !root.isPlainTextMode
             && root.assembledData.lines.length > 0
             && (root.isPlaying || bridge.has_active_motion)
         onTriggered: {
@@ -462,6 +464,10 @@ Item {
         interval: 16
         repeat: true
         onTriggered: {
+            if (!root.active || !root.visible) {
+                stop();
+                return;
+            }
             root.measureAndSyncLayout(true);
             if (Date.now() >= root._annotationTrackUntil) {
                 stop();
@@ -1295,7 +1301,7 @@ Item {
                 Item {
                     id: blurWrapper
                     readonly property real blurPad: lineItem.blurRadius > 0.1 ? Math.ceil(lineItem.blurRadius * 3.0) : 0
-                    readonly property bool blurActive: lineItem.inViewport && lineItem.blurRadius > 0.1
+                    readonly property bool blurActive: root.active && root.visible && lineItem.inViewport && lineItem.blurRadius > 0.1
                     x: -blurPad
                     y: -blurPad
                     width: lineItem.width + blurPad * 2

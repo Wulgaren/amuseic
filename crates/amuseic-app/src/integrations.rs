@@ -112,6 +112,7 @@ struct DiscordState {
     last_is_playing: bool,
     last_sent_start_epoch: i64,
     last_config_hash: u64,
+    last_connect_fail_epoch: u64,
     #[cfg(unix)]
     stream: Option<std::os::unix::net::UnixStream>,
     #[cfg(windows)]
@@ -462,9 +463,15 @@ impl IntegrationManager {
         }
 
         if !st.is_connected(client_id) {
+            let now_u64 = unix_now_secs();
+            if !force && st.last_connect_fail_epoch > 0 && now_u64.saturating_sub(st.last_connect_fail_epoch) < 8 {
+                return "Discord not running".to_owned();
+            }
             if let Err(err) = st.connect(client_id) {
+                st.last_connect_fail_epoch = now_u64;
                 return err;
             }
+            st.last_connect_fail_epoch = 0;
         }
 
         let details = format_template(&cfg.discord_details_format, track);
@@ -541,7 +548,12 @@ impl IntegrationManager {
         let cfg = self.config.lock().map(|c| c.clone()).unwrap_or_default();
 
         let discord_status = if cfg.discord_rpc_enabled {
-            Some(self.sync_discord_now(&cfg, &track, false))
+            let mgr = Arc::clone(shared_integrations());
+            let cfg_c = cfg.clone();
+            let track_c = track.clone();
+            tokio::task::spawn_blocking(move || mgr.sync_discord_now(&cfg_c, &track_c, false))
+                .await
+                .ok()
         } else {
             None
         };

@@ -7,6 +7,24 @@ QtObject {
     property var backStack: []
     property var forwardStack: []
     property var scrollMemory: ({})
+    readonly property int maxBackStack: 32
+    readonly property int maxScrollMemory: 64
+
+    function _saveScroll(path, scrollY) {
+        const mem = Object.assign({}, scrollMemory)
+        if (Object.prototype.hasOwnProperty.call(mem, path)) {
+            delete mem[path]
+        }
+        mem[path] = scrollY || 0
+        const keys = Object.keys(mem)
+        if (keys.length > maxScrollMemory) {
+            for (let i = 0; i < keys.length - maxScrollMemory; i++) {
+                delete mem[keys[i]]
+            }
+        }
+        scrollMemory = mem
+        return mem
+    }
 
     readonly property bool canGoBack: backStack.length > 0
     readonly property bool canGoForward: forwardStack.length > 0
@@ -48,12 +66,13 @@ QtObject {
             sameRouteClicked(resolved)
             return
         }
-        const mem = Object.assign({}, scrollMemory)
-        mem[currentPath] = currentScrollY || 0
-        scrollMemory = mem
+        const mem = _saveScroll(currentPath, currentScrollY)
 
         const b = backStack.slice()
         b.push(currentPath)
+        if (b.length > maxBackStack) {
+            b.splice(0, b.length - maxBackStack)
+        }
         backStack = b
         forwardStack = []
         currentPath = resolved
@@ -63,9 +82,7 @@ QtObject {
 
     function goBack(currentScrollY) {
         if (backStack.length === 0) return
-        const mem = Object.assign({}, scrollMemory)
-        mem[currentPath] = currentScrollY || 0
-        scrollMemory = mem
+        const mem = _saveScroll(currentPath, currentScrollY)
 
         const b = backStack.slice()
         const prev = b.pop()
@@ -82,9 +99,7 @@ QtObject {
 
     function goForward(currentScrollY) {
         if (forwardStack.length === 0) return
-        const mem = Object.assign({}, scrollMemory)
-        mem[currentPath] = currentScrollY || 0
-        scrollMemory = mem
+        const mem = _saveScroll(currentPath, currentScrollY)
 
         const f = forwardStack.slice()
         const next = f.pop()

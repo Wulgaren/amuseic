@@ -521,7 +521,12 @@ pub struct PlayActivityClient {
 
 impl Default for PlayActivityClient {
     fn default() -> Self {
-        Self::new(Client::new(), DEFAULT_PLAY_ACTIVITY_URL)
+        let http = Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(20))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self::new(http, DEFAULT_PLAY_ACTIVITY_URL)
     }
 }
 

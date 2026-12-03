@@ -197,13 +197,15 @@ Item {
         id: fsBackdropLayer
         anchors.fill: parent
 
+        readonly property bool winActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+
         YouLyDynamicBkg {
             anchors.fill: parent
             artworkUrl: root.artworkUrl
-            active: root.visible
+            active: root.visible && fsBackdropLayer.winActive
             playing: root.playerBridge ? root.playerBridge.is_playing : false
             pinchEnabled: root.rightPaneMode === "lyrics"
-            reducedMotion: !root.visible || Theme.reducedMotion
+            reducedMotion: !root.visible || !fsBackdropLayer.winActive || Theme.reducedMotion
         }
     }
 
@@ -216,7 +218,7 @@ Item {
         readonly property real bgDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
         sourceItem: fsBackdropLayer
         textureSize: Qt.size(Math.max(1, Math.round(width * bgDpr)), Math.max(1, Math.round(height * bgDpr)))
-        live: root.isOpen && root.visible
+        live: root.isOpen && root.visible && fsBackdropLayer.winActive
         hideSource: true
         visible: root.visible
         smooth: true
@@ -954,7 +956,7 @@ Item {
                                 }
 
                                 SequentialAnimation on x {
-                                    running: root.isOpen && fsTitleClip.overflows && !Theme.reducedMotion
+                                    running: root.isOpen && root.visible && fsBackdropLayer.winActive && fsTitleClip.overflows && !Theme.reducedMotion
                                     loops: Animation.Infinite
                                     PauseAnimation { duration: 1500 }
                                     NumberAnimation {
@@ -1124,7 +1126,7 @@ Item {
                                 }
 
                                 SequentialAnimation on x {
-                                    running: root.isOpen && fsSubClip.overflows && !Theme.reducedMotion && !fsSubClip.subHovered
+                                    running: root.isOpen && root.visible && fsBackdropLayer.winActive && fsSubClip.overflows && !Theme.reducedMotion && !fsSubClip.subHovered
                                     loops: Animation.Infinite
                                     PauseAnimation { duration: 1500 }
                                     NumberAnimation {
@@ -1336,7 +1338,7 @@ Item {
                                             font.pixelSize: fsQualityBadgeAnchor.isSingBadge ? 11 : 10
                                             font.weight: Font.DemiBold
                                             color: fsQualityBadgeAnchor.isSingBadge ? "#88ffffff" : "#ccffffff"
-                                            layer.enabled: fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
+                                            layer.enabled: root.isOpen && root.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                         }
 
                                         Item {
@@ -1380,7 +1382,7 @@ Item {
                                                     }
 
                                                     SequentialAnimation on x {
-                                                        running: root.isOpen && root.visible && fsQualityBadgeAnchor.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
+                                                        running: root.isOpen && root.visible && fsBackdropLayer.winActive && fsQualityBadgeAnchor.visible && fsQualityBadgeAnchor.isSingBadge && !Theme.reducedMotion
                                                         loops: Animation.Infinite
                                                         NumberAnimation {
                                                             from: -singShimmerSweep.width

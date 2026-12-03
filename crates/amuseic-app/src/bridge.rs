@@ -850,6 +850,8 @@ fn shared_hls_backend() -> &'static Arc<NativeHlsBackend> {
     BACKEND.get_or_init(|| {
         let _guard = shared_runtime().enter();
         let http = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .read_timeout(std::time::Duration::from_secs(30))
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
             .build()
             .unwrap_or_default();
@@ -862,6 +864,8 @@ fn shared_cast_manager() -> &'static Arc<amuseic_playback::CastManager> {
     CAST.get_or_init(|| {
         let _guard = shared_runtime().enter();
         let http = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(20))
             .user_agent("AMuseic/0.1")
             .build()
             .unwrap_or_default();
@@ -886,6 +890,8 @@ fn shared_controller() -> &'static Arc<MusicKitController> {
         ));
         let backend: Arc<dyn PlaybackBackend> = Arc::clone(shared_hls_backend()) as Arc<dyn PlaybackBackend>;
         let http = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(20))
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
             .build()
             .unwrap_or_default();
@@ -1627,7 +1633,12 @@ impl qobject::RouterBridge {
         let resolved = Route::parse(&path.to_string()).canonical_path();
         let cur = self.current_path().to_string();
         if resolved != cur {
-            self.as_mut().rust_mut().back_stack.push(cur);
+            let stack = &mut self.as_mut().rust_mut().back_stack;
+            stack.push(cur);
+            if stack.len() > 100 {
+                let excess = stack.len() - 100;
+                stack.drain(0..excess);
+            }
             self.as_mut().rust_mut().forward_stack.clear();
             self.as_mut().set_current_path(QString::from(&resolved));
             self.as_mut().sync_flags();
@@ -4874,7 +4885,14 @@ fn spawn_batch_track_downloads(
             return;
         }
 
+        struct PollDoneGuard(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for PollDoneGuard {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
         let poll_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let _poll_guard = PollDoneGuard(Arc::clone(&poll_done));
         let poll_done_bg = Arc::clone(&poll_done);
         let ctrl_poll = Arc::clone(&ctrl);
         let qt_poll = qt_thread.clone();
@@ -4935,6 +4953,19 @@ fn spawn_batch_track_downloads(
 
 impl qobject::PlayerBridge {
     pub fn init_player(mut self: Pin<&mut Self>) {
+        static PLAYER_INIT: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if PLAYER_INIT
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            return;
+        }
         let ctrl = Arc::clone(shared_controller());
         if let Some(dir) = amuseic_playback::widevine_cdm::default_wvd_config_path()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -5038,17 +5069,24 @@ impl qobject::PlayerBridge {
         let qt_thread_cast_pos = self.qt_thread();
         let ctrl_cast_pos = Arc::clone(&ctrl);
         shared_runtime().spawn(async move {
+            let mut last_pushed_ms: Option<u64> = None;
             loop {
                 let cast = shared_cast_manager();
-                let Some(remote_ms) = cast.remote_position_ms() else {
+                if !cast.is_active() {
+                    last_pushed_ms = None;
                     tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
                     continue;
-                };
+                }
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                let Some(remote_ms) = cast.remote_position_ms() else {
+                    last_pushed_ms = None;
+                    continue;
+                };
                 let snap = ctrl_cast_pos.snapshot().await;
-                if !snap.has_track {
+                if !snap.has_track || (!snap.is_playing && last_pushed_ms == Some(remote_ms)) {
                     continue;
                 }
+                last_pushed_ms = Some(remote_ms);
                 let dur = if snap.duration_ms > 0 {
                     snap.duration_ms
                 } else {
@@ -6057,7 +6095,14 @@ impl qobject::PlayerBridge {
         let qt_thread = self.qt_thread();
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
+            struct PollDoneGuard(Arc<std::sync::atomic::AtomicBool>);
+            impl Drop for PollDoneGuard {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             let poll_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let _poll_guard = PollDoneGuard(Arc::clone(&poll_done));
             let poll_done_bg = Arc::clone(&poll_done);
             let ctrl_poll = Arc::clone(&ctrl);
             let qt_poll = qt_thread.clone();
@@ -6463,6 +6508,8 @@ async fn download_sing_model(
 ) -> Result<std::path::PathBuf, String> {
     std::fs::create_dir_all(cache_dir).map_err(|e| format!("create cache dir: {e}"))?;
     let http = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
         .user_agent("amuseic-app/0.1")
         .build()
         .map_err(|e| format!("http client: {e}"))?;

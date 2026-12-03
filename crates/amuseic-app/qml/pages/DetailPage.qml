@@ -308,19 +308,15 @@ ColumnLayout {
 
             MultiEffect {
                 id: detailAmbientBlurPass
-                width: Math.max(1, Math.round(detailAmbientBlurWrap.width / 2))
-                height: Math.max(1, Math.round(detailAmbientBlurWrap.height / 2))
+                anchors.fill: parent
                 smooth: true
                 source: noArtAmbientSource
                 autoPaddingEnabled: false
                 blurEnabled: true
                 blur: 1.0
-                blurMax: 40
+                blurMax: 32
+                blurMultiplier: 0.5
                 saturation: 1.15
-                transform: Scale {
-                    xScale: detailAmbientBlurPass.width > 0 ? detailAmbientBlurWrap.width / detailAmbientBlurPass.width : 1
-                    yScale: detailAmbientBlurPass.height > 0 ? detailAmbientBlurWrap.height / detailAmbientBlurPass.height : 1
-                }
             }
         }
 
@@ -438,7 +434,7 @@ ColumnLayout {
                         visible: !Theme.increasedContrast && parent.capSrc !== null
                         sourceItem: parent.capSrc
                         sourceRect: parent.capRect
-                        live: heroConcertPill.visible && parent.capSrc !== null
+                        live: heroConcertPill.visible && parent.capSrc !== null && root.scrollY < root.heroHeight
                         blurStrength: 0.35
                         iterations: 2
                         downscale: 1.5
@@ -497,6 +493,8 @@ ColumnLayout {
                 Layout.maximumWidth: Math.min(340, root.width - root.gutter * 2)
                 Layout.preferredHeight: 74
                 source: root.logoArtworkUrl
+                readonly property real logoDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : 1.0
+                sourceSize: Qt.size(Math.round(340 * logoDpr), Math.round(74 * logoDpr))
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
             }

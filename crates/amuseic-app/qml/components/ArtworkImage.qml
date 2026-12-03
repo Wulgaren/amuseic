@@ -20,7 +20,7 @@ Item {
     property bool paused: false
     property bool forceAnimation: false
     property bool pauseForFullScreenModal: true
-    property real viewportThreshold: 0.6
+    property real viewportThreshold: 0.25
 
     readonly property real effectiveVerticalAlign: root.videoCover ? 0.0 : root.verticalAlign
 
@@ -108,7 +108,6 @@ Item {
         && Window.window.visible
         && Window.window.visibility !== Window.Hidden
         && Window.window.visibility !== Window.Minimized
-        && Window.window.active
 
     readonly property bool shouldPlay: root.effectiveVideoUrl.length > 0
         && root.visible
@@ -121,9 +120,13 @@ Item {
             && root.inViewport
         ))
 
+    readonly property bool videoAllowed: root.effectiveVideoUrl.length > 0
+        && (root.forceAnimation || (Theme.animatedArt && !Theme.reducedMotion))
+
     function _needsViewportTracking() {
-        return (root.effectiveVideoUrl.length > 0 || root.sourceUrl.length > 0)
-            && (root.effectiveVideoUrl.length > 0 || (root.lazyLoad && !root._imageRequested && !root.forceAnimation))
+        const needVideoTrack = root.videoAllowed && !root.paused && (!root.pauseForFullScreenModal || !Theme.fullScreenModalOpen)
+        const needLazyImg = root.sourceUrl.length > 0 && root.lazyLoad && !root._imageRequested && !root.forceAnimation
+        return needVideoTrack || needLazyImg
     }
 
     function scheduleViewportCheck() {
@@ -260,6 +263,7 @@ Item {
     onYChanged: scheduleViewportCheck()
     onPausedChanged: updateViewportVisibility()
     onForceAnimationChanged: updateViewportVisibility()
+    onVideoAllowedChanged: updateViewportVisibility()
     onWindowActiveChanged: updateViewportVisibility()
     onParentChanged: scheduleViewportCheck()
     Window.onWindowChanged: scheduleViewportCheck()
@@ -294,15 +298,15 @@ Item {
         verticalAlign: root.effectiveVerticalAlign
         sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(512, 512)
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
-        visible: roundedImg.ready && root.effectiveVideoUrl.length === 0
+        visible: roundedImg.ready && !root.videoAllowed
     }
 
     Item {
         id: artContent
         anchors.fill: parent
-        visible: root.effectiveVideoUrl.length > 0
+        visible: root.videoAllowed
         layer.enabled: root.effectiveRadius > 0
-            && root.effectiveVideoUrl.length > 0
+            && root.videoAllowed
             && (root.nearViewport || root.forceAnimation)
         layer.smooth: true
         layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
@@ -315,24 +319,24 @@ Item {
         Image {
             id: img
             anchors.fill: parent
-            source: (root.effectiveVideoUrl.length > 0 && (root._imageRequested || !root.lazyLoad || root.forceAnimation))
+            source: (root.videoAllowed && (root._imageRequested || !root.lazyLoad || root.forceAnimation))
                 ? root.resolvedSourceUrl
                 : ""
-            sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : undefined
+            sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(512, 512)
             fillMode: Image.PreserveAspectCrop
             verticalAlignment: root.effectiveVerticalAlign <= 0.1 ? Image.AlignTop : Image.AlignVCenter
             smooth: true
             mipmap: false
             asynchronous: true
             cache: true
-            visible: img.status === Image.Ready && !(videoLoader.item && videoLoader.item.videoOpaque)
+            visible: img.status === Image.Ready
         }
 
         Loader {
             id: videoLoader
             anchors.fill: parent
             asynchronous: !root.forceAnimation
-            active: root.visible && root.effectiveVideoUrl.length > 0 && (root.forceAnimation || root.nearViewport)
+            active: root.visible && root.videoAllowed && (root.forceAnimation || root.nearViewport)
             sourceComponent: Item {
                 id: videoItem
                 anchors.fill: parent
@@ -343,6 +347,7 @@ Item {
                     id: motionPlayer
                     property bool hasDecodedFrame: false
                     property bool videoReady: false
+                    property int retryCount: 0
                     readonly property bool wantPlay: root.shouldPlay
                     source: root.resolvedVideoUrl
                     loops: MediaPlayer.Infinite
@@ -352,31 +357,57 @@ Item {
                     function _syncVideoReady() {
                         if (hasDecodedFrame && playbackState === MediaPlayer.PlayingState) {
                             videoReady = true
+                            retryCount = 0
                         }
                     }
 
                     onWantPlayChanged: {
                         if (wantPlay) {
+                            retryCount = 0
+                            if (source.toString().length === 0 && root.resolvedVideoUrl.length > 0) {
+                                source = root.resolvedVideoUrl
+                            }
                             play()
                         } else {
                             pause()
                         }
                     }
                     onPlaybackStateChanged: _syncVideoReady()
+                    property string _lastResolvedUrl: root.resolvedVideoUrl
                     onSourceChanged: {
                         hasDecodedFrame = false
                         videoReady = false
+                        if (_lastResolvedUrl !== root.resolvedVideoUrl) {
+                            _lastResolvedUrl = root.resolvedVideoUrl
+                            retryCount = 0
+                        }
+                        if (wantPlay && source.toString().length > 0) {
+                            Qt.callLater(function() {
+                                if (motionPlayer && motionPlayer.wantPlay && motionPlayer.playbackState !== MediaPlayer.PlayingState) {
+                                    motionPlayer.play()
+                                }
+                            })
+                        }
                     }
                     onMediaStatusChanged: {
                         if (mediaStatus === MediaPlayer.NoMedia || mediaStatus === MediaPlayer.InvalidMedia) {
+                            if (mediaStatus === MediaPlayer.InvalidMedia) {
+                                console.warn("[amuseic-art-video] InvalidMedia src=", source, "raw=", root.effectiveVideoUrl, "wantPlay=", wantPlay)
+                            }
                             hasDecodedFrame = false
                             videoReady = false
+                        } else if (mediaStatus === MediaPlayer.StalledMedia) {
+                            console.warn("[amuseic-art-video] StalledMedia src=", source, "state=", playbackState, "wantPlay=", wantPlay)
+                        } else if ((mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia || mediaStatus === MediaPlayer.BufferingMedia) && root.shouldPlay && playbackState !== MediaPlayer.PlayingState) {
+                            play()
                         } else if (mediaStatus === MediaPlayer.EndOfMedia && root.shouldPlay) {
                             setPosition(0)
                             play()
                         }
+                        _syncVideoReady()
                     }
-                    onErrorOccurred: {
+                    onErrorOccurred: (error, errorString) => {
+                        console.warn("[amuseic-art-video] MediaPlayer error:", error, errorString, "src=", source, "raw=", root.effectiveVideoUrl)
                         hasDecodedFrame = false
                         videoReady = false
                     }
@@ -386,6 +417,50 @@ Item {
                     Component.onDestruction: {
                         stop()
                         source = ""
+                    }
+                }
+
+                Timer {
+                    id: playbackWatchdog
+                    interval: 8000
+                    repeat: true
+                    running: motionPlayer.wantPlay && !motionPlayer.videoReady && motionPlayer.retryCount < 3
+                    onTriggered: {
+                        if (!motionPlayer.wantPlay || motionPlayer.videoReady) return
+                        if (motionPlayer.hasDecodedFrame && motionPlayer.playbackState === MediaPlayer.PlayingState) {
+                            motionPlayer._syncVideoReady()
+                            return
+                        }
+                        // Do not kill an actively loading/buffering download on the first tick
+                        if ((motionPlayer.mediaStatus === MediaPlayer.LoadingMedia
+                            || motionPlayer.mediaStatus === MediaPlayer.BufferingMedia)
+                            && motionPlayer.retryCount === 0) {
+                            motionPlayer.retryCount = 1
+                            return
+                        }
+                        motionPlayer.retryCount += 1
+                        const url = root.resolvedVideoUrl
+                        console.warn(
+                            "[amuseic-art-video] playback retry", motionPlayer.retryCount, "/ 3",
+                            "state=", motionPlayer.playbackState,
+                            "status=", motionPlayer.mediaStatus,
+                            "hasFrame=", motionPlayer.hasDecodedFrame,
+                            "natSize=", motionOutput.natSize.width + "x" + motionOutput.natSize.height,
+                            "src=", url,
+                            "raw=", root.effectiveVideoUrl
+                        )
+                        if (url.length > 0) {
+                            if (motionPlayer.mediaStatus === MediaPlayer.InvalidMedia
+                                || motionPlayer.mediaStatus === MediaPlayer.NoMedia
+                                || (motionPlayer.mediaStatus === MediaPlayer.StalledMedia && motionPlayer.retryCount >= 2)) {
+                                motionPlayer.stop()
+                                motionPlayer.source = ""
+                                motionPlayer.source = url
+                            }
+                            motionPlayer.play()
+                        } else {
+                            console.warn("[amuseic-art-video] empty resolvedVideoUrl for raw=", root.effectiveVideoUrl)
+                        }
                     }
                 }
 

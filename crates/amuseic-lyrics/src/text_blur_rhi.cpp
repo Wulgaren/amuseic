@@ -241,9 +241,6 @@ public:
         m_hasValidFrame = true;
         m_paramsDirty = false;
         m_lastRenderedGen = curGen;
-        if (m_armed) {
-            m_armed->store(true, std::memory_order_release);
-        }
     }
 
 private:
@@ -261,8 +258,8 @@ private:
         m_pipeH.reset();
         m_finalPipe.reset();
         m_finalRp = nullptr;
-        m_tempRp.reset();
         m_tempRt.reset();
+        m_tempRp.reset();
         m_tempTex.reset();
         m_dummySrb.reset();
         m_dummyUbo.reset();
@@ -330,6 +327,14 @@ private:
             return;
         }
         m_tempSize = size;
+        m_pipeH.reset();
+        m_srbV.reset();
+        m_srbH.reset();
+        m_boundSrcTex = nullptr;
+        m_tempRt.reset();
+        m_tempRp.reset();
+        m_tempTex.reset();
+
         m_tempTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget));
         m_tempTex->create();
 
@@ -438,14 +443,12 @@ void TextBlurRhiItem::itemChange(ItemChange change, const ItemChangeData &value)
         if (value.window) {
             m_syncConn = QObject::connect(
                 value.window,
-                &QQuickWindow::beforeSynchronizing,
+                &QQuickWindow::afterAnimating,
                 this,
                 [this]() {
                     if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
                         if (m_armed->exchange(false, std::memory_order_acq_rel)) {
                             update();
-                        } else {
-                            m_armed->store(true, std::memory_order_release);
                         }
                     }
                 },

@@ -189,7 +189,10 @@ void buildPinchMeshFromRust(bool landscape, double strength, int presetIdx,
 
 class YouLyRhiBkgRenderer : public QQuickRhiItemRenderer {
 public:
-    ~YouLyRhiBkgRenderer() override { youly_mesh_state_free(m_mesh); }
+    ~YouLyRhiBkgRenderer() override {
+        releaseResources();
+        youly_mesh_state_free(m_mesh);
+    }
 
     void initialize(QRhiCommandBuffer *cb) override {
         Q_UNUSED(cb);
@@ -205,6 +208,7 @@ public:
             }
             return;
         }
+        releaseResources();
         m_lastRhi = r;
 
         m_sampler.reset(r->newSampler(
@@ -279,6 +283,7 @@ public:
         if (outSize.isEmpty()) return;
 
         if (outSize != m_lastOutSize || m_lightweight != m_lastLightweight ||
+            renderTarget()->renderPassDescriptor() != m_lastOutRp ||
             !m_rotatePipe || !m_blurPipe || !m_pinchPipe) {
             ensureTargetsAndPipelines(r, outSize);
         }
@@ -487,10 +492,54 @@ private:
         }
     }
 
+    void releaseResources() {
+        m_rotatePipe.reset();
+        m_blurPipe.reset();
+        m_pinchPipe.reset();
+        m_lastOutRp = nullptr;
+        m_rotateSrb.reset();
+        m_blurSrbH.reset();
+        m_blurSrbV.reset();
+        m_pinchSrb.reset();
+        m_renderRt.reset();
+        m_blurRt.reset();
+        m_renderRp.reset();
+        m_blurRp.reset();
+        m_renderTex.reset();
+        m_blurTex.reset();
+        m_artworkTex.reset();
+        m_prevArtworkTex.reset();
+        m_meshVbo.reset();
+        m_meshIbo.reset();
+        m_rotateUbo.reset();
+        m_blurUboH.reset();
+        m_blurUboV.reset();
+        m_pinchUbo.reset();
+        m_sampler.reset();
+        m_artSampler.reset();
+        m_lastOutSize = QSize();
+    }
+
     void ensureTargetsAndPipelines(QRhi *r, const QSize &outSize) {
         if (outSize.isEmpty()) return;
         m_lastOutSize = outSize;
         m_lastLightweight = m_lightweight;
+        m_lastOutRp = renderTarget() ? renderTarget()->renderPassDescriptor() : nullptr;
+
+        // Release dependent GPU resources in reverse dependency order before recreating textures/RTs
+        m_rotatePipe.reset();
+        m_blurPipe.reset();
+        m_pinchPipe.reset();
+        m_rotateSrb.reset();
+        m_blurSrbH.reset();
+        m_blurSrbV.reset();
+        m_pinchSrb.reset();
+        m_renderRt.reset();
+        m_blurRt.reset();
+        m_renderRp.reset();
+        m_blurRp.reset();
+        m_renderTex.reset();
+        m_blurTex.reset();
 
         const double renderScale = m_lightweight ? kMeshRenderScaleLightweight : kMeshRenderScale;
         const int cw = std::max(1, static_cast<int>(std::llround(outSize.width() * renderScale)));
@@ -610,8 +659,9 @@ private:
     int m_meshActivePreset = -1;
 
     std::unique_ptr<QRhiTexture> m_artworkTex, m_prevArtworkTex, m_renderTex, m_blurTex;
-    std::unique_ptr<QRhiTextureRenderTarget> m_renderRt, m_blurRt;
     std::unique_ptr<QRhiRenderPassDescriptor> m_renderRp, m_blurRp;
+    std::unique_ptr<QRhiTextureRenderTarget> m_renderRt, m_blurRt;
+    QRhiRenderPassDescriptor *m_lastOutRp = nullptr;
     QShader m_rotateVertShader, m_rotateFragShader;
     QShader m_blurVertShader, m_blurFragShader;
     QShader m_pinchVertShader, m_pinchFragShader;
@@ -647,7 +697,8 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
     m_presetIndex = QRandomGenerator::global()->bounded(5);
     m_frameTimer.setInterval(33);
     connect(&m_frameTimer, &QTimer::timeout, this, [this]() {
-        if (!isVisible()) {
+        QQuickWindow *win = window();
+        if (!isVisible() || !win || !win->isVisible() || win->visibility() == QWindow::Minimized) {
             m_frameTimer.stop();
             return;
         }
@@ -665,7 +716,9 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
 }
 
 void YouLyRhiBkg::syncFrameTimer() {
-    const bool needFrames = isVisible() && ((m_playing && !m_reducedMotion) || m_settleFrames > 0);
+    QQuickWindow *win = window();
+    const bool winActive = win && win->isVisible() && win->visibility() != QWindow::Minimized;
+    const bool needFrames = isVisible() && winActive && ((m_playing && !m_reducedMotion) || m_settleFrames > 0);
     if (needFrames) {
         if (!m_frameTimer.isActive()) {
             m_frameTimer.start();
@@ -677,7 +730,23 @@ void YouLyRhiBkg::syncFrameTimer() {
 
 void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
     QQuickRhiItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged) {
+    if (change == ItemSceneChange) {
+        if (m_winVisConn) {
+            QObject::disconnect(m_winVisConn);
+        }
+        if (m_winVisibleConn) {
+            QObject::disconnect(m_winVisibleConn);
+        }
+        if (QQuickWindow *win = value.window) {
+            m_winVisConn = QObject::connect(win, &QWindow::visibilityChanged, this, [this](QWindow::Visibility) {
+                syncFrameTimer();
+            });
+            m_winVisibleConn = QObject::connect(win, &QWindow::visibleChanged, this, [this](bool) {
+                syncFrameTimer();
+            });
+        }
+        syncFrameTimer();
+    } else if (change == ItemVisibleHasChanged) {
         syncFrameTimer();
         if (value.boolValue) {
             update();
@@ -686,6 +755,12 @@ void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
 }
 
 YouLyRhiBkg::~YouLyRhiBkg() {
+    if (m_winVisConn) {
+        QObject::disconnect(m_winVisConn);
+    }
+    if (m_winVisibleConn) {
+        QObject::disconnect(m_winVisibleConn);
+    }
     if (QPointer<QNetworkReply> r = m_activeReply) {
         m_activeReply.clear();
         r->disconnect(this);
@@ -1329,16 +1404,17 @@ public:
             m_boundSrcTex = m_srcRhiTex;
         }
 
-        const int levels = std::min(m_iterations, m_activeLevels);
+        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
+        const int levels = std::clamp(m_iterations, 1, m_activeLevels);
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        const float offset = std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 0.85f;
+        // KDE KWin-style Dual Kawase offset (>= 1.0 so the 5-tap downsample always low-pass filters >= 4x4 texels)
+        const float offset = 1.0f + std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.35f;
 
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
-
-        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
         const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
 
+        // Downsample UBOs: Bjørge/KWin halfpixel = 0.5 / dstSz (= 1.0 / srcSz for exact 2:1 steps)
         for (int i = 0; i < levels; ++i) {
             const QSize dstSz = m_levelSizes[i];
             KawaseUniformBlock ubo = {};
@@ -1354,11 +1430,12 @@ public:
             u->updateDynamicBuffer(m_downUbo[i].get(), 0, sizeof(ubo), &ubo);
         }
 
+        // Upsample UBOs: Bjørge/KWin halfpixel = 0.5 / dstSz
         for (int i = levels - 1; i >= 0; --i) {
-            const QSize srcSz = m_levelSizes[i];
+            const QSize dstSz = (i == 0) ? outSize : m_levelSizes[i - 1];
             KawaseUniformBlock ubo = {};
-            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, srcSz.width()));
-            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, srcSz.height()));
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
             ubo.uOffset = offset;
             ubo.uSaturation = (i == 0) ? static_cast<float>(m_saturation) : 1.0f;
             ubo.uFlipY = flipY;
@@ -1371,7 +1448,7 @@ public:
 
         cb->resourceUpdate(u);
 
-        // 1. Downsample chain: src -> L0 -> L1 -> ... -> L(levels-1)
+        // 1. Dual Kawase downsample chain: src -> L0 -> L1 -> ... -> L(levels-1)
         for (int i = 0; i < levels; ++i) {
             const QSize dstSz = m_levelSizes[i];
             cb->beginPass(m_levelRt[i].get(), Qt::transparent, {1.0f, 0});
@@ -1382,7 +1459,7 @@ public:
             cb->endPass();
         }
 
-        // 2. Upsample chain: L(levels-1) -> ... -> L0 -> outRt
+        // 2. Dual Kawase upsample chain: L(levels-1) -> ... -> L0 -> outRt
         for (int i = levels - 1; i >= 0; --i) {
             QRhiRenderTarget *dstRt = (i == 0) ? outRt : m_levelRt[i - 1].get();
             const QSize dstSz = (i == 0) ? outSize : m_levelSizes[i - 1];
@@ -1397,9 +1474,6 @@ public:
         m_hasValidFrame = true;
         m_paramsDirty = false;
         m_lastRenderedGen = curGen;
-        if (m_armed) {
-            m_armed->store(true, std::memory_order_release);
-        }
     }
 
 private:
@@ -1412,19 +1486,19 @@ private:
         m_connectedProvider = nullptr;
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
+        m_downPipeline.reset();
+        m_upPipeline.reset();
+        m_finalUpPipeline.reset();
+        m_finalRp = nullptr;
         for (int i = 0; i < kMaxLevels; ++i) {
             m_downSrb[i].reset();
             m_upSrb[i].reset();
             m_downUbo[i].reset();
             m_upUbo[i].reset();
-            m_levelRp[i].reset();
             m_levelRt[i].reset();
+            m_levelRp[i].reset();
             m_levelTex[i].reset();
         }
-        m_downPipeline.reset();
-        m_upPipeline.reset();
-        m_finalUpPipeline.reset();
-        m_finalRp = nullptr;
         m_dummySrb.reset();
         m_dummyUbo.reset();
         m_dummyTex.reset();
@@ -1488,21 +1562,36 @@ private:
         if (!m_rhi || baseSize.isEmpty()) {
             return;
         }
-        if (m_pyramidBaseSize == baseSize && m_activeLevels > 0 && m_downPipeline && m_upPipeline) {
+        // Align base dimensions to multiples of 16 (2^4) so every halving step is exact
+        // with zero odd-size texel center phase shift.
+        const int alignedW = std::max(16, ((baseSize.width() + 15) / 16) * 16);
+        const int alignedH = std::max(16, ((baseSize.height() + 15) / 16) * 16);
+        const QSize alignedBase(alignedW, alignedH);
+        if (m_pyramidBaseSize == alignedBase && m_activeLevels > 0 && m_downPipeline && m_upPipeline) {
             return;
         }
-        m_pyramidBaseSize = baseSize;
+        m_pyramidBaseSize = alignedBase;
         m_boundSrcTex = nullptr;
-        m_activeLevels = kMaxLevels;
 
-        const int minW = std::min(baseSize.width(), 12);
-        const int minH = std::min(baseSize.height(), 12);
-        int w = baseSize.width();
-        int h = baseSize.height();
+        // Destroy pipelines, SRBs, RTs, RPs before recreating level textures so no dangling pointers remain
+        m_downPipeline.reset();
+        m_upPipeline.reset();
         for (int i = 0; i < kMaxLevels; ++i) {
-            w = std::max(minW, (w + 1) / 2);
-            h = std::max(minH, (h + 1) / 2);
+            m_downSrb[i].reset();
+            m_upSrb[i].reset();
+            m_levelRt[i].reset();
+            m_levelRp[i].reset();
+            m_levelTex[i].reset();
+        }
+
+        int levels = 0;
+        int w = alignedW;
+        int h = alignedH;
+        for (int i = 0; i < kMaxLevels; ++i) {
+            w = std::max(1, w / 2);
+            h = std::max(1, h / 2);
             m_levelSizes[i] = QSize(w, h);
+            levels = i + 1;
 
             m_levelTex[i].reset(m_rhi->newTexture(
                 QRhiTexture::RGBA8,
@@ -1526,11 +1615,15 @@ private:
                 m_upUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
                 m_upUbo[i]->create();
             }
+            if (w <= 8 || h <= 8) {
+                break;
+            }
         }
+        m_activeLevels = levels;
 
         // Level 0 downsample SRB is created lazily once m_srcRhiTex is known
         m_downSrb[0].reset();
-        for (int i = 1; i < kMaxLevels; ++i) {
+        for (int i = 1; i < m_activeLevels; ++i) {
             m_downSrb[i].reset(m_rhi->newShaderResourceBindings());
             m_downSrb[i]->setBindings({
                 QRhiShaderResourceBinding::uniformBuffer(
@@ -1547,7 +1640,7 @@ private:
             });
             m_downSrb[i]->create();
         }
-        for (int i = 0; i < kMaxLevels; ++i) {
+        for (int i = 0; i < m_activeLevels; ++i) {
             m_upSrb[i].reset(m_rhi->newShaderResourceBindings());
             m_upSrb[i]->setBindings({
                 QRhiShaderResourceBinding::uniformBuffer(

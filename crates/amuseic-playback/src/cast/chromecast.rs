@@ -220,6 +220,18 @@ pub struct ChromecastSession {
     remote_clock: Arc<std::sync::Mutex<RemotePlaybackClock>>,
     req_id: Arc<AtomicU64>,
     alive: Arc<AtomicBool>,
+    tasks: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
+}
+
+impl Drop for ChromecastSession {
+    fn drop(&mut self) {
+        self.alive.store(false, Ordering::SeqCst);
+        if let Ok(mut guard) = self.tasks.lock() {
+            for handle in guard.drain(..) {
+                handle.abort();
+            }
+        }
+    }
 }
 
 impl ChromecastSession {
@@ -266,7 +278,7 @@ impl ChromecastSession {
         let alive = Arc::new(AtomicBool::new(true));
 
         let writer_alive = Arc::clone(&alive);
-        tokio::spawn(async move {
+        let writer_handle = tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
                 let frame = encode_cast_message(&msg);
                 if writer.write_all(&frame).await.is_err() {
@@ -274,13 +286,14 @@ impl ChromecastSession {
                 }
             }
             writer_alive.store(false, Ordering::SeqCst);
-        });
+        })
+        .abort_handle();
 
         let hb_tx = tx.clone();
         let hb_alive = Arc::clone(&alive);
         let hb_transport = Arc::clone(&transport_id);
         let hb_req = Arc::clone(&req_id);
-        tokio::spawn(async move {
+        let hb_handle = tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_millis(1000));
             let mut tick_count: u64 = 0;
             loop {
@@ -311,7 +324,8 @@ impl ChromecastSession {
                     });
                 }
             }
-        });
+        })
+        .abort_handle();
 
         let rd_tx = tx.clone();
         let rd_transport = Arc::clone(&transport_id);
@@ -320,7 +334,7 @@ impl ChromecastSession {
         let rd_clock = Arc::clone(&remote_clock);
         let rd_alive = Arc::clone(&alive);
         let rd_events = events_tx;
-        tokio::spawn(async move {
+        let rd_handle = tokio::spawn(async move {
             let mut len_buf = [0u8; 4];
             let mut had_app = false;
             let mut last_player_state = String::new();
@@ -465,7 +479,8 @@ impl ChromecastSession {
                 }
             }
             rd_alive.store(false, Ordering::SeqCst);
-        });
+        })
+        .abort_handle();
 
         let session = Self {
             tx,
@@ -475,6 +490,7 @@ impl ChromecastSession {
             remote_clock,
             req_id,
             alive,
+            tasks: std::sync::Mutex::new(vec![writer_handle, hb_handle, rd_handle]),
         };
 
         session.send_json(RECEIVER_ID, NS_CONNECTION, json!({ "type": "CONNECT" }))?;
@@ -689,5 +705,11 @@ impl ChromecastSession {
         }
         let _ = self.send_json(RECEIVER_ID, NS_CONNECTION, json!({ "type": "CLOSE" }));
         self.alive.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Ok(mut guard) = self.tasks.lock() {
+            for handle in guard.drain(..) {
+                handle.abort();
+            }
+        }
     }
 }

@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex as AsyncMutex, Notify};
+use tokio::sync::Notify;
 
 const MAX_MEMORY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DISK_BYTES: u64 = 256 * 1024 * 1024;
@@ -98,7 +98,7 @@ struct CacheState {
     client: Client,
     cache_dir: PathBuf,
     memory: StdMutex<MemoryCache>,
-    in_flight: AsyncMutex<HashMap<String, Arc<Notify>>>,
+    in_flight: StdMutex<HashMap<String, Arc<Notify>>>,
     approx_disk_bytes: AtomicU64,
     prune_running: AtomicBool,
     tmp_seq: AtomicU64,
@@ -142,7 +142,8 @@ fn shared_state() -> &'static Arc<CacheState> {
     static STATE: OnceLock<Arc<CacheState>> = OnceLock::new();
     STATE.get_or_init(|| {
         let client = Client::builder()
-            .timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| Client::new());
         let cache_dir = cache_dir_path();
@@ -151,7 +152,7 @@ fn shared_state() -> &'static Arc<CacheState> {
             client,
             cache_dir,
             memory: StdMutex::new(MemoryCache::new()),
-            in_flight: AsyncMutex::new(HashMap::new()),
+            in_flight: StdMutex::new(HashMap::new()),
             approx_disk_bytes: AtomicU64::new(0),
             prune_running: AtomicBool::new(false),
             tmp_seq: AtomicU64::new(0),
@@ -178,6 +179,7 @@ fn server_port(rt: &Handle) -> Option<u16> {
         rt.spawn(async move {
             loop {
                 let Ok((socket, _)) = listener.accept().await else {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 };
                 let req_state = Arc::clone(&state);
@@ -414,14 +416,42 @@ fn rewrite_uri_attributes(line: &str, base_url: &str) -> String {
     out
 }
 
+fn parse_stream_inf_max_dim(line: &str) -> Option<u32> {
+    let pos = line.find("RESOLUTION=")?;
+    let rest = &line[pos + 11..];
+    let end = rest.find(|c: char| c == ',' || c.is_whitespace()).unwrap_or(rest.len());
+    let (w_str, h_str) = rest[..end].split_once('x').or_else(|| rest[..end].split_once('X'))?;
+    let w = w_str.parse::<u32>().ok()?;
+    let h = h_str.parse::<u32>().ok()?;
+    Some(w.max(h))
+}
+
 fn rewrite_m3u8(text: &str, base_url: &str) -> String {
     let clean = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines: Vec<&str> = clean.lines().collect();
+
+    // Check if this master playlist has at least one variant <= 1440px max dimension
+    const MAX_ART_VIDEO_DIM: u32 = 1440;
+    let has_reasonable_variant = lines.iter().any(|l| {
+        let t = l.trim();
+        t.starts_with("#EXT-X-STREAM-INF:")
+            && parse_stream_inf_max_dim(t).is_some_and(|d| d <= MAX_ART_VIDEO_DIM)
+    });
+
     let mut out = String::with_capacity(clean.len() + 256);
-    for line in clean.lines() {
+    let mut skip_next_uri = false;
+    for line in lines {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             out.push('\n');
         } else if trimmed.starts_with('#') {
+            if has_reasonable_variant
+                && trimmed.starts_with("#EXT-X-STREAM-INF:")
+                && parse_stream_inf_max_dim(trimmed).is_some_and(|d| d > MAX_ART_VIDEO_DIM)
+            {
+                skip_next_uri = true;
+                continue;
+            }
             if line.contains("URI=\"") {
                 out.push_str(&rewrite_uri_attributes(line, base_url));
             } else {
@@ -429,6 +459,10 @@ fn rewrite_m3u8(text: &str, base_url: &str) -> String {
             }
             out.push('\n');
         } else {
+            if skip_next_uri {
+                skip_next_uri = false;
+                continue;
+            }
             let resolved = resolve_url(base_url, trimmed);
             out.push_str(&proxy_path_for_upstream(&resolved));
             out.push('\n');
@@ -601,29 +635,64 @@ async fn get_or_fetch(state: &Arc<CacheState>, upstream_url: &str) -> Option<Cac
             return Some(disk_hit);
         }
 
-        let wait_notify = {
-            let mut inflight = state.in_flight.lock().await;
+        struct InFlightGuard<'a> {
+            state: &'a CacheState,
+            key: String,
+        }
+        impl Drop for InFlightGuard<'_> {
+            fn drop(&mut self) {
+                let done_notify = self
+                    .state
+                    .in_flight
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| map.remove(&self.key));
+                if let Some(notify) = done_notify {
+                    notify.notify_waiters();
+                }
+            }
+        }
+
+        let wait_fut = {
+            let mut inflight = match state.in_flight.lock() {
+                Ok(g) => g,
+                Err(e) => e.into_inner(),
+            };
             if let Ok(mut mem) = state.memory.lock() {
                 if let Some(hit) = mem.get(&key) {
                     return Some(hit);
                 }
             }
             if let Some(existing) = inflight.get(&key).cloned() {
-                Some(existing)
+                Some(existing.notified_owned())
             } else {
                 inflight.insert(key.clone(), Arc::new(Notify::new()));
                 None
             }
         };
 
-        if let Some(notify) = wait_notify {
-            notify.notified().await;
+        if let Some(notified) = wait_fut {
+            let _ = tokio::time::timeout(Duration::from_secs(60), notified).await;
             continue;
         }
+        let _in_flight_guard = InFlightGuard {
+            state,
+            key: key.clone(),
+        };
 
         let fetched = async {
-            let resp = state.client.get(upstream_url).send().await.ok()?;
+            let resp = match state.client.get(upstream_url).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("[amuseic-art-cache] upstream request failed ({upstream_url}): {e}");
+                    return None;
+                }
+            };
             if !resp.status().is_success() {
+                eprintln!(
+                    "[amuseic-art-cache] upstream HTTP {} for {upstream_url}",
+                    resp.status()
+                );
                 return None;
             }
             let final_url = resp.url().to_string();
@@ -632,7 +701,13 @@ async fn get_or_fetch(state: &Arc<CacheState>, upstream_url: &str) -> Option<Cac
                 .get(reqwest::header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.to_owned());
-            let raw = resp.bytes().await.ok()?.to_vec();
+            let raw = match resp.bytes().await {
+                Ok(b) => b.to_vec(),
+                Err(e) => {
+                    eprintln!("[amuseic-art-cache] upstream body read failed ({upstream_url}): {e}");
+                    return None;
+                }
+            };
             let inferred_ct = infer_content_type(&final_url, header_ct.as_deref());
 
             let blob = if is_hls_playlist(&final_url, &inferred_ct, &raw) {
@@ -673,20 +748,22 @@ async fn get_or_fetch(state: &Arc<CacheState>, upstream_url: &str) -> Option<Cac
                                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                                 .is_ok()
                         {
+                            struct PruneGuard<'a>(&'a AtomicBool);
+                            impl Drop for PruneGuard<'_> {
+                                fn drop(&mut self) {
+                                    self.0.store(false, Ordering::Release);
+                                }
+                            }
+                            let _prune_guard = PruneGuard(&state_bg.prune_running);
                             let total = prune_disk_cache(&state_bg.cache_dir);
                             state_bg.approx_disk_bytes.store(total, Ordering::Relaxed);
-                            state_bg.prune_running.store(false, Ordering::Release);
                         }
                     }
                 });
             }
         }
 
-        let done_notify = state.in_flight.lock().await.remove(&key);
-        if let Some(notify) = done_notify {
-            notify.notify_waiters();
-        }
-
+        drop(_in_flight_guard);
         return fetched;
     }
 }
@@ -726,7 +803,7 @@ async fn handle_connection(mut sock: tokio::net::TcpStream, state: Arc<CacheStat
     let mut req_buf: Vec<u8> = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
     loop {
-        let Ok(n) = sock.read(&mut chunk).await else {
+        let Ok(Ok(n)) = tokio::time::timeout(Duration::from_secs(10), sock.read(&mut chunk)).await else {
             return;
         };
         if n == 0 {

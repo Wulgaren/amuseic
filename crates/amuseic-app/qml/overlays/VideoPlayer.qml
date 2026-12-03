@@ -506,6 +506,10 @@ Window {
                     hudHideTimer.restart()
                 }
             }
+            Component.onDestruction: {
+                stop()
+                source = ""
+            }
         }
 
         Item {

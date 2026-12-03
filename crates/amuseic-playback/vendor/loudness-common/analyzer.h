@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <array>
 #include <vector>
 #ifdef __APPLE__
 #include <Accelerate/Accelerate.h>
@@ -111,13 +112,19 @@ struct FftSetup {
     }
 };
 
-FftSetup g_fftSetups[kMaxFftLog2 + 1];
+inline const FftSetup& getFftSetup(int log2n) {
+    static const auto setups = []() {
+        std::array<FftSetup, kMaxFftLog2 + 1> arr;
+        for (int l = 1; l <= kMaxFftLog2; ++l) {
+            arr[l].build(l);
+        }
+        return arr;
+    }();
+    return setups[log2n];
+}
 
 inline void fftInPlace(int log2n, float* re, float* im) {
-    FftSetup& s = g_fftSetups[log2n];
-    if (s.n == 0) {
-        s.build(log2n);
-    }
+    const FftSetup& s = getFftSetup(log2n);
     const int n = s.n;
 
     for (int i = 0; i < n; ++i) {

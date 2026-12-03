@@ -245,6 +245,11 @@ impl FairPlayKeyProvider for WrapperKeyProvider {
             })?;
             let arc = Arc::new(tmpl);
             if let Ok(mut guard) = self.cache.lock() {
+                if guard.len() >= 128 && !guard.contains_key(&cache_key) {
+                    if let Some(evict_key) = guard.keys().next().cloned() {
+                        guard.remove(&evict_key);
+                    }
+                }
                 guard.insert(cache_key, Arc::clone(&arc));
             }
             Ok(FairPlayDecryptionMaterial::TemariTemplate(arc))

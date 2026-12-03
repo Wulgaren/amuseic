@@ -138,6 +138,8 @@ private:
     std::array<double, 4> m_audioEnergy = {0.0, 0.0, 0.0, 0.0};
 
     QTimer m_frameTimer;
+    QMetaObject::Connection m_winVisConn;
+    QMetaObject::Connection m_winVisibleConn;
     int m_settleFrames = 0;
 };
 

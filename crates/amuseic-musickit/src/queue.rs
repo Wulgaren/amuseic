@@ -425,6 +425,17 @@ impl QueueManager {
         if self.current_index.is_none() && start < self.items.len() {
             self.current_index = Some(start);
         }
+        const MAX_PLAYED_PREFIX: usize = 100;
+        if let Some(cur) = self.current_index {
+            if cur > MAX_PLAYED_PREFIX {
+                let trim = cur - MAX_PLAYED_PREFIX;
+                self.items.drain(0..trim);
+                if self.unshuffled_items.len() > trim {
+                    self.unshuffled_items.drain(0..trim);
+                }
+                self.current_index = Some(cur - trim);
+            }
+        }
     }
 }
 

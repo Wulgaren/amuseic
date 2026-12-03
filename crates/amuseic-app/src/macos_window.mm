@@ -15,6 +15,12 @@
 
 #ifdef __APPLE__
 #import <Cocoa/Cocoa.h>
+
+#if !__has_feature(objc_arc)
+#define AMUSEIC_AUTORELEASE(expr) [(expr) autorelease]
+#else
+#define AMUSEIC_AUTORELEASE(expr) (expr)
+#endif
 #import <QuartzCore/QuartzCore.h>
 
 static NSString *const kAmuseicMiniVibrancyId = @"AmuseicMiniVibrancy";
@@ -76,9 +82,9 @@ static NSMenuItem *amuseic_action_item(
     NSEventModifierFlags modifiers,
     NSString *sfSymbol
 ) {
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
-                                                  action:@selector(handleMenuAction:)
-                                           keyEquivalent:(keyEquivalent ?: @"")];
+    NSMenuItem *item = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] initWithTitle:title
+                                                                      action:@selector(handleMenuAction:)
+                                                               keyEquivalent:(keyEquivalent ?: @"")]);
     if (keyEquivalent.length > 0) {
         item.keyEquivalentModifierMask = modifiers;
     }
@@ -95,9 +101,9 @@ static NSMenuItem *amuseic_responder_item(
     NSEventModifierFlags modifiers,
     NSString *sfSymbol
 ) {
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
-                                                  action:selector
-                                           keyEquivalent:(keyEquivalent ?: @"")];
+    NSMenuItem *item = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] initWithTitle:title
+                                                                      action:selector
+                                                               keyEquivalent:(keyEquivalent ?: @"")]);
     if (keyEquivalent.length > 0) {
         item.keyEquivalentModifierMask = modifiers;
     }
@@ -142,10 +148,10 @@ static void amuseic_build_macos_menu_bar() {
     }
     h.built = true;
 
-    NSMenu *mainMenu = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+    NSMenu *mainMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"MainMenu"]);
 
-    NSMenuItem *appMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"AMuseic"];
+    NSMenuItem *appMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *appMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"AMuseic"]);
     appMenu.autoenablesItems = NO;
 
     NSMenuItem *aboutItem = amuseic_responder_item(@"About AMuseic", @selector(orderFrontStandardAboutPanel:), @"", 0, @"info.circle");
@@ -155,9 +161,9 @@ static void amuseic_build_macos_menu_bar() {
     [appMenu addItem:amuseic_action_item(@"Settings…", @"open_settings", @",", NSEventModifierFlagCommand, @"gearshape")];
     [appMenu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *servicesItem = [[NSMenuItem alloc] initWithTitle:@"Services" action:nil keyEquivalent:@""];
+    NSMenuItem *servicesItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] initWithTitle:@"Services" action:nil keyEquivalent:@""]);
     servicesItem.image = amuseic_sf_symbol(@"gearshape.2");
-    NSMenu *servicesMenu = [[NSMenu alloc] initWithTitle:@"Services"];
+    NSMenu *servicesMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Services"]);
     servicesItem.submenu = servicesMenu;
     [NSApp setServicesMenu:servicesMenu];
     [appMenu addItem:servicesItem];
@@ -184,8 +190,8 @@ static void amuseic_build_macos_menu_bar() {
     appMenuItem.submenu = appMenu;
     [mainMenu addItem:appMenuItem];
 
-    NSMenuItem *fileMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *fileMenu = [[NSMenu alloc] initWithTitle:@"File"];
+    NSMenuItem *fileMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *fileMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"File"]);
     fileMenu.autoenablesItems = NO;
 
     h.newPlaylistItem = amuseic_action_item(@"New Playlist…", @"new_playlist", @"n", NSEventModifierFlagCommand, @"music.note.list");
@@ -197,8 +203,8 @@ static void amuseic_build_macos_menu_bar() {
     fileMenuItem.submenu = fileMenu;
     [mainMenu addItem:fileMenuItem];
 
-    NSMenuItem *editMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    NSMenuItem *editMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *editMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Edit"]);
     [editMenu addItem:amuseic_responder_item(@"Undo", @selector(undo:), @"z", NSEventModifierFlagCommand, @"arrow.uturn.backward")];
     [editMenu addItem:amuseic_responder_item(@"Redo", @selector(redo:), @"z", NSEventModifierFlagCommand | NSEventModifierFlagShift, @"arrow.uturn.forward")];
     [editMenu addItem:[NSMenuItem separatorItem]];
@@ -212,8 +218,8 @@ static void amuseic_build_macos_menu_bar() {
     editMenuItem.submenu = editMenu;
     [mainMenu addItem:editMenuItem];
 
-    NSMenuItem *songMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *songMenu = [[NSMenu alloc] initWithTitle:@"Song"];
+    NSMenuItem *songMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *songMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Song"]);
     songMenu.autoenablesItems = NO;
 
     h.favoriteItem = amuseic_action_item(@"Favorite", @"toggle_favorite", @"l", NSEventModifierFlagCommand | NSEventModifierFlagShift, @"heart");
@@ -237,8 +243,8 @@ static void amuseic_build_macos_menu_bar() {
     songMenuItem.submenu = songMenu;
     [mainMenu addItem:songMenuItem];
 
-    NSMenuItem *viewMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:@"View"];
+    NSMenuItem *viewMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *viewMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"View"]);
     viewMenu.autoenablesItems = NO;
 
     [viewMenu addItem:amuseic_action_item(@"Home", @"nav_home", @"1", NSEventModifierFlagCommand, @"house")];
@@ -278,8 +284,8 @@ static void amuseic_build_macos_menu_bar() {
     viewMenuItem.submenu = viewMenu;
     [mainMenu addItem:viewMenuItem];
 
-    NSMenuItem *controlsMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *controlsMenu = [[NSMenu alloc] initWithTitle:@"Controls"];
+    NSMenuItem *controlsMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *controlsMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Controls"]);
     controlsMenu.autoenablesItems = NO;
 
     h.playPauseItem = amuseic_action_item(@"Play", @"toggle_play", @"", 0, @"play.fill");
@@ -321,11 +327,11 @@ static void amuseic_build_macos_menu_bar() {
     controlsMenuItem.submenu = controlsMenu;
     [mainMenu addItem:controlsMenuItem];
 
-    NSMenuItem *accountMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *accountMenu = [[NSMenu alloc] initWithTitle:@"Account"];
+    NSMenuItem *accountMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *accountMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Account"]);
     accountMenu.autoenablesItems = NO;
 
-    h.accountHeaderItem = [[NSMenuItem alloc] initWithTitle:@"Not Signed In" action:nil keyEquivalent:@""];
+    h.accountHeaderItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] initWithTitle:@"Not Signed In" action:nil keyEquivalent:@""]);
     h.accountHeaderItem.enabled = NO;
     h.accountHeaderItem.image = amuseic_sf_symbol(@"person.crop.circle");
     [accountMenu addItem:h.accountHeaderItem];
@@ -339,8 +345,8 @@ static void amuseic_build_macos_menu_bar() {
     accountMenuItem.submenu = accountMenu;
     [mainMenu addItem:accountMenuItem];
 
-    NSMenuItem *windowMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
+    NSMenuItem *windowMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *windowMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Window"]);
 
     [windowMenu addItem:amuseic_responder_item(@"Minimize", @selector(performMiniaturize:), @"m", NSEventModifierFlagCommand, @"minus.square")];
     [windowMenu addItem:amuseic_responder_item(@"Zoom", @selector(performZoom:), @"", 0, @"plus.square")];
@@ -355,8 +361,8 @@ static void amuseic_build_macos_menu_bar() {
     [mainMenu addItem:windowMenuItem];
     [NSApp setWindowsMenu:windowMenu];
 
-    NSMenuItem *helpMenuItem = [[NSMenuItem alloc] init];
-    NSMenu *helpMenu = [[NSMenu alloc] initWithTitle:@"Help"];
+    NSMenuItem *helpMenuItem = AMUSEIC_AUTORELEASE([[NSMenuItem alloc] init]);
+    NSMenu *helpMenu = AMUSEIC_AUTORELEASE([[NSMenu alloc] initWithTitle:@"Help"]);
     helpMenu.autoenablesItems = NO;
 
     [helpMenu addItem:amuseic_action_item(@"Keyboard Shortcuts", @"open_shortcuts", @"", 0, @"keyboard")];
@@ -402,7 +408,7 @@ static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
         }
     }
     if (!effectView) {
-        effectView = [[NSVisualEffectView alloc] initWithFrame:container.bounds];
+        effectView = AMUSEIC_AUTORELEASE([[NSVisualEffectView alloc] initWithFrame:container.bounds]);
         effectView.identifier = kAmuseicMiniVibrancyId;
         effectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         effectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -604,6 +610,7 @@ void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
 
 #ifdef __APPLE__
+    @autoreleasepool {
     amuseic_build_macos_menu_bar();
 
     for (QWindow *win : QGuiApplication::topLevelWindows()) {
@@ -664,6 +671,7 @@ void amuseic_configure_macos_windows() {
             nsWin.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         }
     }
+    }
 #endif
 }
 
@@ -686,6 +694,7 @@ void amuseic_update_macos_menu_state(
     const QString &user_display_name
 ) {
 #ifdef __APPLE__
+    @autoreleasepool {
     amuseic_build_macos_menu_bar();
     AmuseicMenuHandles &h = amuseic_menu_handles();
 
@@ -750,6 +759,7 @@ void amuseic_update_macos_menu_state(
         h.accountAuthItem.title = @"Sign In…";
         h.accountAuthItem.image = amuseic_sf_symbol(@"person.badge.key");
     }
+    }
 #else
     (void)has_track;
     (void)is_playing;
@@ -772,9 +782,11 @@ void amuseic_update_macos_menu_state(
 
 QString amuseic_preferred_language() {
 #ifdef __APPLE__
-    NSArray<NSString *> *langs = [NSLocale preferredLanguages];
-    if (langs.count > 0 && langs[0].length > 0) {
-        return QString::fromUtf8([langs[0] UTF8String]);
+    @autoreleasepool {
+        NSArray<NSString *> *langs = [NSLocale preferredLanguages];
+        if (langs.count > 0 && langs[0].length > 0) {
+            return QString::fromUtf8([langs[0] UTF8String]);
+        }
     }
 #endif
     return QString();

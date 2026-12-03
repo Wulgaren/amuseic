@@ -99,7 +99,7 @@ Item {
         visible: false
         layer.enabled: root.visible
         layer.smooth: true
-        layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.drawerDpr)), Math.max(1, Math.round(height * root.drawerDpr)))
+        layer.textureSize: Qt.size(4, Math.max(1, Math.round(height)))
         gradient: Gradient {
             GradientStop { position: 0.00; color: "#00ffffff" }
             GradientStop { position: 0.12; color: "#ffffffff" }

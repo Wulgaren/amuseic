@@ -22,7 +22,7 @@ use amuseic_playback::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use tokio::sync::{Notify, RwLock, broadcast, mpsc};
+use tokio::sync::{Notify, RwLock, Semaphore, broadcast, mpsc};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlaybackSnapshot {
@@ -150,6 +150,8 @@ pub struct MusicKitController {
     autoplay_inflight: AtomicBool,
     listening_history_enabled: AtomicBool,
     sound_check_enabled: AtomicBool,
+    last_media_controls_pos_ms: AtomicU64,
+    temp_cache_sem: Arc<Semaphore>,
     offline: Arc<OfflineStorageManager>,
 }
 
@@ -211,32 +213,46 @@ impl MusicKitController {
             autoplay_inflight: AtomicBool::new(false),
             listening_history_enabled: AtomicBool::new(true),
             sound_check_enabled: AtomicBool::new(false),
+            last_media_controls_pos_ms: AtomicU64::new(0),
+            temp_cache_sem: Arc::new(Semaphore::new(2)),
             offline: Arc::new(OfflineStorageManager::new_default()),
         });
 
-        let ctrl_ap = Arc::clone(&ctrl);
+        let ctrl_ap = Arc::downgrade(&ctrl);
+        let ap_notify = Arc::clone(&ctrl.autoplay_notify);
         tokio::spawn(async move {
             loop {
-                ctrl_ap.autoplay_notify.notified().await;
+                ap_notify.notified().await;
+                let Some(ctrl_ap) = ctrl_ap.upgrade() else {
+                    break;
+                };
                 ctrl_ap.maybe_populate_autoplay_ahead().await;
             }
         });
 
-        let ctrl_be = Arc::clone(&ctrl);
+        let ctrl_be = Arc::downgrade(&ctrl);
         let mut rx = ctrl.backend.subscribe();
         tokio::spawn(async move {
             loop {
                 match rx.recv().await {
-                    Ok(ev) => ctrl_be.handle_backend_event(ev).await,
+                    Ok(ev) => {
+                        let Some(ctrl_be) = ctrl_be.upgrade() else {
+                            break;
+                        };
+                        ctrl_be.handle_backend_event(ev).await;
+                    }
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(broadcast::error::RecvError::Closed) => break,
                 }
             }
         });
 
-        let ctrl_os = Arc::clone(&ctrl);
+        let ctrl_os = Arc::downgrade(&ctrl);
         tokio::spawn(async move {
             while let Some(cmd) = cmd_rx.recv().await {
+                let Some(ctrl_os) = ctrl_os.upgrade() else {
+                    break;
+                };
                 match cmd {
                     OsMediaCommand::Play => {
                         let _ = ctrl_os.play().await;
@@ -479,8 +495,13 @@ impl MusicKitController {
                 } else {
                     0.0
                 };
-                self.media_controls
-                    .update_playback(playing, has, position_ms);
+                let prev_mc = self.last_media_controls_pos_ms.load(Ordering::Relaxed);
+                if position_ms.abs_diff(prev_mc) >= 1000 {
+                    self.last_media_controls_pos_ms
+                        .store(position_ms, Ordering::Relaxed);
+                    self.media_controls
+                        .update_playback(playing, has, position_ms);
+                }
                 self.instance.emit(MusicKitEvent::PlaybackTimeDidChange {
                     position_ms,
                     duration_ms: dur,
@@ -1524,9 +1545,28 @@ impl MusicKitController {
             if !canon.is_empty() && self.offline.try_begin_temp_cache(&canon, audio_quality) {
                 let offline = Arc::clone(&self.offline);
                 let backend = Arc::clone(&self.backend);
+                let sem = Arc::clone(&self.temp_cache_sem);
                 let detected_fmt = self.backend.current_format();
                 let dur_ms = be_dur.max(media_item.duration_ms);
                 tokio::spawn(async move {
+                    struct TempCacheGuard {
+                        offline: Arc<OfflineStorageManager>,
+                        canon: String,
+                        quality: AudioQuality,
+                    }
+                    impl Drop for TempCacheGuard {
+                        fn drop(&mut self) {
+                            self.offline.finish_temp_cache(&self.canon, self.quality);
+                        }
+                    }
+                    let _guard = TempCacheGuard {
+                        offline: Arc::clone(&offline),
+                        canon,
+                        quality: audio_quality,
+                    };
+                    let Ok(_permit) = sem.acquire_owned().await else {
+                        return;
+                    };
                     if let Ok((bytes, fetched_fmt)) =
                         backend.fetch_full_audio(bg_cache_source).await
                     {
@@ -1544,7 +1584,6 @@ impl MusicKitController {
                             &bytes,
                         );
                     }
-                    offline.finish_temp_cache(&canon, audio_quality);
                 });
             }
         }
@@ -2244,10 +2283,21 @@ impl MusicKitController {
         if !self.offline.begin_download_task(&canon, &track) {
             return Err("Download already in progress".into());
         }
+        struct DownloadTaskGuard<'a> {
+            offline: &'a OfflineStorageManager,
+            canon: String,
+        }
+        impl Drop for DownloadTaskGuard<'_> {
+            fn drop(&mut self) {
+                self.offline.finish_download_task(&self.canon);
+            }
+        }
+        let _dl_guard = DownloadTaskGuard {
+            offline: &self.offline,
+            canon: canon.clone(),
+        };
 
-        let res = self.download_track_for_offline_inner(&canon, track).await;
-        self.offline.finish_download_task(&canon);
-        res
+        self.download_track_for_offline_inner(&canon, track).await
     }
 
     async fn download_track_for_offline_inner(

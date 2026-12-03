@@ -9,7 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, Notify, RwLock, Semaphore};
+use std::sync::Mutex as StdMutex;
+use tokio::sync::{Notify, RwLock, Semaphore};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SubtitleCue {
@@ -54,16 +55,22 @@ pub struct HlsServeMedia {
     pub lazy: Option<LazyHlsFetcher>,
 }
 
+struct ServerStopGuard {
+    stop: Arc<AtomicBool>,
+    notify: Arc<Notify>,
+}
+
+impl Drop for ServerStopGuard {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+}
+
 #[derive(Clone)]
 pub struct LocalHlsServerHandle {
     pub master_url: String,
-    stop: Arc<AtomicBool>,
-}
-
-impl Drop for LocalHlsServerHandle {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-    }
+    _guard: Arc<ServerStopGuard>,
 }
 
 impl std::fmt::Debug for LocalHlsServerHandle {
@@ -118,7 +125,7 @@ impl SegmentCache {
 struct LazyState {
     fetcher: LazyHlsFetcher,
     cache: RwLock<SegmentCache>,
-    in_flight: Mutex<HashMap<String, Arc<Notify>>>,
+    in_flight: StdMutex<HashMap<String, Arc<Notify>>>,
 }
 
 async fn fetch_and_cache_segment(
@@ -132,23 +139,45 @@ async fn fetch_and_cache_segment(
             return Some((seg.content_type, hit));
         }
 
-        let wait_notify = {
-            let mut inflight = state.in_flight.lock().await;
-            if let Some(hit) = state.cache.read().await.get(path).cloned() {
-                return Some((seg.content_type, hit));
+        struct VideoInFlightGuard<'a> {
+            state: &'a LazyState,
+            path: String,
+        }
+        impl Drop for VideoInFlightGuard<'_> {
+            fn drop(&mut self) {
+                let done = self
+                    .state
+                    .in_flight
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| map.remove(&self.path));
+                if let Some(notify) = done {
+                    notify.notify_waiters();
+                }
             }
+        }
+
+        let wait_fut = {
+            let mut inflight = match state.in_flight.lock() {
+                Ok(g) => g,
+                Err(e) => e.into_inner(),
+            };
             if let Some(existing) = inflight.get(path).cloned() {
-                Some(existing)
+                Some(existing.notified_owned())
             } else {
                 inflight.insert(path.to_owned(), Arc::new(Notify::new()));
                 None
             }
         };
 
-        if let Some(notify) = wait_notify {
-            notify.notified().await;
+        if let Some(notified) = wait_fut {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(20), notified).await;
             continue;
         }
+        let _in_flight_guard = VideoInFlightGuard {
+            state,
+            path: path.to_owned(),
+        };
 
         let mut req = state.fetcher.client.get(&seg.url);
         if should_send_apple_auth(&seg.url) {
@@ -189,11 +218,7 @@ async fn fetch_and_cache_segment(
                 .insert(path.to_owned(), Arc::clone(data));
         }
 
-        let done_notify = state.in_flight.lock().await.remove(path);
-        if let Some(notify) = done_notify {
-            notify.notify_waiters();
-        }
-
+        drop(_in_flight_guard);
         return fetched.map(|d| (seg.content_type, d));
     }
 }
@@ -231,11 +256,12 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
         );
     }
     let routes = Arc::new(routes);
+    let stop_notify = Arc::new(Notify::new());
     let lazy_state = media.lazy.map(|fetcher| {
         Arc::new(LazyState {
             fetcher,
             cache: RwLock::new(SegmentCache::new()),
-            in_flight: Mutex::new(HashMap::new()),
+            in_flight: StdMutex::new(HashMap::new()),
         })
     });
 
@@ -272,20 +298,17 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
                 tokio::join!(a0_fut, v0_fut);
 
                 let sem = Arc::new(Semaphore::new(4));
+                const PREFETCH_WINDOW: usize = 6;
                 let mut i = 1usize;
                 while !stop_bg.load(Ordering::SeqCst) {
                     let target = cursor_bg.load(Ordering::Relaxed);
                     if target > i && target < max_idx {
                         i = target;
                     }
-                    if i >= max_idx {
-                        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                        let new_target = cursor_bg.load(Ordering::Relaxed);
-                        if new_target < max_idx {
-                            i = new_target;
-                            continue;
-                        }
-                        break;
+                    let window_end = target.saturating_add(PREFETCH_WINDOW).min(max_idx);
+                    if i >= window_end {
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                        continue;
                     }
                     let idx = i;
                     i += 1;
@@ -317,15 +340,17 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
         }
     }
 
+    let stop_notify_srv = Arc::clone(&stop_notify);
     tokio::spawn(async move {
         loop {
             if stop_flag.load(Ordering::SeqCst) {
                 break;
             }
-            let accept =
-                tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept())
-                    .await;
-            let Ok(Ok((mut sock, _))) = accept else {
+            let accept = tokio::select! {
+                res = listener.accept() => res,
+                _ = stop_notify_srv.notified() => break,
+            };
+            let Ok((mut sock, _)) = accept else {
                 continue;
             };
             let _ = sock.set_nodelay(true);
@@ -466,5 +491,11 @@ pub async fn start_local_hls_server(media: HlsServeMedia) -> std::io::Result<Loc
         }
     });
 
-    Ok(LocalHlsServerHandle { master_url, stop })
+    Ok(LocalHlsServerHandle {
+        master_url,
+        _guard: Arc::new(ServerStopGuard {
+            stop,
+            notify: stop_notify,
+        }),
+    })
 }

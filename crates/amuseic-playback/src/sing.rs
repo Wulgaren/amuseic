@@ -238,6 +238,7 @@ pub struct SingModeEngine {
     mdx_runtime: Mutex<Option<MdxNetRuntime>>,
     #[cfg(target_os = "macos")]
     coreml_model: Mutex<Option<CoreMlModelHandle>>,
+    load_lock: Mutex<()>,
     available: AtomicBool,
     enabled: AtomicBool,
     backend_mode: AtomicU8,
@@ -283,6 +284,7 @@ impl SingModeEngine {
             mdx_runtime: Mutex::new(None),
             #[cfg(target_os = "macos")]
             coreml_model: Mutex::new(None),
+            load_lock: Mutex::new(()),
             available: AtomicBool::new(false),
             enabled: AtomicBool::new(false),
             backend_mode: AtomicU8::new(SingBackendMode::OnnxGpu as u8),
@@ -313,8 +315,17 @@ impl SingModeEngine {
                 path.display()
             )));
         }
-        if let Ok(mut p) = self.model_path.lock() {
-            *p = Some(path.to_path_buf());
+        let changed = self
+            .model_path
+            .lock()
+            .map(|mut p| {
+                let diff = p.as_deref() != Some(path);
+                *p = Some(path.to_path_buf());
+                diff
+            })
+            .unwrap_or(false);
+        if changed {
+            self.unload_model();
         }
         self.available.store(true, Ordering::SeqCst);
         Ok(())
@@ -326,6 +337,7 @@ impl SingModeEngine {
     }
 
     pub fn ensure_loaded(&self) -> Result<(), PlaybackError> {
+        let _load_guard = self.load_lock.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(target_os = "macos")]
         if let Ok(g) = self.coreml_model.lock() {
             if g.is_some() {
@@ -373,7 +385,8 @@ impl SingModeEngine {
                     path.display()
                 )));
             }
-            let is_mdx = unsafe { amuseic_coreml_input_count(handle) == 1 };
+            let model_handle = CoreMlModelHandle(handle);
+            let is_mdx = unsafe { amuseic_coreml_input_count(model_handle.0) == 1 };
             if is_mdx {
                 if let Ok(mut m) = self.mdx_runtime.lock() {
                     *m = Some(MdxNetRuntime::new("input".into(), "output".into()));
@@ -387,8 +400,11 @@ impl SingModeEngine {
                 self.model_kind
                     .store(SingModelKind::HtDemucs as u8, Ordering::SeqCst);
             }
+            if let Ok(mut g) = self.session.lock() {
+                g.take();
+            }
             if let Ok(mut g) = self.coreml_model.lock() {
-                *g = Some(CoreMlModelHandle(handle));
+                *g = Some(model_handle);
             }
             if let Ok(mut b) = self.active_backend.lock() {
                 *b = "Apple ANE".into();
@@ -617,6 +633,10 @@ impl SingModeEngine {
                 .store(SingModelKind::HtDemucs as u8, Ordering::SeqCst);
         }
 
+        #[cfg(target_os = "macos")]
+        if let Ok(mut g) = self.coreml_model.lock() {
+            g.take();
+        }
         if let Ok(mut g) = self.session.lock() {
             *g = Some(session);
         }
@@ -680,7 +700,10 @@ impl SingModeEngine {
     }
 
     pub fn set_backend_mode(&self, mode: SingBackendMode) {
-        self.backend_mode.store(mode as u8, Ordering::SeqCst);
+        let prev = self.backend_mode.swap(mode as u8, Ordering::SeqCst);
+        if prev != mode as u8 {
+            self.unload_model();
+        }
     }
 
     pub fn model_kind(&self) -> SingModelKind {
@@ -688,7 +711,10 @@ impl SingModeEngine {
     }
 
     pub fn set_model_kind(&self, kind: SingModelKind) {
-        self.model_kind.store(kind as u8, Ordering::SeqCst);
+        let prev = self.model_kind.swap(kind as u8, Ordering::SeqCst);
+        if prev != kind as u8 {
+            self.unload_model();
+        }
     }
 
     pub fn segment_samples(&self) -> usize {
