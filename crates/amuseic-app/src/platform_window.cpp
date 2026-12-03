@@ -1,6 +1,7 @@
 #include "macos_window.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDebug>
 #include <QtCore/QEvent>
 #include <QtCore/QLibrary>
 #include <QtCore/QLocale>
@@ -18,6 +19,11 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__linux__)
+#include <QtDBus/QDBusConnection>
+#include <QtDBus/QDBusInterface>
+#include <QtDBus/QDBusMessage>
+#include <QtDBus/QDBusUnixFileDescriptor>
 #endif
 
 using AmuseicMenuActionCallback = void (*)(const char *);
@@ -318,6 +324,95 @@ void amuseic_configure_macos_windows() {
     amuseic_apply_windows_dwm();
 #endif
     amuseic_install_platform_swipe_filter();
+}
+
+void amuseic_set_keep_awake(bool enabled) {
+#ifdef _WIN32
+    const EXECUTION_STATE state = enabled
+        ? (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
+        : ES_CONTINUOUS;
+    if (SetThreadExecutionState(state) == 0) {
+        qWarning() << "Unable to update Windows sleep prevention for lyrics UI";
+    }
+#elif defined(__linux__)
+    static bool screenSaverInhibited = false;
+    static uint screenSaverCookie = 0;
+    static QDBusUnixFileDescriptor logindInhibitFd;
+
+    if (enabled) {
+        if (screenSaverInhibited || logindInhibitFd.isValid()) {
+            return;
+        }
+
+        const auto sessionBus = QDBusConnection::sessionBus();
+        if (sessionBus.isConnected()) {
+            QDBusInterface screenSaver(
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                QStringLiteral("/org/freedesktop/ScreenSaver"),
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                sessionBus
+            );
+            const QDBusMessage reply = screenSaver.call(
+                QStringLiteral("Inhibit"),
+                QStringLiteral("AMuseic"),
+                QStringLiteral("Lyrics are open")
+            );
+            if (reply.type() != QDBusMessage::ErrorMessage && reply.arguments().size() == 1) {
+                screenSaverCookie = reply.arguments().first().toUInt();
+                screenSaverInhibited = screenSaverCookie != 0;
+            }
+        }
+
+        const auto systemBus = QDBusConnection::systemBus();
+        if (systemBus.isConnected()) {
+            QDBusInterface logind(
+                QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"),
+                systemBus
+            );
+            const QDBusMessage reply = logind.call(
+                QStringLiteral("Inhibit"),
+                QStringLiteral("idle:sleep"),
+                QStringLiteral("AMuseic"),
+                QStringLiteral("Lyrics are open"),
+                QStringLiteral("block")
+            );
+            if (reply.type() != QDBusMessage::ErrorMessage && reply.arguments().size() == 1) {
+                logindInhibitFd = reply.arguments().first().value<QDBusUnixFileDescriptor>();
+            }
+        }
+
+        if (!screenSaverInhibited && !logindInhibitFd.isValid()) {
+            qWarning() << "Unable to prevent Linux idle or system sleep while lyrics are open";
+        }
+    } else {
+        if (screenSaverInhibited) {
+            const auto sessionBus = QDBusConnection::sessionBus();
+            QDBusInterface screenSaver(
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                QStringLiteral("/org/freedesktop/ScreenSaver"),
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                sessionBus
+            );
+            const QDBusMessage reply = screenSaver.call(
+                QStringLiteral("UnInhibit"),
+                screenSaverCookie
+            );
+            if (reply.type() == QDBusMessage::ErrorMessage) {
+                qWarning() << "Unable to release Linux lyrics idle inhibition:" << reply.errorMessage();
+            } else {
+                screenSaverInhibited = false;
+                screenSaverCookie = 0;
+            }
+        }
+        if (logindInhibitFd.isValid()) {
+            logindInhibitFd = QDBusUnixFileDescriptor();
+        }
+    }
+#else
+    (void)enabled;
+#endif
 }
 
 void amuseic_update_macos_menu_state(

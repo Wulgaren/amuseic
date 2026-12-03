@@ -212,6 +212,10 @@ ApplicationWindow {
     readonly property bool fullscreenCoversMain: fullscreenPlayer.isOpen
         && fullscreenPlayer.opacity >= 0.999
         && fullscreenPlayer.slideOffsetY <= 0.5
+    readonly property bool lyricsUiOpen: playerBridge.lyrics_open
+        || (fullscreenPlayer.isOpen && fullscreenPlayer.rightPaneMode === "lyrics")
+    onLyricsUiOpenChanged: bridge.set_keep_awake(lyricsUiOpen)
+
     readonly property bool isMobileLayout: Theme.isXSmall(width)
     readonly property int sidebarWidth: Theme.sidebarWidthFor(width)
     readonly property bool dockedSidePanel: !isMobileLayout && width >= 760

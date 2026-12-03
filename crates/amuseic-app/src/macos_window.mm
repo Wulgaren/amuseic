@@ -1,6 +1,7 @@
 #include "macos_window.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDebug>
 #include <QtCore/QEvent>
 #include <QtCore/QIODevice>
 #include <QtCore/QMetaObject>
@@ -15,6 +16,7 @@
 
 #ifdef __APPLE__
 #import <Cocoa/Cocoa.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 
 #if !__has_feature(objc_arc)
 #define AMUSEIC_AUTORELEASE(expr) [(expr) autorelease]
@@ -673,6 +675,29 @@ void amuseic_configure_macos_windows() {
     }
     }
 #endif
+}
+
+void amuseic_set_keep_awake(bool enabled) {
+    static IOPMAssertionID assertionId = kIOPMNullAssertionID;
+
+    if (enabled && assertionId == kIOPMNullAssertionID) {
+        const IOReturn result = IOPMAssertionCreateWithName(
+            kIOPMAssertionTypeNoDisplaySleep,
+            kIOPMAssertionLevelOn,
+            CFSTR("AMuseic lyrics are open"),
+            &assertionId
+        );
+        if (result != kIOReturnSuccess) {
+            qWarning() << "Unable to prevent sleep while lyrics are open:" << result;
+        }
+    } else if (!enabled && assertionId != kIOPMNullAssertionID) {
+        const IOReturn result = IOPMAssertionRelease(assertionId);
+        if (result == kIOReturnSuccess) {
+            assertionId = kIOPMNullAssertionID;
+        } else {
+            qWarning() << "Unable to release lyrics sleep assertion:" << result;
+        }
+    }
 }
 
 void amuseic_update_macos_menu_state(

@@ -6,6 +6,7 @@ pub mod qobject {
 
         include!("macos_window.h");
         fn amuseic_configure_macos_windows();
+        fn amuseic_set_keep_awake(enabled: bool);
         fn amuseic_preferred_language() -> QString;
         fn amuseic_update_macos_menu_state(
             has_track: bool,
@@ -72,6 +73,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn configure_window(self: &AppBridge);
+
+        #[qinvokable]
+        fn set_keep_awake(self: &AppBridge, enabled: bool);
 
         #[qinvokable]
         fn window_chrome_mode(self: &AppBridge) -> QString;
@@ -1506,6 +1510,10 @@ impl qobject::AppBridge {
             amuseic_set_menu_action_callback(on_macos_menu_action);
         });
         qobject::amuseic_configure_macos_windows();
+    }
+
+    pub fn set_keep_awake(&self, enabled: bool) {
+        qobject::amuseic_set_keep_awake(enabled);
     }
 
     #[allow(clippy::too_many_arguments)]

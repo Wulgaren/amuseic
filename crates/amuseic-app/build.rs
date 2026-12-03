@@ -142,6 +142,8 @@ fn main() {
     let qmldir_path = manifest_dir.join("qml").join("singletons").join("qmldir");
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let qrc_path = out_dir.join("amuseic_resources.qrc");
     println!("cargo::rerun-if-changed={}", icons_dir.display());
 
@@ -247,6 +249,10 @@ fn main() {
     .qt_module("Svg")
     .files(["src/bridge.rs"]);
 
+    if target_os == "linux" {
+        builder = builder.qt_module("DBus");
+    }
+
     println!("cargo::rerun-if-changed=qml/overlays/CastPickerModal.qml");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
@@ -254,8 +260,6 @@ fn main() {
     println!("cargo::rerun-if-changed=src/macos_window.mm");
     println!("cargo::rerun-if-changed=src/platform_window.cpp");
 
-    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let info_plist_path = workspace_dir
         .join("bundle")
         .join("macos")
@@ -264,6 +268,7 @@ fn main() {
 
     if target_os == "macos" {
         println!("cargo::rustc-link-lib=framework=Cocoa");
+        println!("cargo::rustc-link-lib=framework=IOKit");
         if info_plist_path.exists() {
             println!(
                 "cargo::rustc-link-arg=-Wl,-sectcreate,__TEXT,__info_plist,{}",

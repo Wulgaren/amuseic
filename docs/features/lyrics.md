@@ -3,6 +3,8 @@
 When lyrics are available for the current item, open the Lyrics panel from the
 player bar. AMuseic parses timed lyric data and follows playback position,
 highlighting the active text. Select a line to seek to its position.
+The app keeps the display and system awake while lyrics are open, including in
+the fullscreen player.
 
 ## Display options
 
