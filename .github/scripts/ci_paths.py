@@ -9,7 +9,7 @@ ALL_CHECKS = set(CHECKS)
 
 BUILD_MATRIX = (
     ("macos", {"name": "macOS arm64", "os": "xcode-27"}),
-    ("macos", {"name": "macOS x86_64", "os": "macos-15-intel"}),
+    ("macos", {"name": "macOS x86_64", "os": "xcode-27", "target": "x86_64-apple-darwin"}),
     ("linux", {"name": "Linux x86_64", "os": "ubuntu-26.04"}),
     ("linux", {"name": "Linux aarch64", "os": "ubuntu-26.04-arm"}),
     ("windows", {"name": "Windows x64", "os": "windows-latest"}),

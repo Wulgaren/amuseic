@@ -28,7 +28,7 @@ env:
 jobs:
   bundle:
     name: ${{ inputs.platform }}
-    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","macos-x86_64":"macos-15-intel","linux-x86_64":"ubuntu-26.04","linux-aarch64":"ubuntu-26.04-arm","windows-x64":"windows-latest","windows-arm64":"windows-11-arm"}')[inputs.platform] }}
+    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","macos-x86_64":"xcode-27","linux-x86_64":"ubuntu-26.04","linux-aarch64":"ubuntu-26.04-arm","windows-x64":"windows-latest","windows-arm64":"windows-11-arm"}')[inputs.platform] }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -41,6 +41,7 @@ jobs:
           qt-version: ${{ env.QT_VERSION }}
           cache-prefix: ${{ inputs.cache-prefix }}
           cache-read-only: "false"
+          target: ${{ inputs.platform == 'macos-x86_64' && 'x86_64-apple-darwin' || '' }}
 
       - name: Bundle macOS app
         if: startsWith(inputs.platform, 'macos-')

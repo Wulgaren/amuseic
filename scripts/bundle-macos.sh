@@ -13,12 +13,13 @@ APP_BUNDLE="${ROOT_DIR}/target/${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 
 echo "==> Building amuseic-app and amuseic-auth-helper (${PROFILE})..."
+TARGET_SUBDIR="${CARGO_BUILD_TARGET:+${CARGO_BUILD_TARGET}/}"
 if [[ "${PROFILE}" == "release" ]]; then
     cargo build --release -p amuseic-app -p amuseic-auth-helper
-    BIN_DIR="${ROOT_DIR}/target/release"
+    BIN_DIR="${ROOT_DIR}/target/${TARGET_SUBDIR}release"
 else
     cargo build -p amuseic-app -p amuseic-auth-helper
-    BIN_DIR="${ROOT_DIR}/target/debug"
+    BIN_DIR="${ROOT_DIR}/target/${TARGET_SUBDIR}debug"
 fi
 
 BIN_PATH="${BIN_DIR}/AMuseic"
