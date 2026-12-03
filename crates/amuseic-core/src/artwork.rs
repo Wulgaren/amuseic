@@ -15,6 +15,170 @@ impl ArtworkFormat {
     }
 }
 
+pub const DEFAULT_ARTWORK_QUALITY: u8 = 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtworkBreakpoint {
+    XLarge,
+    Large,
+    Medium,
+    Small,
+    XSmall,
+}
+
+impl ArtworkBreakpoint {
+    pub fn from_viewport_width(viewport_width: u32) -> Self {
+        match viewport_width {
+            0..=739 => Self::XSmall,
+            740..=999 => Self::Small,
+            1000..=1319 => Self::Medium,
+            1320..=1679 => Self::Large,
+            _ => Self::XLarge,
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Self::XLarge => 0,
+            Self::Large => 1,
+            Self::Medium => 2,
+            Self::Small => 3,
+            Self::XSmall => 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtworkProfile {
+    Standard,
+    Product,
+    EllipseLockup,
+    EllipseAlbum,
+    Hero,
+    SuperHeroWide,
+    SuperHeroTall,
+    SuperHeroLockup,
+    Brick,
+    EditorialCard,
+    EditorialCardCover,
+    EditorialCardVideo,
+    PowerSwoosh,
+    PowerSwooshTall,
+    TrackList,
+    InfoFullscreen,
+    Uber,
+    CategoryBrick,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedProfileSpec {
+    pub width: u32,
+    pub height: u32,
+    pub crop: &'static str,
+}
+
+impl ArtworkProfile {
+    fn definition(self) -> (&'static [u32], f64, &'static str) {
+        const HD: f64 = 16.0 / 9.0;
+        const HERO: f64 = 68.0 / 39.0;
+        const THREE_QUARTERS: f64 = 3.0 / 4.0;
+        const SUPER_HERO_WIDE: f64 = 22.0 / 9.0;
+
+        match self {
+            Self::Standard => (&[243, 243, 220, 190, 160], 1.0, "bb"),
+            Self::Product => (&[500, 500, 300, 270], 1.0, "bb"),
+            Self::EllipseLockup => (&[243, 243, 220, 190, 160], 1.0, "cc"),
+            Self::EllipseAlbum => (&[243, 243, 220, 190, 160], 1.0, "ac"),
+            Self::Hero => (&[530, 530, 600, 450], HERO, "sr"),
+            Self::SuperHeroWide => (&[1200, 1200, 900, 600, 450], SUPER_HERO_WIDE, "sr"),
+            Self::SuperHeroTall => (&[600, 600, 450], THREE_QUARTERS, "sr"),
+            Self::SuperHeroLockup => (&[330, 330, 305, 295], THREE_QUARTERS, "bb"),
+            Self::Brick => (&[340, 340, 290, 290], HD, "sr"),
+            Self::EditorialCard => (&[530, 530, 480, 300, 300], HERO, "fa"),
+            Self::EditorialCardCover => (&[60], 1.0, "cc"),
+            Self::EditorialCardVideo => (&[88], HD, "mv"),
+            Self::PowerSwoosh => (&[300], 1.0, "cc"),
+            Self::PowerSwooshTall => (&[600, 450], THREE_QUARTERS, "sr"),
+            Self::TrackList => (&[40], 1.0, "bb"),
+            Self::InfoFullscreen => (&[600, 600, 450], 1.0, "bb"),
+            Self::Uber => (&[1200], 4.0, "bb"),
+            Self::CategoryBrick => (&[1040, 1040, 1040, 680], 3.0, "sr"),
+        }
+    }
+
+    pub fn resolve(
+        self,
+        breakpoint: ArtworkBreakpoint,
+        dpr: f32,
+        max_width: Option<u32>,
+    ) -> ResolvedProfileSpec {
+        let (widths, aspect, crop) = self.definition();
+        let idx = breakpoint.index().min(widths.len().saturating_sub(1));
+        let css_w = widths[idx].max(1);
+        let css_h = ((css_w as f64) * (1.0 / aspect)).round().max(1.0) as u32;
+
+        let scale: u32 = if dpr >= 1.5 { 2 } else { 1 };
+        let scaled_w = css_w.saturating_mul(scale);
+
+        let final_w = if crop == "bf" {
+            scaled_w
+        } else if let Some(max_w) = max_width.filter(|&m| m > 0) {
+            scaled_w.min(max_w)
+        } else {
+            scaled_w
+        };
+        let final_h = (((final_w as f64) * (css_h as f64)) / (css_w as f64))
+            .round()
+            .max(1.0) as u32;
+
+        ResolvedProfileSpec {
+            width: final_w,
+            height: final_h,
+            crop,
+        }
+    }
+}
+
+pub fn format_artwork_url_js(
+    url: &str,
+    width: u32,
+    height: u32,
+    crop: Option<&str>,
+    quality: Option<u8>,
+    format: ArtworkFormat,
+    dpr: f32,
+) -> String {
+    let effective_quality = match (format, quality) {
+        (ArtworkFormat::Webp, None) | (ArtworkFormat::Webp, Some(DEFAULT_ARTWORK_QUALITY)) => None,
+        (ArtworkFormat::Webp, Some(q)) => Some(q),
+        (ArtworkFormat::Jpeg, None) => Some(DEFAULT_ARTWORK_QUALITY),
+        (ArtworkFormat::Jpeg, Some(q)) => Some(q),
+        (ArtworkFormat::Png, q) => q,
+    };
+    format_artwork_url(url, width, height, crop, effective_quality, format, dpr)
+}
+
+pub fn format_artwork_for_profile(
+    url: &str,
+    profile: ArtworkProfile,
+    viewport_width: u32,
+    dpr: f32,
+    max_width: Option<u32>,
+    format: ArtworkFormat,
+) -> String {
+    let bp = ArtworkBreakpoint::from_viewport_width(viewport_width);
+    let spec = profile.resolve(bp, dpr, max_width);
+    format_artwork_url_js(
+        url,
+        spec.width,
+        spec.height,
+        Some(spec.crop),
+        None,
+        format,
+        1.0,
+    )
+}
+
 pub fn format_artwork_url(
     url: &str,
     width: u32,
@@ -114,9 +278,6 @@ fn rewrite_concrete_segment(
 }
 
 fn apply_quality(url: &str, quality: Option<u8>) -> String {
-    let Some(q) = quality else {
-        return url.to_owned();
-    };
     let Some((prefix, last)) = url.rsplit_once('/') else {
         return url.to_owned();
     };
@@ -124,7 +285,10 @@ fn apply_quality(url: &str, quality: Option<u8>) -> String {
         return url.to_owned();
     };
     let base_stem = stem.split('-').next().unwrap_or(stem);
-    format!("{prefix}/{base_stem}-{q}.{ext}")
+    match quality {
+        Some(q) => format!("{prefix}/{base_stem}-{q}.{ext}"),
+        None => format!("{prefix}/{base_stem}.{ext}"),
+    }
 }
 
 #[cfg(test)]
@@ -149,6 +313,58 @@ mod tests {
         assert_eq!(
             format_artwork_url(tpl, 80, 80, None, None, ArtworkFormat::Jpeg, 1.0),
             "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/80x80bb.jpg"
+        );
+    }
+
+    #[test]
+    fn formats_js_parity_webp_and_jpeg_quality() {
+        let tpl = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/{w}x{h}{c}.{f}";
+        assert_eq!(
+            format_artwork_url_js(tpl, 243, 243, Some("bb"), None, ArtworkFormat::Webp, 2.0),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/486x486bb.webp"
+        );
+        assert_eq!(
+            format_artwork_url_js(
+                tpl,
+                243,
+                243,
+                Some("bb"),
+                Some(60),
+                ArtworkFormat::Webp,
+                2.0
+            ),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/486x486bb.webp"
+        );
+        assert_eq!(
+            format_artwork_url_js(tpl, 243, 243, Some("bb"), None, ArtworkFormat::Jpeg, 2.0),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/486x486bb-60.jpg"
+        );
+    }
+
+    #[test]
+    fn resolves_js_profiles_and_clamps_max_width() {
+        let tpl = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/{w}x{h}{c}.{f}";
+        assert_eq!(
+            format_artwork_for_profile(
+                tpl,
+                ArtworkProfile::Standard,
+                1440,
+                2.0,
+                Some(3000),
+                ArtworkFormat::Webp,
+            ),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/486x486bb.webp"
+        );
+        assert_eq!(
+            format_artwork_for_profile(
+                tpl,
+                ArtworkProfile::Standard,
+                1440,
+                2.0,
+                Some(300),
+                ArtworkFormat::Webp,
+            ),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/cover.jpg/300x300bb.webp"
         );
     }
 

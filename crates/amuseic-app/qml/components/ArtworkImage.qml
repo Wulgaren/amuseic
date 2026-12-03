@@ -24,78 +24,95 @@ Item {
 
     readonly property real effectiveVerticalAlign: root.videoCover ? 0.0 : root.verticalAlign
 
+    readonly property int effectiveScale: {
+        const rawDpr = (Window.window && Window.window.devicePixelRatio > 0)
+            ? Window.window.devicePixelRatio
+            : Screen.devicePixelRatio
+        return rawDpr >= 1.5 ? 2 : 1
+    }
     readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0)
         ? Window.window.devicePixelRatio
         : Screen.devicePixelRatio
 
-    // Ratchet-bucketed dimensions so resizing never shrinks/reloads or re-fetches on every 64px step.
     property int _lockedW: 0
     property int _lockedH: 0
     property bool lazyLoad: true
     property bool _imageRequested: false
+    property bool _videoLoaded: false
+    property var _scrollAncestors: []
 
     function _bucketPx(px) {
-        const buckets = [128, 256, 384, 512, 768, 1024, 1536, 2048]
+        const buckets = [80, 120, 240, 380, 486, 600, 900, 1200, 1600, 2400]
         for (let i = 0; i < buckets.length; i++) {
             if (px <= buckets[i]) return buckets[i]
         }
-        return 2048
+        return 2400
     }
 
     function _updateBucket() {
         if (root.width <= 0 || root.height <= 0) return
-        const scaleDpr = Math.max(1.0, root.dpr)
-        const bw = _bucketPx(root.width * scaleDpr)
-        const bh = _bucketPx(root.height * scaleDpr)
+        const bw = _bucketPx(Math.ceil(root.width * root.effectiveScale))
+        const bh = _bucketPx(Math.ceil(root.height * root.effectiveScale))
         if (bw > root._lockedW) root._lockedW = bw
         if (bh > root._lockedH) root._lockedH = bh
     }
 
     onSourceUrlChanged: {
-        _lockedW = 0
-        _lockedH = 0
-        _imageRequested = nearViewport || !lazyLoad || forceAnimation
-        _updateBucket()
-        scheduleViewportCheck()
+        if (_lockedW <= 0 || _lockedH <= 0) _updateBucket()
+        if (!lazyLoad || forceAnimation || nearViewport) {
+            _imageRequested = true
+        } else {
+            scheduleViewportCheck()
+        }
     }
-    onDprChanged: _updateBucket()
+    onEffectiveScaleChanged: _updateBucket()
 
     readonly property string resolvedSourceUrl: {
         const raw = root.sourceUrl || ""
-        if (raw.length === 0) return ""
-        if (raw.indexOf("mzstatic.com") < 0) return raw
+        if (raw.length === 0 || raw.indexOf("mzstatic.com") < 0) return raw
         if (raw.indexOf("/image/thumb/gen/") >= 0 || raw.indexOf("signature=") >= 0 || raw.indexOf("X-Amz-Signature=") >= 0) {
             return raw
         }
-        if (root._lockedW <= 0 || root._lockedH <= 0) {
-            return raw
-        }
+        if (root._lockedW <= 0 || root._lockedH <= 0) return raw
+
         const qIdx = raw.indexOf("?")
         const base = qIdx >= 0 ? raw.slice(0, qIdx) : raw
         const query = qIdx >= 0 ? raw.slice(qIdx) : ""
-        const targetW = root._lockedW
-        const targetH = root._lockedH
+        const useWebp = roundedImg.webpSupported
+        const ext = useWebp ? "webp" : "jpg"
+        const qualSuffix = useWebp ? "" : "-60"
+        const defaultCrop = root.circular ? "cc" : "bb"
+
         if (base.indexOf("{w}") >= 0 || base.indexOf("{h}") >= 0) {
-            return base
-                .replace(/\{w\}/g, String(targetW))
-                .replace(/\{h\}/g, String(targetH))
-                .replace(/\{c\}/g, "bb")
-                .replace(/\{f\}/g, "jpg") + query
+            let replaced = base
+                .replace(/\{w\}/g, String(root._lockedW))
+                .replace(/\{h\}/g, String(root._lockedH))
+                .replace(/\{c\}/g, defaultCrop)
+                .replace(/\{f\}/g, ext)
+            if (qualSuffix.length > 0) {
+                replaced = replaced.replace(/(-[0-9]+)?\.([a-zA-Z]{2,4})$/, qualSuffix + ".$2")
+            }
+            return replaced + query
         }
-        const m = base.match(/^(.*\/)(\d+)x(\d+)([^/]*\.\w+)$/)
+
+        const m = base.match(/^(.*\/)(\d+)x(\d+)([^/]*)\.(\w+)$/)
         if (!m) return raw
         const curW = parseInt(m[2], 10)
         const curH = parseInt(m[3], 10)
-        if (isNaN(curW) || isNaN(curH) || curW <= 0 || curH <= 0) {
-            return raw
+        if (isNaN(curW) || isNaN(curH) || curW <= 0 || curH <= 0) return raw
+
+        const cropOnly = (m[4] || "").replace(/-\d+$/, "")
+        const isComposite = /^[A-Za-z]{1,6}\.[\w]{1,8}$/.test(cropOnly)
+        const finalCrop = isComposite ? cropOnly : (cropOnly.length > 0 ? cropOnly : defaultCrop)
+
+        const scale = Math.max(root._lockedW / curW, root._lockedH / curH)
+        let newW = curW
+        let newH = curH
+        if (scale > 1.05 || scale < 0.74) {
+            newW = Math.max(1, Math.round(curW * scale))
+            newH = Math.max(1, Math.round(curH * scale))
         }
-        const scale = Math.max(targetW / curW, targetH / curH)
-        if (scale <= 1.0) {
-            return raw
-        }
-        const newW = Math.max(1, Math.round(curW * scale))
-        const newH = Math.max(1, Math.round(curH * scale))
-        return m[1] + String(newW) + "x" + String(newH) + m[4] + query
+        return m[1] + String(newW) + "x" + String(newH) + finalCrop + qualSuffix + "." + ext + query
     }
 
     readonly property int effectiveRadius: circular ? Math.min(width, height) / 2 : cornerRadius
@@ -123,18 +140,29 @@ Item {
     readonly property bool videoAllowed: root.effectiveVideoUrl.length > 0
         && (root.forceAnimation || (Theme.animatedArt && !Theme.reducedMotion))
 
-    function _needsViewportTracking() {
+    readonly property bool _trackingActive: {
+        if (!root.visible || !root.windowActive) return false
         const needVideoTrack = root.videoAllowed && !root.paused && (!root.pauseForFullScreenModal || !Theme.fullScreenModalOpen)
         const needLazyImg = root.sourceUrl.length > 0 && root.lazyLoad && !root._imageRequested && !root.forceAnimation
         return needVideoTrack || needLazyImg
     }
 
-    function scheduleViewportCheck() {
-        if (!root) return
-        if ((root.effectiveVideoUrl.length === 0 && root.sourceUrl.length === 0) || !root._needsViewportTracking()) return
-        if (!viewportCheckTimer.running) {
-            viewportCheckTimer.start()
+    function _refreshScrollAncestors() {
+        const list = []
+        let p = root.parent
+        while (p) {
+            if ("contentX" in p && "contentY" in p) {
+                list.push(p)
+                if (list.length >= 2) break
+            }
+            p = p.parent
         }
+        root._scrollAncestors = list
+    }
+
+    function scheduleViewportCheck() {
+        if (!root || !root._trackingActive) return
+        if (!viewportCheckTimer.running) viewportCheckTimer.start()
     }
 
     function updateViewportVisibility() {
@@ -145,7 +173,7 @@ Item {
             return
         }
         const win = root.Window.window
-        if (!win || !win.contentItem) {
+        if (!win || !win.contentItem || win.contentItem.width <= 0 || win.contentItem.height <= 0) {
             root.inViewport = false
             root.nearViewport = false
             return
@@ -153,11 +181,6 @@ Item {
         const wc = win.contentItem
         const winW = wc.width
         const winH = wc.height
-        if (winW <= 0 || winH <= 0) {
-            root.inViewport = false
-            root.nearViewport = false
-            return
-        }
 
         const clippers = []
         let p = root.parent
@@ -167,18 +190,14 @@ Item {
                 root.nearViewport = false
                 return
             }
-            if (p.clip || ("contentX" in p && "contentY" in p)) {
-                clippers.push(p)
-            }
+            if (p.clip || ("contentX" in p && "contentY" in p)) clippers.push(p)
             p = p.parent
         }
 
         const tl = root.mapToItem(wc, 0, 0)
         const br = root.mapToItem(wc, root.width, root.height)
-        const rx1 = Math.min(tl.x, br.x)
-        const ry1 = Math.min(tl.y, br.y)
-        const rx2 = Math.max(tl.x, br.x)
-        const ry2 = Math.max(tl.y, br.y)
+        const rx1 = Math.min(tl.x, br.x), ry1 = Math.min(tl.y, br.y)
+        const rx2 = Math.max(tl.x, br.x), ry2 = Math.max(tl.y, br.y)
         const totalArea = (rx2 - rx1) * (ry2 - ry1)
         if (totalArea <= 0) {
             root.inViewport = false
@@ -186,14 +205,12 @@ Item {
             return
         }
 
-        const padX = 32
-        const padY = winH * 0.25
+        const padX = Math.max(160, winW * 0.25)
+        const padY = Math.max(240, winH * 0.45)
         let near = rx2 > -padX && rx1 < (winW + padX) && ry2 > -padY && ry1 < (winH + padY)
 
-        let ix1 = Math.max(0, rx1)
-        let iy1 = Math.max(0, ry1)
-        let ix2 = Math.min(winW, rx2)
-        let iy2 = Math.min(winH, ry2)
+        let ix1 = Math.max(0, rx1), iy1 = Math.max(0, ry1)
+        let ix2 = Math.min(winW, rx2), iy2 = Math.min(winH, ry2)
 
         for (let i = 0; i < clippers.length; i++) {
             const c = clippers[i]
@@ -204,56 +221,71 @@ Item {
             }
             const ctl = c.mapToItem(wc, 0, 0)
             const cbr = c.mapToItem(wc, c.width, c.height)
-            const cx1 = Math.min(ctl.x, cbr.x)
-            const cy1 = Math.min(ctl.y, cbr.y)
-            const cx2 = Math.max(ctl.x, cbr.x)
-            const cy2 = Math.max(ctl.y, cbr.y)
+            const cx1 = Math.min(ctl.x, cbr.x), cy1 = Math.min(ctl.y, cbr.y)
+            const cx2 = Math.max(ctl.x, cbr.x), cy2 = Math.max(ctl.y, cbr.y)
 
-            const cPadX = (cx2 - cx1) * 0.5
-            const cPadY = (cy2 - cy1) * 0.5
+            const cPadX = Math.max(120, (cx2 - cx1) * 0.5)
+            const cPadY = Math.max(180, (cy2 - cy1) * 0.5)
             if (rx2 <= cx1 - cPadX || rx1 >= cx2 + cPadX || ry2 <= cy1 - cPadY || ry1 >= cy2 + cPadY) {
                 near = false
             }
 
-            ix1 = Math.max(ix1, cx1)
-            iy1 = Math.max(iy1, cy1)
-            ix2 = Math.min(ix2, cx2)
-            iy2 = Math.min(iy2, cy2)
+            ix1 = Math.max(ix1, cx1); iy1 = Math.max(iy1, cy1)
+            ix2 = Math.min(ix2, cx2); iy2 = Math.min(iy2, cy2)
         }
 
-        const visW = Math.max(0, ix2 - ix1)
-        const visH = Math.max(0, iy2 - iy1)
-        const visRatio = (visW * visH) / totalArea
-
+        const visRatio = (Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1)) / totalArea
         root.nearViewport = near
         root.inViewport = visRatio >= root.viewportThreshold
     }
 
+    Connections {
+        target: root._scrollAncestors.length > 0 ? root._scrollAncestors[0] : null
+        enabled: root._trackingActive
+        ignoreUnknownSignals: true
+        function onContentXChanged() { root.scheduleViewportCheck() }
+        function onContentYChanged() { root.scheduleViewportCheck() }
+    }
+
+    Connections {
+        target: root._scrollAncestors.length > 1 ? root._scrollAncestors[1] : null
+        enabled: root._trackingActive
+        ignoreUnknownSignals: true
+        function onContentXChanged() { root.scheduleViewportCheck() }
+        function onContentYChanged() { root.scheduleViewportCheck() }
+    }
+
+    Connections {
+        target: root.Window.window
+        enabled: root._trackingActive
+        ignoreUnknownSignals: true
+        function onWidthChanged() { root.scheduleViewportCheck() }
+        function onHeightChanged() { root.scheduleViewportCheck() }
+    }
+
     Timer {
         id: viewportCheckTimer
-        interval: 60
+        interval: 45
         repeat: false
         onTriggered: root.updateViewportVisibility()
     }
 
-    Timer {
-        id: viewportPollTimer
-        interval: root.effectiveVideoUrl.length > 0 ? 250 : (800 + ((root.sourceUrl.length * 37) % 400))
-        repeat: true
-        running: root.visible && root.windowActive && root._needsViewportTracking()
-        onTriggered: root.updateViewportVisibility()
-    }
-
     onNearViewportChanged: {
-        if (nearViewport && root.sourceUrl.length > 0 && !root._imageRequested) {
-            root._imageRequested = true
+        if (nearViewport) {
+            if (root.sourceUrl.length > 0 && !root._imageRequested) root._imageRequested = true
+            if (root.videoAllowed && !root._videoLoaded) root._videoLoaded = true
         }
     }
     onVisibleChanged: {
-        updateViewportVisibility()
-        if (visible && (effectiveVideoUrl.length > 0 || sourceUrl.length > 0)) Qt.callLater(updateViewportVisibility)
+        if (visible && (effectiveVideoUrl.length > 0 || (sourceUrl.length > 0 && !_imageRequested))) {
+            scheduleViewportCheck()
+            Qt.callLater(updateViewportVisibility)
+        } else if (!visible) {
+            root.inViewport = false
+        }
     }
     onEffectiveVideoUrlChanged: {
+        if (effectiveVideoUrl.length === 0) _videoLoaded = false
         updateViewportVisibility()
         if (effectiveVideoUrl.length > 0) Qt.callLater(updateViewportVisibility)
     }
@@ -261,16 +293,28 @@ Item {
     onHeightChanged: { _updateBucket(); scheduleViewportCheck() }
     onXChanged: scheduleViewportCheck()
     onYChanged: scheduleViewportCheck()
-    onPausedChanged: updateViewportVisibility()
-    onForceAnimationChanged: updateViewportVisibility()
-    onVideoAllowedChanged: updateViewportVisibility()
-    onWindowActiveChanged: updateViewportVisibility()
-    onParentChanged: scheduleViewportCheck()
-    Window.onWindowChanged: scheduleViewportCheck()
-    Component.onCompleted: {
-        _updateBucket()
+    onPausedChanged: if (videoAllowed) updateViewportVisibility()
+    onForceAnimationChanged: {
+        if (forceAnimation) {
+            if (sourceUrl.length > 0) _imageRequested = true
+            if (videoAllowed) _videoLoaded = true
+        }
         updateViewportVisibility()
-        if (effectiveVideoUrl.length > 0 || sourceUrl.length > 0) Qt.callLater(updateViewportVisibility)
+    }
+    onVideoAllowedChanged: {
+        if (!videoAllowed) _videoLoaded = false
+        updateViewportVisibility()
+    }
+    onWindowActiveChanged: if (_trackingActive || videoAllowed) updateViewportVisibility()
+    onParentChanged: { _refreshScrollAncestors(); scheduleViewportCheck() }
+    Window.onWindowChanged: { _refreshScrollAncestors(); scheduleViewportCheck() }
+    Component.onCompleted: {
+        _refreshScrollAncestors()
+        _updateBucket()
+        if (!lazyLoad || forceAnimation) _imageRequested = true
+        if (forceAnimation && videoAllowed) _videoLoaded = true
+        updateViewportVisibility()
+        if (_trackingActive) Qt.callLater(updateViewportVisibility)
     }
 
     Rectangle {
@@ -278,7 +322,7 @@ Item {
         anchors.fill: parent
         radius: root.effectiveRadius
         color: Theme.playerMissingArtworkBg
-        visible: !roundedImg.ready && root.effectiveVideoUrl.length === 0
+        visible: !root.imageReady && root.effectiveVideoUrl.length === 0
 
         SvgIcon {
             anchors.centerIn: parent
@@ -296,7 +340,7 @@ Item {
         anchors.fill: parent
         radius: root.effectiveRadius
         verticalAlign: root.effectiveVerticalAlign
-        sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(512, 512)
+        sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
         visible: roundedImg.ready && !root.videoAllowed
     }
@@ -305,9 +349,7 @@ Item {
         id: artContent
         anchors.fill: parent
         visible: root.videoAllowed
-        layer.enabled: root.effectiveRadius > 0
-            && root.videoAllowed
-            && (root.nearViewport || root.forceAnimation)
+        layer.enabled: root.effectiveRadius > 0 && root.videoAllowed
         layer.smooth: true
         layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
         layer.effect: ShaderEffect {
@@ -322,13 +364,13 @@ Item {
             source: (root.videoAllowed && (root._imageRequested || !root.lazyLoad || root.forceAnimation))
                 ? root.resolvedSourceUrl
                 : ""
-            sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(512, 512)
+            sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
             fillMode: Image.PreserveAspectCrop
             verticalAlignment: root.effectiveVerticalAlign <= 0.1 ? Image.AlignTop : Image.AlignVCenter
             smooth: true
             mipmap: false
             asynchronous: true
-            cache: true
+            cache: false
             visible: img.status === Image.Ready
         }
 
@@ -336,7 +378,7 @@ Item {
             id: videoLoader
             anchors.fill: parent
             asynchronous: !root.forceAnimation
-            active: root.visible && root.videoAllowed && (root.forceAnimation || root.nearViewport)
+            active: root.videoAllowed && (root.forceAnimation || root._videoLoaded)
             sourceComponent: Item {
                 id: videoItem
                 anchors.fill: parent
@@ -348,6 +390,8 @@ Item {
                     property bool hasDecodedFrame: false
                     property bool videoReady: false
                     property int retryCount: 0
+                    property int frameCounter: 0
+                    property int _frameMark: 0
                     readonly property bool wantPlay: root.shouldPlay
                     source: root.resolvedVideoUrl
                     loops: MediaPlayer.Infinite
@@ -368,7 +412,10 @@ Item {
                                 source = root.resolvedVideoUrl
                             }
                             play()
+                            _frameMark = frameCounter
+                            resumeWatchdog.restart()
                         } else {
+                            resumeWatchdog.stop()
                             pause()
                         }
                     }
@@ -421,6 +468,25 @@ Item {
                 }
 
                 Timer {
+                    id: resumeWatchdog
+                    interval: 1200
+                    repeat: false
+                    onTriggered: {
+                        if (!motionPlayer.wantPlay) return
+                        if (motionPlayer.frameCounter !== motionPlayer._frameMark) return
+                        const url = root.resolvedVideoUrl
+                        if (url.length === 0) return
+                        console.warn("[amuseic-art-video] frozen after resume, reloading src=", url)
+                        motionPlayer.hasDecodedFrame = false
+                        motionPlayer.videoReady = false
+                        motionPlayer.stop()
+                        motionPlayer.source = ""
+                        motionPlayer.source = url
+                        motionPlayer.play()
+                    }
+                }
+
+                Timer {
                     id: playbackWatchdog
                     interval: 8000
                     repeat: true
@@ -431,7 +497,6 @@ Item {
                             motionPlayer._syncVideoReady()
                             return
                         }
-                        // Do not kill an actively loading/buffering download on the first tick
                         if ((motionPlayer.mediaStatus === MediaPlayer.LoadingMedia
                             || motionPlayer.mediaStatus === MediaPlayer.BufferingMedia)
                             && motionPlayer.retryCount === 0) {
@@ -440,15 +505,6 @@ Item {
                         }
                         motionPlayer.retryCount += 1
                         const url = root.resolvedVideoUrl
-                        console.warn(
-                            "[amuseic-art-video] playback retry", motionPlayer.retryCount, "/ 3",
-                            "state=", motionPlayer.playbackState,
-                            "status=", motionPlayer.mediaStatus,
-                            "hasFrame=", motionPlayer.hasDecodedFrame,
-                            "natSize=", motionOutput.natSize.width + "x" + motionOutput.natSize.height,
-                            "src=", url,
-                            "raw=", root.effectiveVideoUrl
-                        )
                         if (url.length > 0) {
                             if (motionPlayer.mediaStatus === MediaPlayer.InvalidMedia
                                 || motionPlayer.mediaStatus === MediaPlayer.NoMedia
@@ -458,8 +514,6 @@ Item {
                                 motionPlayer.source = url
                             }
                             motionPlayer.play()
-                        } else {
-                            console.warn("[amuseic-art-video] empty resolvedVideoUrl for raw=", root.effectiveVideoUrl)
                         }
                     }
                 }
@@ -467,9 +521,8 @@ Item {
                 Connections {
                     target: motionOutput.videoSink
                     function onVideoFrameChanged() {
-                        if (!motionPlayer.hasDecodedFrame) {
-                            motionPlayer.hasDecodedFrame = true
-                        }
+                        motionPlayer.frameCounter++
+                        if (!motionPlayer.hasDecodedFrame) motionPlayer.hasDecodedFrame = true
                         motionPlayer._syncVideoReady()
                     }
                 }

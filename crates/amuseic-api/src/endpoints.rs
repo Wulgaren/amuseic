@@ -1,6 +1,6 @@
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
-use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
+use amuseic_core::artwork::{ArtworkFormat, format_artwork_url, format_artwork_url_js};
 use amuseic_core::models::{ArtistCredit, LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
@@ -2521,7 +2521,7 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(|raw| {
-            format_artwork_url(
+            format_artwork_url_js(
                 raw,
                 2400,
                 933,
@@ -2546,7 +2546,7 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
             if !has_vf {
                 return None;
             }
-            Some(format_artwork_url(
+            Some(format_artwork_url_js(
                 raw,
                 2400,
                 933,
@@ -2569,7 +2569,7 @@ fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(|raw| {
-                format_artwork_url(
+                format_artwork_url_js(
                     raw,
                     2400,
                     933,
@@ -2894,7 +2894,7 @@ fn artwork_from_value(v: &Value, size: u32) -> String {
         .pointer("/attributes/artwork/url")
         .and_then(Value::as_str)
         .unwrap_or("");
-    format_artwork_url(raw, size, size, Some("bb"), None, ArtworkFormat::Jpeg, 2.0)
+    format_artwork_url_js(raw, size, size, Some("bb"), None, ArtworkFormat::Webp, 2.0)
 }
 
 fn detail_static_artwork(v: &Value, size: u32) -> String {
@@ -2903,7 +2903,7 @@ fn detail_static_artwork(v: &Value, size: u32) -> String {
         .or_else(|| v.pointer("/attributes/artwork/url"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    format_artwork_url(raw, size, size, Some("bb"), None, ArtworkFormat::Jpeg, 2.0)
+    format_artwork_url_js(raw, size, size, Some("bb"), None, ArtworkFormat::Webp, 2.0)
 }
 
 fn editorial_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<String> {
@@ -2917,13 +2917,13 @@ fn editorial_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<String> {
             .pointer(&format!("/attributes/editorialArtwork/{key}/url"))
             .and_then(Value::as_str)
         {
-            return Some(format_artwork_url(
+            return Some(format_artwork_url_js(
                 raw,
                 w,
                 h,
                 Some("bb"),
                 None,
-                ArtworkFormat::Jpeg,
+                ArtworkFormat::Webp,
                 2.0,
             ));
         }
@@ -2945,7 +2945,7 @@ fn hero_card_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<(String, bo
         {
             if !raw.is_empty() {
                 return Some((
-                    format_artwork_url(raw, w, h, Some("sr"), None, ArtworkFormat::Jpeg, 2.0),
+                    format_artwork_url_js(raw, w, h, Some("sr"), None, ArtworkFormat::Webp, 2.0),
                     is_22_9,
                 ));
             }

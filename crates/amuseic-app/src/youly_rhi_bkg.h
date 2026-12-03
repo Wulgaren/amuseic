@@ -151,6 +151,7 @@ class RoundedArtworkItem : public QQuickItem {
     Q_PROPERTY(qreal verticalAlign READ verticalAlign WRITE setVerticalAlign NOTIFY verticalAlignChanged)
     Q_PROPERTY(QSize sourceSize READ sourceSize WRITE setSourceSize NOTIFY sourceSizeChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(bool webpSupported READ webpSupported CONSTANT)
 
 public:
     explicit RoundedArtworkItem(QQuickItem *parent = nullptr);
@@ -169,6 +170,7 @@ public:
     void setSourceSize(const QSize &sz);
 
     bool ready() const { return m_ready; }
+    bool webpSupported() const;
 
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
 
@@ -181,7 +183,8 @@ signals:
 
 private:
     void startLoad();
-    void decodeAsync(const QByteArray &bytes, const QString &cacheKey, const QSize &targetSize, quint64 gen);
+    void fetchNetwork(const QUrl &fetchUrl, bool isFallback, quint64 gen);
+    void decodeAsync(const QByteArray &bytes, const QUrl &fetchUrl, bool isFallback, quint64 gen);
     void setReady(bool r);
 
     QUrl m_source;

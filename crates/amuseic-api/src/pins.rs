@@ -1,6 +1,6 @@
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
-use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
+use amuseic_core::artwork::{ArtworkFormat, format_artwork_url_js};
 use amuseic_core::models::PinItem;
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use reqwest::Method;
@@ -283,7 +283,7 @@ pub fn hydrate_pins(body: &Value) -> Vec<PinItem> {
             })
             .unwrap_or("");
         let artwork_url =
-            format_artwork_url(art_raw, 60, 60, Some("bb"), None, ArtworkFormat::Jpeg, 2.0);
+            format_artwork_url_js(art_raw, 60, 60, Some("bb"), None, ArtworkFormat::Webp, 2.0);
 
         let pin_meta = res.get("meta").and_then(|m| m.get("libraryPin"));
         let default_action = pin_meta
