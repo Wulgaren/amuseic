@@ -116,6 +116,12 @@ pub mod qobject {
         fn set_accelerate_fill(self: Pin<&mut YourLyricsRendererBridge>, enabled: bool);
 
         #[qinvokable]
+        fn set_enhanced_line_contrast(self: Pin<&mut YourLyricsRendererBridge>, enabled: bool);
+
+        #[qinvokable]
+        fn set_line_fade_transition(self: Pin<&mut YourLyricsRendererBridge>, enabled: bool);
+
+        #[qinvokable]
         fn set_interaction_enabled(self: Pin<&mut YourLyricsRendererBridge>, enabled: bool);
     }
 }
@@ -319,6 +325,24 @@ impl qobject::YourLyricsRendererBridge {
             .rust_mut()
             .engine
             .set_accelerate_fill(enabled);
+    }
+
+    pub fn set_enhanced_line_contrast(mut self: Pin<&mut Self>, enabled: bool) {
+        self.as_mut()
+            .rust_mut()
+            .engine
+            .set_enhanced_line_contrast(enabled);
+        let frame = self.rust().engine.serialize_frame();
+        self.publish_frame(frame);
+    }
+
+    pub fn set_line_fade_transition(mut self: Pin<&mut Self>, enabled: bool) {
+        self.as_mut()
+            .rust_mut()
+            .engine
+            .set_line_fade_transition(enabled);
+        let frame = self.rust().engine.serialize_frame();
+        self.publish_frame(frame);
     }
 
     pub fn set_interaction_enabled(mut self: Pin<&mut Self>, enabled: bool) {

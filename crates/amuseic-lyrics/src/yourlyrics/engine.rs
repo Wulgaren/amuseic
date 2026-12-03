@@ -9,9 +9,9 @@ use super::fill::{
     line_fill_frontiers_for,
 };
 use super::spring::{
-    BlurValue, PointerSpring, SpringParams, SpringValue, clamp01, compress_spring_params,
-    ease_in_out_back, ease_out_expo, line_spring_params, spring_position, spring_progress,
-    word_rise_offset,
+    BlurValue, PointerSpring, SpringParams, SpringValue, background_appear_offset,
+    background_hidden_offset, clamp01, compress_spring_params, ease_in_out_back, ease_out_expo,
+    line_spring_params, spring_progress, syllable_spring_progress, word_rise_offset,
 };
 use super::text_classify::{
     CharMotionMode, YourLyricLine, YourLyricWord, character_motion_mode, chunk_lyric_words,
@@ -370,14 +370,17 @@ struct BackgroundState {
     index: usize,
     layout_height: f64,
     slide: SpringValue,
+    scale: SpringValue,
     opacity: SpringValue,
     hidden_target: f64,
+    travel_ref: f64,
     is_before: bool,
     is_active: bool,
     height: f64,
+    parent_height: f64,
     last_hidden: bool,
     translate_y: f64,
-    scale: f64,
+    rendered_scale: f64,
     rendered_opacity: f64,
 }
 
@@ -499,6 +502,8 @@ pub struct YourLyricsEngine {
     timeline_reduced_motion: bool,
     interaction_enabled: bool,
     accelerate_fill: bool,
+    enhanced_line_contrast: bool,
+    line_fade_transition: bool,
     fade_completed: bool,
     line_scale: bool,
     user_offset_ms: f64,
@@ -566,6 +571,8 @@ impl YourLyricsEngine {
             timeline_reduced_motion: false,
             interaction_enabled: true,
             accelerate_fill: true,
+            enhanced_line_contrast: true,
+            line_fade_transition: true,
             fade_completed: false,
             line_scale: false,
             user_offset_ms: 0.0,
@@ -662,6 +669,37 @@ impl YourLyricsEngine {
         self.accelerate_fill = enabled;
         self.rebuild_timeline();
         self.completed_position = None;
+    }
+
+    pub fn set_enhanced_line_contrast(&mut self, enabled: bool) {
+        self.enhanced_line_contrast = enabled;
+        for index in 0..self.line_states.len() {
+            let op = self.target_opacity_for_line(index);
+            let wop = self.target_word_opacity_for_line(index);
+            let state = &mut self.line_states[index];
+            state.opacity.jump(op);
+            state.word_opacity.jump(wop);
+            state.opacity_from = state.opacity.target;
+            state.word_opacity_from = state.word_opacity.target;
+            self.render_line_position(index, false);
+        }
+    }
+
+    pub fn set_line_fade_transition(&mut self, enabled: bool) {
+        self.line_fade_transition = enabled;
+        if self.line_fade_transition {
+            return;
+        }
+        for index in 0..self.line_states.len() {
+            let op = self.target_opacity_for_line(index);
+            let wop = self.target_word_opacity_for_line(index);
+            let state = &mut self.line_states[index];
+            state.opacity.jump(op);
+            state.word_opacity.jump(wop);
+            state.opacity_from = state.opacity.target;
+            state.word_opacity_from = state.word_opacity.target;
+            self.render_line_position(index, false);
+        }
     }
 
     pub fn set_fade_completed(&mut self, enabled: bool) {
@@ -879,8 +917,7 @@ impl YourLyricsEngine {
             let anchor = char_total.max(1) as f64;
             let duration = (merged.end - merged.time).max(0.0);
             let response = duration.max(0.001).min(3.0);
-            let stagger_cap: f64 = if cjk { 0.8 } else { 0.4 };
-            let per_char_delay = stagger_cap.min((stagger_cap * duration) / anchor);
+            let per_char_delay = 0.4_f64.min((0.4 * duration) / anchor);
             let hold = (2.0 * duration) / anchor;
             let ramp = duration.clamp(1.0, 2.0) - 1.0;
             params = Some(CharMotionParams {
@@ -889,8 +926,8 @@ impl YourLyricsEngine {
                 start: merged.time,
                 scale_delta: 0.14 * ramp,
                 lift_extra: 1.5 * ramp,
-                glow: 0.7 * (duration.clamp(1.0, 1.5) - 1.0),
-                glow_off: per_char_delay * anchor + hold,
+                glow: 0.4 * ramp,
+                glow_off: duration,
                 span_duration: (hold + response * 2.0).max(if cjk { 2.5 } else { 0.0 }),
                 hold,
                 response,
@@ -1195,7 +1232,10 @@ impl YourLyricsEngine {
                 line.pronunciation.as_deref().unwrap_or("")
             };
             let pron_is_rtl = lyric_is_rtl(pron_script_sample);
-            let line_or_pron_is_rtl = is_rtl || pron_is_rtl;
+            let line_or_pron_is_rtl = is_rtl
+                || pron_is_rtl
+                || has_rtl_script(&line.text)
+                || has_rtl_script(pron_script_sample);
             let mut merged_chunks: Vec<YourLyricWord> = Vec::new();
             let mut word_to_chunk: Vec<usize> = vec![0; line.words.len()];
 
@@ -1423,23 +1463,28 @@ impl YourLyricsEngine {
             self.background_word_motions.push(bg_motions);
 
             let bg_state = if has_background {
-                let hidden_target = if line.background_before { 80.0 } else { -80.0 };
-                let mut slide = SpringValue::new(0.0, 0.01);
-                slide.configure_params(SpringParams::active_scale());
-                let mut opacity = SpringValue::new(0.0, 0.01);
-                opacity.configure_params(SpringParams::active_scale());
+                let hidden_target = background_hidden_offset(line.background_before, 0.0, 0.0);
+                let mut slide = SpringValue::new(hidden_target, 0.01);
+                slide.configure_params(SpringParams::slow());
+                let mut scale = SpringValue::new(BACKGROUND_INACTIVE_SCALE, 0.0001);
+                scale.configure_params(SpringParams::inactive_scale());
+                let mut opacity = SpringValue::new(0.0, 0.001);
+                opacity.configure_params(SpringParams::inactive_scale());
                 Some(BackgroundState {
                     index,
                     layout_height: 0.0,
                     slide,
+                    scale,
                     opacity,
                     hidden_target,
+                    travel_ref: hidden_target,
                     is_before: line.background_before,
                     is_active: false,
                     height: 0.0,
+                    parent_height: 0.0,
                     last_hidden: true,
-                    translate_y: 0.0,
-                    scale: 0.9,
+                    translate_y: hidden_target,
+                    rendered_scale: BACKGROUND_INACTIVE_SCALE,
                     rendered_opacity: 0.0,
                 })
             } else {
@@ -1607,6 +1652,7 @@ impl YourLyricsEngine {
             if let Some(bg) = self.background_states[idx].as_mut() {
                 bg.is_active = active;
                 bg.slide.jump(if active { 0.0 } else { bg.hidden_target });
+                bg.scale.jump(if active { 1.0 } else { BACKGROUND_INACTIVE_SCALE });
                 bg.opacity.jump(if active { 0.3 } else { 0.0 });
             }
             self.render_background_state(idx, true);
@@ -1694,6 +1740,22 @@ impl YourLyricsEngine {
             }
             if let Some(Some(bg)) = self.background_states.get_mut(i) {
                 bg.height = m.bg_inner_height;
+                bg.parent_height = if m.main_height > 0.0 {
+                    m.main_height
+                } else {
+                    m.offset_height
+                };
+                let next_hidden =
+                    background_hidden_offset(bg.is_before, bg.height, bg.parent_height);
+                if !bg.is_active && (bg.hidden_target - next_hidden).abs() > 0.01 {
+                    if !bg.slide.is_moving() {
+                        bg.slide.jump(next_hidden);
+                    } else {
+                        bg.slide.retarget(next_hidden);
+                    }
+                    bg.travel_ref = next_hidden;
+                }
+                bg.hidden_target = next_hidden;
             }
             if let Some(fg) = m.fill_geo {
                 let count = self.lines.get(i).map(|l| l.words.len()).unwrap_or(0);
@@ -1790,7 +1852,7 @@ impl YourLyricsEngine {
         self.timeline_reduced_motion = self.reduce_motion;
         self.boundary_ends = boundary_ends_for(&self.lines);
         self.sung_ends = sung_ends_for(&self.lines, &self.boundary_ends);
-        self.effective_starts = effective_starts_for(&self.lines, ANIMATION_HEADSTART);
+        self.effective_starts = effective_starts_for(&self.lines, MAX_END_TIME_OFFSET);
         self.fill_accelerations = (0..self.lines.len())
             .map(|index| {
                 let line = &self.lines[index];
@@ -1901,7 +1963,7 @@ impl YourLyricsEngine {
             self.anchor_index = anchor;
             self.sync_completed_lines(position, !seek);
             self.apply_classes(&actives);
-            self.sync_background_targets(&actives);
+            self.sync_background_targets(&actives, seek, interlude);
             self.update_targets(
                 self.anchor_index,
                 UpdateTargetsOptions {
@@ -2205,20 +2267,29 @@ impl YourLyricsEngine {
 
     fn target_opacity_for_line(&self, index: usize) -> f64 {
         let line = self.lines.get(index);
+        let (alpha_active, alpha_inactive) = if self.enhanced_line_contrast {
+            (ENHANCED_LINE_ALPHA_ACTIVE, ENHANCED_LINE_ALPHA_INACTIVE)
+        } else {
+            (MUSIC_LINE_ALPHA_ACTIVE, MUSIC_LINE_ALPHA_INACTIVE)
+        };
         let is_active = self.line_states.get(index).is_some_and(|s| s.is_active);
         if self.is_scrolling {
-            return if is_active { 0.85 } else { 0.5 };
+            return if is_active { alpha_active } else { 0.5 };
         }
         if line.is_some_and(|l| l.is_background) {
             return if is_active { 0.3 } else { 0.175 };
         }
         if line.is_some_and(|l| l.is_credit) {
-            return if is_active { 0.85 } else { 0.55 };
+            return if is_active { alpha_active } else { 0.55 };
         }
         if self.fade_completed && self.completed_indices.contains(&index) {
-            return 0.85;
+            return alpha_active;
         }
-        if is_active { 0.85 } else { 0.175 }
+        if is_active {
+            alpha_active
+        } else {
+            alpha_inactive
+        }
     }
 
     fn target_word_opacity_for_line(&self, index: usize) -> f64 {
@@ -2226,7 +2297,12 @@ impl YourLyricsEngine {
         let has_words = self.lines.get(index).is_some_and(|l| !l.words.is_empty());
         let is_active = self.line_states.get(index).is_some_and(|s| s.is_active);
         if has_words && is_active {
-            opacity.min(0.3)
+            let upcoming = if self.enhanced_line_contrast {
+                ENHANCED_LINE_ALPHA_UPCOMING
+            } else {
+                MUSIC_LINE_ALPHA_UPCOMING
+            };
+            opacity.min(upcoming)
         } else {
             opacity
         }
@@ -2446,12 +2522,14 @@ impl YourLyricsEngine {
         }
     }
 
-    fn sync_background_targets(&mut self, actives: &[usize]) {
+    fn sync_background_targets(&mut self, actives: &[usize], seek: bool, interlude: isize) {
         let owner = if self.anchor_index >= 0 && actives.contains(&(self.anchor_index as usize)) {
             self.anchor_index
         } else {
             -1
         };
+        let slide_params = self.dynamic_line_spring(self.anchor_index, interlude, seek);
+        let reduce_motion = self.reduce_motion;
         for index in 0..self.background_states.len() {
             let Some(state) = self.background_states[index].as_mut() else {
                 continue;
@@ -2461,21 +2539,35 @@ impl YourLyricsEngine {
             if state.is_active == was_active {
                 continue;
             }
-            let params = if state.is_active {
+            let scale_opacity_params = if state.is_active {
                 SpringParams::active_scale()
             } else {
                 SpringParams::inactive_scale()
             };
-            state.slide.configure_params(params);
-            state.opacity.configure_params(params);
-            state
-                .slide
-                .move_to(if state.is_active { 0.0 } else { state.hidden_target }, 0.0);
-            state
-                .opacity
-                .move_to(if state.is_active { 0.3 } else { 0.0 }, 0.0);
+            state.slide.configure_params(slide_params);
+            state.scale.configure_params(scale_opacity_params);
+            state.opacity.configure_params(scale_opacity_params);
             if state.is_active {
+                let just_appearing =
+                    !reduce_motion && state.opacity.value < BACKGROUND_VISIBILITY_CUTOFF;
+                if just_appearing {
+                    let appear_offset = background_appear_offset(
+                        state.is_before,
+                        state.height,
+                        state.parent_height,
+                    );
+                    state.slide.jump(appear_offset);
+                    state.travel_ref = appear_offset;
+                }
+                state.slide.move_to(0.0, 0.0);
+                state.scale.move_to(1.0, 0.0);
+                state.opacity.move_to(0.3, 0.0);
                 state.last_hidden = false;
+            } else {
+                state.travel_ref = state.hidden_target;
+                state.slide.move_to(state.hidden_target, 0.0);
+                state.scale.move_to(BACKGROUND_INACTIVE_SCALE, 0.0);
+                state.opacity.move_to(0.0, 0.0);
             }
         }
     }
@@ -2680,7 +2772,7 @@ impl YourLyricsEngine {
                             state.opacity.configure_params(op_p);
                         }
                     }
-                    if timed && state.is_active {
+                    if !self.line_fade_transition || self.reduce_motion || options.initial {
                         state.opacity.jump(opacity_target);
                     } else {
                         state.opacity.move_to(opacity_target, 0.0);
@@ -2696,7 +2788,11 @@ impl YourLyricsEngine {
                             state.word_opacity.configure_params(op_p);
                         }
                     }
-                    state.word_opacity.move_to(word_opacity_target, 0.0);
+                    if !self.line_fade_transition || self.reduce_motion || options.initial {
+                        state.word_opacity.jump(word_opacity_target);
+                    } else {
+                        state.word_opacity.move_to(word_opacity_target, 0.0);
+                    }
                 }
 
                 state.blur.move_to(blur_target);
@@ -2740,17 +2836,34 @@ impl YourLyricsEngine {
     fn render_background_state(&mut self, index: usize, force: bool) {
         let mut need_reset_motion = false;
         if let Some(Some(state)) = self.background_states.get_mut(index) {
-            let progress = clamp01(1.0 - state.slide.value / state.hidden_target);
+            let ref_val = if state.travel_ref.abs() > 0.0001 {
+                state.travel_ref
+            } else {
+                state.hidden_target
+            };
+            let progress = if ref_val.abs() > 0.0001 {
+                clamp01(1.0 - state.slide.value / ref_val)
+            } else if state.is_active {
+                1.0
+            } else {
+                0.0
+            };
             let height = (state.height * progress * 100.0).round() / 100.0;
             state.layout_height = height;
             let slide = (state.slide.value * 10000.0).round() / 10000.0;
+            let scale = (state.scale.value * 10000.0).round() / 10000.0;
             let opacity = clamp01(state.opacity.value / 0.3) * 0.3;
             state.rendered_opacity = opacity;
-            state.translate_y = (slide / 100.0) * state.height;
-            state.scale = 0.9 + progress * 0.1;
+            let slot_compensation = if state.is_before {
+                height - state.height
+            } else {
+                0.0
+            };
+            state.translate_y = slot_compensation + slide;
+            state.rendered_scale = scale;
 
-            let hidden =
-                !state.is_active && (slide - state.hidden_target).abs() < 0.1 && opacity < 0.001;
+            let hidden = !state.is_active
+                && (opacity < BACKGROUND_VISIBILITY_CUTOFF || scale < 0.01);
             if hidden && !state.last_hidden {
                 need_reset_motion = true;
             }
@@ -2785,10 +2898,13 @@ impl YourLyricsEngine {
                 if instant {
                     let st = state.slide.queued_target.unwrap_or(state.slide.target);
                     state.slide.jump(st);
+                    let sct = state.scale.target;
+                    state.scale.jump(sct);
                     let ot = state.opacity.target;
                     state.opacity.jump(ot);
                 } else {
                     state.slide.update(delta);
+                    state.scale.update(delta);
                     state.opacity.update(delta);
                 }
             }
@@ -2936,9 +3052,19 @@ impl YourLyricsEngine {
                 .get(&active)
                 .map(|g| g.fill_end)
                 .unwrap_or(0.0);
-            let end = lead_end.max(bg_end);
+            let pron_end = self
+                .pronunciation_fill_geos
+                .get(&active)
+                .map(|g| g.fill_end)
+                .unwrap_or(0.0);
+            let end = lead_end.max(bg_end).max(pron_end);
+            let headstart = if self.accelerate_fill && !self.reduce_motion {
+                ANIMATION_HEADSTART
+            } else {
+                0.0
+            };
             if let Some(line) = self.lines.get(active) {
-                if position < end && position >= line.time {
+                if position < end && position >= line.time - headstart {
                     self.fill_tails.insert(active, end);
                 } else {
                     self.fill_tails.remove(&active);
@@ -3101,9 +3227,13 @@ impl YourLyricsEngine {
         rise_peak: f64,
         reduce_motion: bool,
     ) {
-        let word_rise_freq = 14.0_f64.sqrt();
+        let effective_position = if reduce_motion {
+            position
+        } else {
+            position + ANIMATION_HEADSTART
+        };
         for word in words.iter_mut() {
-            let elapsed = (position - word.start) * 1000.0;
+            let elapsed = (effective_position - word.start) * 1000.0;
             let Some(params) = &word.params else {
                 let offset = if elapsed <= 0.0 {
                     0.0
@@ -3122,10 +3252,10 @@ impl YourLyricsEngine {
             let span_ms = params.span_duration * 1000.0;
             let advance = word.avg_advance;
             let glow_level = if params.glow > 0.0 {
-                let t = position - params.start;
+                let t = effective_position - params.start;
                 params.glow
                     * (spring_progress(t, params.response)
-                        - spring_progress(t - params.glow_off, params.response))
+                        - syllable_spring_progress(t - params.glow_off))
                     .max(0.0)
             } else {
                 0.0
@@ -3144,18 +3274,22 @@ impl YourLyricsEngine {
                     let s0 = spring_progress(time, params.response);
                     let s1 = spring_progress(time - params.hold, params.response2);
                     let s11 = if params.cjk {
-                        1.0 - spring_position(time, word_rise_freq, WORD_RISE_DAMPING_HALF)
+                        syllable_spring_progress(time)
                     } else {
                         spring_progress(time, params.response)
                     };
                     let pulse = if params.emphasis > 0.0 && !reduce_motion {
-                        s0 * (1.0 - s1)
+                        (s0 - s1).max(0.0)
                     } else {
                         0.0
                     };
+                    scale = if params.scale_delta > 0.0 && pulse > 0.0 {
+                        (1.0 + params.scale_delta).powf(pulse)
+                    } else {
+                        1.0
+                    };
                     dy = rise_peak * (s11 + params.lift_extra * pulse);
                     dx = ch.offset * params.scale_delta * pulse * advance;
-                    scale = 1.0 + params.scale_delta * pulse;
                 }
 
                 ch.dx = dx;
@@ -3262,7 +3396,7 @@ impl YourLyricsEngine {
             }
         }
         for bg in self.background_states.iter().flatten() {
-            if bg.slide.is_moving() || bg.opacity.is_moving() {
+            if bg.slide.is_moving() || bg.scale.is_moving() || bg.opacity.is_moving() {
                 return true;
             }
         }
@@ -3309,7 +3443,7 @@ impl YourLyricsEngine {
                     hidden: b.last_hidden,
                     layout_height: b.layout_height,
                     translate_y: b.translate_y,
-                    scale: b.scale,
+                    scale: b.rendered_scale,
                     opacity: b.rendered_opacity,
                     words: Self::serialize_word_plans(&self.background_word_motions[i]),
                 });

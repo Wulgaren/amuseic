@@ -185,6 +185,61 @@ pub fn spring_progress(time: f64, response: f64) -> f64 {
     1.0 - (1.0 + phase) * (-phase).exp()
 }
 
+#[inline]
+pub fn syllable_spring_progress(time: f64) -> f64 {
+    if time <= 0.0 {
+        return 0.0;
+    }
+    if time >= WORD_RISE_DURATION_MS / 1000.0 {
+        return 1.0;
+    }
+    1.0 - spring_position(time, 14.0_f64.sqrt(), WORD_RISE_DAMPING_HALF)
+}
+
+#[inline]
+pub fn background_hidden_offset(is_before: bool, bg_height: f64, parent_height: f64) -> f64 {
+    if is_before {
+        if bg_height > 0.0 {
+            bg_height * 0.55
+        } else {
+            44.0
+        }
+    } else {
+        let basis = if parent_height > 0.0 {
+            parent_height
+        } else {
+            bg_height
+        };
+        if basis > 0.0 {
+            -basis * 0.5
+        } else {
+            -44.0
+        }
+    }
+}
+
+#[inline]
+pub fn background_appear_offset(is_before: bool, bg_height: f64, parent_height: f64) -> f64 {
+    let lead_height = if parent_height > 0.0 {
+        parent_height
+    } else {
+        bg_height
+    };
+    let backing_height = if bg_height > 0.0 {
+        bg_height
+    } else {
+        parent_height
+    };
+    let distance = lead_height * 0.5 + backing_height * 0.5;
+    if distance <= 0.0 {
+        if is_before { 44.0 } else { -44.0 }
+    } else if is_before {
+        distance
+    } else {
+        -distance
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SpringValue {
     pub value: f64,

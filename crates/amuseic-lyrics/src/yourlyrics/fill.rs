@@ -152,6 +152,7 @@ struct Checkpoint {
     end: f64,
     endpoint: f64,
     letters: usize,
+    word_length: usize,
 }
 
 pub fn build_accelerated_fill_segments(
@@ -160,15 +161,40 @@ pub fn build_accelerated_fill_segments(
     fade_width: f64,
     words: &[YourLyricWord],
 ) -> Vec<FillSegment> {
+    // Group adjacent syllables not separated by whitespace to compute each
+    // syllable's containing word length (Lyrics.Syllable.wordLength).
+    let mut word_lengths = vec![0usize; words.len()];
+    let mut group_start = 0usize;
+    while group_start < words.len() {
+        let mut group_end = group_start;
+        let mut group_letters = 0usize;
+        while group_end < words.len() {
+            let raw = words[group_end].text.as_str();
+            group_letters += raw.chars().filter(|c| !c.is_whitespace()).count();
+            let ends_word = raw.chars().last().is_some_and(|c| c.is_whitespace())
+                || group_end + 1 == words.len();
+            group_end += 1;
+            if ends_word {
+                break;
+            }
+        }
+        for slot in &mut word_lengths[group_start..group_end] {
+            *slot = group_letters;
+        }
+        group_start = group_end;
+    }
+
     let mut checkpoints: Vec<Checkpoint> = Vec::with_capacity(words.len());
     for (index, word) in words.iter().enumerate() {
         let endpoint = prefix.get(index).copied().unwrap_or(0.0)
             + widths.get(index).copied().unwrap_or(0.0);
         let letters = word.text.chars().filter(|c| !c.is_whitespace()).count();
+        let word_length = word_lengths[index];
         if let Some(prev) = checkpoints.last_mut() {
             if prev.time == word.time && prev.end == word.end {
                 prev.endpoint = endpoint;
                 prev.letters += letters;
+                prev.word_length = prev.word_length.max(word_length);
                 continue;
             }
         }
@@ -177,6 +203,7 @@ pub fn build_accelerated_fill_segments(
             end: word.end,
             endpoint,
             letters,
+            word_length,
         });
     }
 
@@ -184,14 +211,23 @@ pub fn build_accelerated_fill_segments(
     let cp_len = checkpoints.len();
     for (index, cp) in checkpoints.iter().enumerate() {
         let from = if let Some(prev) = segments.last() {
-            prev.from + (prev.to - prev.from) * clamp01((cp.time - prev.time) / prev.duration)
+            if prev.duration > 0.0 {
+                prev.from + (prev.to - prev.from) * clamp01((cp.time - prev.time) / prev.duration)
+            } else {
+                prev.to
+            }
         } else {
             0.0
         };
         let is_final = index + 1 == cp_len;
+        // Apple Music Line.updateProgress feather-band lead:
+        //   1.0  for the last syllable of the visual line
+        //   0.5  when the containing word has 1-2 characters (0 < wordLength < 3)
+        //   0.25 when the syllable has < 3 characters before a following word/syllable
+        //   0.12 otherwise
         let extra_factor = if is_final {
             1.0
-        } else if cp_len < 3 {
+        } else if cp.word_length > 0 && cp.word_length < 3 {
             0.5
         } else if cp.letters < 3 {
             0.25
@@ -200,16 +236,13 @@ pub fn build_accelerated_fill_segments(
         };
         let extra = fade_width * extra_factor;
         let to = from.max(cp.endpoint + extra);
-        let mut duration = cp.end - cp.time;
-        let remaining = cp.endpoint - from;
-        if is_final && remaining > 0.0 && to - from > remaining {
-            duration *= ((to - from) / remaining).min(3.0);
-        }
+        // Every syllable sweeps linearly over its exact vocal duration.
+        let duration = cp.end - cp.time;
         segments.push(FillSegment {
             time: cp.time,
             from,
             to,
-            duration: if duration > 0.0 { duration } else { 1.0 },
+            duration: if duration > 0.0 { duration } else { 0.0 },
         });
     }
 
@@ -222,8 +255,12 @@ pub fn eval_word_fill_frontier(segments: &[FillSegment], position: f64) -> (f64,
         if position < segment.time {
             continue;
         }
-        let val = segment.from
-            + (segment.to - segment.from) * clamp01((position - segment.time) / segment.duration);
+        let val = if segment.duration > 0.0 {
+            segment.from
+                + (segment.to - segment.from) * clamp01((position - segment.time) / segment.duration)
+        } else {
+            segment.to
+        };
         return (val, fill_end);
     }
     (0.0, fill_end)
@@ -244,19 +281,21 @@ pub fn fill_acceleration_window_for(
     for w in words {
         vocal_end = vocal_end.max(w.end);
     }
-    if vocal_end > next.time {
-        return None;
-    }
     let sung_fallback = sung_ends.get(index).copied().unwrap_or(line.time);
     let end = vocal_end.max(line_end_time(Some(line), sung_fallback));
     let settle_time = line_spring_settle_time((next.time - end) * 1000.0);
+    let end_anchor = end.min(vocal_end);
     let start = line
         .time
         .max(next.time - settle_time - FILL_ACCELERATION_DURATION)
-        .max(end - 0.5 - FILL_ACCELERATION_DURATION);
+        .max(end_anchor - MAX_END_TIME_OFFSET - FILL_ACCELERATION_DURATION);
+    let finish_end = start + FILL_ACCELERATION_DURATION;
+    if finish_end >= next.time {
+        return None;
+    }
     Some(FillAccelWindow {
         start,
-        end: start + FILL_ACCELERATION_DURATION,
+        end: finish_end,
     })
 }
 
@@ -281,12 +320,17 @@ fn eval_single_frontier(
     }
     let segs = segments
         .get_or_insert_with(|| build_accelerated_fill_segments(prefix, widths, fade_width, words));
-    let (natural, natural_end) = eval_word_fill_frontier(segs, position);
-    *fill_end_out = natural_end;
+    let progress = position + ANIMATION_HEADSTART;
+    let (natural, natural_end) = eval_word_fill_frontier(segs, progress);
+    *fill_end_out = if natural_end > 0.0 {
+        (natural_end - ANIMATION_HEADSTART).max(0.0)
+    } else {
+        0.0
+    };
     let Some(win) = window else {
         return natural;
     };
-    let (from, _) = eval_word_fill_frontier(segs, win.start);
+    let (from, _) = eval_word_fill_frontier(segs, win.start + ANIMATION_HEADSTART);
     let full = total + fade_width;
     if from >= full {
         return natural;
