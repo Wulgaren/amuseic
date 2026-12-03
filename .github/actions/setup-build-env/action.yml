@@ -247,3 +247,40 @@ runs:
       with:
         path: ${{ runner.temp }}/Qt
         key: qt-${{ runner.os }}-${{ steps.qt-target.outputs.arch }}-${{ inputs.qt-version }}-qtmultimedia-qtshadertools
+
+    - name: Restore ONNX Runtime cache (macOS x86_64)
+      if: runner.os == 'macOS' && inputs.target == 'x86_64-apple-darwin'
+      id: cache-ort-macos-x86_64
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/ort-x86_64
+        key: ort-macos-x86_64-1.23.2
+
+    - name: Install ONNX Runtime 1.23.2 (macOS x86_64)
+      if: runner.os == 'macOS' && inputs.target == 'x86_64-apple-darwin' && steps.cache-ort-macos-x86_64.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        ORT_DIR="${RUNNER_TEMP}/ort-x86_64"
+        mkdir -p "${ORT_DIR}"
+        TMP_WHL="$(mktemp -d)"
+        python3 -m pip download --only-binary=:all: --no-deps \
+          --platform macosx_13_0_x86_64 --python-version 312 \
+          --dest "${TMP_WHL}" onnxruntime==1.23.2
+        unzip -q -j "${TMP_WHL}"/*.whl "onnxruntime/capi/libonnxruntime*.dylib" -d "${ORT_DIR}"
+        ln -sf libonnxruntime.1.23.2.dylib "${ORT_DIR}/libonnxruntime.dylib"
+        rm -rf "${TMP_WHL}"
+
+    - name: Configure ONNX Runtime environment (macOS x86_64)
+      if: runner.os == 'macOS' && inputs.target == 'x86_64-apple-darwin'
+      shell: bash
+      run: |
+        ORT_DIR="${RUNNER_TEMP}/ort-x86_64"
+        echo "ORT_LIB_LOCATION=${ORT_DIR}" >> "${GITHUB_ENV}"
+        echo "ORT_PREFER_DYNAMIC_LINK=1" >> "${GITHUB_ENV}"
+
+    - name: Save ONNX Runtime cache (macOS x86_64)
+      if: runner.os == 'macOS' && inputs.target == 'x86_64-apple-darwin' && inputs.cache-read-only != 'true' && steps.cache-ort-macos-x86_64.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/ort-x86_64
+        key: ort-macos-x86_64-1.23.2

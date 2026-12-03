@@ -42,6 +42,22 @@ cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
 chmod +x "${CONTENTS}/MacOS/AMuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
 cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
 
+# Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin)
+shopt -s nullglob
+ORT_DYLIBS=("${BIN_DIR}"/libonnxruntime*.dylib)
+if [[ ${#ORT_DYLIBS[@]} -eq 0 && -n "${ORT_LIB_LOCATION:-}" ]]; then
+    ORT_DYLIBS=("${ORT_LIB_LOCATION}"/libonnxruntime*.dylib)
+fi
+if [[ ${#ORT_DYLIBS[@]} -gt 0 ]]; then
+    for dylib in "${ORT_DYLIBS[@]}"; do
+        cp -a "${dylib}" "${CONTENTS}/MacOS/"
+    done
+    if command -v install_name_tool >/dev/null 2>&1; then
+        install_name_tool -add_rpath "@executable_path" "${CONTENTS}/MacOS/AMuseic" 2>/dev/null || true
+    fi
+fi
+shopt -u nullglob
+
 # Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg
 ICON_BUNDLE="${ROOT_DIR}/bundle/macos/Amuseic.icon"
 SVG_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"
