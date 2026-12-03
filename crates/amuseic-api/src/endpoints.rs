@@ -8179,7 +8179,7 @@ mod tests {
         });
         let sal = parse_artist_response(&sal_json, "1323414491").unwrap();
         assert!(sal.hero_artwork_url.contains("preview/"));
-        assert!(sal.hero_artwork_url.contains("sr-60.webp"));
+        assert!(sal.hero_artwork_url.contains("sr.webp"));
         assert_eq!(sal.key_color, "#f4d8c5");
         assert!(sal.logo_artwork_url.ends_with("bb.webp"));
 
@@ -8200,7 +8200,7 @@ mod tests {
         });
         let feast = parse_artist_response(&feast_json, "1241185143").unwrap();
         assert!(feast.hero_artwork_url.contains("feast-identity/"));
-        assert!(feast.hero_artwork_url.contains("vf-60.webp"));
+        assert!(feast.hero_artwork_url.contains("vf.webp"));
         assert_eq!(feast.key_color, "#f02626");
     }
 
