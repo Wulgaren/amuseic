@@ -486,6 +486,9 @@ void TextBlurRhiItem::setSigma(double v) {
     update();
 }
 
+extern void amuseic_lyrics_register_yourlyrics_types();
+
 extern "C" void amuseic_lyrics_register_rhi_qml_types() {
     qmlRegisterType<TextBlurRhiItem>("com.amuseic.lyrics.rhi", 1, 0, "TextBlurRhi");
+    amuseic_lyrics_register_yourlyrics_types();
 }

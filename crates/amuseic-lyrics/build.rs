@@ -89,7 +89,6 @@ fn main() {
         "text_blur.frag",
         "text_blur_rhi.vert",
         "text_blur_rhi.frag",
-        "yourlyrics_mask.frag",
     ];
     let qsb = find_qt_tool("qsb", "QSB_PATH");
 
@@ -125,6 +124,77 @@ fn main() {
             dst.display()
         ));
     }
+    qrc.push_str("    </qresource>\n");
+
+    // Official yourLyrics Qt port shaders at exact upstream `qrc:/shaders/...` paths
+    println!("cargo::rerun-if-env-changed=YOURLYRICS_QT_DIR");
+    let workspace_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| manifest_dir.clone());
+    let official_dir = std::env::var("YOURLYRICS_QT_DIR")
+        .ok()
+        .map(|s| PathBuf::from(s.trim()))
+        .filter(|p| p.join("src/lyriclineitem.cpp").exists())
+        .or_else(|| {
+            [
+                workspace_root.join("vendor/yourlyrics/qt"),
+                manifest_dir.join("vendor/yourlyrics/qt"),
+                manifest_dir.join("vendor/yourlyrics_qt"),
+            ]
+            .into_iter()
+            .find(|p| p.join("src/lyriclineitem.cpp").exists())
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "Could not locate official yourLyrics Qt port. Add the yourLyrics repo as a git                  submodule at `vendor/yourlyrics` (or `crates/amuseic-lyrics/vendor/yourlyrics`),                  keep `crates/amuseic-lyrics/vendor/yourlyrics_qt`, or set YOURLYRICS_QT_DIR."
+            )
+        });
+    let official_shaders_dir = official_dir.join("assets/shaders");
+    let official_shaders_out = out_dir.join("official_shaders");
+    std::fs::create_dir_all(&official_shaders_out).expect("create OUT_DIR/official_shaders");
+    let official_shader_files = [
+        "word_sweep.vert",
+        "word_sweep.frag",
+        "lyrics_blend.frag",
+        "line_blur.frag",
+    ];
+    qrc.push_str("    <qresource prefix=\"/shaders\">\n");
+    for name in official_shader_files {
+        let src = official_shaders_dir.join(name);
+        println!("cargo::rerun-if-changed={}", src.display());
+        let qsb_name = format!("{name}.qsb");
+        let dst = official_shaders_out.join(&qsb_name);
+        let status = Command::new(&qsb)
+            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
+            .arg(&dst)
+            .arg(&src)
+            .status()
+            .unwrap_or_else(|e| panic!("Failed to invoke qsb for {}: {e}", src.display()));
+        assert!(
+            status.success(),
+            "qsb failed with exit code {:?} while compiling {}",
+            status.code(),
+            src.display()
+        );
+        qrc.push_str(&format!(
+            "        <file alias=\"{qsb_name}\">{}</file>\n",
+            dst.display()
+        ));
+    }
+    qrc.push_str("    </qresource>\n");
+
+    // Unmodified official QML sources
+    qrc.push_str("    <qresource prefix=\"/yourlyrics_qt/qml\">\n");
+    for qml_name in ["LyricsColumn.qml", "Theme.qml"] {
+        let qml_src = official_dir.join("qml").join(qml_name);
+        println!("cargo::rerun-if-changed={}", qml_src.display());
+        qrc.push_str(&format!(
+            "        <file alias=\"{qml_name}\">{}</file>\n",
+            qml_src.display()
+        ));
+    }
     qrc.push_str("    </qresource>\n</RCC>\n");
 
     let qrc_path = out_dir.join("amuseic_lyrics_resources.qrc");
@@ -135,15 +205,44 @@ fn main() {
     println!("cargo::rerun-if-changed=src/text_blur_rhi.h");
     println!("cargo::rerun-if-changed=src/text_blur_rhi.cpp");
 
+    let official_src_dir = official_dir.join("src");
+    let official_line_h = official_src_dir.join("lyriclineitem.h");
+    let official_line_cpp = official_src_dir.join("lyriclineitem.cpp");
+    let official_spring_h = official_src_dir.join("lyricsspringengine.h");
+    let official_spring_cpp = official_src_dir.join("lyricsspringengine.cpp");
+
+    println!("cargo::rerun-if-changed=src/yourlyrics_bridge.h");
+    println!("cargo::rerun-if-changed=src/yourlyrics_bridge.cpp");
+    println!("cargo::rerun-if-changed={}", official_line_h.display());
+    println!("cargo::rerun-if-changed={}", official_line_cpp.display());
+    println!("cargo::rerun-if-changed={}", official_spring_h.display());
+    println!("cargo::rerun-if-changed={}", official_spring_cpp.display());
+
     let moc = find_qt_tool("moc", "MOC_PATH");
-    let moc_out = out_dir.join("moc_text_blur_rhi.cpp");
-    let moc_status = Command::new(&moc)
-        .arg(manifest_dir.join("src/text_blur_rhi.h"))
-        .arg("-o")
-        .arg(&moc_out)
-        .status()
-        .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
-    assert!(moc_status.success(), "moc failed on src/text_blur_rhi.h");
+    let moc_headers = [
+        (manifest_dir.join("src/text_blur_rhi.h"), "moc_text_blur_rhi.cpp"),
+        (official_line_h.clone(), "moc_lyriclineitem.cpp"),
+        (official_spring_h.clone(), "moc_lyricsspringengine.cpp"),
+        (manifest_dir.join("src/yourlyrics_bridge.h"), "moc_yourlyrics_bridge.cpp"),
+    ];
+    let mut moc_outputs = Vec::new();
+    for (hdr_path, out_name) in moc_headers {
+        let out_path = out_dir.join(out_name);
+        let status = Command::new(&moc)
+            .arg(&hdr_path)
+            .arg("-o")
+            .arg(&out_path)
+            .status()
+            .unwrap_or_else(|e| {
+                panic!(
+                    "Failed to run Qt moc (`{}`) on {}: {e}",
+                    moc.display(),
+                    hdr_path.display()
+                )
+            });
+        assert!(status.success(), "moc failed on {}", hdr_path.display());
+        moc_outputs.push(out_path);
+    }
 
     let mut private_includes = Vec::new();
     if let Some(qt_ver) = qmake_query("QT_VERSION") {
@@ -179,21 +278,27 @@ fn main() {
     .qt_module("Gui")
     .qt_module("Quick")
     .qt_module("QuickControls2")
-    .files(["src/qt_bridge.rs", "src/yourlyrics_qt_bridge.rs"]);
+    .files(["src/qt_bridge.rs"]);
 
     builder = unsafe {
         builder.cc_builder(move |cc| {
             cc.cpp(true);
             if target_env == "msvc" {
-                cc.flag("/std:c++17").flag("/Zc:__cplusplus");
+                cc.flag("/std:c++20").flag("/Zc:__cplusplus");
             } else {
-                cc.flag_if_supported("-std=c++17");
+                cc.flag_if_supported("-std=c++20");
             }
             cc.file("src/text_layout_metrics.cpp")
                 .file("src/text_blur_rhi.cpp")
-                .file(&moc_out)
+                .file(&official_line_cpp)
+                .file(&official_spring_cpp)
+                .file("src/yourlyrics_bridge.cpp")
                 .include("src")
+                .include(&official_src_dir)
                 .includes(&private_includes);
+            for moc_file in &moc_outputs {
+                cc.file(moc_file);
+            }
         })
     };
 

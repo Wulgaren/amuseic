@@ -6,9 +6,6 @@ pub mod renderer;
 pub mod sync;
 pub mod timestamp;
 pub mod youly;
-pub mod yourlyrics;
-#[cfg(feature = "qt")]
-pub mod yourlyrics_qt_bridge;
 
 pub use parser::{
     BackgroundVocal, LyricLine, LyricVerse, LyricWord, LyricsParseError, LyricsTiming,
@@ -36,7 +33,4 @@ pub fn init_qt_module() {
         amuseic_lyrics_register_rhi_qml_types();
     });
     std::hint::black_box(std::any::type_name::<qt_bridge::YouLyRendererBridgeRust>());
-    std::hint::black_box(std::any::type_name::<
-        yourlyrics_qt_bridge::YourLyricsRendererBridgeRust,
-    >());
 }
