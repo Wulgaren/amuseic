@@ -689,7 +689,7 @@ void LyricLineItem::ensureLayout()
         if (blank || hk || leadSpace)
             flushGroup();
         if (blank || hk) {
-            chunks.append({i});
+            chunks.append(QVector<int>{i});
             continue;
         }
         group.append(i);
