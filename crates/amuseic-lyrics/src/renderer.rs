@@ -2,8 +2,8 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum LyricsRendererKind {
-    YouLyPlus,
     #[default]
+    YouLyPlus,
     YourLyrics,
 }
 
@@ -26,8 +26,8 @@ impl LyricsRendererKind {
 
     pub fn from_id(id: &str) -> Self {
         match id.trim() {
-            "youly" | "youlyplus" | "YouLyPlus" => Self::YouLyPlus,
-            _ => Self::YourLyrics,
+            "yourLyrics" | "yourlyrics" => Self::YourLyrics,
+            _ => Self::YouLyPlus,
         }
     }
 }

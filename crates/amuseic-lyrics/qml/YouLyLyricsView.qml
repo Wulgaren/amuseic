@@ -12,7 +12,7 @@ Item {
     property var lyricsBridge: null
     property bool fullscreenMode: true
     property bool active: true
-    property real baseFontSize: fullscreenMode ? 40 : 28
+    property real baseFontSize: fullscreenMode ? 38 : 28
     property string writtenByLabel: "Written by:"
     property string providedByLabel: "Lyrics provided by:"
     property string syncedByLabel: "Submitted by "
@@ -1243,7 +1243,7 @@ Item {
 
                     readonly property bool isPastLine: !isGapLine && !isMetadataLine && !isActive && !root.isPlainTextMode
                         && ((evalState && !!evalState.isPast) || posClass === "past-line" || posClass === "post-active-line" || posClass.indexOf("prev-") === 0)
-                    readonly property bool shouldHidePast: root.fullscreenMode && !root.isNotFocused && isPastLine
+                    readonly property bool shouldHidePast: false
                     readonly property real _directLineOpacity: isMetadataLine
                         ? 1.0
                         : (isGapLine
@@ -1306,10 +1306,6 @@ Item {
                             return (posClass === "lyrics-activest") ? 0.0 : (root.blurAmountEm * root.fontSizePx);
                         }
                         if (lineRoot.isActive) return 0.0;
-                        if (root.fullscreenMode && ((evalState && !!evalState.isPast) || posClass === "past-line" || posClass === "prev-3" || posClass === "prev-4")
-                            && posClass !== "post-active-line" && posClass !== "prev-2") {
-                            return 0.0;
-                        }
                         if (posClass === "post-active-line" || posClass === "next-active-line" || posClass === "lyrics-activest") {
                             return root.blurAmountNearEm * root.fontSizePx;
                         }

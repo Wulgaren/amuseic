@@ -23,8 +23,8 @@ QtObject {
     property int rightPanelWidth: 320
 
     property int lyricsFontSize: 28
-    property int fullscreenLyricsFontSize: 40
-    property string lyricsRenderer: "yourLyrics"
+    property int fullscreenLyricsFontSize: 38
+    property string lyricsRenderer: "youly"
     property bool lyricsBlurInactive: true
     property bool lyricsRelaxScroll: false
     property string lyricsLargerTextMode: "lyrics"
@@ -475,8 +475,8 @@ QtObject {
         glassSaturation = 1.85
         rightPanelWidth = 320
         lyricsFontSize = 28
-        fullscreenLyricsFontSize = 40
-        lyricsRenderer = "yourLyrics"
+        fullscreenLyricsFontSize = 38
+        lyricsRenderer = "youly"
         lyricsBlurInactive = true
         lyricsRelaxScroll = false
         lyricsLargerTextMode = "lyrics"

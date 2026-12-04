@@ -4,12 +4,12 @@ import com.amuseic.lyrics 1.0
 Item {
     id: root
 
-    property string rendererId: "yourLyrics"
+    property string rendererId: "youly"
     property var playerBridge: null
     property var lyricsBridge: null
     property bool fullscreenMode: true
     property bool active: true
-    property real baseFontSize: fullscreenMode ? 40 : 28
+    property real baseFontSize: fullscreenMode ? 38 : 28
     property color defaultLyricColor: "#ffffff"
     property bool blurInactiveEnabled: true
     property bool relaxScroll: false
