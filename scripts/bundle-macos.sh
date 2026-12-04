@@ -42,6 +42,39 @@ cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
 chmod +x "${CONTENTS}/MacOS/AMuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
 cp "${ROOT_DIR}/bundle/macos/Info.plist" "${CONTENTS}/Info.plist"
 
+# Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin).
+# Use cp -L because ort-sys's copy-dylibs places symlinks in BIN_DIR pointing
+# to the build host's ORT_LIB_LOCATION, which would dangle on other machines.
+# Rewrite @rpath/libonnxruntime*.dylib to @executable_path/... before running
+# macdeployqt so macdeployqt does not fail trying to resolve @rpath against
+# Qt's lib directory alone.
+shopt -s nullglob
+ORT_DYLIBS=("${BIN_DIR}"/libonnxruntime*.dylib)
+if [[ ${#ORT_DYLIBS[@]} -eq 0 && -n "${ORT_LIB_LOCATION:-}" ]]; then
+    ORT_DYLIBS=("${ORT_LIB_LOCATION}"/libonnxruntime*.dylib)
+fi
+if [[ ${#ORT_DYLIBS[@]} -gt 0 ]]; then
+    for dylib in "${ORT_DYLIBS[@]}"; do
+        base="$(basename "${dylib}")"
+        if [[ "${base}" == "libonnxruntime.dylib" && ${#ORT_DYLIBS[@]} -gt 1 ]]; then
+            continue
+        fi
+        cp -L "${dylib}" "${CONTENTS}/MacOS/${base}"
+        chmod 755 "${CONTENTS}/MacOS/${base}"
+    done
+    VERSIONED_ORT=("${CONTENTS}/MacOS"/libonnxruntime.*.dylib)
+    if [[ ${#VERSIONED_ORT[@]} -gt 0 && ! -e "${CONTENTS}/MacOS/libonnxruntime.dylib" ]]; then
+        ln -sf "$(basename "${VERSIONED_ORT[0]}")" "${CONTENTS}/MacOS/libonnxruntime.dylib"
+    fi
+    if command -v install_name_tool >/dev/null 2>&1 && command -v otool >/dev/null 2>&1; then
+        while IFS= read -r ort_dep; do
+            ort_base="${ort_dep#@rpath/}"
+            install_name_tool -change "${ort_dep}" "@executable_path/${ort_base}" "${CONTENTS}/MacOS/AMuseic"
+        done < <(otool -L "${CONTENTS}/MacOS/AMuseic" | awk '/@rpath\/libonnxruntime.*\.dylib/ { print $1 }')
+    fi
+fi
+shopt -u nullglob
+
 # Deploy Qt 6 frameworks, plugins, and QML modules into the .app bundle
 MACDEPLOYQT=""
 if [[ -n "${QT_DIR:-}" && -x "${QT_DIR}/bin/macdeployqt" ]]; then
@@ -61,33 +94,6 @@ if [[ -n "${MACDEPLOYQT}" ]]; then
 else
     echo "Warning: macdeployqt not found; Qt 6 frameworks were not bundled." >&2
 fi
-
-# Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin).
-# Use cp -L because ort-sys's copy-dylibs places symlinks in BIN_DIR pointing
-# to the build host's ORT_LIB_LOCATION, which would dangle on other machines.
-shopt -s nullglob
-ORT_DYLIBS=("${BIN_DIR}"/libonnxruntime*.dylib)
-if [[ ${#ORT_DYLIBS[@]} -eq 0 && -n "${ORT_LIB_LOCATION:-}" ]]; then
-    ORT_DYLIBS=("${ORT_LIB_LOCATION}"/libonnxruntime*.dylib)
-fi
-if [[ ${#ORT_DYLIBS[@]} -gt 0 ]]; then
-    for dylib in "${ORT_DYLIBS[@]}"; do
-        base="$(basename "${dylib}")"
-        if [[ "${base}" == "libonnxruntime.dylib" && ${#ORT_DYLIBS[@]} -gt 1 ]]; then
-            continue
-        fi
-        cp -L "${dylib}" "${CONTENTS}/MacOS/${base}"
-        chmod 755 "${CONTENTS}/MacOS/${base}"
-    done
-    VERSIONED_ORT=("${CONTENTS}/MacOS"/libonnxruntime.*.dylib)
-    if [[ ${#VERSIONED_ORT[@]} -gt 0 && ! -e "${CONTENTS}/MacOS/libonnxruntime.dylib" ]]; then
-        ln -sf "$(basename "${VERSIONED_ORT[0]}")" "${CONTENTS}/MacOS/libonnxruntime.dylib"
-    fi
-    if command -v install_name_tool >/dev/null 2>&1; then
-        install_name_tool -add_rpath "@executable_path" "${CONTENTS}/MacOS/AMuseic" 2>/dev/null || true
-    fi
-fi
-shopt -u nullglob
 
 # Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg
 ICON_BUNDLE="${ROOT_DIR}/bundle/macos/Amuseic.icon"
