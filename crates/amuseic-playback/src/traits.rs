@@ -196,6 +196,90 @@ impl Default for CrossfadeConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CrossfadeCurve {
+    #[default]
+    EqualPower,
+    SmoothDip,
+    SoftIntro,
+    NaturalOutro,
+    NaturalOverlap,
+}
+
+impl CrossfadeCurve {
+    pub fn to_u8(self) -> u8 {
+        match self {
+            Self::EqualPower => 0,
+            Self::SmoothDip => 1,
+            Self::SoftIntro => 2,
+            Self::NaturalOutro => 3,
+            Self::NaturalOverlap => 4,
+        }
+    }
+
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::SmoothDip,
+            2 => Self::SoftIntro,
+            3 => Self::NaturalOutro,
+            4 => Self::NaturalOverlap,
+            _ => Self::EqualPower,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CrossfadePlan {
+    pub duration_ms: u64,
+    pub start_at_ms: Option<u64>,
+    pub next_entry_offset_ms: u64,
+    pub curve: CrossfadeCurve,
+    pub out_curve_exp: f32,
+    pub in_curve_exp: f32,
+    pub in_fade_ratio: f32,
+    pub bass_swap: f32,
+    pub next_rel_gain: f32,
+    pub allow_tail_overlap: bool,
+}
+
+impl Default for CrossfadePlan {
+    fn default() -> Self {
+        Self::none()
+    }
+}
+
+impl CrossfadePlan {
+    pub const fn none() -> Self {
+        Self {
+            duration_ms: 0,
+            start_at_ms: None,
+            next_entry_offset_ms: 0,
+            curve: CrossfadeCurve::EqualPower,
+            out_curve_exp: 1.0,
+            in_curve_exp: 1.0,
+            in_fade_ratio: 0.0,
+            bass_swap: 0.75,
+            next_rel_gain: 1.0,
+            allow_tail_overlap: false,
+        }
+    }
+
+    pub const fn from_duration_ms(duration_ms: u64) -> Self {
+        Self {
+            duration_ms,
+            start_at_ms: None,
+            next_entry_offset_ms: 0,
+            curve: CrossfadeCurve::EqualPower,
+            out_curve_exp: 1.0,
+            in_curve_exp: 1.0,
+            in_fade_ratio: 1.0,
+            bass_swap: 0.75,
+            next_rel_gain: 1.0,
+            allow_tail_overlap: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum PlaybackEvent {
     StateChanged(BackendState),
@@ -207,6 +291,7 @@ pub enum PlaybackEvent {
     NextTrackStarted {
         format: AudioFormat,
         duration_ms: u64,
+        position_ms: u64,
     },
     FormatDetected(AudioFormat),
     TimedMetadataChanged(TimedMetadata),
@@ -262,7 +347,7 @@ pub trait PlaybackBackend: Send + Sync {
     fn prepare_next(
         &self,
         _source: LoadSource,
-        _crossfade_ms: u64,
+        _plan: CrossfadePlan,
     ) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
     }

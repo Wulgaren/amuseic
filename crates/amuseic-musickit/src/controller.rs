@@ -16,10 +16,12 @@ use amuseic_api::endpoints;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
 use amuseic_core::models::TrackItem;
 use amuseic_playback::{
-    AudioFormat, AudioQuality, BackendState, CrossfadeConfig, CrossfadeMode, LoadSource,
+    AudioFormat, AudioQuality, BackendState, CrossfadeConfig, CrossfadeCurve, CrossfadeMode,
+    CrossfadePlan, LoadSource,
     MediaMetadata, OsMediaCommand, OsMediaControls, PlaybackBackend, PlaybackEvent, TimedMetadata,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::sync::{Notify, RwLock, Semaphore, broadcast, mpsc};
@@ -153,6 +155,7 @@ pub struct MusicKitController {
     last_media_controls_pos_ms: AtomicU64,
     temp_cache_sem: Arc<Semaphore>,
     offline: Arc<OfflineStorageManager>,
+    audio_analysis_cache: Arc<RwLock<HashMap<String, endpoints::AudioAnalysisPayload>>>,
 }
 
 impl MusicKitController {
@@ -216,6 +219,7 @@ impl MusicKitController {
             last_media_controls_pos_ms: AtomicU64::new(0),
             temp_cache_sem: Arc::new(Semaphore::new(2)),
             offline: Arc::new(OfflineStorageManager::new_default()),
+            audio_analysis_cache: Arc::new(RwLock::new(HashMap::new())),
         });
 
         let ctrl_ap = Arc::downgrade(&ctrl);
@@ -513,7 +517,7 @@ impl MusicKitController {
                 });
                 if dur > 0 {
                     let rem = dur.saturating_sub(position_ms);
-                    if rem <= 25_000 || (dur < 50_000 && position_ms >= dur / 2) {
+                    if rem <= 30_000 || (dur < 60_000 && position_ms >= dur / 2) {
                         self.maybe_prefetch_next(dur).await;
                     }
                 }
@@ -521,6 +525,7 @@ impl MusicKitController {
             PlaybackEvent::NextTrackStarted {
                 format,
                 duration_ms,
+                position_ms,
             } => {
                 self.send_play_end_async(PlayActivityEndReasonType::NaturalEndOfTrack)
                     .await;
@@ -528,7 +533,7 @@ impl MusicKitController {
                 let (cur_idx, cur_item, meta_opt) = {
                     let mut g = self.inner.write().await;
                     let _ = g.queue.advance_on_end();
-                    g.position_ms = 0;
+                    g.position_ms = position_ms;
                     g.timed_metadata = None;
                     g.duration_ms = duration_ms;
                     g.audio_format = format;
@@ -947,11 +952,136 @@ impl MusicKitController {
         self.backend.set_sound_check(enabled);
     }
 
+    async fn fetch_audio_analysis_cached(
+        &self,
+        sf: &str,
+        lang: &str,
+        item_id: &str,
+        catalog_id: Option<&str>,
+    ) -> Option<endpoints::AudioAnalysisPayload> {
+        let lookup_id = catalog_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.starts_with("i."))
+            .unwrap_or_else(|| item_id.trim());
+        if lookup_id.is_empty() {
+            return None;
+        }
+        let cache_key = format!("{sf}:{lookup_id}");
+        if let Some(hit) = self.audio_analysis_cache.read().await.get(&cache_key).cloned() {
+            return Some(hit);
+        }
+        let payload = endpoints::fetch_song_audio_analysis(&self.client, sf, lang, lookup_id)
+            .await
+            .ok()?;
+        let mut cache = self.audio_analysis_cache.write().await;
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(cache_key, payload.clone());
+        Some(payload)
+    }
+
+    async fn build_crossfade_plan(
+        &self,
+        cf_cfg: CrossfadeConfig,
+        same_album: bool,
+        current_dur_ms: u64,
+        cur_id: &str,
+        cur_catalog_id: Option<&str>,
+        next_item: &MediaItem,
+        sf: &str,
+        lang: &str,
+    ) -> (CrossfadePlan, Option<f64>) {
+        let next_cid = next_item.play_params.catalog_id.as_deref();
+        let mut next_loudness_db: Option<f64> = None;
+
+        let plan = match cf_cfg.mode {
+            CrossfadeMode::Off => CrossfadePlan::none(),
+            CrossfadeMode::Manual => {
+                CrossfadePlan::from_duration_ms(cf_cfg.manual_duration_ms.clamp(1000, 12000))
+            }
+            CrossfadeMode::Automatic => {
+                if same_album {
+                    CrossfadePlan::none()
+                } else if !cur_id.is_empty() || cur_catalog_id.is_some() {
+                    let (cur_opt, next_opt) = tokio::join!(
+                        self.fetch_audio_analysis_cached(sf, lang, cur_id, cur_catalog_id),
+                        self.fetch_audio_analysis_cached(sf, lang, &next_item.id, next_cid),
+                    );
+                    if let Some(ref na) = next_opt {
+                        next_loudness_db = na.loudness_db;
+                    }
+                    match cur_opt {
+                        Some(cur_analysis) => {
+                            let auto = cur_analysis.compute_automatic_crossfade_plan(
+                                current_dur_ms,
+                                next_opt.as_ref(),
+                            );
+                            let curve = match auto.curve {
+                                endpoints::CrossfadeCurveHint::EqualPower => {
+                                    CrossfadeCurve::EqualPower
+                                }
+                                endpoints::CrossfadeCurveHint::SmoothDip => {
+                                    CrossfadeCurve::SmoothDip
+                                }
+                                endpoints::CrossfadeCurveHint::SoftIntro => {
+                                    CrossfadeCurve::SoftIntro
+                                }
+                                endpoints::CrossfadeCurveHint::NaturalOutro => {
+                                    CrossfadeCurve::NaturalOutro
+                                }
+                                endpoints::CrossfadeCurveHint::NaturalOverlap => {
+                                    CrossfadeCurve::NaturalOverlap
+                                }
+                            };
+                            CrossfadePlan {
+                                duration_ms: auto.duration_ms,
+                                start_at_ms: auto.start_at_ms,
+                                next_entry_offset_ms: auto.next_entry_offset_ms,
+                                curve,
+                                out_curve_exp: auto.out_curve_exp,
+                                in_curve_exp: auto.in_curve_exp,
+                                in_fade_ratio: auto.in_fade_ratio,
+                                bass_swap: auto.bass_swap,
+                                next_rel_gain: auto.next_rel_gain,
+                                allow_tail_overlap: true,
+                            }
+                        }
+                        None => CrossfadePlan {
+                            allow_tail_overlap: true,
+                            ..CrossfadePlan::from_duration_ms(3000)
+                        },
+                    }
+                } else {
+                    CrossfadePlan {
+                        allow_tail_overlap: true,
+                        ..CrossfadePlan::from_duration_ms(3000)
+                    }
+                }
+            }
+        };
+
+        if next_loudness_db.is_none()
+            && self.sound_check_enabled.load(Ordering::Relaxed)
+            && (!next_item.id.is_empty() || next_cid.is_some())
+        {
+            if let Some(na) = self
+                .fetch_audio_analysis_cached(sf, lang, &next_item.id, next_cid)
+                .await
+            {
+                next_loudness_db = na.loudness_db;
+            }
+        }
+
+        (plan, next_loudness_db)
+    }
+
     async fn maybe_prefetch_next(self: &Arc<Self>, current_dur_ms: u64) {
         let cur_seq = self.play_seq.load(Ordering::SeqCst);
         let (
             next_item_opt,
             cur_id,
+            cur_catalog_id,
             cur_album_id,
             cur_album_name,
             sf,
@@ -968,15 +1098,23 @@ impl MusicKitController {
                 return;
             }
             let next_item = g.queue.peek_next_item().cloned();
-            let (cur_id, cur_alb_id, cur_alb_name) = g
+            let (cur_id, cur_cid, cur_alb_id, cur_alb_name) = g
                 .queue
                 .current_item()
-                .map(|m| (m.id.clone(), m.album_id.clone(), m.album_name.clone()))
+                .map(|m| {
+                    (
+                        m.id.clone(),
+                        m.play_params.catalog_id.clone(),
+                        m.album_id.clone(),
+                        m.album_name.clone(),
+                    )
+                })
                 .unwrap_or_default();
             g.prefetched_for_seq = Some(cur_seq);
             (
                 next_item,
                 cur_id,
+                cur_cid,
                 cur_alb_id,
                 cur_alb_name,
                 g.locale_sf.clone(),
@@ -1013,11 +1151,21 @@ impl MusicKitController {
                     let same_album = (!cur_album_id.is_empty() && cur_album_id == next_item.album_id)
                         || (!cur_album_name.is_empty()
                             && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
-                    let crossfade_ms = match cf_cfg.mode {
-                        CrossfadeMode::Off => 0,
-                        CrossfadeMode::Manual => cf_cfg.manual_duration_ms.clamp(1000, 12000),
-                        CrossfadeMode::Automatic => if same_album { 0 } else { 2500 },
-                    };
+                    let (plan, next_loudness_db) = ctrl
+                        .build_crossfade_plan(
+                            cf_cfg,
+                            same_album,
+                            current_dur_ms,
+                            &cur_id,
+                            cur_catalog_id.as_deref(),
+                            &next_item,
+                            &sf,
+                            &lang,
+                        )
+                        .await;
+                    if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
+                        return;
+                    }
                     let meta = MediaMetadata {
                         title: next_item.title.clone(),
                         artist: next_item.artist_name.clone(),
@@ -1038,10 +1186,11 @@ impl MusicKitController {
                         adam_id: (!next_item.id.is_empty()).then(|| next_item.id.clone()),
                         catalog_id: next_item.play_params.catalog_id.clone(),
                         is_library: next_item.is_library_item(),
+                        loudness_db: next_loudness_db,
                         preloaded_bytes: Some(hit.bytes),
                         ..Default::default()
                     };
-                    let _ = ctrl.backend.prepare_next(src, crossfade_ms).await;
+                    let _ = ctrl.backend.prepare_next(src, plan).await;
                     return;
                 }
             }
@@ -1085,50 +1234,18 @@ impl MusicKitController {
                 || (!cur_album_name.is_empty()
                     && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
 
-            let mut next_loudness_db: Option<f64> = None;
-            let crossfade_ms = match cf_cfg.mode {
-                CrossfadeMode::Off => 0,
-                CrossfadeMode::Manual => cf_cfg.manual_duration_ms.clamp(1000, 12000),
-                CrossfadeMode::Automatic => {
-                    if same_album {
-                        0
-                    } else if !cur_id.is_empty() {
-                        let next_id = next_item.id.clone();
-                        let (cur_res, next_res) = tokio::join!(
-                            endpoints::fetch_song_audio_analysis(&ctrl.client, &sf, &lang, &cur_id),
-                            endpoints::fetch_song_audio_analysis(
-                                &ctrl.client,
-                                &sf,
-                                &lang,
-                                &next_id
-                            ),
-                        );
-                        if let Ok(ref na) = next_res {
-                            next_loudness_db = na.loudness_db;
-                        }
-                        match cur_res {
-                            Ok(cur_analysis) => cur_analysis.compute_automatic_crossfade_ms(
-                                current_dur_ms,
-                                next_res.as_ref().ok(),
-                            ),
-                            Err(_) => 2500,
-                        }
-                    } else {
-                        2500
-                    }
-                }
-            };
-            if next_loudness_db.is_none()
-                && ctrl.sound_check_enabled.load(Ordering::Relaxed)
-                && !next_item.id.is_empty()
-            {
-                if let Ok(na) =
-                    endpoints::fetch_song_audio_analysis(&ctrl.client, &sf, &lang, &next_item.id)
-                        .await
-                {
-                    next_loudness_db = na.loudness_db;
-                }
-            }
+            let (plan, next_loudness_db) = ctrl
+                .build_crossfade_plan(
+                    cf_cfg,
+                    same_album,
+                    current_dur_ms,
+                    &cur_id,
+                    cur_catalog_id.as_deref(),
+                    &next_item,
+                    &sf,
+                    &lang,
+                )
+                .await;
 
             if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
                 return;
@@ -1167,7 +1284,7 @@ impl MusicKitController {
                 loudness_db: next_loudness_db,
                 preloaded_bytes: None,
             };
-            let _ = ctrl.backend.prepare_next(src, crossfade_ms).await;
+            let _ = ctrl.backend.prepare_next(src, plan).await;
         });
     }
 
@@ -1605,20 +1722,51 @@ impl MusicKitController {
                 }
             }
         }
-        if self.sound_check_enabled.load(Ordering::Relaxed) && !media_item.id.is_empty() {
+        let (need_analysis, sf, lang) = {
+            let g = self.inner.read().await;
+            let want = (self.sound_check_enabled.load(Ordering::Relaxed)
+                || g.crossfade_config.mode == CrossfadeMode::Automatic)
+                && (!media_item.id.is_empty() || media_item.play_params.catalog_id.is_some());
+            (want, g.locale_sf.clone(), g.locale_lang.clone())
+        };
+        if need_analysis {
             let client = self.client.clone();
             let backend = Arc::clone(&self.backend);
             let inner = Arc::clone(&self.inner);
+            let cache = Arc::clone(&self.audio_analysis_cache);
+            let sound_check_on = self.sound_check_enabled.load(Ordering::Relaxed);
             let song_id = media_item.id.clone();
-            let (sf, lang) = {
-                let g = self.inner.read().await;
-                (g.locale_sf.clone(), g.locale_lang.clone())
-            };
+            let lookup_id = media_item
+                .play_params
+                .catalog_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.starts_with("i."))
+                .unwrap_or_else(|| song_id.trim())
+                .to_owned();
             tokio::spawn(async move {
-                if let Ok(analysis) =
-                    endpoints::fetch_song_audio_analysis(&client, &sf, &lang, &song_id).await
-                {
-                    if let Some(loudness_db) = analysis.loudness_db {
+                let cache_key = format!("{sf}:{lookup_id}");
+                let cached = cache.read().await.get(&cache_key).cloned();
+                let analysis_opt = match cached {
+                    Some(hit) => Some(hit),
+                    None => {
+                        if let Ok(a) =
+                            endpoints::fetch_song_audio_analysis(&client, &sf, &lang, &lookup_id)
+                                .await
+                        {
+                            let mut cg = cache.write().await;
+                            if cg.len() >= 64 {
+                                cg.clear();
+                            }
+                            cg.insert(cache_key, a.clone());
+                            Some(a)
+                        } else {
+                            None
+                        }
+                    }
+                };
+                if sound_check_on {
+                    if let Some(loudness_db) = analysis_opt.and_then(|a| a.loudness_db) {
                         let still_current = inner
                             .read()
                             .await
