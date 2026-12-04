@@ -62,7 +62,9 @@ else
     echo "Warning: macdeployqt not found; Qt 6 frameworks were not bundled." >&2
 fi
 
-# Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin)
+# Bundle libonnxruntime dylib if dynamically linked (e.g. x86_64-apple-darwin).
+# Use cp -L because ort-sys's copy-dylibs places symlinks in BIN_DIR pointing
+# to the build host's ORT_LIB_LOCATION, which would dangle on other machines.
 shopt -s nullglob
 ORT_DYLIBS=("${BIN_DIR}"/libonnxruntime*.dylib)
 if [[ ${#ORT_DYLIBS[@]} -eq 0 && -n "${ORT_LIB_LOCATION:-}" ]]; then
@@ -70,8 +72,17 @@ if [[ ${#ORT_DYLIBS[@]} -eq 0 && -n "${ORT_LIB_LOCATION:-}" ]]; then
 fi
 if [[ ${#ORT_DYLIBS[@]} -gt 0 ]]; then
     for dylib in "${ORT_DYLIBS[@]}"; do
-        cp -a "${dylib}" "${CONTENTS}/MacOS/"
+        base="$(basename "${dylib}")"
+        if [[ "${base}" == "libonnxruntime.dylib" && ${#ORT_DYLIBS[@]} -gt 1 ]]; then
+            continue
+        fi
+        cp -L "${dylib}" "${CONTENTS}/MacOS/${base}"
+        chmod 755 "${CONTENTS}/MacOS/${base}"
     done
+    VERSIONED_ORT=("${CONTENTS}/MacOS"/libonnxruntime.*.dylib)
+    if [[ ${#VERSIONED_ORT[@]} -gt 0 && ! -e "${CONTENTS}/MacOS/libonnxruntime.dylib" ]]; then
+        ln -sf "$(basename "${VERSIONED_ORT[0]}")" "${CONTENTS}/MacOS/libonnxruntime.dylib"
+    fi
     if command -v install_name_tool >/dev/null 2>&1; then
         install_name_tool -add_rpath "@executable_path" "${CONTENTS}/MacOS/AMuseic" 2>/dev/null || true
     fi
