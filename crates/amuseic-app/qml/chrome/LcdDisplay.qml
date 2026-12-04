@@ -124,10 +124,9 @@ Item {
                 Layout.preferredHeight: 14
                 spacing: 5
 
-                Item { Layout.fillWidth: true }
-
                 MarqueeText {
-                    Layout.maximumWidth: 220
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.title
                     textColor: root.fgPrimary
                     fontSize: 13
@@ -170,8 +169,6 @@ Item {
                         }
                     }
                 }
-
-                Item { Layout.fillWidth: true }
             }
 
             Item {

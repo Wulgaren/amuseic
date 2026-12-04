@@ -989,6 +989,7 @@ ApplicationWindow {
         sequence: "Escape"
         onActivated: {
             if (contextMenu.isOpen) contextMenu.close()
+            else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.artistBioOpen) root.artistBioOpen = false
             else if (settingsModal.isOpen) settingsModal.close()
@@ -2641,7 +2642,8 @@ ApplicationWindow {
 
         PlayerBar {
             id: playerBar
-            visible: !root.fullscreenCoversMain
+            visible: !root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen
+            fullscreen: root.fullscreenCoversMain
             playerBridge: playerBridge
             lyricsAvailable: lyricsBridge.has_lyrics
             darkAmbient: root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient
@@ -2651,10 +2653,9 @@ ApplicationWindow {
             anchors.left: root.isMobileLayout ? parent.left : sidebar.right
             anchors.right: parent.right
             anchors.rightMargin: root.dockedRightInset
-            z: Theme.zPlayerBar
-            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+            z: root.fullscreenCoversMain && playerBar.sleepTimerMenuOpen ? Theme.zContextualMenus + 1 : Theme.zPlayerBar
+            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy, true)
             onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : Theme.fullscreenRightPaneMode)
-            onCastRequested: castPickerModal.open()
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
             onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
             onFavoriteRequested: {
@@ -2796,7 +2797,7 @@ ApplicationWindow {
                     authBridge.toggle_favorite(playerBridge.track_kind || "songs", playerBridge.track_id, nextFav)
                 }
             }
-            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy, true)
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
             onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
         }
@@ -4083,6 +4084,14 @@ ApplicationWindow {
         const id = it.id || ""
         const kind = it.kind || "songs"
 
+        if (actionId === "cast_to_device") {
+            castPickerModal.open()
+            return
+        }
+        if (actionId === "sleep_timer") {
+            playerBar.openSleepTimerMenu()
+            return
+        }
         if (actionId === "play_item") {
             playerBridge.play_payload_json(JSON.stringify(it), false)
             return

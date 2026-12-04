@@ -579,6 +579,42 @@
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "Audio Quality Settings"
   },
+  "Amuseic.Player.CastToDevice": {
+    "description": "Player context menu item that opens the device casting picker.",
+    "value": "Cast to Device"
+  },
+  "Amuseic.Player.SleepTimer": {
+    "description": "Label for the player context menu item and sleep timer panel heading.",
+    "value": "Sleep timer"
+  },
+  "Amuseic.Player.SleepTimerClose": {
+    "description": "Accessible name for the button that closes the sleep timer panel.",
+    "value": "Close sleep timer"
+  },
+  "Amuseic.Player.SleepTimerCustom": {
+    "description": "Placeholder for the custom sleep timer duration input; the input accepts 1 to 1440 minutes.",
+    "value": "Minutes (max 24 hours)"
+  },
+  "Amuseic.Player.SleepTimerCustomAction": {
+    "description": "Button label that switches the sleep timer to custom duration entry.",
+    "value": "Custom duration"
+  },
+  "Amuseic.Player.SleepTimerMinutes": {
+    "description": "Sleep timer duration preset; keep @@minutes@@ untranslated.",
+    "value": "@@minutes@@ min"
+  },
+  "Amuseic.Player.SleepTimerOff": {
+    "description": "Button label to cancel the active sleep timer.",
+    "value": "Cancel timer"
+  },
+  "Amuseic.Player.SleepTimerRemaining": {
+    "description": "Countdown status in the sleep timer menu; keep @@time@@ untranslated.",
+    "value": "Stops in @@time@@"
+  },
+  "Amuseic.Player.SleepTimerStart": {
+    "description": "Button label to start a sleep timer with the custom minute value.",
+    "value": "Start"
+  },
   "Amuseic.Routes.Concerts": {
     "description": "Navigation title for the Concerts page.",
     "value": "Concerts"

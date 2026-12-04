@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -11,13 +13,21 @@ Item {
     property Item backdropSource: null
     property bool lyricsAvailable: false
     property bool darkAmbient: false
+    property bool fullscreen: false
+    property bool sleepTimerMenuOpen: false
+    property bool customSleepEntryOpen: false
+    property double sleepTimerDeadline: 0
+    property int sleepTimerDurationMs: 0
+    property real sleepTimerBaseVolume: 0.8
+    property real sleepTimerLastVolume: -1
+    property bool sleepTimerFadeStarted: false
+    property int sleepTimerClockTick: 0
 
     signal contextMenuRequested(var payload, real gx, real gy)
     signal expandRequested()
     signal favoriteRequested()
     signal artistClicked(string artistId, string artistName)
     signal albumClicked(string albumId, string albumName)
-    signal castRequested()
 
     readonly property bool activeTrack: playerBridge ? playerBridge.has_track : false
     readonly property bool barIsDark: root.darkAmbient || Theme.isDark
@@ -26,14 +36,123 @@ Item {
     readonly property color barFgTertiary: barIsDark ? "#78ffffff" : "#66141417"
     readonly property color barFgQuaternary: barIsDark ? "#24ffffff" : "#1a000000"
     readonly property color barFgQuinary: barIsDark ? "#14ffffff" : "#0e000000"
+    readonly property bool sleepTimerActive: sleepTimerDeadline > 0
+    readonly property int sleepTimerRemainingSeconds: {
+        const tick = sleepTimerClockTick
+        return Math.max(0, Math.ceil((sleepTimerDeadline - Date.now()) / 1000))
+    }
 
     implicitHeight: Theme.chromePlayerHeight
+
+    function formatSleepTime(seconds) {
+        const total = Math.max(0, seconds)
+        const mins = Math.floor(total / 60)
+        const secs = total % 60
+        const hours = Math.floor(mins / 60)
+        if (hours > 0) {
+            const remainingMins = mins % 60
+            return hours + ":" + (remainingMins < 10 ? "0" : "") + remainingMins
+        }
+        return mins + ":" + (secs < 10 ? "0" : "") + secs
+    }
+
+    function openSleepTimerMenu() {
+        customSleepEntryOpen = false
+        sleepTimerMenuOpen = true
+    }
+
+    function closeSleepTimerMenu() {
+        sleepTimerMenuOpen = false
+        customSleepEntryOpen = false
+    }
+
+    function startSleepTimer(minutes) {
+        if (!playerBridge || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return
+        const volume = sleepTimerActive && sleepTimerFadeStarted
+            ? sleepTimerBaseVolume
+            : playerBridge.volume
+        if (sleepTimerActive && sleepTimerFadeStarted)
+            playerBridge.set_volume_level(volume)
+        sleepTimerBaseVolume = volume
+        sleepTimerLastVolume = volume
+        sleepTimerDurationMs = minutes * 60 * 1000
+        sleepTimerDeadline = Date.now() + sleepTimerDurationMs
+        sleepTimerFadeStarted = false
+        sleepTimerMenuOpen = false
+        customSleepEntryOpen = false
+        customSleepInput.text = ""
+        sleepTimerClockTick++
+        sleepTimerClock.start()
+    }
+
+    function restoreSleepTimerVolume() {
+        if (!playerBridge || !sleepTimerFadeStarted) return
+        playerBridge.set_volume_level(sleepTimerBaseVolume)
+        sleepTimerLastVolume = sleepTimerBaseVolume
+        sleepTimerFadeStarted = false
+    }
+
+    function cancelSleepTimer() {
+        sleepTimerClock.stop()
+        restoreSleepTimerVolume()
+        sleepTimerDeadline = 0
+        sleepTimerLastVolume = -1
+        sleepTimerClockTick++
+    }
+
+    function setVolumeFromUser(volume) {
+        if (!playerBridge) return
+        if (sleepTimerActive) {
+            sleepTimerBaseVolume = volume
+            sleepTimerLastVolume = volume
+        }
+        playerBridge.set_volume_level(volume)
+    }
+
+    Timer {
+        id: sleepTimerClock
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            root.sleepTimerClockTick++
+            const remainingMs = root.sleepTimerDeadline - Date.now()
+            if (remainingMs <= 0) {
+                stop()
+                root.restoreSleepTimerVolume()
+                root.sleepTimerDeadline = 0
+                root.sleepTimerFadeStarted = false
+                if (root.playerBridge) {
+                    root.playerBridge.pause_playback()
+                }
+                return
+            }
+
+            const fadeDurationMs = Math.min(30000, root.sleepTimerDurationMs)
+            if (remainingMs <= fadeDurationMs && root.playerBridge && root.playerBridge.is_playing) {
+                root.sleepTimerFadeStarted = true
+                const targetVolume = root.sleepTimerBaseVolume * remainingMs / fadeDurationMs
+                if (Math.abs(targetVolume - root.sleepTimerLastVolume) >= 0.01) {
+                    root.playerBridge.set_volume_level(targetVolume)
+                    root.sleepTimerLastVolume = targetVolume
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: root.playerBridge
+        function onIs_playingChanged() {
+            if (root.playerBridge && !root.playerBridge.is_playing)
+                root.restoreSleepTimerVolume()
+        }
+    }
 
     Item {
         id: bar
         anchors.centerIn: parent
         width: Math.min(Theme.chromePlayerMaxWidth, parent.width - 24)
         height: Theme.chromePlayerHeight
+        visible: !root.fullscreen
 
         readonly property int barRadius: Theme.radiusLg + 2
         readonly property bool wideLayout: width >= 560
@@ -192,7 +311,7 @@ Item {
             }
 
             Item {
-                Layout.preferredWidth: bar.wideLayout ? 220 : rightControls.implicitWidth
+                Layout.preferredWidth: rightControls.implicitWidth
                 Layout.fillHeight: true
 
                 RowLayout {
@@ -228,20 +347,253 @@ Item {
                         }
                     }
 
-                    PlayerIconButton {
-                        iconSource: (root.playerBridge && root.playerBridge.cast_connected) ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
-                        iconSize: 18
-                        active: root.playerBridge ? (root.playerBridge.cast_connected || root.playerBridge.cast_connecting) : false
-                        onClicked: root.castRequested()
-                    }
-
                     VolumeControl {
                         darkSurface: root.barIsDark
                         volume: root.playerBridge ? root.playerBridge.volume : 0.8
                         muted: root.playerBridge ? root.playerBridge.is_muted : false
                         compact: !bar.wideLayout
                         onToggleMute: if (root.playerBridge) root.playerBridge.toggle_mute()
-                        onVolumeChangedByUser: (v) => { if (root.playerBridge) root.playerBridge.set_volume_level(v) }
+                        onVolumeChangedByUser: (v) => root.setVolumeFromUser(v)
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            id: sleepTimerPanel
+            parent: root
+            x: bar.x + bar.width - width
+            y: bar.y - height - 8
+            z: 20
+            width: 208
+            height: root.sleepTimerActive ? 264 : 208
+            visible: root.sleepTimerMenuOpen
+            radius: Theme.radiusMd
+            color: root.barIsDark ? "#f2222228" : "#fcffffff"
+            border.width: 1
+            border.color: root.barIsDark ? "#33ffffff" : "#1f000000"
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "#44000000"
+                shadowBlur: 0.5
+                shadowVerticalOffset: 4
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.Player.SleepTimer")
+                        color: root.barFgPrimary
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Item {
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        Accessible.name: Strings.t("Amuseic.Player.SleepTimerClose")
+
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 12
+                            iconWidth: 12
+                            iconHeight: 12
+                            source: "qrc:/icons/close.svg"
+                            iconColor: closeTimerMouse.containsMouse ? root.barFgPrimary : root.barFgSecondary
+                        }
+
+                        MouseArea {
+                            id: closeTimerMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.closeSleepTimerMenu()
+                        }
+                    }
+                }
+
+                Text {
+                    visible: root.sleepTimerActive
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Player.SleepTimerRemaining", { time: root.formatSleepTime(root.sleepTimerRemainingSeconds) })
+                    color: root.barFgSecondary
+                    font.pixelSize: 12
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    rowSpacing: 6
+                    columnSpacing: 6
+
+                    Repeater {
+                        model: [5, 10, 15, 30, 45, 60]
+
+                        Rectangle {
+                            required property int modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            radius: Theme.radiusSm
+                            color: durationMouse.pressed
+                                ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.24)
+                                : (durationMouse.containsMouse
+                                    ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.14)
+                                    : (root.barIsDark ? "#18ffffff" : "#0d000000"))
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Strings.t("Amuseic.Player.SleepTimerMinutes", { minutes: String(parent.modelData) })
+                                color: root.barFgPrimary
+                                font.pixelSize: 12
+                            }
+
+                            MouseArea {
+                                id: durationMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.startSleepTimer(parent.modelData)
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: !root.customSleepEntryOpen
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        radius: Theme.radiusSm
+                        color: customDurationMouse.pressed
+                            ? root.barFgQuaternary
+                            : (customDurationMouse.containsMouse ? root.barFgQuinary : "transparent")
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("Amuseic.Player.SleepTimerCustomAction")
+                            color: root.barFgSecondary
+                            font.pixelSize: 12
+                        }
+
+                        MouseArea {
+                            id: customDurationMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.customSleepEntryOpen = true
+                                customSleepInput.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: root.customSleepEntryOpen
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        radius: Theme.radiusSm
+                        color: root.barIsDark ? "#18ffffff" : "#0d000000"
+
+                        TextInput {
+                            id: customSleepInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: root.barFgPrimary
+                            font.pixelSize: 11
+                            validator: IntValidator { bottom: 1; top: 1440 }
+                            inputMethodHints: Qt.ImhDigitsOnly
+                            Accessible.name: Strings.t("Amuseic.Player.SleepTimerCustom")
+                            Keys.onReturnPressed: {
+                                if (acceptableInput)
+                                    root.startSleepTimer(Number(text))
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: Strings.t("Amuseic.Player.SleepTimerCustom")
+                                color: root.barFgTertiary
+                                font: customSleepInput.font
+                                visible: customSleepInput.text.length === 0
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 54
+                        Layout.preferredHeight: 30
+                        radius: Theme.radiusSm
+                        color: customSleepInput.acceptableInput
+                            ? (customStartMouse.pressed
+                                ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.24)
+                                : Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, 0.14))
+                            : (root.barIsDark ? "#18ffffff" : "#0d000000")
+                        opacity: customSleepInput.acceptableInput ? 1 : 0.45
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: Strings.t("Amuseic.Player.SleepTimerStart")
+                            color: root.barFgPrimary
+                            font.pixelSize: 12
+                        }
+
+                        MouseArea {
+                            id: customStartMouse
+                            anchors.fill: parent
+                            enabled: customSleepInput.acceptableInput
+                            hoverEnabled: enabled
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.startSleepTimer(Number(customSleepInput.text))
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.sleepTimerActive
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    radius: Theme.radiusSm
+                    color: cancelMouse.pressed
+                        ? root.barFgQuaternary
+                        : (cancelMouse.containsMouse ? root.barFgQuinary : "transparent")
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Strings.t("Amuseic.Player.SleepTimerOff")
+                        color: root.barFgSecondary
+                        font.pixelSize: 12
+                    }
+
+                    MouseArea {
+                        id: cancelMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.cancelSleepTimer()
+                            root.closeSleepTimerMenu()
+                        }
                     }
                 }
             }

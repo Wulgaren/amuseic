@@ -11,6 +11,7 @@ Item {
 
     property bool isOpen: false
     property bool isAuthenticated: false
+    property bool playerBarActions: false
     property var targetItem: ({})
     property var userPlaylists: []
     property var pinsList: []
@@ -58,8 +59,9 @@ Item {
 
     readonly property var menuItems: buildMenuItems()
 
-    function openAt(itemPayload, gx, gy) {
+    function openAt(itemPayload, gx, gy, showPlayerActions) {
         targetItem = itemPayload || ({})
+        playerBarActions = !!showPlayerActions
         const mapped = root.mapFromGlobal(gx, gy)
         anchorX = mapped.x
         anchorY = mapped.y
@@ -117,6 +119,19 @@ Item {
             list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/radio.svg" })
         }
         list.push({ id: "sep1", separator: true })
+
+        if (root.playerBarActions) {
+            list.push({
+                id: "cast_to_device",
+                label: Strings.t("Amuseic.Player.CastToDevice"),
+                icon: "qrc:/icons/cast.svg"
+            })
+            list.push({
+                id: "sleep_timer",
+                label: Strings.t("Amuseic.Player.SleepTimer"),
+                icon: "qrc:/icons/sleep-timer.svg"
+            })
+        }
 
         if (!isArtist && !isStation) {
             if (kind === "library-playlists" && !!it.can_edit) {

@@ -319,6 +319,18 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    const SLEEP_TIMER_FALLBACK_KEYS: [&str; 9] = [
+        "Amuseic.Player.CastToDevice",
+        "Amuseic.Player.SleepTimer",
+        "Amuseic.Player.SleepTimerClose",
+        "Amuseic.Player.SleepTimerCustom",
+        "Amuseic.Player.SleepTimerCustomAction",
+        "Amuseic.Player.SleepTimerMinutes",
+        "Amuseic.Player.SleepTimerOff",
+        "Amuseic.Player.SleepTimerRemaining",
+        "Amuseic.Player.SleepTimerStart",
+    ];
+
     fn extract_placeholders(s: &str) -> BTreeSet<&str> {
         let mut out = BTreeSet::new();
         let mut rest = s;
@@ -342,7 +354,7 @@ mod tests {
     #[test]
     fn loads_all_en_gb_keys() {
         let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 442);
+        assert_eq!(cat.len(), 451);
         assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
         assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
         assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
@@ -384,6 +396,7 @@ mod tests {
             id_cat.t("Amuseic.Lyrics.TimingOffset", &[("offset", "50")]),
             "Offset lirik: 50 ms"
         );
+        assert_eq!(id_cat.t("Amuseic.Player.SleepTimer", &[]), "Sleep timer");
         assert_eq!(
             id_cat.t("ASE.Web.Music.AppleMusic", &[]),
             "Apple\u{a0}Music"
@@ -426,7 +439,7 @@ mod tests {
 
         let en_gb_raw: HashMap<String, LocaleEntry> =
             serde_json::from_str(EN_GB_JSON).expect("en-GB.json must parse");
-        assert_eq!(en_gb_raw.len(), 442);
+        assert_eq!(en_gb_raw.len(), 451);
 
         let mut en_gb_info: HashMap<String, (String, String)> = HashMap::new();
         for (key, entry) in en_gb_raw {
@@ -461,11 +474,22 @@ mod tests {
             let json = bundled_locale_json(code).expect("bundled locale JSON must exist");
             let raw: HashMap<String, LocaleEntry> =
                 serde_json::from_str(json).expect("bundled locale JSON must parse");
+            let expected_missing_keys: &[&str] = if *code == "en-GB" {
+                &[]
+            } else {
+                &SLEEP_TIMER_FALLBACK_KEYS
+            };
             assert_eq!(
                 raw.len(),
-                en_gb_info.len(),
+                en_gb_info.len() - expected_missing_keys.len(),
                 "locale '{code}' key count mismatch"
             );
+            for key in expected_missing_keys {
+                assert!(
+                    !raw.contains_key(*key),
+                    "locale '{code}' should use en-GB fallback for '{key}'"
+                );
+            }
 
             for (key, entry) in &raw {
                 let (en_val, en_desc) = en_gb_info
@@ -498,6 +522,13 @@ mod tests {
                     extract_placeholders(val),
                     extract_placeholders(en_val),
                     "locale '{code}' key '{key}' placeholder mismatch"
+                );
+            }
+
+            for key in en_gb_info.keys().filter(|key| !raw.contains_key(*key)) {
+                assert!(
+                    expected_missing_keys.contains(&key.as_str()),
+                    "locale '{code}' is missing unexpected key '{key}'"
                 );
             }
 
