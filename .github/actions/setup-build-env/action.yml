@@ -82,23 +82,8 @@ runs:
         key: ${{ inputs.cache-prefix }}-${{ runner.os }}-${{ inputs.target || runner.arch }}-qt-${{ inputs.qt == 'true' && inputs.qt-version || 'none' }}
         save-if: ${{ inputs.cache-read-only != 'true' }}
 
-    - name: Install Qt (macOS Homebrew)
-      if: inputs.qt == 'true' && runner.os == 'macOS' && inputs.target == ''
-      shell: bash
-      run: |
-        brew update
-        brew install qt
-        QT_DIR="$(brew --prefix qt)"
-        echo "Using Qt at: ${QT_DIR}"
-        "${QT_DIR}/bin/qmake6" --version
-        echo "QT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-        echo "QT_ROOT_DIR=${QT_DIR}" >> "${GITHUB_ENV}"
-        echo "QMAKE=${QT_DIR}/bin/qmake6" >> "${GITHUB_ENV}"
-        echo "PKG_CONFIG_PATH=${QT_DIR}/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "${GITHUB_ENV}"
-        echo "${QT_DIR}/bin" >> "${GITHUB_PATH}"
-
     - name: Resolve aqtinstall target
-      if: inputs.qt == 'true' && (runner.os != 'macOS' || inputs.target != '')
+      if: inputs.qt == 'true'
       id: qt-target
       shell: bash
       run: |
@@ -127,7 +112,7 @@ runs:
         fi
 
     - name: Restore Qt ${{ inputs.qt-version }} cache
-      if: inputs.qt == 'true' && (runner.os != 'macOS' || inputs.target != '')
+      if: inputs.qt == 'true'
       id: cache-qt
       uses: actions/cache/restore@v4
       with:
@@ -135,13 +120,13 @@ runs:
         key: qt-${{ runner.os }}-${{ steps.qt-target.outputs.arch }}-${{ inputs.qt-version }}-qtmultimedia-qtshadertools
 
     - name: Setup Python for aqtinstall
-      if: inputs.qt == 'true' && (runner.os != 'macOS' || inputs.target != '') && steps.cache-qt.outputs.cache-hit != 'true'
+      if: inputs.qt == 'true' && steps.cache-qt.outputs.cache-hit != 'true'
       uses: actions/setup-python@v5
       with:
         python-version: "3.12"
 
     - name: Install Qt ${{ inputs.qt-version }} via aqtinstall
-      if: inputs.qt == 'true' && (runner.os != 'macOS' || inputs.target != '') && steps.cache-qt.outputs.cache-hit != 'true'
+      if: inputs.qt == 'true' && steps.cache-qt.outputs.cache-hit != 'true'
       shell: bash
       run: |
         python -m pip install --upgrade pip
@@ -151,7 +136,7 @@ runs:
           --outputdir "${RUNNER_TEMP}/Qt"
 
     - name: Configure Qt environment (Linux / macOS aqtinstall)
-      if: inputs.qt == 'true' && (runner.os == 'Linux' || (runner.os == 'macOS' && inputs.target != ''))
+      if: inputs.qt == 'true' && (runner.os == 'Linux' || runner.os == 'macOS')
       shell: bash
       run: |
         QT_ROOT="${RUNNER_TEMP}/Qt"
@@ -246,7 +231,7 @@ runs:
         "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
     - name: Save Qt ${{ inputs.qt-version }} cache
-      if: inputs.qt == 'true' && (runner.os != 'macOS' || inputs.target != '') && inputs.cache-read-only != 'true' && steps.cache-qt.outputs.cache-hit != 'true'
+      if: inputs.qt == 'true' && inputs.cache-read-only != 'true' && steps.cache-qt.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/Qt
