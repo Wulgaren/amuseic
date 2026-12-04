@@ -75,8 +75,12 @@ Item {
         return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
     }
 
-    readonly property color sheetBg: Theme.isDark ? "#e6242428" : "#f2f5f5f7"
-    readonly property color railBg: Theme.isDark ? "#eb1d1d21" : "#f2ececf0"
+    readonly property color sheetBg: Theme.increasedContrast
+        ? (Theme.isDark ? "#242428" : "#f5f5f7")
+        : (Theme.isDark ? "#e6242428" : "#f2f5f5f7")
+    readonly property color railBg: Theme.increasedContrast
+        ? (Theme.isDark ? "#1d1d21" : "#ececf0")
+        : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0")
     readonly property color groupBg: Theme.isDark ? "#0dffffff" : "#ffffff"
     readonly property color groupBorder: Theme.isDark ? "#16ffffff" : "#12000000"
     readonly property color rowDivider: Theme.isDark ? "#12ffffff" : "#0e000000"

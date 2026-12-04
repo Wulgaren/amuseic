@@ -434,7 +434,7 @@ ColumnLayout {
                         visible: !Theme.increasedContrast && parent.capSrc !== null
                         sourceItem: parent.capSrc
                         sourceRect: parent.capRect
-                        live: heroConcertPill.visible && parent.capSrc !== null && root.scrollY < root.heroHeight
+                        live: heroConcertPill.visible && !Theme.increasedContrast && parent.capSrc !== null && root.scrollY < root.heroHeight
                         blurStrength: 0.35
                         iterations: 2
                         downscale: 1.5
@@ -445,7 +445,9 @@ ColumnLayout {
                     Rectangle {
                         anchors.fill: parent
                         radius: 8
-                        color: heroConcertM.containsMouse ? "#52000000" : "#38000000"
+                        color: Theme.increasedContrast
+                            ? (heroConcertM.containsMouse ? "#28282c" : "#18181c")
+                            : (heroConcertM.containsMouse ? "#52000000" : "#38000000")
                         border.width: 1
                         border.color: "#38ffffff"
                         Behavior on color { ColorAnimation { duration: 100 } }

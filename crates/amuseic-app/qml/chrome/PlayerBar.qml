@@ -194,10 +194,12 @@ Item {
             anchors.fill: parent
             radius: bar.barRadius
             color: Theme.increasedContrast
-                ? (root.barIsDark ? "#f216161a" : "#f5f0f0f3")
+                ? (root.barIsDark ? "#16161a" : "#f0f0f3")
                 : (root.barIsDark ? "#b81e1e22" : "#ccf7f7f9")
             border.width: 1
-            border.color: root.barIsDark ? "#2bffffff" : "#1f000000"
+            border.color: Theme.increasedContrast
+                ? Theme.glassMaterialInnerStroke
+                : (root.barIsDark ? "#2bffffff" : "#1f000000")
         }
 
         MouseArea {

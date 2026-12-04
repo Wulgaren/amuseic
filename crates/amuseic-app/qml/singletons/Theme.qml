@@ -629,7 +629,9 @@ QtObject {
         ? (isDark ? "#1fffffff" : "#1817171a")
         : (isDark ? "#16ffffff" : "#0f17171a")
     readonly property color navigationBorderColor: isDark ? "#17ffffff" : "#12000000"
-    readonly property color mobileNavigationBg: isDark ? "#f21d1d21" : "#f2f2f5"
+    readonly property color mobileNavigationBg: increasedContrast
+        ? (isDark ? "#1d1d21" : "#f2f2f5")
+        : (isDark ? "#f21d1d21" : "#f2f2f5")
 
     readonly property color playerBackground: increasedContrast
         ? (isDark ? "#242428" : "#f4f4f6")
@@ -751,7 +753,13 @@ QtObject {
     }
 
     function sidebarGlassTint(hasAmbient, ambientDark) {
-        const a = increasedContrast ? Math.min(0.92, glassTintOpacity + 0.35) : glassTintOpacity
+        if (increasedContrast) {
+            if (hasAmbient) {
+                return ambientDark ? "#18181c" : "#ffffff"
+            }
+            return sidebarSurface
+        }
+        const a = glassTintOpacity
         if (hasAmbient) {
             return ambientDark ? Qt.rgba(0.094, 0.094, 0.110, a) : Qt.rgba(1.0, 1.0, 1.0, Math.max(0.18, a - 0.06))
         }

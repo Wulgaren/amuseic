@@ -67,7 +67,9 @@ Item {
         radius: root.docked ? 0 : Theme.radiusLg
         color: root.docked
             ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-            : (Theme.isDark ? "#eb202024" : "#f0ffffff")
+            : (Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
         border.width: root.docked ? 0 : 1
         border.color: Theme.glassMaterialInnerStroke
 

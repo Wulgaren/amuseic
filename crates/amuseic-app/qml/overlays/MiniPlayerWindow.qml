@@ -94,9 +94,11 @@ Window {
         anchors.margins: Qt.platform.os === "osx" ? 0 : 4
         radius: 18
         clip: true
-        color: Qt.platform.os === "osx"
-            ? (Theme.isDark ? "#6618181c" : "#78f7f7fa")
-            : (Theme.isDark ? "#cc1c1c20" : "#d9f5f5f7")
+        color: Theme.increasedContrast
+            ? (Theme.isDark ? "#18181c" : "#f5f5f7")
+            : (Qt.platform.os === "osx"
+                ? (Theme.isDark ? "#6618181c" : "#78f7f7fa")
+                : (Theme.isDark ? "#cc1c1c20" : "#d9f5f5f7"))
         border.width: 1
         border.color: Theme.isDark ? "#29ffffff" : "#22000000"
 
