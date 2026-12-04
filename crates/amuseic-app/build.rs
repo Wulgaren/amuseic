@@ -92,6 +92,7 @@ fn compile_shaders(manifest_dir: &Path, out_dir: &Path) -> Vec<(String, PathBuf)
         "mesh_pinch.frag",
         "plus_lighter.frag",
         "rounded_mask.frag",
+        "marquee_fade.frag",
         "frosted_pill.frag",
         "glass_blur.frag",
         "kawase_quad.vert",

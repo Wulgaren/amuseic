@@ -907,29 +907,22 @@ Item {
                             Layout.preferredHeight: fsTitleText.implicitHeight
                             clip: true
                             readonly property real gapPx: 48
+                            readonly property real fadePx: 32
                             readonly property bool overflows: fsTitleText.implicitWidth > width + 2
-                            readonly property bool scrolling: overflows && fsTitleTrack.x < -1
+                            readonly property real loopSpan: fsTitleText.implicitWidth + gapPx
+                            readonly property real fadeStop: Math.min(0.22, fadePx / Math.max(1, width))
+                            readonly property real leftFadeStrength: !overflows ? 0.0 : Math.min(
+                                Math.min(1.0, Math.max(0.0, -fsTitleTrack.x / fadePx)),
+                                Math.min(1.0, Math.max(0.0, (loopSpan + fsTitleTrack.x) / fadePx))
+                            )
                             layer.enabled: overflows && root.visible
                             layer.smooth: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: fsTitleFadeMask
-                                maskThresholdMin: 0.0
-                                maskSpreadAtMin: 1.0
-                            }
-
-                            Rectangle {
-                                id: fsTitleFadeMask
-                                anchors.fill: parent
-                                visible: false
-                                layer.enabled: fsTitleClip.overflows && root.visible
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.00; color: fsTitleClip.scrolling ? "#00ffffff" : "#ffffffff" }
-                                    GradientStop { position: 0.06; color: "#ffffffff" }
-                                    GradientStop { position: 0.94; color: "#ffffffff" }
-                                    GradientStop { position: 1.00; color: "#00ffffff" }
-                                }
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * fsMetaRow.fsDpr)), Math.max(1, Math.round(height * fsMetaRow.fsDpr)))
+                            layer.effect: ShaderEffect {
+                                property real uFadeStop: fsTitleClip.fadeStop
+                                property real uLeftStrength: fsTitleClip.leftFadeStrength
+                                property real uRightStrength: 1.0
+                                fragmentShader: "qrc:/shaders/marquee_fade.frag.qsb"
                             }
 
                             Row {
@@ -982,30 +975,23 @@ Item {
                             Layout.preferredHeight: fsSubCopy1.implicitHeight
                             clip: true
                             readonly property real gapPx: 48
+                            readonly property real fadePx: 32
                             readonly property bool overflows: fsSubCopy1.implicitWidth > width + 2
-                            readonly property bool scrolling: overflows && fsSubTrack.x < -1
+                            readonly property real loopSpan: fsSubCopy1.implicitWidth + gapPx
+                            readonly property real fadeStop: Math.min(0.22, fadePx / Math.max(1, width))
+                            readonly property real leftFadeStrength: !overflows ? 0.0 : Math.min(
+                                Math.min(1.0, Math.max(0.0, -fsSubTrack.x / fadePx)),
+                                Math.min(1.0, Math.max(0.0, (loopSpan + fsSubTrack.x) / fadePx))
+                            )
                             property bool subHovered: false
                             layer.enabled: overflows && root.visible
                             layer.smooth: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: fsSubFadeMask
-                                maskThresholdMin: 0.0
-                                maskSpreadAtMin: 1.0
-                            }
-
-                            Rectangle {
-                                id: fsSubFadeMask
-                                anchors.fill: parent
-                                visible: false
-                                layer.enabled: fsSubClip.overflows && root.visible
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.00; color: fsSubClip.scrolling ? "#00ffffff" : "#ffffffff" }
-                                    GradientStop { position: 0.06; color: "#ffffffff" }
-                                    GradientStop { position: 0.94; color: "#ffffffff" }
-                                    GradientStop { position: 1.00; color: "#00ffffff" }
-                                }
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * fsMetaRow.fsDpr)), Math.max(1, Math.round(height * fsMetaRow.fsDpr)))
+                            layer.effect: ShaderEffect {
+                                property real uFadeStop: fsSubClip.fadeStop
+                                property real uLeftStrength: fsSubClip.leftFadeStrength
+                                property real uRightStrength: 1.0
+                                fragmentShader: "qrc:/shaders/marquee_fade.frag.qsb"
                             }
 
                             Row {

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import "../singletons"
 
 Item {
@@ -10,12 +9,19 @@ Item {
     property int fontWeight: Font.Normal
     property int horizontalAlignment: Text.AlignHCenter
     property real gapPx: 36
+    property real fadePx: 24
 
     implicitWidth: label.implicitWidth
     implicitHeight: label.implicitHeight
 
+    readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
     readonly property bool overflows: label.implicitWidth > root.width + 2
-    readonly property bool scrolling: overflows && marqueeTrack.x < -1
+    readonly property real loopSpan: label.implicitWidth + root.gapPx
+    readonly property real fadeStop: Math.min(0.22, root.fadePx / Math.max(1, root.width))
+    readonly property real leftFadeStrength: !overflows ? 0.0 : Math.min(
+        Math.min(1.0, Math.max(0.0, -marqueeTrack.x / root.fadePx)),
+        Math.min(1.0, Math.max(0.0, (loopSpan + marqueeTrack.x) / root.fadePx))
+    )
 
     Item {
         id: marqueeViewport
@@ -23,11 +29,12 @@ Item {
         clip: true
         layer.enabled: root.visible && root.overflows
         layer.smooth: true
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: marqueeFadeMask
-            maskThresholdMin: 0.0
-            maskSpreadAtMin: 1.0
+        layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+        layer.effect: ShaderEffect {
+            property real uFadeStop: root.fadeStop
+            property real uLeftStrength: root.leftFadeStrength
+            property real uRightStrength: 1.0
+            fragmentShader: "qrc:/shaders/marquee_fade.frag.qsb"
         }
 
         Row {
@@ -61,26 +68,12 @@ Item {
                 PauseAnimation { duration: 1500 }
                 NumberAnimation {
                     from: 0
-                    to: -(label.implicitWidth + root.gapPx)
-                    duration: Math.max(2500, Math.round((label.implicitWidth + root.gapPx) * 28))
+                    to: -root.loopSpan
+                    duration: Math.max(2500, Math.round(root.loopSpan * 28))
                     easing.type: Easing.Linear
                 }
                 PropertyAction { value: 0 }
             }
-        }
-    }
-
-    Rectangle {
-        id: marqueeFadeMask
-        anchors.fill: parent
-        visible: false
-        layer.enabled: root.visible && root.overflows
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.00; color: root.scrolling ? "#00ffffff" : "#ffffffff" }
-            GradientStop { position: 0.08; color: "#ffffffff" }
-            GradientStop { position: 0.92; color: "#ffffffff" }
-            GradientStop { position: 1.00; color: "#00ffffff" }
         }
     }
 

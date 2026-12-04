@@ -177,8 +177,15 @@ Item {
                 Layout.preferredHeight: 14
                 visible: root.artistName.length > 0 || root.albumName.length > 0 || root.subtitle.length > 0
                 readonly property real gapPx: 36
+                readonly property real fadePx: 24
+                readonly property real lcdDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
                 readonly property bool overflows: lcdSubCopy1.implicitWidth > width + 2
-                readonly property bool scrolling: overflows && lcdSubTrack.x < -1
+                readonly property real loopSpan: lcdSubCopy1.implicitWidth + gapPx
+                readonly property real fadeStop: Math.min(0.22, fadePx / Math.max(1, width))
+                readonly property real leftFadeStrength: !overflows ? 0.0 : Math.min(
+                    Math.min(1.0, Math.max(0.0, -lcdSubTrack.x / fadePx)),
+                    Math.min(1.0, Math.max(0.0, (loopSpan + lcdSubTrack.x) / fadePx))
+                )
                 property bool subHovered: false
 
                 Item {
@@ -187,11 +194,12 @@ Item {
                     clip: true
                     layer.enabled: root.visible && lcdSubClip.overflows
                     layer.smooth: true
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: lcdSubFadeMask
-                        maskThresholdMin: 0.0
-                        maskSpreadAtMin: 1.0
+                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * lcdSubClip.lcdDpr)), Math.max(1, Math.round(height * lcdSubClip.lcdDpr)))
+                    layer.effect: ShaderEffect {
+                        property real uFadeStop: lcdSubClip.fadeStop
+                        property real uLeftStrength: lcdSubClip.leftFadeStrength
+                        property real uRightStrength: 1.0
+                        fragmentShader: "qrc:/shaders/marquee_fade.frag.qsb"
                     }
 
                     Row {
@@ -330,19 +338,6 @@ Item {
                     }
                 }
 
-                Rectangle {
-                    id: lcdSubFadeMask
-                    anchors.fill: parent
-                    visible: false
-                    layer.enabled: root.visible && lcdSubClip.overflows
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.00; color: lcdSubClip.scrolling ? "#00ffffff" : "#ffffffff" }
-                        GradientStop { position: 0.08; color: "#ffffffff" }
-                        GradientStop { position: 0.92; color: "#ffffffff" }
-                        GradientStop { position: 1.00; color: "#00ffffff" }
-                    }
-                }
 
                 function _resetSubTrackX() {
                     lcdSubTrack.x = Qt.binding(function() {
