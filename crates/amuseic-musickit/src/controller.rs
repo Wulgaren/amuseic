@@ -984,7 +984,6 @@ impl MusicKitController {
     async fn build_crossfade_plan(
         &self,
         cf_cfg: CrossfadeConfig,
-        same_album: bool,
         current_dur_ms: u64,
         cur_id: &str,
         cur_catalog_id: Option<&str>,
@@ -1001,9 +1000,7 @@ impl MusicKitController {
                 CrossfadePlan::from_duration_ms(cf_cfg.manual_duration_ms.clamp(1000, 12000))
             }
             CrossfadeMode::Automatic => {
-                if same_album {
-                    CrossfadePlan::none()
-                } else if !cur_id.is_empty() || cur_catalog_id.is_some() {
+                if !cur_id.is_empty() || cur_catalog_id.is_some() {
                     let (cur_opt, next_opt) = tokio::join!(
                         self.fetch_audio_analysis_cached(sf, lang, cur_id, cur_catalog_id),
                         self.fetch_audio_analysis_cached(sf, lang, &next_item.id, next_cid),
@@ -1082,8 +1079,6 @@ impl MusicKitController {
             next_item_opt,
             cur_id,
             cur_catalog_id,
-            cur_album_id,
-            cur_album_name,
             sf,
             lang,
             audio_quality,
@@ -1098,25 +1093,16 @@ impl MusicKitController {
                 return;
             }
             let next_item = g.queue.peek_next_item().cloned();
-            let (cur_id, cur_cid, cur_alb_id, cur_alb_name) = g
+            let (cur_id, cur_cid) = g
                 .queue
                 .current_item()
-                .map(|m| {
-                    (
-                        m.id.clone(),
-                        m.play_params.catalog_id.clone(),
-                        m.album_id.clone(),
-                        m.album_name.clone(),
-                    )
-                })
+                .map(|m| (m.id.clone(), m.play_params.catalog_id.clone()))
                 .unwrap_or_default();
             g.prefetched_for_seq = Some(cur_seq);
             (
                 next_item,
                 cur_id,
                 cur_cid,
-                cur_alb_id,
-                cur_alb_name,
                 g.locale_sf.clone(),
                 g.locale_lang.clone(),
                 g.audio_quality,
@@ -1148,13 +1134,9 @@ impl MusicKitController {
                     if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
                         return;
                     }
-                    let same_album = (!cur_album_id.is_empty() && cur_album_id == next_item.album_id)
-                        || (!cur_album_name.is_empty()
-                            && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
                     let (plan, next_loudness_db) = ctrl
                         .build_crossfade_plan(
                             cf_cfg,
-                            same_album,
                             current_dur_ms,
                             &cur_id,
                             cur_catalog_id.as_deref(),
@@ -1230,14 +1212,9 @@ impl MusicKitController {
                 return;
             }
 
-            let same_album = (!cur_album_id.is_empty() && cur_album_id == next_item.album_id)
-                || (!cur_album_name.is_empty()
-                    && cur_album_name.eq_ignore_ascii_case(&next_item.album_name));
-
             let (plan, next_loudness_db) = ctrl
                 .build_crossfade_plan(
                     cf_cfg,
-                    same_album,
                     current_dur_ms,
                     &cur_id,
                     cur_catalog_id.as_deref(),
