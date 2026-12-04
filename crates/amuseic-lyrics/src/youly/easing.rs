@@ -28,7 +28,7 @@ pub const SPRING_SETTLE_RATIO_RELAX: f64 = 1.5;
 const SPRING_EASING_CACHE_CAPACITY: usize = 64;
 
 #[inline]
-fn js_round(x: f64) -> f64 {
+pub(crate) fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 

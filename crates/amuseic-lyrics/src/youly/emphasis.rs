@@ -386,11 +386,11 @@ pub fn eval_char_glow(progress: f64, max_glow: f64) -> f64 {
     max_glow * factor
 }
 
-pub fn eval_emphasis_fall_em(
+pub fn eval_emphasis_fall_em_at_snapshot(
     word_duration_ms: f64,
     char_count: usize,
     char_index: usize,
-    elapsed_since_word_ms: f64,
+    cur_at_deact_ms: f64,
     elapsed_since_deactivate_ms: f64,
     elevation_em: f64,
 ) -> f64 {
@@ -401,8 +401,7 @@ pub fn eval_emphasis_fall_em(
     let params = get_emphasis_params(duration_sec, char_count);
     let start_delay_ms = (char_index as f64 + 1.0) * params.delay * 1000.0;
     let total_end_ms = start_delay_ms + params.span_duration * 1000.0;
-    let cur_at_deact = elapsed_since_word_ms - elapsed_since_deactivate_ms;
-    let remaining = (total_end_ms - cur_at_deact).max(0.0);
+    let remaining = (total_end_ms - cur_at_deact_ms).max(0.0);
     if remaining <= 0.0 || elapsed_since_deactivate_ms >= remaining {
         return -elevation_em;
     }
@@ -410,9 +409,27 @@ pub fn eval_emphasis_fall_em(
     let ms = elapsed_since_deactivate_ms.min(remaining);
     let r = (ms / fall_ms).clamp(0.0, 1.0);
     let ramp = r * r * (3.0 - 2.0 * r);
-    let t = (cur_at_deact + ms - start_delay_ms) / 1000.0;
+    let t = (cur_at_deact_ms + ms - start_delay_ms) / 1000.0;
     let rise = spring_progress(t, params.response);
     (-elevation_em) * rise * ramp
+}
+
+pub fn eval_emphasis_fall_em(
+    word_duration_ms: f64,
+    char_count: usize,
+    char_index: usize,
+    elapsed_since_word_ms: f64,
+    elapsed_since_deactivate_ms: f64,
+    elevation_em: f64,
+) -> f64 {
+    eval_emphasis_fall_em_at_snapshot(
+        word_duration_ms,
+        char_count,
+        char_index,
+        elapsed_since_word_ms - elapsed_since_deactivate_ms,
+        elapsed_since_deactivate_ms,
+        elevation_em,
+    )
 }
 
 pub fn eval_emphasis_at_elapsed_ms(

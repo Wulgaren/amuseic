@@ -10,7 +10,7 @@ use super::easing::cubic_bezier_y;
 use super::model::{GapDotSyllable, TimedLine};
 use super::scroll::{LayoutShift, LineGeometry};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GapChangePlan {
     pub to_open: Vec<usize>,

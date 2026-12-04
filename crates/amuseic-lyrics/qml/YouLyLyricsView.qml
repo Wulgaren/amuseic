@@ -525,16 +525,23 @@ Item {
             root.scrollPaddingTopPx,
             root.fontSizePx
         );
+        const wasResizing = root._isResizing;
         root._isResizing = false;
         const now = Date.now();
         bridge.tick_playback(
             root._effectivePositionMs(now),
             now,
             flick.contentY,
-            false,
+            wasResizing,
             root.relaxScroll,
             root.lightweight
         );
+        if (wasResizing && !root.userScrolling) {
+            nativeScrollAnim.stop();
+            root._settingContentY = true;
+            flick.contentY = Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), bridge.target_scroll_top));
+            root._settingContentY = false;
+        }
     }
 
     function lineEvalAt(idx) {
@@ -1199,7 +1206,7 @@ Item {
                         : true
 
                     readonly property bool isPastLine: !isGapLine && !isMetadataLine && !isActive && !root.isPlainTextMode
-                        && (posClass === "past-line" || posClass === "post-active-line" || posClass.indexOf("prev-") === 0)
+                        && ((evalState && !!evalState.isPast) || posClass === "past-line" || posClass === "post-active-line" || posClass.indexOf("prev-") === 0)
                     readonly property bool shouldHidePast: root.fullscreenMode && !root.isNotFocused && isPastLine
                     readonly property real _directLineOpacity: isMetadataLine
                         ? 1.0
@@ -1263,7 +1270,7 @@ Item {
                             return (posClass === "lyrics-activest") ? 0.0 : (root.blurAmountEm * root.fontSizePx);
                         }
                         if (lineRoot.isActive) return 0.0;
-                        if (root.fullscreenMode && (posClass === "past-line" || posClass === "prev-3" || posClass === "prev-4")
+                        if (root.fullscreenMode && ((evalState && !!evalState.isPast) || posClass === "past-line" || posClass === "prev-3" || posClass === "prev-4")
                             && posClass !== "post-active-line" && posClass !== "prev-2") {
                             return 0.0;
                         }
@@ -1294,7 +1301,7 @@ Item {
                     MouseArea {
                         id: lineMouse
                         anchors.fill: hoverPill
-                        enabled: !lineRoot.isGapLine && !lineRoot.isMetadataLine && !root.isPlainTextMode
+                        enabled: !lineRoot.isMetadataLine && !root.isPlainTextMode
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
 
@@ -1440,9 +1447,11 @@ Item {
                         readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.animBlurSigma > 0.05
-                        x: root.lineBaseSidePad + lineRoot.dualPadLeft - blurPad
+                        readonly property real padLeft: lineRoot.dualPadLeft > 0 ? lineRoot.dualPadLeft : root.lineBaseSidePad
+                        readonly property real padRight: lineRoot.dualPadRight > 0 ? lineRoot.dualPadRight : root.lineBaseSidePad
+                        x: padLeft - blurPad
                         y: (root.isPlainTextMode ? 0 : 10) - blurPad
-                        width: Math.max(1, lineRoot.width - (root.lineBaseSidePad + lineRoot.dualPadLeft) - (root.lineBaseSidePad + lineRoot.dualPadRight)) + blurPad * 2
+                        width: Math.max(1, lineRoot.width - padLeft - padRight) + blurPad * 2
                         height: contentCol.implicitHeight + blurPad * 2
 
                         ShaderEffectSource {
@@ -1781,7 +1790,7 @@ Item {
                                                         height: sylWrap.sylHeight
 
                                                         transform: Translate {
-                                                            y: (!pieceItem.useGrowable && pieceItem.wordEval)
+                                                            y: (!root.lightweight && !pieceItem.useGrowable && pieceItem.wordEval)
                                                                 ? (pieceItem.wordEval.liftEm * root.fontSizePx) : 0
                                                         }
 
@@ -1986,7 +1995,9 @@ Item {
                                                 }
                                                 readonly property bool isRubyRtl: root.isRtlString(text)
                                                 anchors.right: isRubyRtl ? parent.right : undefined
-                                                text: sylWrap.wrapRubyText.replace(/\s+$/, "")
+                                                text: (sylWrap.index === sylRepeater.count - 1 && wordGroupRow.trailingSpaceWidth > 0)
+                                                    ? sylWrap.wrapRubyText.replace(/\s+$/, "")
+                                                    : sylWrap.wrapRubyText
                                                 color: root.lyricColor
                                                 font.family: root.fontFamily
                                                 font.pixelSize: Math.round(root.fontSizePx * 0.6)
@@ -2124,7 +2135,9 @@ Item {
 
                                                     height: root.trSubrowLineHeightPx
                                                     verticalAlignment: Text.AlignVCenter
-                                                    text: (syl.text || "").replace(/\s+$/, "")
+                                                    text: (index === rtlSubSylRepeater.count - 1 && rtlSubWordRow.trailingSpaceWidth > 0)
+                                                        ? (syl.text || "").replace(/\s+$/, "")
+                                                        : (syl.text || "")
                                                     color: root.lyricColor
                                                     font.family: root.fontFamily
                                                     font.pixelSize: Math.round(root.fontSizePx * 0.6)
@@ -2239,7 +2252,9 @@ Item {
 
                                             height: root.trLineHeightPx
                                             verticalAlignment: Text.AlignVCenter
-                                            text: (syl.text || "").replace(/\s+$/, "")
+                                            text: (index === trSylRepeater.count - 1 && trWordRow.trailingSpaceWidth > 0)
+                                                ? (syl.text || "").replace(/\s+$/, "")
+                                                : (syl.text || "")
                                             color: root.lyricColor
                                             font.family: root.fontFamily
                                             font.pixelSize: Math.round(root.fontSizePx * 0.6)

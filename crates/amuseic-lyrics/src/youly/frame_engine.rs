@@ -9,7 +9,9 @@ use super::constants::{
     WORD_OFFSET_MS,
 };
 use super::easing::{SPRING_ELEVATION_TIMING_POINTS, cubic_bezier_y, eval_linear_easing};
-use super::emphasis::{eval_emphasis_at_elapsed_ms, eval_emphasis_fall_em, get_emphasis_params};
+use super::emphasis::{
+    eval_emphasis_at_elapsed_ms, eval_emphasis_fall_em_at_snapshot, get_emphasis_params,
+};
 use super::gap::{
     GapRuntimeState, eval_gap_dots, eval_gap_ended_scale, eval_gap_loop_scale, plan_gap_changes,
 };
@@ -167,6 +169,7 @@ struct BgAnimState {
 #[derive(Debug, Clone)]
 struct DeactivatingLineState {
     deactivate_wall_ms: f64,
+    word_clock_at_deact_ms: f64,
     catch_start_t_by_track: HashMap<u8, f64>,
     lift_at_deact_by_word: HashMap<(u8, usize), f64>,
     no_fade: bool,
@@ -227,15 +230,19 @@ pub fn normalize_row_x(row: &mut [MeasuredWordPayload], line: &TimedLine, track:
         .collect();
     let row_rtl = rtls[0];
     let origin_edge = if row_rtl {
-        row[0].row_x + row[0].width
+        row[0].row_x + row[0].width - row[0].padding
     } else {
-        row[0].row_x
+        row[0].row_x + row[0].padding
     };
     let mut fallback_x = 0.0_f64;
     for (i, w) in row.iter_mut().enumerate() {
         let mut rx = fallback_x;
         if rtls[i] == row_rtl {
-            let edge = if row_rtl { w.row_x + w.width } else { w.row_x };
+            let edge = if row_rtl {
+                w.row_x + w.width - w.padding
+            } else {
+                w.row_x + w.padding
+            };
             let native = if row_rtl {
                 origin_edge - edge
             } else {
@@ -246,7 +253,12 @@ pub fn normalize_row_x(row: &mut [MeasuredWordPayload], line: &TimedLine, track:
             }
         }
         w.row_x = rx;
-        fallback_x = rx + w.width + w.gap_after;
+        let advance_w = if w.wrap_width > w.width {
+            w.wrap_width
+        } else {
+            w.width
+        };
+        fallback_x = rx + advance_w + w.gap_after;
     }
 }
 
@@ -418,10 +430,14 @@ impl YouLyFrameEngine {
 
     pub fn set_user_offset_ms(&mut self, offset_ms: f64) -> f64 {
         let step = super::constants::USER_OFFSET_STEP_MS;
-        let rounded = ((offset_ms / step).round() * step).clamp(-10000.0, 10000.0);
+        let rounded = super::easing::js_round(offset_ms / step) * step;
         self.user_offset_ms = rounded;
         self.sync_state.user_offset_ms = rounded;
         rounded
+    }
+
+    pub fn set_offset_latency_ms(&mut self, latency_ms: f64) {
+        self.sync_state.offset_latency_ms = latency_ms.max(0.0);
     }
 
     pub fn user_offset_ms(&self) -> f64 {
@@ -590,12 +606,8 @@ impl YouLyFrameEngine {
             let mut row_keys: Vec<usize> = rows_map.keys().copied().collect();
             row_keys.sort_unstable();
 
-            let track_font_px = if track == 0 {
-                self.font_size_px
-            } else {
-                self.font_size_px * 0.6
-            };
-            let fade_width = CSS_SWEEP_GRADIENT_WIDTH_EM * track_font_px;
+            // Parity with lyricsRenderer.js:5208-5210, 5444: reuse mainSweepWidth across all tracks.
+            let fade_width = CSS_SWEEP_GRADIENT_WIDTH_EM * self.font_size_px;
 
             let (track_start, mut track_end) = match track {
                 1 => {
@@ -685,11 +697,8 @@ impl YouLyFrameEngine {
                         } else {
                             mw.width
                         };
-                        let gap_after = if track == 3 {
-                            mw.gap_after.max(0.0)
-                        } else {
-                            (span_w - mw.width).max(mw.gap_after).max(0.0)
-                        };
+                        // Parity with lyricsRenderer.js:5223: gapAfter is inter-word space width only.
+                        let gap_after = mw.gap_after.max(0.0);
                         let end_time = if track == 3 {
                             syl.map(|s| {
                                 line.syllables
@@ -915,11 +924,12 @@ impl YouLyFrameEngine {
                 let mut max_emph_end = 0.0_f64;
                 if let Some(masks) = self.cached_masks.get(&old_idx) {
                     for m in masks {
-                        if !is_force_scroll && !tick.is_seek && assembled.is_word_by_word {
+                        // Parity with lyricsRenderer.js:4101, 6178-6179: suppress fillToEnd only on isForceScroll.
+                        if !is_force_scroll && assembled.is_word_by_word {
                             let dur = (m.track_end_ms - m.track_start_ms).max(1.0);
                             let t_live =
                                 ((word_clock_now_ms - m.track_start_ms) / dur).clamp(0.0, 1.0);
-                            if t_live > 0.0 && t_live < 0.999 {
+                            if t_live > 0.0 && t_live < 1.0 {
                                 catch_by_track.entry(m.track).or_insert(t_live);
                             }
                         }
@@ -948,7 +958,7 @@ impl YouLyFrameEngine {
                     }
                 }
                 let has_elevated_syllables = !lift_by_word.is_empty();
-                let no_fade = is_force_scroll || tick.is_seek;
+                let no_fade = is_force_scroll;
                 if debug_deact {
                     eprintln!(
                         "[youly-deact] line={} state=deactivating catch_start_t={:?} noFade={} word_clock_ms={:.1} wall_ms={:.1}",
@@ -959,6 +969,7 @@ impl YouLyFrameEngine {
                     old_idx,
                     DeactivatingLineState {
                         deactivate_wall_ms: wall_time_ms,
+                        word_clock_at_deact_ms: prev_word_clock_ms,
                         catch_start_t_by_track: catch_by_track,
                         lift_at_deact_by_word: lift_by_word,
                         no_fade,
@@ -1031,15 +1042,20 @@ impl YouLyFrameEngine {
         self.scratch_heights.clear();
         self.scratch_heights
             .extend(self.line_geoms.iter().map(|g| g.offset_height));
-        let mut gap_plan = plan_gap_changes(
-            &assembled.lines,
-            &mut self.gap_state,
-            tick.primary_active_index,
-            is_force_scroll,
-            &tick.active_indices,
-            &active_set,
-            &self.scratch_heights,
-        );
+        let should_scroll_gap = prev_primary != tick.primary_active_index || is_force_scroll;
+        let mut gap_plan = if should_scroll_gap {
+            plan_gap_changes(
+                &assembled.lines,
+                &mut self.gap_state,
+                tick.primary_active_index,
+                tick.is_seek || is_force_scroll,
+                &tick.active_indices,
+                &active_set,
+                &self.scratch_heights,
+            )
+        } else {
+            super::gap::GapChangePlan::default()
+        };
         for &g in &gap_plan.to_open {
             self.gap_state.cancel_gap_close(g);
             self.gap_exit_wall_ms.remove(&g);
@@ -1084,7 +1100,8 @@ impl YouLyFrameEngine {
             };
             shifts_vec.push(LayoutShift { idx: g, shift: -h });
         }
-        let has_gap_shifts = !shifts_vec.is_empty();
+        // Parity with lyricsRenderer.js:6760-6763: don't trigger scroll/unlock on gap close while user-scrolled.
+        let has_gap_shifts = !shifts_vec.is_empty() && !(self.user_scrolled && !is_force_scroll);
 
         let mut all_shifts = shifts_vec.clone();
         all_shifts.extend_from_slice(&bg_shifts);
@@ -1122,6 +1139,13 @@ impl YouLyFrameEngine {
                     &visible,
                     &all_shifts,
                 );
+                // Parity with lyricsRenderer.js:6955-6961: skip <1px scroll without arming lock.
+                if !is_force_scroll
+                    && !has_gap_shifts
+                    && (snap.target_top - self.container_geom.scroll_top).abs() < 1.0
+                {
+                    self.current_primary_idx = Some(p_idx);
+                } else {
                 let plan = plan_animate_scroll(
                     &self.line_geoms,
                     &snap,
@@ -1147,6 +1171,7 @@ impl YouLyFrameEngine {
                 self.scroll_anim_t0_ms = wall_time_ms;
                 self.scroll_lock_until_ms = wall_time_ms + SCROLL_UNLOCK_BASE_DURATION_MS;
                 scroll_triggered = true;
+                }
             }
         } else if let Some(p_idx) = desired_primary {
             self.current_primary_idx = Some(p_idx);
@@ -1159,8 +1184,8 @@ impl YouLyFrameEngine {
                 .as_ref()
                 .and_then(|p| p.spring_easing.clone())
                 .or_else(|| self.last_scroll_easing.clone());
-            let effective_bg_dur = if active_spring.is_some() && self.last_scroll_duration_ms > 0.0
-            {
+            // Parity with lyricsRenderer.js:4221: use last_scroll_duration_ms || 400 regardless of spring.
+            let effective_bg_dur = if self.last_scroll_duration_ms > 0.0 {
                 self.last_scroll_duration_ms
             } else {
                 400.0
@@ -1417,11 +1442,13 @@ impl YouLyFrameEngine {
                                             elapsed_word_ms,
                                             CSS_LYRICS_ELEVATION_EM,
                                         );
-                                        let fall = eval_emphasis_fall_em(
+                                        let cur_at_deact_ms =
+                                            deact_st.word_clock_at_deact_ms - m.word_start_ms;
+                                        let fall = eval_emphasis_fall_em_at_snapshot(
                                             m.word_duration_ms,
                                             m.word_total_chars,
                                             global_ci,
-                                            elapsed_word_ms,
+                                            cur_at_deact_ms,
                                             elapsed_deact,
                                             CSS_LYRICS_ELEVATION_EM,
                                         );

@@ -174,6 +174,14 @@ pub fn assign_singer_sides(
     let is_dual_side =
         left_count > 0 && right_side_count > 0 && left_ratio <= DUAL_SIDE_MAX_LEFT_RATIO;
 
+    // Parity with lyricsRenderer.js:982-988, 1465-1471: lines without a singer default to singer-left
+    // after dual-side ratio calculation so adjacent gaps also inherit singer-left.
+    for side in &mut line_sides {
+        if *side == SingerSide::None {
+            *side = SingerSide::SingerLeft;
+        }
+    }
+
     SingerAssignmentResult {
         line_sides,
         singer_class_map,
@@ -687,11 +695,30 @@ fn build_word_groups_and_syllables(
             && group_duration >= 1000.0;
 
         let visual_buffers: Vec<Vec<usize>> = if is_group_growable {
+            // Parity with lyricsRenderer.js:1374-1380: recover the original unsplit syllable
+            // (p._origSyl || p) rather than dropping subsequent split pieces.
             let mut deduped = Vec::with_capacity(group.len());
             let mut last_orig: Option<usize> = None;
             for si in group {
                 let oi = syllables[si].orig_syl_idx;
                 if last_orig != Some(oi) {
+                    if syllables[si].is_split_piece {
+                        if let Some(orig) = merged.get(oi) {
+                            let full_text = if orig.is_background {
+                                strip_parens(&orig.text)
+                            } else {
+                                orig.text.clone()
+                            };
+                            let trimmed = full_text.trim();
+                            syllables[si].text = full_text.clone();
+                            syllables[si].start_time_ms = orig.time;
+                            syllables[si].duration_ms = orig.duration;
+                            syllables[si].end_time_ms = orig.time + orig.duration;
+                            syllables[si].syl_char_len = count_graphemes(trimmed);
+                            syllables[si].is_split_piece = false;
+                            syllables[si].orig_piece_count = 1;
+                        }
+                    }
                     deduped.push(si);
                     last_orig = Some(oi);
                 }
@@ -778,6 +805,14 @@ fn build_word_groups_and_syllables(
                 is_rtl_word: is_rtl(&combined),
             });
         }
+    }
+
+    // Parity with lyricsRenderer.js:1309-1312: suppress trailing space on the last word in each container.
+    if let Some(last_main) = word_groups.iter_mut().rev().find(|w| !w.is_background) {
+        last_main.has_trailing_space = false;
+    }
+    if let Some(last_bg) = word_groups.iter_mut().rev().find(|w| w.is_background) {
+        last_bg.has_trailing_space = false;
     }
 
     let translit_syllables: Vec<TimedSyllable> = if has_per_syllable || !line_or_translit_is_rtl {
@@ -909,7 +944,7 @@ pub fn assemble_timed_lines_with_options(
     for (idx, raw) in raw_lines.iter().enumerate() {
         let start_ms = raw.time * 1000.0;
         let end_ms = (raw.time + raw.duration) * 1000.0;
-        let has_bg = raw.syllabus.iter().any(|s| s.is_background);
+        let has_bg = is_word_by_word && raw.syllabus.iter().any(|s| s.is_background);
         let built = if is_word_by_word {
             build_word_groups_and_syllables(&raw.syllabus, &raw.translit_syllabus, opts, false)
         } else {
