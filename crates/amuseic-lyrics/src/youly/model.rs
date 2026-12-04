@@ -529,8 +529,11 @@ fn build_word_groups_and_syllables(
                 }
                 let ts_start = tw.time;
                 let ts_end = ts_start + tw.duration.max(1.0);
+                let ts_mid = 0.5 * (ts_start + ts_end);
                 let mut best_idx: Option<usize> = None;
                 let mut best_overlap = -1.0_f64;
+                let mut best_start_diff = f64::INFINITY;
+                let mut best_mid_diff = f64::INFINITY;
                 for (i, s) in merged.iter().enumerate() {
                     if s.is_background != tw.is_background {
                         continue;
@@ -538,8 +541,25 @@ fn build_word_groups_and_syllables(
                     let s_start = s.time;
                     let s_end = s_start + s.duration.max(1.0);
                     let overlap = ts_end.min(s_end) - ts_start.max(s_start);
-                    if overlap > best_overlap {
+                    let start_diff = (s_start - ts_start).abs();
+                    let mid_diff = (0.5 * (s_start + s_end) - ts_mid).abs();
+                    let is_better = if overlap > best_overlap + 1e-6 {
+                        true
+                    } else if (overlap - best_overlap).abs() <= 1e-6 {
+                        if start_diff + 1e-6 < best_start_diff {
+                            true
+                        } else if (start_diff - best_start_diff).abs() <= 1e-6 {
+                            mid_diff < best_mid_diff
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if is_better {
                         best_overlap = overlap;
+                        best_start_diff = start_diff;
+                        best_mid_diff = mid_diff;
                         best_idx = Some(i);
                     }
                 }
@@ -1501,5 +1521,43 @@ mod tests {
         assert!((eval_mask_x_px(&frames, 200.0 / 750.0) - (-16.0)).abs() < 0.05);
         assert!((eval_mask_x_px(&frames, 500.0 / 750.0) - (-40.0)).abs() < 0.05);
         assert!((eval_mask_x_px(&frames, 1.0) - (-76.0)).abs() < 0.05);
+    }
+
+    #[test]
+    fn translit_overlap_fallback_prefers_tighter_start_when_previous_syllable_overlaps() {
+        let mk_syl = |text: &str, time: f64, duration: f64| RawSyllable {
+            text: text.to_string(),
+            time,
+            duration,
+            is_background: false,
+            romanized_text: None,
+            is_line_ending: None,
+            parts: None,
+        };
+        // Preceding phrase-end syllable "右手" has a held end timestamp (1000..2500)
+        // enclosing the next syllable "一个" (1600..2100).
+        // Transliteration has 3 items ("you ", "shou ", "yi ge") vs 2 merged syllables so it hits
+        // the time-overlap fallback. Both syllables have identical 500ms raw overlap with "yi ge".
+        let raw_syllables = vec![
+            mk_syl("右手", 1000.0, 1500.0),
+            mk_syl("一个", 1600.0, 500.0),
+        ];
+        let raw_translit = vec![
+            mk_syl("you ", 1000.0, 250.0),
+            mk_syl("shou ", 1250.0, 250.0),
+            mk_syl("yi ge", 1600.0, 500.0),
+        ];
+        let built = build_word_groups_and_syllables(
+            &raw_syllables,
+            &raw_translit,
+            &AssembleOptions::default(),
+            false,
+        );
+        let romans: Vec<Option<&str>> = built
+            .syllables
+            .iter()
+            .map(|s| s.romanized_text.as_deref())
+            .collect();
+        assert_eq!(romans, vec![Some("you shou "), None, Some("yi ge"), None]);
     }
 }

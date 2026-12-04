@@ -920,7 +920,7 @@ Item {
                                 maxRight = Math.max(maxRight, nxt.x + nxt.width);
                             }
                             const lastIt = repeaterItem.itemAt(rowEnd);
-                            const trimRight = (lastIt && lastIt.trailingSpaceWidth) ? lastIt.trailingSpaceWidth : 0;
+                            const trimRight = lastIt ? ((lastIt.trailingSpaceWidth || 0) + (lastIt.rtlBreakPad || 0)) : 0;
                             let shift = 0;
                             if (!flowIsRtl && targetRight) {
                                 const visualRight = Math.max(0, maxRight - trimRight);
@@ -977,7 +977,22 @@ Item {
                         }
                         const changed = Math.abs(cumExtraY - lineRoot.rtlTotalSubrowsHeight) > 0.5;
                         lineRoot.rtlTotalSubrowsHeight = cumExtraY;
-                        if (changed && lineRoot._rtlMeasurePass < 3) {
+                        let anySubrowWrapped = false;
+                        for (let r = 0; r < rtlSubrowRepeater.count; ++r) {
+                            const srItem = rtlSubrowRepeater.itemAt(r);
+                            if (!srItem || !srItem.subrowRepeater || srItem.subrowRepeater.count <= 1) continue;
+                            const srRep = srItem.subrowRepeater;
+                            const baseSrY = srRep.itemAt(0) ? srRep.itemAt(0).y : 0;
+                            for (let k = 1; k < srRep.count; ++k) {
+                                const srW = srRep.itemAt(k);
+                                if (srW && Math.abs(srW.y - baseSrY) > 2) {
+                                    anySubrowWrapped = true;
+                                    break;
+                                }
+                            }
+                            if (anySubrowWrapped) break;
+                        }
+                        if ((changed || anySubrowWrapped) && lineRoot._rtlMeasurePass < 4) {
                             lineRoot._rtlMeasurePass += 1;
                             remeasureTimer.restart();
                         }
@@ -991,7 +1006,10 @@ Item {
                                 lineRoot._rtlLastPartitionKey = "";
                                 for (let w = 0; w < mainWordRepeater.count; ++w) {
                                     const wgIt = mainWordRepeater.itemAt(w);
-                                    if (wgIt) wgIt.rowOffsetY = 0;
+                                    if (wgIt) {
+                                        wgIt.rowOffsetY = 0;
+                                        wgIt.rtlBreakPad = 0;
+                                    }
                                 }
                             }
                             return;
@@ -1041,6 +1059,24 @@ Item {
                                             const wgLink = (srW.modelData && srW.modelData.linkedWgIdx !== undefined) ? srW.modelData.linkedWgIdx : -1;
                                             if (wgLink > rowStart && wgLink < breakW) {
                                                 breakW = wgLink;
+                                                // Parity with lyricsRenderer.js:1660-1700: force mainWordFlow to wrap word wgLink
+                                                // onto the next visual row by padding word (wgLink - 1) to fill the remainder of this row.
+                                                const prevWg = mainWordRepeater.itemAt(wgLink - 1);
+                                                if (prevWg) {
+                                                    let usedW = 0;
+                                                    for (let u = rowStart; u < wgLink; ++u) {
+                                                        const uIt = mainWordRepeater.itemAt(u);
+                                                        if (uIt) usedW += (uIt.width - (uIt.rtlBreakPad || 0));
+                                                    }
+                                                    const padNeeded = Math.max(0, mainWordFlow.width - usedW - 1);
+                                                    if (Math.abs((prevWg.rtlBreakPad || 0) - padNeeded) > 1) {
+                                                        prevWg.rtlBreakPad = padNeeded;
+                                                        if (lineRoot._rtlMeasurePass < 3) {
+                                                            lineRoot._rtlMeasurePass += 1;
+                                                            remeasureTimer.restart();
+                                                        }
+                                                    }
+                                                }
                                             }
                                             break;
                                         }
@@ -1613,6 +1649,7 @@ Item {
 
                                     property real rowShiftX: 0
                                     property real rowOffsetY: 0
+                                    property real rtlBreakPad: 0
                                     readonly property real trailingSpaceWidth: (modelData.wg && modelData.wg.hasTrailingSpace) ? root.mainSpaceWidth : 0
                                     layoutDirection: (modelData.wg && modelData.wg.isRtlWord) ? Qt.RightToLeft : Qt.LeftToRight
                                     spacing: 0
@@ -2035,8 +2072,8 @@ Item {
                                     }
 
                                     Item {
-                                        visible: wordGroupRow.trailingSpaceWidth > 0
-                                        width: wordGroupRow.trailingSpaceWidth
+                                        visible: (wordGroupRow.trailingSpaceWidth + wordGroupRow.rtlBreakPad) > 0
+                                        width: wordGroupRow.trailingSpaceWidth + wordGroupRow.rtlBreakPad
                                         height: 1
                                     }
                                 }
