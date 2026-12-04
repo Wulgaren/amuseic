@@ -19,7 +19,7 @@ Item {
     property string lyricsNotAvailableLabel: "Lyrics Not Available"
     property string timingResetToastText: "Lyrics timing reset (0 ms)"
     property string timingOffsetToastTemplate: "Lyrics offset: @@offset@@ ms"
-    readonly property int lineBaseSidePad: 10
+    readonly property int lineBaseSidePad: Math.max(16, Math.ceil(root.fontSizePx * 0.45))
 
     property string lyricsPayloadJson: _bridgePayloadJson
     property real currentTimeMs: playerBridge ? playerBridge.position_ms : 0
@@ -44,8 +44,10 @@ Item {
     readonly property real trSubrowLineHeightPx: Math.round(root.fontSizePx * 0.6 * 1.3)
     readonly property real sylPadX: Math.round(root.fontSizePx * 0.25)
     readonly property real sylPadY: Math.round(root.fontSizePx * 0.5)
-    readonly property real bgPadX: Math.round(root.fontSizePx * 0.6 * 0.25)
-    readonly property real bgPadY: Math.round(root.fontSizePx * 0.6 * 0.5)
+    readonly property real growSylPadX: Math.max(sylPadX, Math.ceil(root.fontSizePx * 0.45))
+    readonly property real growSylPadY: Math.max(sylPadY, Math.ceil(root.fontSizePx * 0.55))
+    readonly property real bgPadX: Math.max(4, Math.round(root.fontSizePx * 0.6 * 0.25))
+    readonly property real bgPadY: Math.max(6, Math.round(root.fontSizePx * 0.6 * 0.5))
     readonly property real mainSpaceWidth: mainSpaceMetrics.advanceWidth
     readonly property real bgSpaceWidth: bgSpaceMetrics.advanceWidth
     readonly property real trSpaceWidth: trSpaceMetrics.advanceWidth
@@ -660,9 +662,11 @@ Item {
                     readonly property var evalState: root.lineEvalAt(index)
                     readonly property bool isActive: evalState ? !!evalState.isActive : false
                     readonly property bool inViewport: {
+                        const ty = evalState ? (evalState.scrollTranslateY || 0) : 0
+                        const itemTop = linesColumn.y + y + ty
                         const top = flick.contentY - 260
                         const bot = flick.contentY + flick.height + 260
-                        return (y + height) >= top && y <= bot
+                        return (itemTop + height) >= top && itemTop <= bot
                     }
                     readonly property bool isCatchingUp: evalState ? !!evalState.isCatchingUp : false
                     readonly property bool isNoFade: evalState ? !!evalState.isNoFade : false
@@ -672,6 +676,9 @@ Item {
                     readonly property bool isGapLine: !!modelData.isGap
                     readonly property bool isMetadataLine: !!modelData.isMetadata
                     readonly property bool isGapOpen: evalState ? !!evalState.isGapOpen : false
+                    property real _lastGapY: 0
+                    onYChanged: if (isGapLine && isGapOpen) _lastGapY = y
+                    onIsGapOpenChanged: if (isGapLine && isGapOpen) _lastGapY = y
                     readonly property real measuredBgHeight: bgWordGroups.length > 0 ? (bgWordFlow.implicitHeight + Math.round(root.fontSizePx * 0.36)) : 0
                     readonly property bool originIsRight: {
                         const mixedDual = !!root.assembledData.isMixedDirection && !!root.assembledData.isDualSide;
@@ -1356,7 +1363,7 @@ Item {
 
                     Item {
                         id: metadataBlurWrap
-                        readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
+                        readonly property int blurPad: Math.max(8, Math.min(root.lineBaseSidePad, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0)))
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
                         visible: lineRoot.isMetadataLine && root.hasMetadataFooter
                         x: root.lineBaseSidePad - blurPad
@@ -1429,62 +1436,24 @@ Item {
                         }
                     }
 
-                    Row {
-                        id: gapDotsRow
-                        // CSS keeps the dots painted (overflow: visible) while the line box is
-                        // already collapsed, so `gap-ended` can play after `gap-open` is removed.
-                        visible: lineRoot.isGapLine && (lineRoot.isActive
-                            || (lineRoot.evalState && lineRoot.evalState.gapEndedScale !== undefined && lineRoot.evalState.gapEndedScale > 0.001))
-                        y: Math.round(root.fontSizePx * 0.4) + Math.round((Math.round(root.fontSizePx * 1.8) - height) * 0.25)
-                        anchors.left: lineRoot.originIsRight ? undefined : parent.left
-                        anchors.right: lineRoot.originIsRight ? parent.right : undefined
-                        anchors.leftMargin: Math.round(root.fontSizePx * 0.5) + lineRoot.dualPadLeft
-                        anchors.rightMargin: Math.round(root.fontSizePx * 0.5) + lineRoot.dualPadRight
-                        spacing: Math.round(root.fontSizePx * 0.2)
-                        transformOrigin: Item.Center
-                        scale: lineRoot.isActive
-                            ? (lineRoot.evalState ? (lineRoot.evalState.gapLoopScale || 1.0) : 1.0)
-                            : (lineRoot.evalState ? (lineRoot.evalState.gapEndedScale !== undefined ? lineRoot.evalState.gapEndedScale : 0.0) : 0.0)
-
-                        Repeater {
-                            model: 3
-                            Item {
-                                required property int index
-                                readonly property real dotAlpha: (lineRoot.evalState && lineRoot.evalState.gapDotAlphas && index < lineRoot.evalState.gapDotAlphas.length)
-                                    ? lineRoot.evalState.gapDotAlphas[index] : 0.35
-                                readonly property real dotScale: (lineRoot.evalState && lineRoot.evalState.gapDotScales && index < lineRoot.evalState.gapDotScales.length)
-                                    ? lineRoot.evalState.gapDotScales[index] : 1.0
-                                width: Math.round(root.fontSizePx * 0.4)
-                                height: width
-                                scale: dotScale
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: width * 0.5
-                                    color: root.lyricColor
-                                    opacity: 0x55 / 255
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: width * 0.5
-                                    color: root.lyricColor
-                                    opacity: Math.max(0.0, Math.min(1.0, (parent.dotAlpha - 0.35) / 0.65))
-                                }
-                            }
-                        }
-                    }
-
                     Item {
                         id: contentBlurWrap
-                        readonly property int blurPad: Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
+                        readonly property int rawBlurPad: Math.max(10, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.animBlurSigma > 0.05
                         readonly property real padLeft: lineRoot.dualPadLeft > 0 ? lineRoot.dualPadLeft : root.lineBaseSidePad
                         readonly property real padRight: lineRoot.dualPadRight > 0 ? lineRoot.dualPadRight : root.lineBaseSidePad
-                        x: padLeft - blurPad
-                        y: (root.isPlainTextMode ? 0 : 10) - blurPad
-                        width: Math.max(1, lineRoot.width - padLeft - padRight) + blurPad * 2
-                        height: contentCol.implicitHeight + blurPad * 2
+                        readonly property int blurPadX: Math.max(8, Math.min(Math.floor(Math.min(padLeft, padRight)), rawBlurPad + Math.ceil(root.fontSizePx * 0.15)))
+                        readonly property int blurPadY: Math.max(12, rawBlurPad + Math.ceil(root.fontSizePx * 0.35))
+                        readonly property int bgFlipPad: (modelData.bgOnTop && Math.abs(lineRoot.bgSiblingTranslateY) > 0.5)
+                            ? Math.ceil(Math.max(lineRoot.measuredBgHeight, Math.abs(lineRoot.bgSiblingTranslateY)) * 1.15)
+                            : 0
+                        readonly property int blurPadTop: blurPadY + bgFlipPad
+                        readonly property int blurPadBot: blurPadY + bgFlipPad
+                        x: padLeft - blurPadX
+                        y: (root.isPlainTextMode ? 0 : 10) - blurPadTop
+                        width: Math.max(1, lineRoot.width - padLeft - padRight) + blurPadX * 2
+                        height: contentCol.implicitHeight + blurPadTop + blurPadBot
 
                         ShaderEffectSource {
                             id: contentBlurSource
@@ -1513,9 +1482,9 @@ Item {
 
                     Column {
                         id: contentCol
-                        x: contentBlurWrap.blurPad
-                        y: contentBlurWrap.blurPad
-                        width: Math.max(1, contentBlurWrap.width - contentBlurWrap.blurPad * 2)
+                        x: contentBlurWrap.blurPadX
+                        y: contentBlurWrap.blurPadTop
+                        width: Math.max(1, contentBlurWrap.width - contentBlurWrap.blurPadX * 2)
                         spacing: 0
 
                         property real animScale: (root.isPlainTextMode || root.relaxScroll || !root.fullscreenMode) ? 1.0 : (lineRoot.isActive ? 1.001 : 0.93)
@@ -1702,7 +1671,7 @@ Item {
                                                         width: pi.pieceWidth,
                                                         wrapWidth: sylWrap.width,
                                                         groupWidth: sylLettersRow.width,
-                                                        padding: root.sylPadX,
+                                                        padding: pi.piecePadX,
                                                         gapAfter: isLast ? trailingGap : 0.0,
                                                         rowContainerWidth: containerW,
                                                         track: trackId
@@ -1719,7 +1688,7 @@ Item {
                                                             width: rubyText.width,
                                                             wrapWidth: sylWrap.width,
                                                             groupWidth: rubyText.width,
-                                                            padding: 0.0,
+                                                            padding: root.bgPadX,
                                                             gapAfter: 0.0,
                                                             rowContainerWidth: containerW,
                                                             track: 3
@@ -1788,6 +1757,7 @@ Item {
                                                             return root.assembledData.isWordByWord ? 0 : 2;
                                                         }
                                                         readonly property bool useGrowable: !root.lightweight && !!syl.isGrowable && syl.graphemes && syl.graphemes.length > 0
+                                                        readonly property real piecePadX: useGrowable ? root.growSylPadX : root.sylPadX
                                                         readonly property real pieceWidth: useGrowable ? growRow.implicitWidth : wordText.implicitWidth
                                                         readonly property bool useMaskLayer: (lineRoot.isActive || lineRoot.isCatchingUp) && root.assembledData.isWordByWord && !root.isPlainTextMode
                                                         property bool _wasBright: false
@@ -1871,16 +1841,16 @@ Item {
 
                                                         Item {
                                                             visible: pieceItem.useGrowable
-                                                            x: -root.sylPadX
-                                                            y: -root.sylPadY
-                                                            width: growRow.implicitWidth + root.sylPadX * 2
-                                                            height: sylWrap.sylHeight + root.sylPadY * 2
+                                                            x: -root.growSylPadX
+                                                            y: -root.growSylPadY
+                                                            width: growRow.implicitWidth + root.growSylPadX * 2
+                                                            height: sylWrap.sylHeight + root.growSylPadY * 2
                                                             layer.enabled: pieceItem.useGrowable && pieceItem.useMaskLayer
                                                             layer.smooth: true
                                                             layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                             layer.effect: ShaderEffect {
                                                                 property real uMaskPosX: pieceItem.wordEval ? pieceItem.wordEval.maskPosX : 0.0
-                                                                property real uItemWidth: pieceItem.wordEval ? pieceItem.wordEval.itemWidth : Math.max(1.0, growRow.implicitWidth + root.sylPadX * 2)
+                                                                property real uItemWidth: pieceItem.wordEval ? pieceItem.wordEval.itemWidth : Math.max(1.0, growRow.implicitWidth + root.growSylPadX * 2)
                                                                 property real uFadeWidth: pieceItem.wordEval ? pieceItem.wordEval.fadeWidth : (0.88 * root.fontSizePx)
                                                                 property real uDimAlpha: pieceItem.wordEval ? pieceItem.wordEval.dimAlpha : 0.35
                                                                 property real uRtl: (pieceItem.wordEval && pieceItem.wordEval.rtl) ? 1.0 : 0.0
@@ -1889,8 +1859,8 @@ Item {
                                                             }
                                                             Row {
                                                                 id: growRow
-                                                                x: root.sylPadX
-                                                                y: root.sylPadY
+                                                                x: root.growSylPadX
+                                                                y: root.growSylPadY
                                                                 spacing: 0
 
                                                                 Repeater {
@@ -2017,7 +1987,7 @@ Item {
                                                 }
                                             }
 
-                                            Text {
+                                            Item {
                                                 id: rubyText
                                                 visible: sylWrap.showRubyTranslit
                                                 readonly property int rubyOrigIdx: sylWrap.pieces.length > 0 ? sylWrap.pieces[0].origIdx : -1
@@ -2026,15 +1996,10 @@ Item {
                                                     if (rubyEval) return rubyEval.state;
                                                     return sylWrap.wrapMaskState;
                                                 }
-                                                readonly property bool isRubyRtl: root.isRtlString(text)
-                                                anchors.right: isRubyRtl ? parent.right : undefined
-                                                text: (sylWrap.index === sylRepeater.count - 1 && wordGroupRow.trailingSpaceWidth > 0)
+                                                readonly property string rubyString: (sylWrap.index === sylRepeater.count - 1 && wordGroupRow.trailingSpaceWidth > 0)
                                                     ? sylWrap.wrapRubyText.replace(/\s+$/, "")
                                                     : sylWrap.wrapRubyText
-                                                color: root.lyricColor
-                                                font.family: root.fontFamily
-                                                font.pixelSize: Math.round(root.fontSizePx * 0.6)
-                                                font.weight: Font.Bold
+                                                readonly property bool isRubyRtl: root.isRtlString(rubyString)
                                                 readonly property bool useRubyMask: sylWrap.showRubyTranslit && (lineRoot.isActive || lineRoot.isCatchingUp) && root.assembledData.isWordByWord && !root.isPlainTextMode
                                                 property bool _wasBright: false
                                                 onRubyMaskStateChanged: {
@@ -2042,26 +2007,46 @@ Item {
                                                     else if (lineRoot.isActive && rubyMaskState === 0) _wasBright = false;
                                                 }
                                                 onUseRubyMaskChanged: { if (useRubyMask) _wasBright = (rubyMaskState >= 1); }
-                                                opacity: useRubyMask ? 1.0 : (rubyMaskState === 0 ? 0.35 : 1.0)
-                                                Behavior on opacity {
-                                                    enabled: !rubyText.useRubyMask && rubyText._wasBright && !lineRoot.isNoFade
-                                                    NumberAnimation {
-                                                        duration: 500
-                                                        easing.type: Easing.BezierSpline
-                                                        easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+                                                anchors.right: isRubyRtl ? parent.right : undefined
+                                                width: rubyTextInner.implicitWidth
+                                                height: rubyTextInner.implicitHeight
+
+                                                Item {
+                                                    x: -root.bgPadX
+                                                    y: -root.bgPadY
+                                                    width: rubyTextInner.implicitWidth + root.bgPadX * 2
+                                                    height: rubyTextInner.implicitHeight + root.bgPadY * 2
+                                                    layer.enabled: rubyText.useRubyMask
+                                                    layer.smooth: true
+                                                    layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+                                                    layer.effect: ShaderEffect {
+                                                        property real uMaskPosX: rubyText.rubyEval ? rubyText.rubyEval.maskPosX : 0.0
+                                                        property real uItemWidth: rubyText.rubyEval ? rubyText.rubyEval.itemWidth : Math.max(1.0, rubyTextInner.implicitWidth + root.bgPadX * 2)
+                                                        property real uFadeWidth: rubyText.rubyEval ? rubyText.rubyEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
+                                                        property real uDimAlpha: rubyText.rubyEval ? rubyText.rubyEval.dimAlpha : 0.35
+                                                        property real uRtl: (rubyText.rubyEval && rubyText.rubyEval.rtl) ? 1.0 : (rubyText.isRubyRtl ? 1.0 : 0.0)
+                                                        property real uState: rubyText.rubyMaskState
+                                                        fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
                                                     }
-                                                }
-                                                layer.enabled: useRubyMask
-                                                layer.smooth: true
-                                                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
-                                                layer.effect: ShaderEffect {
-                                                    property real uMaskPosX: rubyText.rubyEval ? rubyText.rubyEval.maskPosX : 0.0
-                                                    property real uItemWidth: rubyText.rubyEval ? rubyText.rubyEval.itemWidth : Math.max(1.0, rubyText.width)
-                                                    property real uFadeWidth: rubyText.rubyEval ? rubyText.rubyEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
-                                                    property real uDimAlpha: rubyText.rubyEval ? rubyText.rubyEval.dimAlpha : 0.35
-                                                    property real uRtl: (rubyText.rubyEval && rubyText.rubyEval.rtl) ? 1.0 : (rubyText.isRubyRtl ? 1.0 : 0.0)
-                                                    property real uState: rubyText.rubyMaskState
-                                                    fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
+                                                    Text {
+                                                        id: rubyTextInner
+                                                        x: root.bgPadX
+                                                        y: root.bgPadY
+                                                        text: rubyText.rubyString
+                                                        color: root.lyricColor
+                                                        font.family: root.fontFamily
+                                                        font.pixelSize: Math.round(root.fontSizePx * 0.6)
+                                                        font.weight: Font.Bold
+                                                        opacity: rubyText.useRubyMask ? 1.0 : (rubyText.rubyMaskState === 0 ? 0.35 : 1.0)
+                                                        Behavior on opacity {
+                                                            enabled: !rubyText.useRubyMask && rubyText._wasBright && !lineRoot.isNoFade
+                                                            NumberAnimation {
+                                                                duration: 500
+                                                                easing.type: Easing.BezierSpline
+                                                                easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -2132,7 +2117,7 @@ Item {
                                                         rowIndex: rowIdx,
                                                         rowX: wordBaseX + si.x,
                                                         width: si.width,
-                                                        padding: 0.0,
+                                                        padding: root.bgPadX,
                                                         gapAfter: (isLast && rtlSubWordRow.modelData.hasTrailingSpace) ? root.trSpaceWidth : 0.0,
                                                         rowContainerWidth: containerW,
                                                         track: trackId
@@ -2145,8 +2130,8 @@ Item {
                                                 id: rtlSubSylRepeater
                                                 model: rtlSubWordRow.modelData.items
 
-                                                Text {
-                                                    id: rtlSubSylText
+                                                Item {
+                                                    id: rtlSubSylItem
                                                     required property var modelData
                                                     required property int index
 
@@ -2166,36 +2151,50 @@ Item {
                                                     }
                                                     onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
 
+                                                    width: rtlSubSylText.implicitWidth
                                                     height: root.trSubrowLineHeightPx
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    text: (index === rtlSubSylRepeater.count - 1 && rtlSubWordRow.trailingSpaceWidth > 0)
-                                                        ? (syl.text || "").replace(/\s+$/, "")
-                                                        : (syl.text || "")
-                                                    color: root.lyricColor
-                                                    font.family: root.fontFamily
-                                                    font.pixelSize: Math.round(root.fontSizePx * 0.6)
-                                                    font.weight: Font.Bold
-                                                    font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
-                                                    opacity: useMaskLayer ? 1.0 : (maskState === 0 ? 0.35 : 1.0)
-                                                    Behavior on opacity {
-                                                        enabled: !rtlSubSylText.useMaskLayer && rtlSubSylText._wasBright && !lineRoot.isNoFade
-                                                        NumberAnimation {
-                                                            duration: 500
-                                                            easing.type: Easing.BezierSpline
-                                                            easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+
+                                                    Item {
+                                                        x: -root.bgPadX
+                                                        y: -root.bgPadY
+                                                        width: rtlSubSylText.implicitWidth + root.bgPadX * 2
+                                                        height: root.trSubrowLineHeightPx + root.bgPadY * 2
+                                                        layer.enabled: rtlSubSylItem.useMaskLayer
+                                                        layer.smooth: true
+                                                        layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+                                                        layer.effect: ShaderEffect {
+                                                            property real uMaskPosX: rtlSubSylItem.wordEval ? rtlSubSylItem.wordEval.maskPosX : 0.0
+                                                            property real uItemWidth: rtlSubSylItem.wordEval ? rtlSubSylItem.wordEval.itemWidth : Math.max(1.0, rtlSubSylText.implicitWidth + root.bgPadX * 2)
+                                                            property real uFadeWidth: rtlSubSylItem.wordEval ? rtlSubSylItem.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
+                                                            property real uDimAlpha: rtlSubSylItem.wordEval ? rtlSubSylItem.wordEval.dimAlpha : 0.35
+                                                            property real uRtl: (rtlSubSylItem.wordEval && rtlSubSylItem.wordEval.rtl) ? 1.0 : 0.0
+                                                            property real uState: rtlSubSylItem.maskState
+                                                            fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
                                                         }
-                                                    }
-                                                    layer.enabled: useMaskLayer
-                                                    layer.smooth: true
-                                                    layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
-                                                    layer.effect: ShaderEffect {
-                                                        property real uMaskPosX: rtlSubSylText.wordEval ? rtlSubSylText.wordEval.maskPosX : 0.0
-                                                        property real uItemWidth: rtlSubSylText.wordEval ? rtlSubSylText.wordEval.itemWidth : Math.max(1.0, rtlSubSylText.width)
-                                                        property real uFadeWidth: rtlSubSylText.wordEval ? rtlSubSylText.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
-                                                        property real uDimAlpha: rtlSubSylText.wordEval ? rtlSubSylText.wordEval.dimAlpha : 0.35
-                                                        property real uRtl: (rtlSubSylText.wordEval && rtlSubSylText.wordEval.rtl) ? 1.0 : 0.0
-                                                        property real uState: rtlSubSylText.maskState
-                                                        fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
+                                                        Text {
+                                                            id: rtlSubSylText
+                                                            x: root.bgPadX
+                                                            y: root.bgPadY
+                                                            height: root.trSubrowLineHeightPx
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            text: (rtlSubSylItem.index === rtlSubSylRepeater.count - 1 && rtlSubWordRow.trailingSpaceWidth > 0)
+                                                                ? (rtlSubSylItem.syl.text || "").replace(/\s+$/, "")
+                                                                : (rtlSubSylItem.syl.text || "")
+                                                            color: root.lyricColor
+                                                            font.family: root.fontFamily
+                                                            font.pixelSize: Math.round(root.fontSizePx * 0.6)
+                                                            font.weight: Font.Bold
+                                                            font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
+                                                            opacity: rtlSubSylItem.useMaskLayer ? 1.0 : (rtlSubSylItem.maskState === 0 ? 0.35 : 1.0)
+                                                            Behavior on opacity {
+                                                                enabled: !rtlSubSylItem.useMaskLayer && rtlSubSylItem._wasBright && !lineRoot.isNoFade
+                                                                NumberAnimation {
+                                                                    duration: 500
+                                                                    easing.type: Easing.BezierSpline
+                                                                    easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -2249,7 +2248,7 @@ Item {
                                                 rowIndex: rowIdx,
                                                 rowX: wordBaseX + si.x,
                                                 width: si.width,
-                                                padding: 0.0,
+                                                padding: root.bgPadX,
                                                 gapAfter: (isLast && trWordRow.modelData.hasTrailingSpace) ? root.trSpaceWidth : 0.0,
                                                 rowContainerWidth: containerW,
                                                 track: trackId
@@ -2262,8 +2261,8 @@ Item {
                                         id: trSylRepeater
                                         model: trWordRow.modelData.items
 
-                                        Text {
-                                            id: trSylText
+                                        Item {
+                                            id: trSylItem
                                             required property var modelData
                                             required property int index
 
@@ -2283,36 +2282,50 @@ Item {
                                             }
                                             onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
 
+                                            width: trSylText.implicitWidth
                                             height: root.trLineHeightPx
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: (index === trSylRepeater.count - 1 && trWordRow.trailingSpaceWidth > 0)
-                                                ? (syl.text || "").replace(/\s+$/, "")
-                                                : (syl.text || "")
-                                            color: root.lyricColor
-                                            font.family: root.fontFamily
-                                            font.pixelSize: Math.round(root.fontSizePx * 0.6)
-                                            font.weight: Font.Bold
-                                            font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
-                                            opacity: useMaskLayer ? 1.0 : (maskState === 0 ? 0.35 : 1.0)
-                                            Behavior on opacity {
-                                                enabled: !trSylText.useMaskLayer && trSylText._wasBright && !lineRoot.isNoFade
-                                                NumberAnimation {
-                                                    duration: 500
-                                                    easing.type: Easing.BezierSpline
-                                                    easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+
+                                            Item {
+                                                x: -root.bgPadX
+                                                y: -root.bgPadY
+                                                width: trSylText.implicitWidth + root.bgPadX * 2
+                                                height: root.trLineHeightPx + root.bgPadY * 2
+                                                layer.enabled: trSylItem.useMaskLayer
+                                                layer.smooth: true
+                                                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+                                                layer.effect: ShaderEffect {
+                                                    property real uMaskPosX: trSylItem.wordEval ? trSylItem.wordEval.maskPosX : 0.0
+                                                    property real uItemWidth: trSylItem.wordEval ? trSylItem.wordEval.itemWidth : Math.max(1.0, trSylText.implicitWidth + root.bgPadX * 2)
+                                                    property real uFadeWidth: trSylItem.wordEval ? trSylItem.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
+                                                    property real uDimAlpha: trSylItem.wordEval ? trSylItem.wordEval.dimAlpha : 0.35
+                                                    property real uRtl: (trSylItem.wordEval && trSylItem.wordEval.rtl) ? 1.0 : 0.0
+                                                    property real uState: trSylItem.maskState
+                                                    fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
                                                 }
-                                            }
-                                            layer.enabled: useMaskLayer
-                                            layer.smooth: true
-                                            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
-                                            layer.effect: ShaderEffect {
-                                                property real uMaskPosX: trSylText.wordEval ? trSylText.wordEval.maskPosX : 0.0
-                                                property real uItemWidth: trSylText.wordEval ? trSylText.wordEval.itemWidth : Math.max(1.0, trSylText.width)
-                                                property real uFadeWidth: trSylText.wordEval ? trSylText.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
-                                                property real uDimAlpha: trSylText.wordEval ? trSylText.wordEval.dimAlpha : 0.35
-                                                property real uRtl: (trSylText.wordEval && trSylText.wordEval.rtl) ? 1.0 : 0.0
-                                                property real uState: trSylText.maskState
-                                                fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
+                                                Text {
+                                                    id: trSylText
+                                                    x: root.bgPadX
+                                                    y: root.bgPadY
+                                                    height: root.trLineHeightPx
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: (trSylItem.index === trSylRepeater.count - 1 && trWordRow.trailingSpaceWidth > 0)
+                                                        ? (trSylItem.syl.text || "").replace(/\s+$/, "")
+                                                        : (trSylItem.syl.text || "")
+                                                    color: root.lyricColor
+                                                    font.family: root.fontFamily
+                                                    font.pixelSize: Math.round(root.fontSizePx * 0.6)
+                                                    font.weight: Font.Bold
+                                                    font.features: lineRoot.standaloneTranslitIsRtl ? ({}) : ({ "liga": 0 })
+                                                    opacity: trSylItem.useMaskLayer ? 1.0 : (trSylItem.maskState === 0 ? 0.35 : 1.0)
+                                                    Behavior on opacity {
+                                                        enabled: !trSylItem.useMaskLayer && trSylItem._wasBright && !lineRoot.isNoFade
+                                                        NumberAnimation {
+                                                            duration: 500
+                                                            easing.type: Easing.BezierSpline
+                                                            easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -2438,7 +2451,7 @@ Item {
                             }
                         ]
 
-                        readonly property int blurPad: lineRoot.animBlurSigma > 0.05 ? Math.ceil(lineRoot.animBlurSigma * 3.0) : 0
+                        readonly property int blurPad: lineRoot.animBlurSigma > 0.05 ? Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0) + Math.ceil(root.bgPadY)) : 0
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
 
                         ShaderEffectSource {
@@ -2505,7 +2518,7 @@ Item {
                                                 rowIndex: rowIdx,
                                                 rowX: wordBaseX + si.x,
                                                 width: si.width,
-                                                padding: 0.0,
+                                                padding: root.bgPadX,
                                                 gapAfter: (k === bgSylRepeater.count - 1 && bgGroupRow.modelData.wg && bgGroupRow.modelData.wg.hasTrailingSpace) ? root.bgSpaceWidth : 0.0,
                                                 rowContainerWidth: containerW,
                                                 track: trackId
@@ -2518,8 +2531,8 @@ Item {
                                         id: bgSylRepeater
                                         model: bgGroupRow.modelData.items
 
-                                        Text {
-                                            id: bgText
+                                        Item {
+                                            id: bgSylItem
                                             required property var modelData
                                             required property int index
 
@@ -2531,15 +2544,6 @@ Item {
                                                 if (!lineRoot.isActive) return 0;
                                                 return root.assembledData.isWordByWord ? 0 : 2;
                                             }
-
-                                            height: root.bgLineHeightPx
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: (syl.text || "").replace(/\s+$/, "")
-                                            color: root.lyricColor
-                                            font.family: root.fontFamily
-                                            font.pixelSize: Math.round(root.fontSizePx * 0.6)
-                                            font.weight: Font.Bold
-                                            font.features: lineRoot.isRtlLine ? ({}) : ({ "liga": 0 })
                                             readonly property bool useMaskLayer: (lineRoot.isActive || lineRoot.isCatchingUp) && root.assembledData.isWordByWord && !root.isPlainTextMode
                                             property bool _wasBright: false
                                             onMaskStateChanged: {
@@ -2547,29 +2551,52 @@ Item {
                                                 else if (lineRoot.isActive && maskState === 0) _wasBright = false;
                                             }
                                             onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
-                                            opacity: useMaskLayer ? 1.0 : (maskState === 0 ? 0.35 : 1.0)
+
+                                            width: bgText.implicitWidth
+                                            height: root.bgLineHeightPx
                                             transform: Translate {
-                                                y: bgText.wordEval ? (bgText.wordEval.liftEm * root.fontSizePx * 0.6) : 0
+                                                y: bgSylItem.wordEval ? (bgSylItem.wordEval.liftEm * root.fontSizePx * 0.6) : 0
                                             }
-                                            Behavior on opacity {
-                                                enabled: !bgText.useMaskLayer && bgText._wasBright && !lineRoot.isNoFade
-                                                NumberAnimation {
-                                                    duration: 500
-                                                    easing.type: Easing.BezierSpline
-                                                    easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+
+                                            Item {
+                                                x: -root.bgPadX
+                                                y: -root.bgPadY
+                                                width: bgText.implicitWidth + root.bgPadX * 2
+                                                height: root.bgLineHeightPx + root.bgPadY * 2
+                                                layer.enabled: bgSylItem.useMaskLayer
+                                                layer.smooth: true
+                                                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
+                                                layer.effect: ShaderEffect {
+                                                    property real uMaskPosX: bgSylItem.wordEval ? bgSylItem.wordEval.maskPosX : 0.0
+                                                    property real uItemWidth: bgSylItem.wordEval ? bgSylItem.wordEval.itemWidth : Math.max(1.0, bgText.implicitWidth + root.bgPadX * 2)
+                                                    property real uFadeWidth: bgSylItem.wordEval ? bgSylItem.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
+                                                    property real uDimAlpha: bgSylItem.wordEval ? bgSylItem.wordEval.dimAlpha : 0.35
+                                                    property real uRtl: (bgSylItem.wordEval && bgSylItem.wordEval.rtl) ? 1.0 : 0.0
+                                                    property real uState: bgSylItem.maskState
+                                                    fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
                                                 }
-                                            }
-                                            layer.enabled: useMaskLayer
-                                            layer.smooth: true
-                                            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
-                                            layer.effect: ShaderEffect {
-                                                property real uMaskPosX: bgText.wordEval ? bgText.wordEval.maskPosX : 0.0
-                                                property real uItemWidth: bgText.wordEval ? bgText.wordEval.itemWidth : Math.max(1.0, bgText.width)
-                                                property real uFadeWidth: bgText.wordEval ? bgText.wordEval.fadeWidth : (0.88 * root.fontSizePx * 0.6)
-                                                property real uDimAlpha: bgText.wordEval ? bgText.wordEval.dimAlpha : 0.35
-                                                property real uRtl: (bgText.wordEval && bgText.wordEval.rtl) ? 1.0 : 0.0
-                                                property real uState: bgText.maskState
-                                                fragmentShader: "qrc:/amuseic_lyrics/shaders/syllable_mask.frag.qsb"
+                                                Text {
+                                                    id: bgText
+                                                    x: root.bgPadX
+                                                    y: root.bgPadY
+                                                    height: root.bgLineHeightPx
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: (bgSylItem.syl.text || "").replace(/\s+$/, "")
+                                                    color: root.lyricColor
+                                                    font.family: root.fontFamily
+                                                    font.pixelSize: Math.round(root.fontSizePx * 0.6)
+                                                    font.weight: Font.Bold
+                                                    font.features: lineRoot.isRtlLine ? ({}) : ({ "liga": 0 })
+                                                    opacity: bgSylItem.useMaskLayer ? 1.0 : (bgSylItem.maskState === 0 ? 0.35 : 1.0)
+                                                    Behavior on opacity {
+                                                        enabled: !bgSylItem.useMaskLayer && bgSylItem._wasBright && !lineRoot.isNoFade
+                                                        NumberAnimation {
+                                                            duration: 500
+                                                            easing.type: Easing.BezierSpline
+                                                            easing.bezierCurve: [0.25, 0.1, 0.25, 1.0, 1.0, 1.0]
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -2589,6 +2616,84 @@ Item {
             }
 
 
+        }
+
+        Repeater {
+            id: gapOverlayRepeater
+            model: root.isPlainTextMode ? [] : (root.assembledData.lines || [])
+
+            Item {
+                id: gapOverlayItem
+                required property var modelData
+                required property int index
+
+                readonly property bool isGapLine: !!modelData.isGap
+                readonly property var evalState: isGapLine ? root.lineEvalAt(index) : null
+                readonly property bool isActive: evalState ? !!evalState.isActive : false
+                readonly property bool isGapOpen: evalState ? !!evalState.isGapOpen : false
+                readonly property var lineItem: (isGapLine && index >= 0 && index < lineRepeater.count) ? lineRepeater.itemAt(index) : null
+                readonly property bool isRightAligned: modelData.singerSide === "singer-right"
+                readonly property bool isRtlLine: !!modelData.isRtl
+                readonly property bool isMixedDual: !!root.assembledData.isMixedDirection && !!root.assembledData.isDualSide
+                readonly property bool originIsRight: (isRightAligned && !isRtlLine)
+                    || (isRtlLine && !isRightAligned && !isMixedDual)
+                    || (isMixedDual && isRtlLine && isRightAligned)
+                readonly property real dualPadLeft: lineItem ? lineItem.dualPadLeft : 0
+                readonly property real dualPadRight: lineItem ? lineItem.dualPadRight : 0
+
+                visible: isGapLine && (isActive
+                    || (evalState && evalState.gapEndedScale !== undefined && evalState.gapEndedScale > 0.001))
+                x: 0
+                y: linesColumn.y + (lineItem ? (isGapOpen ? lineItem.y : lineItem._lastGapY) : 0)
+                width: linesColumn.width
+                height: Math.round(root.fontSizePx * 1.8)
+                opacity: evalState && evalState.gapOpacity !== undefined ? evalState.gapOpacity : 0.0
+                z: 2
+                transform: Translate {
+                    y: gapOverlayItem.evalState ? (gapOverlayItem.evalState.scrollTranslateY || 0) : 0
+                }
+
+                Row {
+                    id: gapDotsRow
+                    y: Math.round(root.fontSizePx * 0.4) + Math.round((gapOverlayItem.height - height) * 0.25)
+                    anchors.left: gapOverlayItem.originIsRight ? undefined : parent.left
+                    anchors.right: gapOverlayItem.originIsRight ? parent.right : undefined
+                    anchors.leftMargin: Math.round(root.fontSizePx * 0.5) + gapOverlayItem.dualPadLeft
+                    anchors.rightMargin: Math.round(root.fontSizePx * 0.5) + gapOverlayItem.dualPadRight
+                    spacing: Math.round(root.fontSizePx * 0.2)
+                    transformOrigin: Item.Center
+                    scale: gapOverlayItem.isActive
+                        ? (gapOverlayItem.evalState ? (gapOverlayItem.evalState.gapLoopScale || 1.0) : 1.0)
+                        : (gapOverlayItem.evalState ? (gapOverlayItem.evalState.gapEndedScale !== undefined ? gapOverlayItem.evalState.gapEndedScale : 0.0) : 0.0)
+
+                    Repeater {
+                        model: 3
+                        Item {
+                            required property int index
+                            readonly property real dotAlpha: (gapOverlayItem.evalState && gapOverlayItem.evalState.gapDotAlphas && index < gapOverlayItem.evalState.gapDotAlphas.length)
+                                ? gapOverlayItem.evalState.gapDotAlphas[index] : 0.35
+                            readonly property real dotScale: (gapOverlayItem.evalState && gapOverlayItem.evalState.gapDotScales && index < gapOverlayItem.evalState.gapDotScales.length)
+                                ? gapOverlayItem.evalState.gapDotScales[index] : 1.0
+                            width: Math.round(root.fontSizePx * 0.4)
+                            height: width
+                            scale: dotScale
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width * 0.5
+                                color: root.lyricColor
+                                opacity: 0x55 / 255
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width * 0.5
+                                color: root.lyricColor
+                                opacity: Math.max(0.0, Math.min(1.0, (parent.dotAlpha - 0.35) / 0.65))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

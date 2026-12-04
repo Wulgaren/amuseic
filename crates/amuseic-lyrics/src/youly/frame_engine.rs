@@ -5,24 +5,25 @@ use serde::{Deserialize, Serialize};
 
 use super::constants::{
     CSS_LYRICS_ELEVATION_EM, CSS_MASK_DIM_ALPHA, CSS_SPRING_ELEVATION_DURATION_MS,
-    CSS_SWEEP_GRADIENT_WIDTH_EM, FILL_TO_END_DURATION_MS, SCROLL_UNLOCK_BASE_DURATION_MS,
-    WORD_OFFSET_MS,
+    CSS_SWEEP_GRADIENT_WIDTH_EM, FILL_TO_END_DURATION_MS, GAP_ENDED_ANIM_DURATION_MS,
+    SCROLL_UNLOCK_BASE_DURATION_MS, WORD_OFFSET_MS,
 };
 use super::easing::{SPRING_ELEVATION_TIMING_POINTS, cubic_bezier_y, eval_linear_easing};
 use super::emphasis::{
     eval_emphasis_at_elapsed_ms, eval_emphasis_fall_em_at_snapshot, get_emphasis_params,
 };
 use super::gap::{
-    GapRuntimeState, eval_gap_dots, eval_gap_ended_scale, eval_gap_loop_scale, plan_gap_changes,
+    GapRuntimeState, compute_gap_flip_anims, eval_gap_dots, eval_gap_ended_scale,
+    eval_gap_loop_scale, plan_gap_changes,
 };
 use super::model::{
     AgentInfo, AssembledLyrics, FullAssembleOptions, LargerTextMode, RawLyricLine, TimedLine,
     TimedSyllable, assemble_timed_lines_full,
 };
 use super::scroll::{
-    AdditiveFlipAnim, BgVocalToggleEvent, LayoutShift, LineGeometry, ScrollAnimationPlan,
-    ScrollContainerGeometry, ScrollMode, ScrollRuntime, SpringConfig, capture_scroll_snapshot,
-    eval_line_scroll_translate_y, plan_animate_scroll,
+    AdditiveFlipAnim, BgVocalToggleEvent, FlipEasing, LayoutShift, LineGeometry,
+    ScrollAnimationPlan, ScrollContainerGeometry, ScrollMode, ScrollRuntime, SpringConfig,
+    capture_scroll_snapshot, eval_line_scroll_translate_y, plan_animate_scroll,
 };
 use super::sweep::{
     MaskKeyframe, SweepWord, apply_spring_to_row_timeline, build_row_sweep_timeline,
@@ -336,6 +337,8 @@ pub struct YouLyFrameEngine {
     deactivating_lines: HashMap<usize, DeactivatingLineState>,
     gap_enter_wall_ms: HashMap<usize, f64>,
     gap_exit_wall_ms: HashMap<usize, f64>,
+    gap_paused_loop_scale: HashMap<usize, f64>,
+    gap_exit_start_opacity: HashMap<usize, f64>,
     bg_anim_states: HashMap<usize, BgAnimState>,
     last_word_clock_ms: f64,
     mask_fade_durations: HashMap<usize, f64>,
@@ -376,6 +379,8 @@ impl Default for YouLyFrameEngine {
             deactivating_lines: HashMap::new(),
             gap_enter_wall_ms: HashMap::new(),
             gap_exit_wall_ms: HashMap::new(),
+            gap_paused_loop_scale: HashMap::new(),
+            gap_exit_start_opacity: HashMap::new(),
             bg_anim_states: HashMap::new(),
             last_word_clock_ms: 0.0,
             mask_fade_durations: HashMap::new(),
@@ -388,6 +393,16 @@ impl Default for YouLyFrameEngine {
 }
 
 impl YouLyFrameEngine {
+    fn eval_gap_enter_opacity(enter_t0: f64, wall_time_ms: f64) -> f64 {
+        let el = (wall_time_ms - enter_t0).max(0.0);
+        if el <= 300.0 {
+            0.0
+        } else {
+            let p = ((el - 300.0) / 200.0).clamp(0.0, 1.0);
+            cubic_bezier_y(p, 0.25, 0.1, 0.25, 1.0)
+        }
+    }
+
     fn eval_bg_anim(st: &BgAnimState, now_ms: f64) -> (f64, f64) {
         let elapsed = (now_ms - st.start_wall_ms).max(0.0);
         let target = if st.expanding { 1.0 } else { 0.0 };
@@ -497,6 +512,8 @@ impl YouLyFrameEngine {
         self.deactivating_lines.clear();
         self.gap_enter_wall_ms.clear();
         self.gap_exit_wall_ms.clear();
+        self.gap_paused_loop_scale.clear();
+        self.gap_exit_start_opacity.clear();
         self.bg_anim_states.clear();
         self.last_word_clock_ms = 0.0;
 
@@ -896,8 +913,16 @@ impl YouLyFrameEngine {
 
         for &old_idx in &prev_active {
             if !active_set.contains(&old_idx) {
-                if assembled.lines.get(old_idx).is_some_and(|l| l.is_gap) {
-                    self.gap_enter_wall_ms.remove(&old_idx);
+                if let Some(gap_line) = assembled.lines.get(old_idx).filter(|l| l.is_gap) {
+                    let start_op = self
+                        .gap_enter_wall_ms
+                        .remove(&old_idx)
+                        .map(|t0| Self::eval_gap_enter_opacity(t0, wall_time_ms))
+                        .unwrap_or(1.0);
+                    let paused_scale =
+                        eval_gap_loop_scale((prev_word_clock_ms - gap_line.start_time_ms).max(0.0));
+                    self.gap_paused_loop_scale.insert(old_idx, paused_scale);
+                    self.gap_exit_start_opacity.insert(old_idx, start_op);
                     self.gap_exit_wall_ms.insert(old_idx, wall_time_ms);
                 }
                 if assembled
@@ -983,6 +1008,8 @@ impl YouLyFrameEngine {
         for &cur_idx in &active_set {
             let was_deactivating = self.deactivating_lines.remove(&cur_idx).is_some();
             self.gap_exit_wall_ms.remove(&cur_idx);
+            self.gap_paused_loop_scale.remove(&cur_idx);
+            self.gap_exit_start_opacity.remove(&cur_idx);
             if !prev_active.contains(&cur_idx) {
                 if debug_deact {
                     eprintln!(
@@ -1036,6 +1063,8 @@ impl YouLyFrameEngine {
                     closed_expired_gaps.push(g);
                 }
                 self.gap_exit_wall_ms.remove(&g);
+                self.gap_paused_loop_scale.remove(&g);
+                self.gap_exit_start_opacity.remove(&g);
             }
         }
 
@@ -1059,6 +1088,8 @@ impl YouLyFrameEngine {
         for &g in &gap_plan.to_open {
             self.gap_state.cancel_gap_close(g);
             self.gap_exit_wall_ms.remove(&g);
+            self.gap_paused_loop_scale.remove(&g);
+            self.gap_exit_start_opacity.remove(&g);
             self.gap_state.open_gap_indices.insert(g);
         }
         let mut closed_now: Vec<usize> = Vec::new();
@@ -1077,6 +1108,7 @@ impl YouLyFrameEngine {
             self.gap_exit_wall_ms.entry(g).or_insert(wall_time_ms);
             self.gap_state.schedule_gap_close(g, wall_time_ms);
         }
+        let had_expired_gap_close = !closed_expired_gaps.is_empty();
         closed_now.extend(closed_expired_gaps);
         gap_plan.to_close = closed_now;
 
@@ -1107,6 +1139,21 @@ impl YouLyFrameEngine {
         all_shifts.extend_from_slice(&bg_shifts);
 
         let visible = compute_viewport_visible(&self.line_geoms, &self.container_geom);
+
+        // Parity with lyricsRenderer.js:6817-6837 (_closeGapUnanimated -> _flipGapShifts):
+        // when gaps shift while user-scrolled, keep sibling lines smoothly FLIP-animated.
+        if !shifts_vec.is_empty() && !has_gap_shifts {
+            for anim in compute_gap_flip_anims(&assembled.lines, &shifts_vec, &visible, true) {
+                self.additive_flips.push(AdditiveFlipAnim {
+                    line_index: anim.line_index,
+                    start_px: anim.start_translate_y_px,
+                    start_wall_ms: wall_time_ms,
+                    delay_ms: anim.delay_ms,
+                    duration_ms: anim.duration_ms,
+                    easing: FlipEasing::FlatCubicBezier,
+                });
+            }
+        }
 
         let scroll_locked = wall_time_ms < self.scroll_lock_until_ms;
         let desired_primary = tick.primary_active_index;
@@ -1146,11 +1193,19 @@ impl YouLyFrameEngine {
                 {
                     self.current_primary_idx = Some(p_idx);
                 } else {
+                let effective_scroll_dur_ms = if had_expired_gap_close
+                    && prev_primary == desired_primary
+                    && !is_force_scroll
+                {
+                    300.0
+                } else {
+                    tick.scroll_duration_ms
+                };
                 let plan = plan_animate_scroll(
                     &self.line_geoms,
                     &snap,
                     &self.spring_config,
-                    tick.scroll_duration_ms,
+                    effective_scroll_dur_ms,
                     is_relax_scroll,
                     is_lightweight,
                     is_force_scroll,
@@ -1278,6 +1333,21 @@ impl YouLyFrameEngine {
             }
         }
 
+        let finished_exits: Vec<usize> = self
+            .gap_exit_wall_ms
+            .iter()
+            .filter(|&(idx, t0)| {
+                !active_set.contains(idx)
+                    && (wall_time_ms - *t0) >= GAP_ENDED_ANIM_DURATION_MS
+            })
+            .map(|(&idx, _)| idx)
+            .collect();
+        for idx in finished_exits {
+            self.gap_exit_wall_ms.remove(&idx);
+            self.gap_paused_loop_scale.remove(&idx);
+            self.gap_exit_start_opacity.remove(&idx);
+        }
+
         let primary_idx = tick
             .primary_active_index
             .or(self.current_primary_idx)
@@ -1324,8 +1394,20 @@ impl YouLyFrameEngine {
                     } else {
                         dots.iter().map(|d| d.alpha).collect()
                     };
+                    let paused_loop = self
+                        .gap_paused_loop_scale
+                        .get(&i)
+                        .copied()
+                        .unwrap_or(1.0);
+                    let loop_sc = if is_active {
+                        eval_gap_loop_scale((word_clock_ms - line.start_time_ms).max(0.0))
+                    } else if is_exiting {
+                        paused_loop
+                    } else {
+                        1.0
+                    };
                     let ended_sc = if let Some(&exit_t0) = self.gap_exit_wall_ms.get(&i) {
-                        eval_gap_ended_scale((wall_time_ms - exit_t0).max(0.0))
+                        paused_loop * eval_gap_ended_scale((wall_time_ms - exit_t0).max(0.0))
                     } else if is_active {
                         1.0
                     } else {
@@ -1337,20 +1419,19 @@ impl YouLyFrameEngine {
                             .get(&i)
                             .copied()
                             .unwrap_or(wall_time_ms);
-                        let el = (wall_time_ms - t0).max(0.0);
-                        if el <= 300.0 {
-                            0.0
-                        } else {
-                            let p = ((el - 300.0) / 200.0).clamp(0.0, 1.0);
-                            cubic_bezier_y(p, 0.25, 0.1, 0.25, 1.0)
-                        }
+                        Self::eval_gap_enter_opacity(t0, wall_time_ms)
                     } else if let Some(&exit_t0) = self.gap_exit_wall_ms.get(&i) {
+                        let start_op = self
+                            .gap_exit_start_opacity
+                            .get(&i)
+                            .copied()
+                            .unwrap_or(1.0);
                         let el = (wall_time_ms - exit_t0).max(0.0);
                         if el <= 500.0 {
-                            1.0
+                            start_op
                         } else {
                             let p = ((el - 500.0) / 200.0).clamp(0.0, 1.0);
-                            1.0 - cubic_bezier_y(p, 0.25, 0.1, 0.25, 1.0)
+                            start_op * (1.0 - cubic_bezier_y(p, 0.25, 0.1, 0.25, 1.0))
                         }
                     } else {
                         0.0
@@ -1358,7 +1439,7 @@ impl YouLyFrameEngine {
                     (
                         alphas,
                         dots.iter().map(|d| d.scale).collect(),
-                        eval_gap_loop_scale((word_clock_ms - line.start_time_ms).max(0.0)),
+                        loop_sc,
                         ended_sc,
                         g_op,
                     )
