@@ -42,7 +42,7 @@ Item {
     property var _scrollAncestors: []
 
     function _bucketPx(px) {
-        const buckets = [80, 120, 240, 380, 486, 600, 900, 1200, 1600, 2400]
+        const buckets = [80, 120, 240, 380, 486, 632, 900, 1200, 1600, 2400]
         for (let i = 0; i < buckets.length; i++) {
             if (px <= buckets[i]) return buckets[i]
         }
@@ -51,8 +51,15 @@ Item {
 
     function _updateBucket() {
         if (root.width <= 0 || root.height <= 0) return
-        const bw = _bucketPx(Math.ceil(root.width * root.effectiveScale))
-        const bh = _bucketPx(Math.ceil(root.height * root.effectiveScale))
+        const imgScale = (root.width >= 120 || root.height >= 120)
+            ? Math.max(2, root.effectiveScale)
+            : root.effectiveScale
+        let bw = _bucketPx(Math.ceil(root.width * imgScale))
+        let bh = _bucketPx(Math.ceil(root.height * imgScale))
+        if (root.width >= 120 && root.height >= 120) {
+            bw = Math.max(632, bw)
+            bh = Math.max(632, bh)
+        }
         if (bw > root._lockedW) root._lockedW = bw
         if (bh > root._lockedH) root._lockedH = bh
     }

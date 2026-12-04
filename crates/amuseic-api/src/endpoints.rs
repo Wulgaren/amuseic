@@ -187,7 +187,7 @@ pub async fn fetch_curator(
     }
 
     let artwork_url = curator
-        .map(|c| detail_static_artwork(c, 600))
+        .map(|c| lockup_artwork_from_value(c, "curators"))
         .unwrap_or_default();
     let editorial_notes = curator
         .and_then(|c| {
@@ -3474,13 +3474,42 @@ fn artwork_from_value(v: &Value, size: u32) -> String {
     format_artwork_url_js(raw, size, size, Some("bb"), None, ArtworkFormat::Webp, 2.0)
 }
 
+fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
+    let raw = v
+        .pointer("/attributes/artwork/url")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let crop = match kind {
+        "playlists"
+        | "library-playlists"
+        | "artists"
+        | "library-artists"
+        | "stations"
+        | "curators"
+        | "apple-curators"
+        | "record-labels" => "cc",
+        "editorial-items" => "sr",
+        _ => "bf",
+    };
+    format_artwork_url_js(raw, 632, 632, Some(crop), None, ArtworkFormat::Webp, 1.0)
+}
+
 fn detail_static_artwork(v: &Value, size: u32) -> String {
     let raw = v
         .pointer("/attributes/editorialArtwork/staticDetailSquare/url")
         .or_else(|| v.pointer("/attributes/artwork/url"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    format_artwork_url_js(raw, size, size, Some("bb"), None, ArtworkFormat::Webp, 2.0)
+    let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
+    let crop = match kind {
+        "playlists"
+        | "library-playlists"
+        | "stations"
+        | "curators"
+        | "apple-curators" => "cc",
+        _ => "bb",
+    };
+    format_artwork_url_js(raw, size, size, Some(crop), None, ArtworkFormat::Webp, 2.0)
 }
 
 fn editorial_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<String> {
@@ -3498,7 +3527,7 @@ fn editorial_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<String> {
                 raw,
                 w,
                 h,
-                Some("bb"),
+                Some("sr"),
                 None,
                 ArtworkFormat::Webp,
                 2.0,
@@ -3654,7 +3683,7 @@ fn lockup_from_value(v: &Value) -> LockupItem {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
-    let artwork_url = artwork_from_value(v, 300);
+    let artwork_url = lockup_artwork_from_value(v, &kind);
     LockupItem {
         id,
         kind: kind.clone(),
@@ -4359,8 +4388,11 @@ pub fn parse_recommendations_page(body: &Value) -> PageData {
 
                 if l.artwork_url.is_empty() {
                     if let Some(c) = cat {
-                        l.artwork_url =
-                            artwork_from_value(c, is_powerswoosh.then_some(600).unwrap_or(300));
+                        l.artwork_url = if is_powerswoosh {
+                            artwork_from_value(c, 600)
+                        } else {
+                            lockup_artwork_from_value(c, &l.kind)
+                        };
                     }
                 } else if is_powerswoosh {
                     let hi = artwork_from_value(item, 500);
