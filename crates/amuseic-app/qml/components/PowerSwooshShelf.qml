@@ -199,19 +199,6 @@ ColumnLayout {
                             videoUrl: cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
                         }
 
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: Math.max(132, Math.round(cardRoot.cardH * 0.44))
-                            visible: cardRoot.showGrad
-                            gradient: Gradient {
-                                GradientStop { position: 0.00; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.0) }
-                                GradientStop { position: 0.42; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.34) }
-                                GradientStop { position: 1.00; color: Qt.rgba(cardRoot.gradColor.r, cardRoot.gradColor.g, cardRoot.gradColor.b, 0.72) }
-                            }
-                        }
-
                         Column {
                             anchors.left: parent.left
                             anchors.right: parent.right

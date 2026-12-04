@@ -530,18 +530,6 @@ ColumnLayout {
                             sourceUrl: modelData.artwork_url || ""
                         }
 
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: 54
-                            radius: 10
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "#00000000" }
-                                GradientStop { position: 1.0; color: "#b0000000" }
-                            }
-                        }
-
                         Text {
                             anchors.left: parent.left
                             anchors.right: parent.right
