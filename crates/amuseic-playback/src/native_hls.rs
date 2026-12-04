@@ -1279,7 +1279,7 @@ fn spawn_sing_worker(shared: Arc<SharedAudio>) {
                         }
 
                         if pipe.pcm_44100.len() < 2 && pipe.eof {
-                            let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(44_100);
+                            let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(8_000);
                             if !prev_tail_inst.is_empty() {
                                 resamp_inst.process_interleaved(
                                     &prev_tail_inst,
@@ -1353,7 +1353,7 @@ fn spawn_sing_worker(shared: Arc<SharedAudio>) {
                     }
                 };
 
-                let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(44_100);
+                let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(8_000);
                 let max_ring = shared.max_buffer_frames(out_rate);
                 while shared.active_ring().len() >= max_ring
                     && !shared.shutdown.load(Ordering::Relaxed)
@@ -1482,15 +1482,43 @@ fn write_out_frame(out: &mut [f32], base: usize, channels: usize, l: f32, r: f32
     }
 }
 
+#[cfg(target_os = "macos")]
+fn should_match_hw_sample_rate(shared: &SharedAudio) -> bool {
+    // On macOS (especially macOS 15 Sequoia), mutating CoreAudio's nominal
+    // sample rate per track can stall or drop AudioUnit callbacks on built-in
+    // speakers, AirPods, and virtual devices. Keep the hardware's current rate
+    // (resampling in software) unless Dolby passthrough is active or the user
+    // explicitly opts in via AMUSEIC_MACOS_MATCH_SAMPLE_RATE=1.
+    shared.passthrough_active.load(Ordering::Relaxed)
+        || std::env::var("AMUSEIC_MACOS_MATCH_SAMPLE_RATE")
+            .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn should_match_hw_sample_rate(_shared: &SharedAudio) -> bool {
+    true
+}
+
 fn build_output_stream_for_rate(
     device: &cpal::Device,
     desired_rate: u32,
     shared: &Arc<SharedAudio>,
+    stream_errored: &Arc<AtomicBool>,
+    callback_ticks: &Arc<AtomicU64>,
 ) -> Option<(cpal::Stream, u32)> {
     let default_cfg = device.default_output_config().ok()?;
     let default_channels = default_cfg.channels();
-    let mut target_rate = default_cfg.sample_rate();
+    let default_rate = default_cfg.sample_rate();
+    let match_rate = should_match_hw_sample_rate(shared);
+    let effective_desired = if match_rate && desired_rate >= 44_100 {
+        desired_rate
+    } else {
+        0
+    };
+    let mut target_rate = default_rate;
+    #[allow(unused_mut)]
     let mut chosen_buffer_size = cpal::BufferSize::Default;
+    #[cfg(not(target_os = "macos"))]
     let preferred_frames: u32 = 1024;
 
     if let Ok(configs) = device.supported_output_configs() {
@@ -1498,15 +1526,16 @@ fn build_output_stream_for_rate(
             if r.sample_format() != cpal::SampleFormat::F32 || r.channels() != default_channels {
                 continue;
             }
-            let rate_ok = if desired_rate >= 44_100 {
-                r.min_sample_rate() <= desired_rate && desired_rate <= r.max_sample_rate()
+            let rate_ok = if effective_desired >= 44_100 {
+                r.min_sample_rate() <= effective_desired && effective_desired <= r.max_sample_rate()
             } else {
                 r.min_sample_rate() <= target_rate && target_rate <= r.max_sample_rate()
             };
             if rate_ok {
-                if desired_rate >= 44_100 {
-                    target_rate = desired_rate;
+                if effective_desired >= 44_100 {
+                    target_rate = effective_desired;
                 }
+                #[cfg(not(target_os = "macos"))]
                 if let cpal::SupportedBufferSize::Range { min, max } = r.buffer_size() {
                     if *min <= preferred_frames && preferred_frames <= *max {
                         chosen_buffer_size = cpal::BufferSize::Fixed(preferred_frames);
@@ -1517,16 +1546,76 @@ fn build_output_stream_for_rate(
         }
     }
 
-    let channels = usize::from(default_channels).max(1);
-    let stream_config = cpal::StreamConfig {
+    let mut candidates: Vec<cpal::StreamConfig> = Vec::with_capacity(3);
+    candidates.push(cpal::StreamConfig {
         channels: default_channels,
         sample_rate: target_rate,
         buffer_size: chosen_buffer_size,
-    };
+    });
+    if matches!(chosen_buffer_size, cpal::BufferSize::Fixed(_)) {
+        candidates.push(cpal::StreamConfig {
+            channels: default_channels,
+            sample_rate: target_rate,
+            buffer_size: cpal::BufferSize::Default,
+        });
+    }
+    if target_rate != default_rate {
+        candidates.push(cpal::StreamConfig {
+            channels: default_channels,
+            sample_rate: default_rate,
+            buffer_size: cpal::BufferSize::Default,
+        });
+    }
+
+    for stream_config in candidates {
+        let actual_rate = stream_config.sample_rate;
+        let buf_desc = stream_config.buffer_size;
+        stream_errored.store(false, Ordering::Release);
+        match build_output_stream_with_config(
+            device,
+            stream_config,
+            desired_rate,
+            shared,
+            stream_errored,
+            callback_ticks,
+        ) {
+            Ok(stream) => return Some((stream, actual_rate)),
+            Err(err) => {
+                tracing::warn!(
+                    "cpal output stream init failed (rate={} Hz, ch={}, buf={:?}): {err}",
+                    actual_rate,
+                    default_channels,
+                    buf_desc
+                );
+                eprintln!(
+                    "[amuseic-audio] output stream init failed (rate={} Hz, ch={}, buf={:?}): {err}",
+                    actual_rate, default_channels, buf_desc
+                );
+            }
+        }
+    }
+    None
+}
+
+fn build_output_stream_with_config(
+    device: &cpal::Device,
+    stream_config: cpal::StreamConfig,
+    desired_rate: u32,
+    shared: &Arc<SharedAudio>,
+    stream_errored: &Arc<AtomicBool>,
+    callback_ticks: &Arc<AtomicU64>,
+) -> Result<cpal::Stream, String> {
+    let target_rate = stream_config.sample_rate;
+    let channels = usize::from(stream_config.channels).max(1);
+    let buf_desc = stream_config.buffer_size;
 
     let cb_shared = Arc::clone(shared);
-    let err_cb = |err| {
+    let cb_ticks = Arc::clone(callback_ticks);
+    let err_flag = Arc::clone(stream_errored);
+    let err_cb = move |err| {
         tracing::warn!("cpal output stream error: {err}");
+        eprintln!("[amuseic-audio] output stream error: {err}");
+        err_flag.store(true, Ordering::Release);
     };
     let mut eq_proc = EqAudioProcessor::new();
     let mut local_frames: Vec<StereoFrame> = vec![StereoFrame::default(); RT_LOCAL_BUF_FRAMES];
@@ -1597,6 +1686,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
         .build_output_stream(
             stream_config,
             move |out: &mut [f32], _| {
+                cb_ticks.fetch_add(1, Ordering::Relaxed);
                 let total_needed = out.len() / channels;
                 let cur_epoch = cb_shared.ring_epoch.load(Ordering::Relaxed);
                 if cur_epoch != last_epoch {
@@ -2249,23 +2339,42 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
             err_cb,
             None,
         )
-        .ok()?;
-    stream.play().ok()?;
+        .map_err(|e| format!("build_output_stream failed: {e}"))?;
+    stream
+        .play()
+        .map_err(|e| format!("stream.play failed: {e}"))?;
+    let dev_label = device
+        .id()
+        .map(|id| id.to_string())
+        .unwrap_or_else(|_| format!("{device}"));
     eprintln!(
-        "[amuseic-audio] output stream active: hw_rate={} Hz ch={} (requested={} Hz, rate_matched={})",
+        "[amuseic-audio] output stream active: device={} hw_rate={} Hz ch={} buf={:?} (requested={} Hz, rate_matched={})",
+        dev_label,
         target_rate,
         channels,
+        buf_desc,
         desired_rate,
         desired_rate == 0 || target_rate == desired_rate
     );
-    Some((stream, target_rate))
+    Ok(stream)
+}
+
+enum AudioThreadCmd {
+    SetSampleRate {
+        desired_sr: u32,
+        reply_tx: std::sync::mpsc::SyncSender<u32>,
+    },
+    EnsureActive {
+        reply_tx: std::sync::mpsc::SyncSender<u32>,
+    },
 }
 
 // Keep `cpal::Stream` owned on a dedicated OS audio thread for CoreAudio thread safety.
 struct AudioDeviceThread {
     sample_rate: u32,
     available: bool,
-    cmd_tx: Option<std::sync::mpsc::Sender<(u32, std::sync::mpsc::SyncSender<u32>)>>,
+    explicit_headless: bool,
+    cmd_tx: Option<std::sync::mpsc::Sender<AudioThreadCmd>>,
 }
 
 impl AudioDeviceThread {
@@ -2278,87 +2387,344 @@ impl AudioDeviceThread {
             return Self {
                 sample_rate: 48_000,
                 available: false,
+                explicit_headless: true,
                 cmd_tx: None,
             };
         }
 
         let (tx, rx) = std::sync::mpsc::sync_channel::<(u32, bool)>(1);
-        let (cmd_tx, cmd_rx) =
-            std::sync::mpsc::channel::<(u32, std::sync::mpsc::SyncSender<u32>)>();
+        let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<AudioThreadCmd>();
         let thread_shared = Arc::clone(&shared);
-        std::thread::Builder::new()
+        let spawn_res = std::thread::Builder::new()
             .name("amuseic-cpal-audio".into())
             .spawn(move || {
                 let shared = thread_shared;
                 let host = cpal::default_host();
-                let Some(device) = host.default_output_device() else {
-                    shared.headless_clock.store(true, Ordering::SeqCst);
-                    shared.out_sample_rate.store(48_000, Ordering::SeqCst);
-                    let _ = tx.send((48_000, false));
-                    return;
+                let stream_errored = Arc::new(AtomicBool::new(false));
+                let callback_ticks = Arc::new(AtomicU64::new(0));
+
+                let mut current_stream: Option<cpal::Stream> = None;
+                let mut current_sr: u32 = 48_000;
+                let mut desired_sr_pref: u32 = initial_desired_rate;
+                let mut active_device_id: Option<cpal::DeviceId> = None;
+                #[allow(unused_assignments)]
+                let mut active_default_rate: u32 = 0;
+                let mut last_ticks: u64 = 0;
+                let mut last_tick_advance = Instant::now();
+                let mut last_retry = Instant::now() - Duration::from_secs(5);
+                let mut last_device_poll = Instant::now();
+                let mut was_playing = false;
+
+                let open_default_stream = |req_sr: u32,
+                                           reason: &str,
+                                           current_stream: &mut Option<cpal::Stream>,
+                                           current_sr: &mut u32,
+                                           active_device_id: &mut Option<cpal::DeviceId>,
+                                           active_default_rate: &mut u32,
+                                           last_ticks: &mut u64,
+                                           last_tick_advance: &mut Instant|
+                 -> bool {
+                    let had_stream = current_stream.take().is_some();
+                    #[cfg(target_os = "macos")]
+                    if had_stream {
+                        // Give CoreAudio a brief window to tear down the prior AudioUnit
+                        // before re-opening or changing devices on macOS 15 Sequoia.
+                        std::thread::sleep(Duration::from_millis(40));
+                    }
+                    let Some(device) = host.default_output_device() else {
+                        tracing::warn!("no default output device available ({reason})");
+                        *active_device_id = None;
+                        *active_default_rate = 0;
+                        shared.headless_clock.store(true, Ordering::SeqCst);
+                        return false;
+                    };
+                    let dev_id = device.id().ok();
+                    let dev_default_sr = device
+                        .default_output_config()
+                        .map(|c| c.sample_rate())
+                        .unwrap_or(0);
+                    if let Some((stream, actual_sr)) = build_output_stream_for_rate(
+                        &device,
+                        req_sr,
+                        &shared,
+                        &stream_errored,
+                        &callback_ticks,
+                    ) {
+                        if had_stream && actual_sr != *current_sr && !shared.headless_clock.load(Ordering::Relaxed) {
+                            let cur_ms = shared.current_clock_ms();
+                            shared.reset_clock(cur_ms);
+                        }
+                        *current_stream = Some(stream);
+                        *current_sr = actual_sr;
+                        *active_device_id = dev_id;
+                        *active_default_rate = dev_default_sr;
+                        *last_ticks = callback_ticks.load(Ordering::Relaxed);
+                        *last_tick_advance = Instant::now();
+                        shared.out_sample_rate.store(actual_sr, Ordering::SeqCst);
+                        shared.headless_clock.store(false, Ordering::SeqCst);
+                        true
+                    } else {
+                        tracing::warn!("failed to open audio output stream ({reason})");
+                        *active_device_id = None;
+                        *active_default_rate = 0;
+                        shared.headless_clock.store(true, Ordering::SeqCst);
+                        false
+                    }
                 };
-                let Some((stream, mut current_sr)) =
-                    build_output_stream_for_rate(&device, initial_desired_rate, &shared)
-                else {
-                    shared.headless_clock.store(true, Ordering::SeqCst);
-                    shared.out_sample_rate.store(48_000, Ordering::SeqCst);
-                    let _ = tx.send((48_000, false));
-                    return;
-                };
-                let mut current_stream = Some(stream);
-                shared.out_sample_rate.store(current_sr, Ordering::SeqCst);
+
+                let _ = open_default_stream(
+                    initial_desired_rate,
+                    "initial-open",
+                    &mut current_stream,
+                    &mut current_sr,
+                    &mut active_device_id,
+                    &mut active_default_rate,
+                    &mut last_ticks,
+                    &mut last_tick_advance,
+                );
+                if current_stream.is_none() {
+                    shared.out_sample_rate.store(current_sr, Ordering::SeqCst);
+                }
+                // Keep the audio thread alive even if no device was ready at startup
+                // so it can automatically attach as soon as an output device appears.
                 let _ = tx.send((current_sr, true));
 
                 while !shared.shutdown.load(Ordering::Relaxed) {
                     match cmd_rx.recv_timeout(Duration::from_millis(250)) {
-                        Ok((desired_sr, reply_tx)) => {
-                            if desired_sr >= 44_100 && desired_sr != current_sr {
-                                let default_ch = device
-                                    .default_output_config()
-                                    .map(|c| c.channels())
-                                    .unwrap_or(2);
-                                let supports_desired = device
-                                    .supported_output_configs()
-                                    .ok()
-                                    .is_some_and(|mut configs| {
-                                        configs.any(|r| {
-                                            r.sample_format() == cpal::SampleFormat::F32
-                                                && r.channels() == default_ch
-                                                && r.min_sample_rate() <= desired_sr
-                                                && desired_sr <= r.max_sample_rate()
-                                        })
-                                    });
-                                if supports_desired {
-                                    drop(current_stream.take());
-                                    if let Some((new_stream, actual_sr)) =
-                                        build_output_stream_for_rate(&device, desired_sr, &shared)
-                                    {
-                                        current_stream = Some(new_stream);
-                                        current_sr = actual_sr;
-                                        shared.out_sample_rate.store(actual_sr, Ordering::SeqCst);
-                                    } else if let Some((fallback, fallback_sr)) =
-                                        build_output_stream_for_rate(&device, 0, &shared)
-                                    {
-                                        current_stream = Some(fallback);
-                                        current_sr = fallback_sr;
-                                        shared.out_sample_rate.store(fallback_sr, Ordering::SeqCst);
-                                    }
+                        Ok(AudioThreadCmd::SetSampleRate {
+                            desired_sr,
+                            reply_tx,
+                        }) => {
+                            desired_sr_pref = desired_sr;
+                            let errored = stream_errored.swap(false, Ordering::AcqRel);
+                            let dev_changed = match host.default_output_device() {
+                                Some(ref dev) => {
+                                    let new_id = dev.id().ok();
+                                    new_id.is_some() && new_id != active_device_id
                                 }
+                                None => current_stream.is_some(),
+                            };
+                            let need_rate_switch = should_match_hw_sample_rate(&shared)
+                                && desired_sr >= 44_100
+                                && desired_sr != current_sr
+                                && host.default_output_device().is_some_and(|dev| {
+                                    let default_ch = dev
+                                        .default_output_config()
+                                        .map(|c| c.channels())
+                                        .unwrap_or(2);
+                                    dev.supported_output_configs().ok().is_some_and(
+                                        |mut configs| {
+                                            configs.any(|r| {
+                                                r.sample_format() == cpal::SampleFormat::F32
+                                                    && r.channels() == default_ch
+                                                    && r.min_sample_rate() <= desired_sr
+                                                    && desired_sr <= r.max_sample_rate()
+                                            })
+                                        },
+                                    )
+                                });
+                            if current_stream.is_none() || errored || dev_changed || need_rate_switch {
+                                let _ = open_default_stream(
+                                    desired_sr,
+                                    "set-sample-rate",
+                                    &mut current_stream,
+                                    &mut current_sr,
+                                    &mut active_device_id,
+                                    &mut active_default_rate,
+                                    &mut last_ticks,
+                                    &mut last_tick_advance,
+                                );
                             }
                             let _ = reply_tx.send(current_sr);
                         }
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Ok(AudioThreadCmd::EnsureActive { reply_tx }) => {
+                            let errored = stream_errored.swap(false, Ordering::AcqRel);
+                            let mut need_rebuild = current_stream.is_none() || errored;
+                            if !need_rebuild {
+                                if let Some(dev) = host.default_output_device() {
+                                    let new_id = dev.id().ok();
+                                    if new_id.is_some() && new_id != active_device_id {
+                                        need_rebuild = true;
+                                    } else {
+                                        #[cfg(target_os = "macos")]
+                                        if !should_match_hw_sample_rate(&shared) {
+                                            let cur_def_sr = dev
+                                                .default_output_config()
+                                                .map(|c| c.sample_rate())
+                                                .unwrap_or(0);
+                                            if cur_def_sr > 0 && cur_def_sr != active_default_rate {
+                                                need_rebuild = true;
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    need_rebuild = true;
+                                }
+                            }
+                            if need_rebuild {
+                                let _ = open_default_stream(
+                                    desired_sr_pref,
+                                    "ensure-active",
+                                    &mut current_stream,
+                                    &mut current_sr,
+                                    &mut active_device_id,
+                                    &mut active_default_rate,
+                                    &mut last_ticks,
+                                    &mut last_tick_advance,
+                                );
+                            } else {
+                                last_ticks = callback_ticks.load(Ordering::Relaxed);
+                                last_tick_advance = Instant::now();
+                            }
+                            let _ = reply_tx.send(current_sr);
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            // 1. Recover immediately if cpal reported a stream error.
+                            if stream_errored.swap(false, Ordering::AcqRel) {
+                                eprintln!(
+                                    "[amuseic-audio] recovering from output stream error; rebuilding stream"
+                                );
+                                let _ = open_default_stream(
+                                    desired_sr_pref,
+                                    "stream-error",
+                                    &mut current_stream,
+                                    &mut current_sr,
+                                    &mut active_device_id,
+                                    &mut active_default_rate,
+                                    &mut last_ticks,
+                                    &mut last_tick_advance,
+                                );
+                                last_retry = Instant::now();
+                                last_device_poll = Instant::now();
+                                continue;
+                            }
+
+                            // 2. Periodically retry if no output stream is currently active.
+                            if current_stream.is_none() {
+                                if last_retry.elapsed() >= Duration::from_secs(1) {
+                                    last_retry = Instant::now();
+                                    let _ = open_default_stream(
+                                        desired_sr_pref,
+                                        "retry-open",
+                                        &mut current_stream,
+                                        &mut current_sr,
+                                        &mut active_device_id,
+                                        &mut active_default_rate,
+                                        &mut last_ticks,
+                                        &mut last_tick_advance,
+                                    );
+                                }
+                                continue;
+                            }
+
+                            // 3. Detect macOS/OS default output device changes (AirPods,
+                            //    headphones, HDMI/DisplayPort, Control Center switch) and
+                            //    external CoreAudio nominal sample-rate changes.
+                            if last_device_poll.elapsed() >= Duration::from_millis(500) {
+                                last_device_poll = Instant::now();
+                                match host.default_output_device() {
+                                    Some(dev) => {
+                                        let new_id = dev.id().ok();
+                                        let device_switched =
+                                            new_id.is_some() && new_id != active_device_id;
+                                        #[cfg(target_os = "macos")]
+                                        let rate_changed_externally =
+                                            !should_match_hw_sample_rate(&shared)
+                                                && dev
+                                                    .default_output_config()
+                                                    .map(|c| c.sample_rate())
+                                                    .is_ok_and(|sr| {
+                                                        sr > 0 && sr != active_default_rate
+                                                    });
+                                        #[cfg(not(target_os = "macos"))]
+                                        let rate_changed_externally = { let _ = active_default_rate; false };
+
+                                        if device_switched || rate_changed_externally {
+                                            eprintln!(
+                                                "[amuseic-audio] default output device or hardware rate changed; rebuilding stream"
+                                            );
+                                            let _ = open_default_stream(
+                                                desired_sr_pref,
+                                                if device_switched {
+                                                    "device-changed"
+                                                } else {
+                                                    "hw-rate-changed"
+                                                },
+                                                &mut current_stream,
+                                                &mut current_sr,
+                                                &mut active_device_id,
+                                                &mut active_default_rate,
+                                                &mut last_ticks,
+                                                &mut last_tick_advance,
+                                            );
+                                            continue;
+                                        }
+                                    }
+                                    None => {
+                                        eprintln!(
+                                            "[amuseic-audio] default output device disappeared; releasing stream"
+                                        );
+                                        drop(current_stream.take());
+                                        active_device_id = None;
+                                        active_default_rate = 0;
+                                        shared.headless_clock.store(true, Ordering::SeqCst);
+                                        last_retry = Instant::now();
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            // 4. Watchdog for silent CoreAudio callback stalls (no error
+                            //    callback fired, e.g. after sleep/wake or Sequoia HAL glitch).
+                            let is_playing = !shared.paused.load(Ordering::Relaxed)
+                                && u8_to_state(shared.state.load(Ordering::Relaxed))
+                                    == BackendState::Playing;
+                            if is_playing {
+                                let cur_ticks = callback_ticks.load(Ordering::Relaxed);
+                                if !was_playing || cur_ticks != last_ticks {
+                                    last_ticks = cur_ticks;
+                                    last_tick_advance = Instant::now();
+                                } else if last_tick_advance.elapsed() >= Duration::from_millis(1500)
+                                {
+                                    eprintln!(
+                                        "[amuseic-audio] output stream stalled (no audio callbacks for >=1500ms); rebuilding stream"
+                                    );
+                                    let _ = open_default_stream(
+                                        desired_sr_pref,
+                                        "callback-stall",
+                                        &mut current_stream,
+                                        &mut current_sr,
+                                        &mut active_device_id,
+                                        &mut active_default_rate,
+                                        &mut last_ticks,
+                                        &mut last_tick_advance,
+                                    );
+                                }
+                            }
+                            was_playing = is_playing;
+                        }
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                     }
                 }
                 drop(current_stream);
-            })
-            .ok();
+            });
 
-        match rx.recv_timeout(Duration::from_secs(2)) {
+        if spawn_res.is_err() {
+            shared.headless_clock.store(true, Ordering::SeqCst);
+            shared.out_sample_rate.store(48_000, Ordering::SeqCst);
+            return Self {
+                sample_rate: 48_000,
+                available: false,
+                explicit_headless: false,
+                cmd_tx: None,
+            };
+        }
+
+        match rx.recv_timeout(Duration::from_secs(5)) {
             Ok((sample_rate, available)) => Self {
                 sample_rate,
                 available,
+                explicit_headless: false,
                 cmd_tx: if available { Some(cmd_tx) } else { None },
             },
             Err(_) => {
@@ -2367,6 +2733,7 @@ impl AudioDeviceThread {
                 Self {
                     sample_rate: 48_000,
                     available: false,
+                    explicit_headless: false,
                     cmd_tx: None,
                 }
             }
@@ -2374,15 +2741,37 @@ impl AudioDeviceThread {
     }
 
     fn set_sample_rate(&mut self, desired_rate: u32) -> u32 {
-        if !self.available || desired_rate < 44_100 || desired_rate == self.sample_rate {
+        if !self.available || desired_rate < 44_100 {
             return self.sample_rate;
         }
         let Some(ref tx) = self.cmd_tx else {
             return self.sample_rate;
         };
         let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel::<u32>(1);
-        if tx.send((desired_rate, reply_tx)).is_ok() {
-            if let Ok(actual) = reply_rx.recv_timeout(Duration::from_secs(2)) {
+        if tx
+            .send(AudioThreadCmd::SetSampleRate {
+                desired_sr: desired_rate,
+                reply_tx,
+            })
+            .is_ok()
+        {
+            if let Ok(actual) = reply_rx.recv_timeout(Duration::from_secs(3)) {
+                self.sample_rate = actual;
+            }
+        }
+        self.sample_rate
+    }
+
+    fn ensure_active(&mut self) -> u32 {
+        if !self.available {
+            return self.sample_rate;
+        }
+        let Some(ref tx) = self.cmd_tx else {
+            return self.sample_rate;
+        };
+        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel::<u32>(1);
+        if tx.send(AudioThreadCmd::EnsureActive { reply_tx }).is_ok() {
+            if let Ok(actual) = reply_rx.recv_timeout(Duration::from_secs(3)) {
                 self.sample_rate = actual;
             }
         }
@@ -2763,11 +3152,17 @@ impl NativeHlsBackend {
 
     fn ensure_device_for_rate(&self, desired_rate: u32) -> u32 {
         if let Ok(mut guard) = self.device.lock() {
+            let need_respawn = guard
+                .as_ref()
+                .is_some_and(|d| !d.available && !d.explicit_headless);
+            if need_respawn {
+                *guard = None;
+            }
             if let Some(d) = guard.as_mut() {
                 if desired_rate >= 44_100 {
                     return d.set_sample_rate(desired_rate);
                 }
-                return d.sample_rate;
+                return d.ensure_active();
             }
             let spawned = AudioDeviceThread::spawn(Arc::clone(&self.shared), desired_rate);
             let sr = spawned.sample_rate;
@@ -2785,7 +3180,7 @@ impl NativeHlsBackend {
         rt_handle: tokio::runtime::Handle,
     ) {
         let shared = Arc::clone(&self.shared);
-        let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(44_100);
+        let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(8_000);
         shared.promoted_next_gen.store(0, Ordering::SeqCst);
         shared.decoder_alive.store(true, Ordering::SeqCst);
         std::thread::Builder::new()
@@ -2853,7 +3248,7 @@ impl NativeHlsBackend {
         rt_handle: tokio::runtime::Handle,
     ) {
         let shared = Arc::clone(&self.shared);
-        let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(44_100);
+        let out_rate = shared.out_sample_rate.load(Ordering::Relaxed).max(8_000);
         std::thread::Builder::new()
             .name(format!("amuseic-next-decode-{next_gen}"))
             .spawn(move || {
