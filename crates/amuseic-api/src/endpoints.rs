@@ -1048,6 +1048,8 @@ impl AudioAnalysisPayload {
             0.55
         } else if energy_a >= 0.62 && energy_b >= 0.62 {
             0.40
+        } else if bpm_compatible && harmonic_match {
+            0.35
         } else {
             0.0
         };
@@ -9661,6 +9663,7 @@ mod audio_analysis_tests {
         assert_eq!(plan.curve, CrossfadeCurveHint::EqualPower);
         assert!(plan.out_curve_exp >= 0.65 && plan.out_curve_exp <= 1.75);
         assert!(plan.in_curve_exp >= 0.62 && plan.in_curve_exp <= 1.70);
+        assert!(plan.in_fade_ratio > 0.0 && plan.in_fade_ratio <= 1.0);
         assert!(plan.bass_swap > 0.0 && plan.bass_swap <= 1.0);
     }
 
