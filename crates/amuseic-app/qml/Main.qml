@@ -1443,11 +1443,12 @@ ApplicationWindow {
 
                 Item {
                     id: heroParallaxStage
+                    readonly property int reflectH: Math.ceil(artistViewportBackdrop.heroH * 0.45)
                     visible: artistViewportBackdrop.hasVisual && (artistViewportBackdrop.artworkOpacity > 0.01 || artistViewportBackdrop.blurFrameOpacity > 0.01)
                     x: 0
                     y: -Math.max(0.0, pageFlickable.contentY) + artistViewportBackdrop.parallaxY
                     width: artistViewportBackdrop.width
-                    height: artistViewportBackdrop.heroH * 2
+                    height: artistViewportBackdrop.heroH + reflectH
                     transform: Scale {
                         origin.x: root.sidebarWidth + Math.max(1, artistViewportBackdrop.width - root.sidebarWidth - root.dockedRightInset) / 2
                         origin.y: artistViewportBackdrop.heroH * 0.22
@@ -1496,6 +1497,8 @@ ApplicationWindow {
                                 ShaderEffectSource {
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
+                                    smooth: true
+                                    textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
                                     live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
                                     sourceRect: Qt.rect(0, 0, Math.min(sharedArtistHero.width, Math.max(1, root.sidebarWidth)), artistViewportBackdrop.heroH)
                                     transform: Scale {
@@ -1516,6 +1519,8 @@ ApplicationWindow {
                                 ShaderEffectSource {
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
+                                    smooth: true
+                                    textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
                                     live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && root.dockedRightInset > 0.5
                                     readonly property real sliceW: Math.min(sharedArtistHero.width, Math.max(1, root.dockedRightInset))
                                     sourceRect: Qt.rect(Math.max(0, sharedArtistHero.width - sliceW), 0, sliceW, artistViewportBackdrop.heroH)
@@ -1531,16 +1536,18 @@ ApplicationWindow {
                             x: 0
                             y: artistViewportBackdrop.heroH
                             width: parent.width
-                            height: artistViewportBackdrop.heroH
+                            height: heroParallaxStage.reflectH
                             clip: true
 
                             ShaderEffectSource {
                                 anchors.fill: parent
                                 sourceItem: topRowWrap
+                                smooth: true
+                                textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
                                 live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
-                                sourceRect: Qt.rect(0, 0, topRowWrap.width, artistViewportBackdrop.heroH)
+                                sourceRect: Qt.rect(0, Math.max(0, artistViewportBackdrop.heroH - heroParallaxStage.reflectH), topRowWrap.width, heroParallaxStage.reflectH)
                                 transform: Scale {
-                                    origin.y: artistViewportBackdrop.heroH / 2
+                                    origin.y: heroParallaxStage.reflectH / 2
                                     yScale: -1
                                 }
                             }
@@ -1549,9 +1556,10 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 gradient: Gradient {
                                     GradientStop { position: 0.00; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 0.0) }
-                                    GradientStop { position: 0.08; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 0.72) }
-                                    GradientStop { position: 0.22; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 0.94) }
-                                    GradientStop { position: 0.42; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 1.0) }
+                                    GradientStop { position: 0.178; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 0.72) }
+                                    GradientStop { position: 0.489; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 0.94) }
+                                    GradientStop { position: 0.933; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 1.0) }
+                                    GradientStop { position: 1.00; color: Qt.rgba(artistViewportBackdrop.pageBaseColor.r, artistViewportBackdrop.pageBaseColor.g, artistViewportBackdrop.pageBaseColor.b, 1.0) }
                                 }
                             }
                         }
@@ -1565,8 +1573,7 @@ ApplicationWindow {
                         smooth: true
                         mipmap: false
                         sourceItem: heroReflections
-                        readonly property real heroDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : 1.0
-                        textureSize: Qt.size(Math.max(1, Math.round(width * heroDpr)), Math.max(1, Math.round(height * heroDpr)))
+                        textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
                         live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
@@ -1657,13 +1664,6 @@ ApplicationWindow {
                         readonly property real effOpacity: artistViewportBackdrop.blurFrameOpacity * Math.max(0.0, 1.0 - artistViewportBackdrop.scrollBlur * 2.0)
                         visible: effOpacity > 0.01 && artistViewportBackdrop.artworkOpacity > 0.01
                         opacity: effOpacity
-                        layer.enabled: visible
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: progressiveBlurMaskSource
-                            maskThresholdMin: 0.35
-                            maskSpreadAtMin: 0.65
-                        }
 
                         MultiEffect {
                             id: heroProgBlurPass
@@ -1676,6 +1676,10 @@ ApplicationWindow {
                             blurMax: 32
                             blurMultiplier: 0.5
                             saturation: 1.08
+                            maskEnabled: true
+                            maskSource: progressiveBlurMaskSource
+                            maskThresholdMin: 0.35
+                            maskSpreadAtMin: 0.65
                         }
                     }
 
