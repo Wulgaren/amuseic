@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QHash>
 #include <QImageReader>
 #include <QNetworkRequest>
 #include <QQuickWindow>
@@ -28,6 +29,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 extern "C" {
@@ -1265,6 +1267,35 @@ QSGNode *RoundedArtworkItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDa
 
 namespace {
 
+struct SharedProviderGen {
+    std::mutex mutex;
+    QHash<const QSGTextureProvider *, uint64_t> gens;
+
+    uint64_t bump(const QSGTextureProvider *p) {
+        std::lock_guard<std::mutex> lock(mutex);
+        return ++gens[p];
+    }
+
+    uint64_t get(const QSGTextureProvider *p) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = gens.find(p);
+        if (it == gens.end()) {
+            it = gens.insert(p, 1);
+        }
+        return it.value();
+    }
+
+    void erase(const QSGTextureProvider *p) {
+        std::lock_guard<std::mutex> lock(mutex);
+        gens.remove(p);
+    }
+};
+
+SharedProviderGen &sharedProviderGen() {
+    static SharedProviderGen s;
+    return s;
+}
+
 struct KawaseUniformBlock {
     float uHalfPixel[2];
     float uOffset;
@@ -1275,6 +1306,7 @@ struct KawaseUniformBlock {
     float _pad0;
     float uItemSize[2];
     float _pad1[2];
+    float uUvRect[4];
 };
 
 class DualKawaseRhiRenderer : public QQuickRhiItemRenderer {
@@ -1334,6 +1366,29 @@ public:
         }
 
         QQuickItem *srcItem = backdrop->textureSource();
+        const QRectF nextSrcRect = backdrop->sourceRect();
+        float nextU0 = 0.0f;
+        float nextV0 = 0.0f;
+        float nextUw = 1.0f;
+        float nextVh = 1.0f;
+        if (srcItem && nextSrcRect.width() > 0.0 && nextSrcRect.height() > 0.0
+            && srcItem->width() > 0.0 && srcItem->height() > 0.0) {
+            nextU0 = std::clamp(static_cast<float>(nextSrcRect.x() / srcItem->width()), 0.0f, 1.0f);
+            nextV0 = std::clamp(static_cast<float>(nextSrcRect.y() / srcItem->height()), 0.0f, 1.0f);
+            nextUw = std::clamp(static_cast<float>(nextSrcRect.width() / srcItem->width()), 1e-4f, 1.0f - nextU0);
+            nextVh = std::clamp(static_cast<float>(nextSrcRect.height() / srcItem->height()), 1e-4f, 1.0f - nextV0);
+        }
+        if (std::abs(m_uvU0 - nextU0) > 1e-5f
+            || std::abs(m_uvV0 - nextV0) > 1e-5f
+            || std::abs(m_uvUw - nextUw) > 1e-5f
+            || std::abs(m_uvVh - nextVh) > 1e-5f) {
+            m_uvU0 = nextU0;
+            m_uvV0 = nextV0;
+            m_uvUw = nextUw;
+            m_uvVh = nextVh;
+            m_paramsDirty = true;
+        }
+
         QSGTextureProvider *provider = (srcItem && srcItem->isTextureProvider())
             ? srcItem->textureProvider()
             : nullptr;
@@ -1342,22 +1397,34 @@ public:
             if (m_providerConn) {
                 QObject::disconnect(m_providerConn);
             }
+            if (m_providerDestroyedConn) {
+                QObject::disconnect(m_providerDestroyedConn);
+            }
             m_connectedProvider = provider;
             m_boundSrcTex = nullptr;
             m_downSrb[0].reset();
             m_paramsDirty = true;
             if (provider) {
-                auto genPtr = m_srcGen;
                 auto armedPtr = m_armed;
+                const QSGTextureProvider *rawProvider = provider;
                 m_providerConn = QObject::connect(
                     provider,
                     &QSGTextureProvider::textureChanged,
                     provider,
-                    [genPtr, armedPtr]() {
-                        genPtr->fetch_add(1, std::memory_order_relaxed);
+                    [rawProvider, armedPtr]() {
+                        sharedProviderGen().bump(rawProvider);
                         if (armedPtr) {
                             armedPtr->store(true, std::memory_order_release);
                         }
+                    },
+                    Qt::DirectConnection
+                );
+                m_providerDestroyedConn = QObject::connect(
+                    provider,
+                    &QObject::destroyed,
+                    provider,
+                    [rawProvider]() {
+                        sharedProviderGen().erase(rawProvider);
                     },
                     Qt::DirectConnection
                 );
@@ -1385,7 +1452,7 @@ public:
             if (QSGTexture *sgTex = m_connectedProvider->texture()) {
                 if (auto *dynTex = qobject_cast<QSGDynamicTexture *>(sgTex)) {
                     if (dynTex->updateTexture()) {
-                        m_srcGen->fetch_add(1, std::memory_order_relaxed);
+                        sharedProviderGen().bump(m_connectedProvider.data());
                     }
                 }
                 if (QRhiTexture *tex = sgTex->rhiTexture()) {
@@ -1408,7 +1475,9 @@ public:
             return;
         }
 
-        const QSize pyramidBase = srcTexSize.isEmpty() ? outSize : srcTexSize;
+        // Always size the blur pyramid to this panel's own output size (even when
+        // sampling a sub-rect out of a full-viewport shared layer texture).
+        const QSize pyramidBase = outSize;
         const bool pyramidResized = (m_pyramidBaseSize != pyramidBase || m_lastOutSize != outSize || m_activeLevels <= 0);
         ensurePyramid(pyramidBase);
         m_lastOutSize = outSize;
@@ -1422,7 +1491,7 @@ public:
 
         m_srcRhiTex = srcRhiTex;
         m_srcTexSize = srcTexSize;
-        const uint64_t curGen = m_srcGen->load(std::memory_order_relaxed);
+        const uint64_t curGen = m_connectedProvider ? sharedProviderGen().get(m_connectedProvider.data()) : 0;
         if (m_hasValidFrame
             && !pyramidResized
             && !m_paramsDirty
@@ -1462,11 +1531,26 @@ public:
         const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
 
         // Downsample UBOs: Bjørge/KWin halfpixel = 0.5 / dstSz (= 1.0 / srcSz for exact 2:1 steps)
+        // Level 0 maps directly into the panel's UV sub-rect of the shared source texture.
         for (int i = 0; i < levels; ++i) {
             const QSize dstSz = m_levelSizes[i];
             KawaseUniformBlock ubo = {};
-            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
-            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
+            if (i == 0) {
+                const float uvY = (flipUvY > 0.5f) ? m_uvV0 : (1.0f - m_uvV0 - m_uvVh);
+                ubo.uUvRect[0] = m_uvU0;
+                ubo.uUvRect[1] = uvY;
+                ubo.uUvRect[2] = m_uvUw;
+                ubo.uUvRect[3] = m_uvVh;
+                ubo.uHalfPixel[0] = (0.5f / static_cast<float>(std::max(1, dstSz.width()))) * m_uvUw;
+                ubo.uHalfPixel[1] = (0.5f / static_cast<float>(std::max(1, dstSz.height()))) * m_uvVh;
+            } else {
+                ubo.uUvRect[0] = 0.0f;
+                ubo.uUvRect[1] = 0.0f;
+                ubo.uUvRect[2] = 1.0f;
+                ubo.uUvRect[3] = 1.0f;
+                ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
+                ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
+            }
             ubo.uOffset = offset;
             ubo.uSaturation = 1.0f;
             ubo.uFlipY = flipY;
@@ -1490,6 +1574,10 @@ public:
             ubo.uRadius = (i == 0 && scaledRadius > 0.0f) ? scaledRadius : 0.0f;
             ubo.uItemSize[0] = static_cast<float>(outSize.width());
             ubo.uItemSize[1] = static_cast<float>(outSize.height());
+            ubo.uUvRect[0] = 0.0f;
+            ubo.uUvRect[1] = 0.0f;
+            ubo.uUvRect[2] = 1.0f;
+            ubo.uUvRect[3] = 1.0f;
             u->updateDynamicBuffer(m_upUbo[i].get(), 0, sizeof(ubo), &ubo);
         }
 
@@ -1529,6 +1617,9 @@ private:
     void releaseResources() {
         if (m_providerConn) {
             QObject::disconnect(m_providerConn);
+        }
+        if (m_providerDestroyedConn) {
+            QObject::disconnect(m_providerDestroyedConn);
         }
         m_connectedProvider = nullptr;
         m_boundSrcTex = nullptr;
@@ -1757,12 +1848,16 @@ private:
 
     QPointer<QSGTextureProvider> m_connectedProvider;
     QMetaObject::Connection m_providerConn;
+    QMetaObject::Connection m_providerDestroyedConn;
     std::shared_ptr<std::atomic<bool>> m_armed;
     QRhiTexture *m_srcRhiTex = nullptr;
     QRhiTexture *m_boundSrcTex = nullptr;
     QSize m_srcTexSize;
-    std::shared_ptr<std::atomic<uint64_t>> m_srcGen = std::make_shared<std::atomic<uint64_t>>(1);
     uint64_t m_lastRenderedGen = 0;
+    float m_uvU0 = 0.0f;
+    float m_uvV0 = 0.0f;
+    float m_uvUw = 1.0f;
+    float m_uvVh = 1.0f;
     bool m_hasValidFrame = false;
     bool m_paramsDirty = true;
 
@@ -1863,6 +1958,16 @@ void DualKawaseRhiBackdrop::setCornerRadius(double v) {
     }
     m_cornerRadius = v;
     setAlphaBlending(m_cornerRadius > 0.0);
+    m_armed->store(true, std::memory_order_release);
+    emit paramsChanged();
+    update();
+}
+
+void DualKawaseRhiBackdrop::setSourceRect(const QRectF &r) {
+    if (m_sourceRect == r) {
+        return;
+    }
+    m_sourceRect = r;
     m_armed->store(true, std::memory_order_release);
     emit paramsChanged();
     update();

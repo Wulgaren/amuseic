@@ -13,6 +13,7 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float _pad0;
     vec2 uItemSize;
     vec2 _pad1;
+    vec4 uUvRect;
 };
 
 layout(binding = 1) uniform sampler2D uTexture;

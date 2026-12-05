@@ -5,6 +5,7 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QQuickRhiItem>
+#include <QRectF>
 #include <atomic>
 #include <memory>
 #include <QSize>
@@ -211,6 +212,7 @@ class DualKawaseRhiBackdrop : public QQuickRhiItem {
     Q_PROPERTY(double saturation READ saturation WRITE setSaturation NOTIFY paramsChanged)
     Q_PROPERTY(int iterations READ iterations WRITE setIterations NOTIFY paramsChanged)
     Q_PROPERTY(double cornerRadius READ cornerRadius WRITE setCornerRadius NOTIFY paramsChanged)
+    Q_PROPERTY(QRectF sourceRect READ sourceRect WRITE setSourceRect NOTIFY paramsChanged)
 
 public:
     explicit DualKawaseRhiBackdrop(QQuickItem *parent = nullptr);
@@ -233,6 +235,9 @@ public:
     double cornerRadius() const { return m_cornerRadius; }
     void setCornerRadius(double v);
 
+    QRectF sourceRect() const { return m_sourceRect; }
+    void setSourceRect(const QRectF &r);
+
 signals:
     void textureSourceChanged();
     void paramsChanged();
@@ -248,6 +253,7 @@ private:
     double m_saturation = 1.85;
     int m_iterations = 4;
     double m_cornerRadius = 0.0;
+    QRectF m_sourceRect;
 };
 
 extern "C" void youly_register_rhi_qml_types();

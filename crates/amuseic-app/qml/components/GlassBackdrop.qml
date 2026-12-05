@@ -17,6 +17,8 @@ Item {
 
     readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
     readonly property bool activeCapture: root.visible && root.live && root.windowActive && root.sourceItem !== null && root.width > 0 && root.height > 0
+    readonly property bool directLayerSource: root.sourceItem !== null && root.sourceItem.layer.enabled
+    readonly property bool needsFallbackCapture: root.activeCapture && !root.directLayerSource
     readonly property real captureDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Math.min(2.0, Window.window.devicePixelRatio) : 1.0
     readonly property int captureWidth: Math.max(16, (Math.round(root.width * captureDpr) + 15) & ~15)
     readonly property int captureHeight: Math.max(16, (Math.round(root.height * captureDpr) + 15) & ~15)
@@ -25,13 +27,13 @@ Item {
         id: captureSource
         width: 1
         height: 1
-        visible: root.activeCapture
+        visible: root.needsFallbackCapture
         opacity: 0.001
         smooth: true
         mipmap: false
-        sourceItem: root.sourceItem
+        sourceItem: root.needsFallbackCapture ? root.sourceItem : null
         sourceRect: root.sourceRect
-        live: root.activeCapture
+        live: root.needsFallbackCapture
         textureSize: Qt.size(root.captureWidth, root.captureHeight)
     }
 
@@ -39,7 +41,8 @@ Item {
         id: kawaseRhi
         anchors.fill: parent
         visible: root.visible && root.sourceItem !== null
-        textureSource: captureSource
+        textureSource: root.directLayerSource ? root.sourceItem : captureSource
+        sourceRect: root.directLayerSource ? root.sourceRect : Qt.rect(0, 0, 0, 0)
         blurStrength: root.blurStrength
         saturation: root.saturation
         iterations: root.iterations

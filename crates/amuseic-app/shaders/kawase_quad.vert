@@ -12,6 +12,7 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float _pad0;
     vec2 uItemSize;
     vec2 _pad1;
+    vec4 uUvRect;
 };
 
 void main() {
@@ -21,5 +22,6 @@ void main() {
     if (uFlipUvY > 0.5) {
         vUv.y = 1.0 - vUv.y;
     }
+    vUv = uUvRect.xy + vUv * uUvRect.zw;
     gl_Position = vec4(position.x, position.y * uFlipY, 0.0, 1.0);
 }

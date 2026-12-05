@@ -1086,6 +1086,8 @@ ApplicationWindow {
             anchors.right: parent.right
             clip: true
             z: Theme.zDefault
+            layer.enabled: !Theme.increasedContrast && !root.fullscreenCoversMain && width > 0 && height > 0
+            layer.smooth: false
 
             property var _backEntries: []
             property var _forwardEntries: []
