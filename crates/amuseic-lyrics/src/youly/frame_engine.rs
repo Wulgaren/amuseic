@@ -36,6 +36,28 @@ fn default_true() -> bool {
     true
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn is_empty_str(s: &String) -> bool {
+    s.is_empty()
+}
+
+fn round_px(v: f64) -> f64 {
+    let r = (v * 10.0).round() * 0.1;
+    if r.abs() < 0.05 { 0.0 } else { r }
+}
+
+fn round_milli(v: f64) -> f64 {
+    let r = (v * 1000.0).round() * 0.001;
+    if r.abs() < 0.0005 { 0.0 } else { r }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadLyricsInput {
@@ -108,7 +130,9 @@ pub struct FrameWordEval {
     pub item_width: f64,
     pub fade_width: f64,
     pub dim_alpha: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub rtl: bool,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub lift_em: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub char_emphasis: Vec<FrameCharEmphasis>,
@@ -118,23 +142,40 @@ pub struct FrameWordEval {
 #[serde(rename_all = "camelCase")]
 pub struct FrameLineEval {
     pub index: usize,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_active: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_catching_up: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_no_fade: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_past: bool,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
     pub position_class: String,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub scroll_translate_y: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub bg_sibling_translate_y: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_gap_open: bool,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub gap_opacity: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub gap_loop_scale: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub gap_ended_scale: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gap_dot_alphas: Vec<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gap_dot_scales: Vec<f64>,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub bg_progress: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub bg_opacity: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub words_delta: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub words_unchanged: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<FrameWordEval>,
 }
@@ -1553,10 +1594,10 @@ impl YouLyFrameEngine {
                                             CSS_LYRICS_ELEVATION_EM,
                                         );
                                         FrameCharEmphasis {
-                                            tx_em: s.translate_x_em,
-                                            ty_em: s.translate_y_em + fall,
-                                            scale: s.scale,
-                                            glow_opacity: s.glow_opacity,
+                                            tx_em: round_milli(s.translate_x_em),
+                                            ty_em: round_milli(s.translate_y_em + fall),
+                                            scale: round_milli(s.scale),
+                                            glow_opacity: round_milli(s.glow_opacity),
                                         }
                                     })
                                     .collect()
@@ -1576,12 +1617,12 @@ impl YouLyFrameEngine {
                                     word_index: m.word_index,
                                     track: m.track,
                                     state: fill_state,
-                                    mask_pos_x: fill_mask_x,
-                                    item_width: m.item_width,
-                                    fade_width: m.fade_width,
+                                    mask_pos_x: round_px(fill_mask_x),
+                                    item_width: round_px(m.item_width),
+                                    fade_width: round_px(m.fade_width),
                                     dim_alpha: CSS_MASK_DIM_ALPHA,
                                     rtl: m.rtl,
-                                    lift_em: drop_lift_em,
+                                    lift_em: round_milli(drop_lift_em),
                                     char_emphasis,
                                 });
                             }
@@ -1647,10 +1688,10 @@ impl YouLyFrameEngine {
                                         CSS_LYRICS_ELEVATION_EM,
                                     );
                                     FrameCharEmphasis {
-                                        tx_em: s.translate_x_em,
-                                        ty_em: s.translate_y_em,
-                                        scale: s.scale,
-                                        glow_opacity: s.glow_opacity,
+                                        tx_em: round_milli(s.translate_x_em),
+                                        ty_em: round_milli(s.translate_y_em),
+                                        scale: round_milli(s.scale),
+                                        glow_opacity: round_milli(s.glow_opacity),
                                     }
                                 })
                                 .collect()
@@ -1662,12 +1703,12 @@ impl YouLyFrameEngine {
                             word_index: m.word_index,
                             track: m.track,
                             state,
-                            mask_pos_x: mask_x,
-                            item_width: m.item_width,
-                            fade_width: m.fade_width,
+                            mask_pos_x: round_px(mask_x),
+                            item_width: round_px(m.item_width),
+                            fade_width: round_px(m.fade_width),
                             dim_alpha: CSS_MASK_DIM_ALPHA,
                             rtl: m.rtl,
-                            lift_em,
+                            lift_em: round_milli(lift_em),
                             char_emphasis,
                         });
                     }
@@ -1702,16 +1743,18 @@ impl YouLyFrameEngine {
                 is_no_fade,
                 is_past,
                 position_class: pos_cls.to_owned(),
-                scroll_translate_y: scroll_ty,
-                bg_sibling_translate_y: bg_sibling_ty,
+                scroll_translate_y: round_px(scroll_ty),
+                bg_sibling_translate_y: round_px(bg_sibling_ty),
                 is_gap_open: self.gap_state.open_gap_indices.contains(&i),
-                gap_opacity,
-                gap_loop_scale,
-                gap_ended_scale,
-                gap_dot_alphas,
-                gap_dot_scales,
-                bg_progress,
-                bg_opacity,
+                gap_opacity: round_milli(gap_opacity),
+                gap_loop_scale: round_milli(gap_loop_scale),
+                gap_ended_scale: round_milli(gap_ended_scale),
+                gap_dot_alphas: gap_dot_alphas.into_iter().map(round_milli).collect(),
+                gap_dot_scales: gap_dot_scales.into_iter().map(round_milli).collect(),
+                bg_progress: round_milli(bg_progress),
+                bg_opacity: round_milli(bg_opacity),
+                words_delta: false,
+                words_unchanged: false,
                 words: word_evals,
             });
         }
@@ -1736,7 +1779,32 @@ impl YouLyFrameEngine {
                 .iter()
                 .enumerate()
                 .filter(|(i, line)| self.prev_frame_lines[*i] != **line)
-                .map(|(_, line)| line.clone())
+                .map(|(i, line)| {
+                    let prev = &self.prev_frame_lines[i];
+                    let mut out = line.clone();
+                    if prev.words == line.words {
+                        out.words.clear();
+                        out.words_unchanged = true;
+                    } else if !prev.words.is_empty()
+                        && !line.words.is_empty()
+                        && prev.words.len() == line.words.len()
+                        && prev
+                            .words
+                            .iter()
+                            .zip(line.words.iter())
+                            .all(|(a, b)| a.track == b.track && a.word_index == b.word_index)
+                    {
+                        out.words = prev
+                            .words
+                            .iter()
+                            .zip(line.words.iter())
+                            .filter(|(a, b)| a != b)
+                            .map(|(_, b)| b.clone())
+                            .collect();
+                        out.words_delta = true;
+                    }
+                    out
+                })
                 .collect()
         };
         let scroll_changed =

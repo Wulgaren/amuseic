@@ -343,11 +343,34 @@ Item {
                     for (let i = 0; i < lines.length; ++i) {
                         const ln = lines[i];
                         const idx = ln.index;
-                        root._lineStates[idx] = ln;
                         if (idx >= 0 && idx < lineRepeater.count) {
                             const item = lineRepeater.itemAt(idx);
-                            if (item) item.evalState = ln;
+                            if (item) item.applyEvalState(ln);
                         }
+                        if (snap.isDelta && root._lineStates[idx]) {
+                            const prev = root._lineStates[idx];
+                            if (ln.wordsUnchanged) {
+                                ln.words = prev.words;
+                            } else if (ln.wordsDelta && prev.words && ln.words) {
+                                const mergedWords = prev.words.slice();
+                                for (let j = 0; j < ln.words.length; ++j) {
+                                    const nw = ln.words[j];
+                                    let replaced = false;
+                                    for (let k = 0; k < mergedWords.length; ++k) {
+                                        if (mergedWords[k].track === nw.track && mergedWords[k].wordIndex === nw.wordIndex) {
+                                            mergedWords[k] = nw;
+                                            replaced = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!replaced) mergedWords.push(nw);
+                                }
+                                ln.words = mergedWords;
+                            }
+                            ln.wordsDelta = false;
+                            ln.wordsUnchanged = false;
+                        }
+                        root._lineStates[idx] = ln;
                         if (idx >= 0 && idx < gapOverlayRepeater.count) {
                             const gapItem = gapOverlayRepeater.itemAt(idx);
                             if (gapItem && gapItem.isGapLine) gapItem.evalState = ln;
@@ -681,27 +704,84 @@ Item {
                     required property var modelData
                     required property int index
 
-                    property var evalState: null
+                    property bool isActive: false
+                    property bool isCatchingUp: false
+                    property bool isNoFade: false
+                    property bool _isPastEval: false
+                    property string posClass: ""
+                    property real scrollTranslateY: 0
+                    property real bgSiblingTranslateY: 0
+                    property bool isGapOpen: false
+                    property real _gapOpacity: 0
+                    property real _bgProgress: 0
+                    property real _bgOpacity: 0
+                    property bool _hasBgEval: false
+                    property var wordEvalMap: null
+
+                    function applyEvalState(ln) {
+                        if (!ln) return;
+                        const nextActive = !!ln.isActive;
+                        if (isActive !== nextActive) isActive = nextActive;
+                        const nextCatch = !!ln.isCatchingUp;
+                        if (isCatchingUp !== nextCatch) isCatchingUp = nextCatch;
+                        const nextNoFade = !!ln.isNoFade;
+                        if (isNoFade !== nextNoFade) isNoFade = nextNoFade;
+                        const nextPast = !!ln.isPast;
+                        if (_isPastEval !== nextPast) _isPastEval = nextPast;
+                        const nextPos = ln.positionClass || "";
+                        if (posClass !== nextPos) posClass = nextPos;
+                        const nextTy = ln.scrollTranslateY || 0;
+                        if (scrollTranslateY !== nextTy) scrollTranslateY = nextTy;
+                        const nextBgTy = (modelData.bgOnTop && ln.bgSiblingTranslateY) ? ln.bgSiblingTranslateY : 0;
+                        if (bgSiblingTranslateY !== nextBgTy) bgSiblingTranslateY = nextBgTy;
+                        const nextGapOpen = !!ln.isGapOpen;
+                        if (isGapOpen !== nextGapOpen) isGapOpen = nextGapOpen;
+                        const nextGapOp = ln.gapOpacity || 0;
+                        if (_gapOpacity !== nextGapOp) _gapOpacity = nextGapOp;
+                        const nextBgProg = ln.bgProgress || 0;
+                        if (_bgProgress !== nextBgProg) _bgProgress = nextBgProg;
+                        const nextBgOp = ln.bgOpacity || 0;
+                        if (_bgOpacity !== nextBgOp) _bgOpacity = nextBgOp;
+                        if (!_hasBgEval) _hasBgEval = true;
+
+                        if (ln.wordsUnchanged) return;
+                        const ws = ln.words;
+                        if (ln.wordsDelta && wordEvalMap !== null) {
+                            if (!ws || ws.length === 0) return;
+                            const m = Object.assign({}, wordEvalMap);
+                            for (let j = 0; j < ws.length; ++j) {
+                                const w = ws[j];
+                                m[(w.track << 16) | w.wordIndex] = w;
+                            }
+                            wordEvalMap = m;
+                            return;
+                        }
+                        if (!ws || ws.length === 0) {
+                            if (wordEvalMap !== null) wordEvalMap = null;
+                            return;
+                        }
+                        const m = {};
+                        for (let j = 0; j < ws.length; ++j) {
+                            const w = ws[j];
+                            m[(w.track << 16) | w.wordIndex] = w;
+                        }
+                        wordEvalMap = m;
+                    }
+
                     Component.onCompleted: {
                         const initial = root.lineEvalAt(index);
-                        if (initial) evalState = initial;
+                        if (initial) applyEvalState(initial);
                     }
-                    readonly property bool isActive: evalState ? !!evalState.isActive : false
                     readonly property bool inViewport: {
-                        const ty = evalState ? (evalState.scrollTranslateY || 0) : 0
-                        const itemTop = linesColumn.y + y + ty
+                        const itemTop = linesColumn.y + y + scrollTranslateY
                         const top = flick.contentY - 260
                         const bot = flick.contentY + flick.height + 260
                         return (itemTop + height) >= top && itemTop <= bot
                     }
-                    readonly property bool isCatchingUp: evalState ? !!evalState.isCatchingUp : false
-                    readonly property bool isNoFade: evalState ? !!evalState.isNoFade : false
-                    readonly property string posClass: evalState ? (evalState.positionClass || "") : ""
                     readonly property bool isRightAligned: modelData.singerSide === "singer-right"
                     readonly property bool isRtlLine: !!modelData.isRtl
                     readonly property bool isGapLine: !!modelData.isGap
                     readonly property bool isMetadataLine: !!modelData.isMetadata
-                    readonly property bool isGapOpen: evalState ? !!evalState.isGapOpen : false
                     property real _lastGapY: 0
                     onYChanged: if (isGapLine && isGapOpen) _lastGapY = y
                     onIsGapOpenChanged: if (isGapLine && isGapOpen) _lastGapY = y
@@ -917,17 +997,6 @@ Item {
                         if (subRtl) return Text.AlignRight;
                         if (isRtlLine) return isRightAligned ? Text.AlignLeft : Text.AlignRight;
                         return isRightAligned ? Text.AlignRight : Text.AlignLeft;
-                    }
-
-                    readonly property var wordEvalMap: {
-                        if (!evalState || !evalState.words || evalState.words.length === 0) return null;
-                        const ws = evalState.words;
-                        const m = {};
-                        for (let j = 0; j < ws.length; ++j) {
-                            const w = ws[j];
-                            m[(w.track << 16) | w.wordIndex] = w;
-                        }
-                        return m;
                     }
 
                     function findWordEval(trackId, origIdx) {
@@ -1275,13 +1344,11 @@ Item {
                         : true
 
                     readonly property bool isPastLine: !isGapLine && !isMetadataLine && !isActive && !root.isPlainTextMode
-                        && ((evalState && !!evalState.isPast) || posClass === "past-line" || posClass === "post-active-line" || posClass.indexOf("prev-") === 0)
+                        && (_isPastEval || posClass === "past-line" || posClass === "post-active-line" || posClass.indexOf("prev-") === 0)
                     readonly property bool shouldHidePast: false
                     readonly property real _directLineOpacity: isMetadataLine
                         ? 1.0
-                        : (isGapLine
-                            ? (evalState ? (evalState.gapOpacity !== undefined ? evalState.gapOpacity : 0.0) : 0.0)
-                            : 1.0)
+                        : (isGapLine ? _gapOpacity : 1.0)
                     opacity: (isGapLine || isMetadataLine || root.isPlainTextMode)
                         ? _directLineOpacity
                         : (shouldHidePast ? 0.0 : (isActive ? 1.0 : 0.8))
@@ -1327,10 +1394,8 @@ Item {
                         }
                     ]
 
-                    readonly property real bgSiblingTranslateY: (modelData.bgOnTop && evalState && evalState.bgSiblingTranslateY !== undefined)
-                        ? evalState.bgSiblingTranslateY : 0
                     transform: Translate {
-                        y: lineRoot.evalState ? (lineRoot.evalState.scrollTranslateY || 0) : 0
+                        y: lineRoot.inViewport ? lineRoot.scrollTranslateY : 0
                     }
 
                     readonly property real targetBlurSigma: {
@@ -1822,7 +1887,7 @@ Item {
 
                                                         transform: Translate {
                                                             y: (!root.lightweight && !pieceItem.useGrowable && pieceItem.wordEval)
-                                                                ? (pieceItem.wordEval.liftEm * root.fontSizePx) : 0
+                                                                ? ((pieceItem.wordEval.liftEm || 0) * root.fontSizePx) : 0
                                                         }
 
                                                         Item {
@@ -2456,11 +2521,9 @@ Item {
                         height: lineRoot.measuredBgHeight
                         clip: false
 
-                        readonly property real bgProg: lineRoot.evalState && lineRoot.evalState.bgProgress !== undefined
-                            ? lineRoot.evalState.bgProgress : (lineRoot.isActive ? 1.0 : 0.0)
+                        readonly property real bgProg: lineRoot._hasBgEval ? lineRoot._bgProgress : (lineRoot.isActive ? 1.0 : 0.0)
                         opacity: lineRoot.inViewport
-                            ? (lineRoot.evalState && lineRoot.evalState.bgOpacity !== undefined
-                                ? lineRoot.evalState.bgOpacity : (lineRoot.isActive ? 1.0 : 0.0))
+                            ? (lineRoot._hasBgEval ? lineRoot._bgOpacity : (lineRoot.isActive ? 1.0 : 0.0))
                             : 0.0
                         readonly property real bgSlideY: (1.0 - bgProg) * ((modelData.bgOnTop ? 1 : -1) * root.fontSizePx * 0.84)
                         readonly property real bgScale: 0.9 + 0.1 * bgProg
@@ -2585,7 +2648,7 @@ Item {
                                             width: bgText.implicitWidth
                                             height: root.bgLineHeightPx
                                             transform: Translate {
-                                                y: bgSylItem.wordEval ? (bgSylItem.wordEval.liftEm * root.fontSizePx * 0.6) : 0
+                                                y: bgSylItem.wordEval ? ((bgSylItem.wordEval.liftEm || 0) * root.fontSizePx * 0.6) : 0
                                             }
 
                                             Item {
@@ -2686,7 +2749,7 @@ Item {
                 opacity: evalState && evalState.gapOpacity !== undefined ? evalState.gapOpacity : 0.0
                 z: 2
                 transform: Translate {
-                    y: gapOverlayItem.evalState ? (gapOverlayItem.evalState.scrollTranslateY || 0) : 0
+                    y: gapOverlayItem.visible && gapOverlayItem.evalState ? (gapOverlayItem.evalState.scrollTranslateY || 0) : 0
                 }
 
                 Row {
