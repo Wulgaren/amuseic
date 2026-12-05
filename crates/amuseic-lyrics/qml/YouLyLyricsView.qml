@@ -1329,18 +1329,18 @@ Item {
 
                     Rectangle {
                         id: hoverPill
-                        visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine && !root.isPlainTextMode
+                        visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine && !root.isPlainTextMode && lineRoot.inViewport && lineMouse.containsMouse
                         anchors.fill: parent
                         anchors.topMargin: 0
                         anchors.bottomMargin: lineRoot.lineMarginBottom
                         radius: Math.round(root.fontSizePx * 0.6)
-                        color: lineMouse.containsMouse ? (root.isDarkSurface ? "#21ffffff" : "#14000000") : "transparent"
+                        color: root.isDarkSurface ? "#21ffffff" : "#14000000"
                     }
 
                     MouseArea {
                         id: lineMouse
                         anchors.fill: hoverPill
-                        enabled: !lineRoot.isMetadataLine && !root.isPlainTextMode
+                        enabled: !lineRoot.isMetadataLine && !root.isPlainTextMode && lineRoot.inViewport
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
 
@@ -1366,6 +1366,7 @@ Item {
                         readonly property int blurPad: Math.max(8, Math.min(root.lineBaseSidePad, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0)))
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.isMetadataLine && lineRoot.animBlurSigma > 0.05
                         visible: lineRoot.isMetadataLine && root.hasMetadataFooter
+                        opacity: lineRoot.inViewport ? 1.0 : 0.0
                         x: root.lineBaseSidePad - blurPad
                         y: Math.round(root.fontSizePx * 0.6) - blurPad
                         width: Math.max(1, lineRoot.width - root.lineBaseSidePad * 2) + blurPad * 2
@@ -1440,6 +1441,7 @@ Item {
                         id: contentBlurWrap
                         readonly property int rawBlurPad: Math.max(10, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0))
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
+                        opacity: lineRoot.inViewport ? 1.0 : 0.0
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.animBlurSigma > 0.05
                         readonly property real padLeft: lineRoot.dualPadLeft > 0 ? lineRoot.dualPadLeft : root.lineBaseSidePad
                         readonly property real padRight: lineRoot.dualPadRight > 0 ? lineRoot.dualPadRight : root.lineBaseSidePad
@@ -1803,7 +1805,7 @@ Item {
                                                             y: -root.sylPadY
                                                             width: wordText.implicitWidth + root.sylPadX * 2
                                                             height: sylWrap.sylHeight + root.sylPadY * 2
-                                                            layer.enabled: !pieceItem.useGrowable && pieceItem.useMaskLayer
+                                                            layer.enabled: lineRoot.inViewport && !pieceItem.useGrowable && pieceItem.useMaskLayer
                                                             layer.smooth: true
                                                             layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                             layer.effect: ShaderEffect {
@@ -1845,7 +1847,7 @@ Item {
                                                             y: -root.growSylPadY
                                                             width: growRow.implicitWidth + root.growSylPadX * 2
                                                             height: sylWrap.sylHeight + root.growSylPadY * 2
-                                                            layer.enabled: pieceItem.useGrowable && pieceItem.useMaskLayer
+                                                            layer.enabled: lineRoot.inViewport && pieceItem.useGrowable && pieceItem.useMaskLayer
                                                             layer.smooth: true
                                                             layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                             layer.effect: ShaderEffect {
@@ -1913,7 +1915,7 @@ Item {
                                                                         Item {
                                                                             id: charGlowBox
                                                                             readonly property real glowPad: Math.max(10, Math.round(root.fontSizePx * 0.35))
-                                                                            visible: charItem.cGlow > 0.01
+                                                                            visible: lineRoot.inViewport && charItem.cGlow > 0.01
                                                                             x: -glowPad
                                                                             y: -glowPad
                                                                             width: charText.implicitWidth + glowPad * 2
@@ -2016,7 +2018,7 @@ Item {
                                                     y: -root.bgPadY
                                                     width: rubyTextInner.implicitWidth + root.bgPadX * 2
                                                     height: rubyTextInner.implicitHeight + root.bgPadY * 2
-                                                    layer.enabled: rubyText.useRubyMask
+                                                    layer.enabled: lineRoot.inViewport && rubyText.useRubyMask
                                                     layer.smooth: true
                                                     layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                     layer.effect: ShaderEffect {
@@ -2159,7 +2161,7 @@ Item {
                                                         y: -root.bgPadY
                                                         width: rtlSubSylText.implicitWidth + root.bgPadX * 2
                                                         height: root.trSubrowLineHeightPx + root.bgPadY * 2
-                                                        layer.enabled: rtlSubSylItem.useMaskLayer
+                                                        layer.enabled: lineRoot.inViewport && rtlSubSylItem.useMaskLayer
                                                         layer.smooth: true
                                                         layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                         layer.effect: ShaderEffect {
@@ -2290,7 +2292,7 @@ Item {
                                                 y: -root.bgPadY
                                                 width: trSylText.implicitWidth + root.bgPadX * 2
                                                 height: root.trLineHeightPx + root.bgPadY * 2
-                                                layer.enabled: trSylItem.useMaskLayer
+                                                layer.enabled: lineRoot.inViewport && trSylItem.useMaskLayer
                                                 layer.smooth: true
                                                 layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                 layer.effect: ShaderEffect {
@@ -2430,8 +2432,10 @@ Item {
 
                         readonly property real bgProg: lineRoot.evalState && lineRoot.evalState.bgProgress !== undefined
                             ? lineRoot.evalState.bgProgress : (lineRoot.isActive ? 1.0 : 0.0)
-                        opacity: lineRoot.evalState && lineRoot.evalState.bgOpacity !== undefined
-                            ? lineRoot.evalState.bgOpacity : (lineRoot.isActive ? 1.0 : 0.0)
+                        opacity: lineRoot.inViewport
+                            ? (lineRoot.evalState && lineRoot.evalState.bgOpacity !== undefined
+                                ? lineRoot.evalState.bgOpacity : (lineRoot.isActive ? 1.0 : 0.0))
+                            : 0.0
                         readonly property real bgSlideY: (1.0 - bgProg) * ((modelData.bgOnTop ? 1 : -1) * root.fontSizePx * 0.84)
                         readonly property real bgScale: 0.9 + 0.1 * bgProg
 
@@ -2563,7 +2567,7 @@ Item {
                                                 y: -root.bgPadY
                                                 width: bgText.implicitWidth + root.bgPadX * 2
                                                 height: root.bgLineHeightPx + root.bgPadY * 2
-                                                layer.enabled: bgSylItem.useMaskLayer
+                                                layer.enabled: lineRoot.inViewport && bgSylItem.useMaskLayer
                                                 layer.smooth: true
                                                 layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.dpr)), Math.max(1, Math.ceil(height * root.dpr)))
                                                 layer.effect: ShaderEffect {
