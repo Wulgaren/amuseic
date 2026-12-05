@@ -54,6 +54,56 @@ ApplicationWindow {
     property string editPlaylistDescription: ""
     property bool editPlaylistIsPublic: false
     property bool newFolderModalOpen: false
+    property var miniPlayerWindow: null
+    property var videoPlayer: null
+    readonly property bool videoPlayerActive: playerBridge.is_video && playerBridge.video_url.length > 0 && !playerBridge.cast_connected
+
+    onVideoPlayerActiveChanged: {
+        if (videoPlayerActive) {
+            if (!root.videoPlayer) {
+                root.videoPlayer = videoPlayerComponent.createObject(null)
+            }
+        } else if (root.videoPlayer) {
+            Qt.callLater(root.destroyVideoPlayer)
+        }
+    }
+
+    function openMiniPlayer() {
+        if (!root.miniPlayerWindow) {
+            root.miniPlayerWindow = miniPlayerWindowComponent.createObject(null)
+        }
+        if (root.miniPlayerWindow) {
+            root.miniPlayerWindow.visible = true
+            root.miniPlayerWindow.raise()
+        }
+    }
+
+    function closeMiniPlayer() {
+        if (root.miniPlayerWindow) {
+            const w = root.miniPlayerWindow
+            root.miniPlayerWindow = null
+            w.visible = false
+            w.destroy()
+            root.syncMacMenuState()
+        }
+    }
+
+    function toggleMiniPlayer() {
+        if (root.miniPlayerWindow && root.miniPlayerWindow.visible) {
+            root.closeMiniPlayer()
+        } else {
+            root.openMiniPlayer()
+        }
+    }
+
+    function destroyVideoPlayer() {
+        if (!root.videoPlayerActive && root.videoPlayer) {
+            const w = root.videoPlayer
+            root.videoPlayer = null
+            w.visible = false
+            w.destroy()
+        }
+    }
 
     function openEditPlaylistModal(it) {
         if (!it || !it.id) return
@@ -182,6 +232,13 @@ ApplicationWindow {
     onClosing: {
         windowSaveTimer.stop()
         root.captureWindowState()
+        root.closeMiniPlayer()
+        if (root.videoPlayer) {
+            const vw = root.videoPlayer
+            root.videoPlayer = null
+            vw.visible = false
+            vw.destroy()
+        }
         if (!_isOverlayLaunch) {
             Theme.fullscreenRightPaneMode = fullscreenPlayer.rightPaneMode
             Theme.lyricsDrawerOpen = playerBridge.lyrics_open
@@ -350,7 +407,7 @@ ApplicationWindow {
             playerBridge.is_muted,
             playerBridge.lyrics_open,
             playerBridge.queue_open,
-            miniPlayerWindow.visible,
+            Boolean(root.miniPlayerWindow && root.miniPlayerWindow.visible),
             playerBridge.track_is_favorited,
             (playerBridge.track_album_id || "").length > 0,
             (playerBridge.track_artist_id || "").length > 0,
@@ -418,8 +475,7 @@ ApplicationWindow {
             if (!playerBridge.queue_open) playerBridge.lyrics_open = false
             playerBridge.queue_open = !playerBridge.queue_open
         } else if (actionId === "toggle_miniplayer") {
-            miniPlayerWindow.visible = !miniPlayerWindow.visible
-            if (miniPlayerWindow.visible) miniPlayerWindow.raise()
+            root.toggleMiniPlayer()
         } else if (actionId === "open_fullscreen") {
             if (playerBridge.has_track) {
                 fullscreenPlayer.open(playerBridge.queue_open ? "queue" : (lyricsBridge.has_lyrics ? "lyrics" : "clean"))
@@ -896,7 +952,7 @@ ApplicationWindow {
                     grabCaptureTimer.restart()
                     return
                 }
-                if (playerBridge.is_video && (videoPlayer.opacity < 0.99 || (videoPlayer.mediaPosMs < 1200 && !videoPlayer.mediaErrorStr)) && playWaitTicks < 65) {
+                if (playerBridge.is_video && (!root.videoPlayer || root.videoPlayer.opacity < 0.99 || (root.videoPlayer.mediaPosMs < 1200 && !root.videoPlayer.mediaErrorStr)) && playWaitTicks < 65) {
                     grabCaptureTimer.restart()
                     return
                 }
@@ -905,9 +961,9 @@ ApplicationWindow {
                     "loading=" + playerBridge.is_loading,
                     "is_video=" + playerBridge.is_video,
                     "video_url=" + playerBridge.video_url,
-                    "vpos=" + videoPlayer.mediaPosMs,
-                    "vhas=" + videoPlayer.mediaHasVideo,
-                    "verr=" + videoPlayer.mediaErrorStr,
+                    "vpos=" + (root.videoPlayer ? root.videoPlayer.mediaPosMs : 0),
+                    "vhas=" + (root.videoPlayer ? root.videoPlayer.mediaHasVideo : false),
+                    "verr=" + (root.videoPlayer ? root.videoPlayer.mediaErrorStr : ""),
                     "subs=" + (playerBridge.video_subtitles_json ? playerBridge.video_subtitles_json.length : 0),
                     "preview=" + playerBridge.is_preview,
                     "badge=" + playerBridge.audio_badge,
@@ -2758,26 +2814,31 @@ ApplicationWindow {
             onCloseRequested: playerBridge.lyrics_open = false
         }
 
-        MiniPlayerWindow {
-            id: miniPlayerWindow
-            visible: false
-            onVisibleChanged: root.syncMacMenuState()
-            appBridge: appBridge
-            playerBridge: playerBridge
-            lyricsBridge: lyricsBridge
-            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
-            onRestoreMainRequested: {
-                root.raise()
-                root.requestActivate()
+        Component {
+            id: miniPlayerWindowComponent
+            MiniPlayerWindow {
+                id: miniPlayerInstance
+                visible: false
+                onVisibleChanged: {
+                    root.syncMacMenuState()
+                    if (!visible && root.miniPlayerWindow === miniPlayerInstance) {
+                        Qt.callLater(root.closeMiniPlayer)
+                    }
+                }
+                appBridge: bridge
+                playerBridge: playerBridge
+                lyricsBridge: lyricsBridge
+                onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+                onRestoreMainRequested: {
+                    root.raise()
+                    root.requestActivate()
+                }
             }
         }
 
         Shortcut {
             sequence: "Ctrl+Shift+M"
-            onActivated: {
-                miniPlayerWindow.visible = !miniPlayerWindow.visible
-                if (miniPlayerWindow.visible) miniPlayerWindow.raise()
-            }
+            onActivated: root.toggleMiniPlayer()
         }
 
         FullscreenPlayer {
@@ -2787,10 +2848,7 @@ ApplicationWindow {
             onRightPaneModeChanged: {
                 if (root._windowStateReady && !root._isOverlayLaunch) Theme.fullscreenRightPaneMode = rightPaneMode
             }
-            onMiniPlayerRequested: {
-                miniPlayerWindow.visible = true
-                miniPlayerWindow.raise()
-            }
+            onMiniPlayerRequested: root.openMiniPlayer()
             onOpenAudioSettingsRequested: settingsModal.open("audio")
             onCastRequested: castPickerModal.open()
             onFavoriteRequested: {
@@ -2808,10 +2866,12 @@ ApplicationWindow {
             onAlbumClicked: (albid, albname) => root.navigateToAlbum(albid, albname, playerBridge.track_id, playerBridge.track_kind)
         }
 
-        VideoPlayer {
-            id: videoPlayer
-            playerBridge: playerBridge
-            appBridge: bridge
+        Component {
+            id: videoPlayerComponent
+            VideoPlayer {
+                playerBridge: playerBridge
+                appBridge: bridge
+            }
         }
 
         Binding {

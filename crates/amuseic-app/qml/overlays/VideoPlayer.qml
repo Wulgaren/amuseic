@@ -316,8 +316,18 @@ Window {
         }
     }
 
-    onActiveVideoChanged: {
-        if (activeVideo) {
+    property bool _lastActiveVideo: false
+
+    Component.onCompleted: {
+        if (root.activeVideo) root.handleActiveVideoChanged()
+    }
+
+    onActiveVideoChanged: root.handleActiveVideoChanged()
+
+    function handleActiveVideoChanged() {
+        if (root._lastActiveVideo === root.activeVideo) return
+        root._lastActiveVideo = root.activeVideo
+        if (root.activeVideo) {
             if (playerBridge && root.pendingSeekMs < 0 && playerBridge.position_ms > 500) {
                 root.pendingSeekMs = playerBridge.position_ms
             }
