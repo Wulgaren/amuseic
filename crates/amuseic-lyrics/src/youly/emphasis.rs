@@ -323,6 +323,30 @@ pub fn get_emphasis_params(duration: f64, count: usize) -> EmphasisParams {
     }
 }
 
+#[inline]
+fn eval_emphasis_step(
+    frame: usize,
+    side: f64,
+    params: &EmphasisParams,
+    elevation_num: f64,
+) -> (f64, f64, f64) {
+    let time = (params.span_duration * frame as f64) / EMPHASIS_FRAME_STEPS as f64;
+    let rise = if frame == EMPHASIS_FRAME_STEPS {
+        1.0
+    } else {
+        spring_progress(time, params.response)
+    };
+    let envelope = if frame == EMPHASIS_FRAME_STEPS {
+        0.0
+    } else {
+        rise * (1.0 - spring_progress(time - params.hold, params.response))
+    };
+    let x = side * EMPHASIS_SPREAD_EM * params.emphasis * envelope;
+    let y = elevation_num * rise - EMPHASIS_LIFT_EM * params.emphasis * envelope;
+    let scale = 1.0 + EMPHASIS_SCALE_GAIN * params.emphasis * envelope;
+    (x, y, scale)
+}
+
 pub fn get_emphasis_frames(
     duration: f64,
     count: usize,
@@ -336,21 +360,7 @@ pub fn get_emphasis_frames(
 
     let mut frames = Vec::with_capacity(EMPHASIS_FRAME_COUNT);
     for frame in 0..=EMPHASIS_FRAME_STEPS {
-        let time = (params.span_duration * frame as f64) / EMPHASIS_FRAME_STEPS as f64;
-        let rise = if frame == EMPHASIS_FRAME_STEPS {
-            1.0
-        } else {
-            spring_progress(time, params.response)
-        };
-        let envelope = if frame == EMPHASIS_FRAME_STEPS {
-            0.0
-        } else {
-            spring_progress(time, params.response)
-                * (1.0 - spring_progress(time - params.hold, params.response))
-        };
-        let x = side * EMPHASIS_SPREAD_EM * params.emphasis * envelope;
-        let y = elevation_num * rise - EMPHASIS_LIFT_EM * params.emphasis * envelope;
-        let scale = 1.0 + EMPHASIS_SCALE_GAIN * params.emphasis * envelope;
+        let (x, y, scale) = eval_emphasis_step(frame, side, &params, elevation_num);
 
         let transform_css = format!(
             "translate3d({}em, {}{}, 1px) scale({})",
@@ -470,17 +480,24 @@ pub fn eval_emphasis_at_elapsed_ms(
         1.0
     };
 
-    let frames = get_emphasis_frames(duration_sec, char_count, char_index, elevation_em, "em");
+    let half = 1.0_f64.max((char_count as f64 - 1.0) / 2.0);
+    let side = (char_index as f64 - (char_count as f64 - 1.0) / 2.0) / half;
     let pos_f = t_norm * EMPHASIS_FRAME_STEPS as f64;
     let idx_lo = (pos_f.floor() as usize).min(EMPHASIS_FRAME_STEPS);
     let idx_hi = (idx_lo + 1).min(EMPHASIS_FRAME_STEPS);
     let frac = pos_f - idx_lo as f64;
 
-    let a = &frames[idx_lo];
-    let b = &frames[idx_hi];
-    let tx = a.translate_x_em + (b.translate_x_em - a.translate_x_em) * frac;
-    let ty = a.translate_y_val + (b.translate_y_val - a.translate_y_val) * frac;
-    let sc = a.scale + (b.scale - a.scale) * frac;
+    let (ax, ay, asc) = eval_emphasis_step(idx_lo, side, &params, elevation_em);
+    let (tx, ty, sc) = if idx_hi == idx_lo || frac == 0.0 {
+        (ax, ay, asc)
+    } else {
+        let (bx, by, bsc) = eval_emphasis_step(idx_hi, side, &params, elevation_em);
+        (
+            ax + (bx - ax) * frac,
+            ay + (by - ay) * frac,
+            asc + (bsc - asc) * frac,
+        )
+    };
 
     let glow = if params.glow > 0.0 && local_ms >= 0.0 && local_ms <= span_duration_ms {
         eval_char_glow(t_norm, params.glow)

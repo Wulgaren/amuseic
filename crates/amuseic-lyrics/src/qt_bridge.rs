@@ -89,7 +89,6 @@ pub struct YouLyRendererBridgeRust {
     is_word_by_word: bool,
     layout_generation: i32,
     user_offset_ms: f64,
-    last_frame_json: String,
     engine: YouLyFrameEngine,
 }
 
@@ -104,7 +103,6 @@ impl Default for YouLyRendererBridgeRust {
             is_word_by_word: true,
             layout_generation: 0,
             user_offset_ms: 0.0,
-            last_frame_json: "{}".to_owned(),
             engine: YouLyFrameEngine::new(),
         }
     }
@@ -116,6 +114,7 @@ impl qobject::YouLyRendererBridge {
         let Some(res) = self.as_mut().rust_mut().engine.load_lyrics_json(&raw) else {
             return;
         };
+        self.as_mut().set_frame_json(QString::from("{}"));
         self.as_mut().set_is_dual_side(res.is_dual_side);
         self.as_mut().set_is_word_by_word(res.is_word_by_word);
         self.as_mut()
@@ -196,8 +195,7 @@ impl qobject::YouLyRendererBridge {
         self.as_mut().set_target_scroll_top(res.target_scroll_top);
         self.as_mut()
             .set_primary_active_index(res.primary_active_index);
-        if self.rust().last_frame_json != res.frame_json {
-            self.as_mut().rust_mut().last_frame_json = res.frame_json.clone();
+        if res.has_frame_update {
             self.as_mut().set_frame_json(QString::from(&res.frame_json));
         }
     }

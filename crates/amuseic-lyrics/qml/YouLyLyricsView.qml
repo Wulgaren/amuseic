@@ -315,12 +315,13 @@ Item {
     property bool userScrolling: false
     onUserScrollingChanged: bridge.set_user_scrolled(userScrolling)
     property var assembledData: ({ lines: [], isDualSide: false, isMixedDirection: false, isWordByWord: true })
-    property var frameState: ({ lines: [], targetScrollTop: 0, primaryActiveIndex: -1 })
+    property var _lineStates: ([])
 
     YouLyRendererBridge {
         id: bridge
 
         onAssembled_jsonChanged: {
+            root._lineStates = [];
             try {
                 root.assembledData = JSON.parse(bridge.assembled_json);
             } catch (e) {
@@ -330,20 +331,41 @@ Item {
         }
 
         onFrame_jsonChanged: {
+            const raw = bridge.frame_json;
+            if (!raw || raw.length <= 2) return;
             try {
-                root.frameState = JSON.parse(bridge.frame_json);
-                if (!root.userScrolling && !root._isResizing && Math.abs(flick.contentY - root.frameState.targetScrollTop) >= 0.5) {
-                    if (root.frameState.scrollMode === "native-smooth") {
-                        if (!nativeScrollAnim.running || Math.abs(nativeScrollAnim.to - root.frameState.targetScrollTop) >= 0.5) {
+                const snap = JSON.parse(raw);
+                const lines = snap.lines;
+                if (Array.isArray(lines)) {
+                    if (!snap.isDelta) {
+                        root._lineStates = new Array(lines.length);
+                    }
+                    for (let i = 0; i < lines.length; ++i) {
+                        const ln = lines[i];
+                        const idx = ln.index;
+                        root._lineStates[idx] = ln;
+                        if (idx >= 0 && idx < lineRepeater.count) {
+                            const item = lineRepeater.itemAt(idx);
+                            if (item) item.evalState = ln;
+                        }
+                        if (idx >= 0 && idx < gapOverlayRepeater.count) {
+                            const gapItem = gapOverlayRepeater.itemAt(idx);
+                            if (gapItem && gapItem.isGapLine) gapItem.evalState = ln;
+                        }
+                    }
+                }
+                if (!root.userScrolling && !root._isResizing && snap.targetScrollTop !== undefined && Math.abs(flick.contentY - snap.targetScrollTop) >= 0.5) {
+                    if (snap.scrollMode === "native-smooth") {
+                        if (!nativeScrollAnim.running || Math.abs(nativeScrollAnim.to - snap.targetScrollTop) >= 0.5) {
                             nativeScrollAnim.stop();
                             nativeScrollAnim.from = flick.contentY;
-                            nativeScrollAnim.to = root.frameState.targetScrollTop;
+                            nativeScrollAnim.to = snap.targetScrollTop;
                             nativeScrollAnim.start();
                         }
                     } else {
                         nativeScrollAnim.stop();
                         root._settingContentY = true;
-                        flick.contentY = root.frameState.targetScrollTop;
+                        flick.contentY = snap.targetScrollTop;
                         root._settingContentY = false;
                     }
                 }
@@ -371,7 +393,7 @@ Item {
             bridge.load_lyrics_json(lyricsPayloadJson);
         } else {
             root.assembledData = { lines: [], isDualSide: false, isMixedDirection: false, isWordByWord: true };
-            root.frameState = { lines: [], targetScrollTop: 0, primaryActiveIndex: -1 };
+            root._lineStates = [];
         }
     }
 
@@ -547,10 +569,10 @@ Item {
     }
 
     function lineEvalAt(idx) {
-        if (!frameState || !frameState.lines || idx < 0 || idx >= frameState.lines.length) {
+        if (!root._lineStates || idx < 0 || idx >= root._lineStates.length) {
             return null;
         }
-        return frameState.lines[idx];
+        return root._lineStates[idx] || null;
     }
 
     NumberAnimation {
@@ -659,7 +681,11 @@ Item {
                     required property var modelData
                     required property int index
 
-                    readonly property var evalState: root.lineEvalAt(index)
+                    property var evalState: null
+                    Component.onCompleted: {
+                        const initial = root.lineEvalAt(index);
+                        if (initial) evalState = initial;
+                    }
                     readonly property bool isActive: evalState ? !!evalState.isActive : false
                     readonly property bool inViewport: {
                         const ty = evalState ? (evalState.scrollTranslateY || 0) : 0
@@ -2632,7 +2658,13 @@ Item {
                 required property int index
 
                 readonly property bool isGapLine: !!modelData.isGap
-                readonly property var evalState: isGapLine ? root.lineEvalAt(index) : null
+                property var evalState: null
+                Component.onCompleted: {
+                    if (isGapLine) {
+                        const initial = root.lineEvalAt(index);
+                        if (initial) evalState = initial;
+                    }
+                }
                 readonly property bool isActive: evalState ? !!evalState.isActive : false
                 readonly property bool isGapOpen: evalState ? !!evalState.isGapOpen : false
                 readonly property var lineItem: (isGapLine && index >= 0 && index < lineRepeater.count) ? lineRepeater.itemAt(index) : null

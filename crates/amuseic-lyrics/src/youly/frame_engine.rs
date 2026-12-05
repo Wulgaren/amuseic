@@ -89,7 +89,7 @@ pub struct LineGeomPayload {
     pub bg_height: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameCharEmphasis {
     pub tx_em: f64,
@@ -98,7 +98,7 @@ pub struct FrameCharEmphasis {
     pub glow_opacity: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameWordEval {
     pub word_index: usize,
@@ -110,10 +110,11 @@ pub struct FrameWordEval {
     pub dim_alpha: f64,
     pub rtl: bool,
     pub lift_em: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub char_emphasis: Vec<FrameCharEmphasis>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameLineEval {
     pub index: usize,
@@ -128,16 +129,21 @@ pub struct FrameLineEval {
     pub gap_opacity: f64,
     pub gap_loop_scale: f64,
     pub gap_ended_scale: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gap_dot_alphas: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gap_dot_scales: Vec<f64>,
     pub bg_progress: f64,
     pub bg_opacity: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<FrameWordEval>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameSnapshot {
+    #[serde(default)]
+    pub is_delta: bool,
     pub target_scroll_top: f64,
     pub scroll_mode: String,
     pub scroll_duration_ms: f64,
@@ -152,6 +158,7 @@ pub struct FrameSnapshot {
 #[derive(Debug, Clone)]
 pub struct TickPlaybackResult {
     pub frame_json: String,
+    pub has_frame_update: bool,
     pub target_scroll_top: f64,
     pub primary_active_index: i32,
 }
@@ -346,6 +353,9 @@ pub struct YouLyFrameEngine {
     user_scrolled: bool,
     pending_seek_target_ms: Option<f64>,
     pending_seek_until_wall_ms: f64,
+    prev_frame_lines: Vec<FrameLineEval>,
+    prev_target_scroll_top: Option<f64>,
+    prev_scroll_mode: String,
 }
 
 impl Default for YouLyFrameEngine {
@@ -388,6 +398,9 @@ impl Default for YouLyFrameEngine {
             user_scrolled: false,
             pending_seek_target_ms: None,
             pending_seek_until_wall_ms: 0.0,
+            prev_frame_lines: Vec::new(),
+            prev_target_scroll_top: None,
+            prev_scroll_mode: String::new(),
         }
     }
 }
@@ -516,6 +529,9 @@ impl YouLyFrameEngine {
         self.gap_exit_start_opacity.clear();
         self.bg_anim_states.clear();
         self.last_word_clock_ms = 0.0;
+        self.prev_frame_lines.clear();
+        self.prev_target_scroll_top = None;
+        self.prev_scroll_mode.clear();
 
         Some(LoadLyricsResult {
             assembled_json,
@@ -529,6 +545,9 @@ impl YouLyFrameEngine {
         self.active_scroll_plan = None;
         self.additive_flips.clear();
         self.bg_sibling_flips.clear();
+        self.prev_frame_lines.clear();
+        self.prev_target_scroll_top = None;
+        self.prev_scroll_mode.clear();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1709,7 +1728,35 @@ impl YouLyFrameEngine {
             .unwrap_or("none")
             .to_string();
 
+        let is_full = self.prev_frame_lines.len() != frame_lines.len();
+        let changed_lines: Vec<FrameLineEval> = if is_full {
+            frame_lines.clone()
+        } else {
+            frame_lines
+                .iter()
+                .enumerate()
+                .filter(|(i, line)| self.prev_frame_lines[*i] != **line)
+                .map(|(_, line)| line.clone())
+                .collect()
+        };
+        let scroll_changed =
+            self.prev_target_scroll_top != Some(target_top) || self.prev_scroll_mode != mode_s;
+
+        self.prev_frame_lines = frame_lines;
+        self.prev_target_scroll_top = Some(target_top);
+        self.prev_scroll_mode = mode_s.clone();
+
+        if !is_full && changed_lines.is_empty() && !scroll_changed {
+            return Some(TickPlaybackResult {
+                frame_json: String::new(),
+                has_frame_update: false,
+                target_scroll_top: target_top,
+                primary_active_index: primary_idx as i32,
+            });
+        }
+
         let snap = FrameSnapshot {
+            is_delta: !is_full,
             target_scroll_top: target_top,
             scroll_mode: mode_s,
             scroll_duration_ms: self.last_scroll_duration_ms,
@@ -1718,12 +1765,13 @@ impl YouLyFrameEngine {
             is_mixed_direction: assembled.is_mixed_direction,
             is_word_by_word: assembled.is_word_by_word,
             next_boundary_ms: tick.next_boundary_ms.unwrap_or(-1.0),
-            lines: frame_lines,
+            lines: changed_lines,
         };
         let frame_json = serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string());
 
         Some(TickPlaybackResult {
             frame_json,
+            has_frame_update: true,
             target_scroll_top: target_top,
             primary_active_index: snap.primary_active_index,
         })
