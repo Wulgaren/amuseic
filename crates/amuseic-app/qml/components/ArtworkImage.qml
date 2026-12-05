@@ -39,6 +39,7 @@ Item {
     property bool lazyLoad: true
     property bool _imageRequested: false
     property bool _videoLoaded: false
+    property bool _videoOpaque: false
     property var _scrollAncestors: []
 
     function _bucketPx(px) {
@@ -123,7 +124,7 @@ Item {
     }
 
     readonly property int effectiveRadius: circular ? Math.min(width, height) / 2 : cornerRadius
-    readonly property bool imageReady: roundedImg.ready || img.status === Image.Ready
+    readonly property bool imageReady: roundedImg.ready
 
     property bool inViewport: false
     property bool nearViewport: false
@@ -146,6 +147,16 @@ Item {
 
     readonly property bool videoAllowed: root.effectiveVideoUrl.length > 0
         && (root.forceAnimation || (Theme.animatedArt && !Theme.reducedMotion))
+
+    readonly property bool wantVideoLoaded: root.videoAllowed && (
+        root.forceAnimation || (
+            root.visible
+            && root.windowActive
+            && !root.paused
+            && (!root.pauseForFullScreenModal || !Theme.fullScreenModalOpen)
+            && root.nearViewport
+        )
+    )
 
     readonly property bool _trackingActive: {
         if (!root.visible || !root.windowActive) return false
@@ -277,50 +288,128 @@ Item {
         onTriggered: root.updateViewportVisibility()
     }
 
-    onNearViewportChanged: {
-        if (nearViewport) {
-            if (root.sourceUrl.length > 0 && !root._imageRequested) root._imageRequested = true
-            if (root.videoAllowed && !root._videoLoaded) root._videoLoaded = true
+    Timer {
+        id: videoLoadTimer
+        interval: 180
+        repeat: false
+        onTriggered: {
+            if (root.wantVideoLoaded) root._videoLoaded = true
         }
     }
+
+    Timer {
+        id: videoUnloadTimer
+        interval: 18000
+        repeat: false
+        onTriggered: {
+            if (!root.wantVideoLoaded && !root.forceAnimation) {
+                root._videoLoaded = false
+                root._videoOpaque = false
+            }
+        }
+    }
+
+    function _syncVideoLifecycle() {
+        if (!root.videoAllowed) {
+            videoLoadTimer.stop()
+            videoUnloadTimer.stop()
+            root._videoLoaded = false
+            root._videoOpaque = false
+            return
+        }
+        if (root.wantVideoLoaded) {
+            videoUnloadTimer.stop()
+            if (root._videoLoaded) {
+                videoLoadTimer.stop()
+            } else if (root.forceAnimation) {
+                videoLoadTimer.stop()
+                root._videoLoaded = true
+            } else {
+                let h = 0
+                const u = root.effectiveVideoUrl
+                for (let i = 0; i < u.length; i++) {
+                    h = (h * 31 + u.charCodeAt(i)) & 0x7fffffff
+                }
+                const stagger = (h % 5) * 55
+                const nextInterval = (root.inViewport ? 120 : 320) + stagger
+                if (!videoLoadTimer.running || nextInterval < videoLoadTimer.interval) {
+                    videoLoadTimer.interval = nextInterval
+                    videoLoadTimer.restart()
+                }
+            }
+        } else {
+            videoLoadTimer.stop()
+            if (root._videoLoaded) {
+                const hidden = !root.visible || !root.windowActive || (root.pauseForFullScreenModal && Theme.fullScreenModalOpen)
+                const nextInterval = hidden ? 6000 : 18000
+                if (!videoUnloadTimer.running || nextInterval < videoUnloadTimer.interval) {
+                    videoUnloadTimer.interval = nextInterval
+                    videoUnloadTimer.restart()
+                }
+            } else {
+                videoUnloadTimer.stop()
+            }
+        }
+    }
+
+    onNearViewportChanged: {
+        if (nearViewport && root.sourceUrl.length > 0 && !root._imageRequested) {
+            root._imageRequested = true
+        }
+        _syncVideoLifecycle()
+    }
+    onInViewportChanged: _syncVideoLifecycle()
+    onWantVideoLoadedChanged: _syncVideoLifecycle()
     onVisibleChanged: {
         if (visible && (effectiveVideoUrl.length > 0 || (sourceUrl.length > 0 && !_imageRequested))) {
             scheduleViewportCheck()
             Qt.callLater(updateViewportVisibility)
         } else if (!visible) {
             root.inViewport = false
+            root.nearViewport = false
         }
+        _syncVideoLifecycle()
     }
     onEffectiveVideoUrlChanged: {
-        if (effectiveVideoUrl.length === 0) _videoLoaded = false
+        if (effectiveVideoUrl.length === 0) {
+            videoLoadTimer.stop()
+            videoUnloadTimer.stop()
+            _videoLoaded = false
+            _videoOpaque = false
+        }
         updateViewportVisibility()
         if (effectiveVideoUrl.length > 0) Qt.callLater(updateViewportVisibility)
+        _syncVideoLifecycle()
     }
     onWidthChanged: { _updateBucket(); scheduleViewportCheck() }
     onHeightChanged: { _updateBucket(); scheduleViewportCheck() }
     onXChanged: scheduleViewportCheck()
     onYChanged: scheduleViewportCheck()
-    onPausedChanged: if (videoAllowed) updateViewportVisibility()
+    onPausedChanged: {
+        if (videoAllowed) updateViewportVisibility()
+        _syncVideoLifecycle()
+    }
     onForceAnimationChanged: {
-        if (forceAnimation) {
-            if (sourceUrl.length > 0) _imageRequested = true
-            if (videoAllowed) _videoLoaded = true
-        }
+        if (forceAnimation && sourceUrl.length > 0) _imageRequested = true
         updateViewportVisibility()
+        _syncVideoLifecycle()
     }
     onVideoAllowedChanged: {
-        if (!videoAllowed) _videoLoaded = false
         updateViewportVisibility()
+        _syncVideoLifecycle()
     }
-    onWindowActiveChanged: if (_trackingActive || videoAllowed) updateViewportVisibility()
+    onWindowActiveChanged: {
+        if (_trackingActive || videoAllowed) updateViewportVisibility()
+        _syncVideoLifecycle()
+    }
     onParentChanged: { _refreshScrollAncestors(); scheduleViewportCheck() }
     Window.onWindowChanged: { _refreshScrollAncestors(); scheduleViewportCheck() }
     Component.onCompleted: {
         _refreshScrollAncestors()
         _updateBucket()
         if (!lazyLoad || forceAnimation) _imageRequested = true
-        if (forceAnimation && videoAllowed) _videoLoaded = true
         updateViewportVisibility()
+        _syncVideoLifecycle()
         if (_trackingActive) Qt.callLater(updateViewportVisibility)
     }
 
@@ -349,36 +438,20 @@ Item {
         verticalAlign: root.effectiveVerticalAlign
         sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
-        visible: roundedImg.ready && !root.videoAllowed
+        visible: roundedImg.ready && !(videoLoader.active && root._videoOpaque)
     }
 
     Item {
         id: artContent
         anchors.fill: parent
-        visible: root.videoAllowed
-        layer.enabled: root.effectiveRadius > 0 && root.videoAllowed
+        visible: videoLoader.active
+        layer.enabled: root.effectiveRadius > 0 && videoLoader.active
         layer.smooth: true
         layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
         layer.effect: ShaderEffect {
             readonly property vector2d uSize: Qt.vector2d(artContent.width, artContent.height)
             readonly property real uRadius: root.effectiveRadius
             fragmentShader: "qrc:/shaders/rounded_mask.frag.qsb"
-        }
-
-        Image {
-            id: img
-            anchors.fill: parent
-            source: (root.videoAllowed && (root._imageRequested || !root.lazyLoad || root.forceAnimation))
-                ? root.resolvedSourceUrl
-                : ""
-            sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
-            fillMode: Image.PreserveAspectCrop
-            verticalAlignment: root.effectiveVerticalAlign <= 0.1 ? Image.AlignTop : Image.AlignVCenter
-            smooth: true
-            mipmap: false
-            asynchronous: true
-            cache: false
-            visible: img.status === Image.Ready
         }
 
         Loader {
@@ -390,7 +463,6 @@ Item {
                 id: videoItem
                 anchors.fill: parent
                 clip: true
-                readonly property bool videoOpaque: videoFadeWrap.opacity >= 0.99
 
                 MediaPlayer {
                     id: motionPlayer
@@ -539,6 +611,9 @@ Item {
                     anchors.fill: parent
                     clip: true
                     opacity: motionPlayer.videoReady ? 1.0 : 0.0
+                    onOpacityChanged: root._videoOpaque = (opacity >= 0.99)
+                    Component.onCompleted: root._videoOpaque = (opacity >= 0.99)
+                    Component.onDestruction: root._videoOpaque = false
                     Behavior on opacity {
                         enabled: motionPlayer.videoReady
                         NumberAnimation { duration: 200; easing.type: Easing.OutQuad }
