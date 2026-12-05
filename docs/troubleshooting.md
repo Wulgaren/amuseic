@@ -2,28 +2,67 @@
 
 ## Build cannot find Qt
 
-Run:
+Run the prerequisite check for your platform:
 
 ```sh
 ./build.sh doctor
 ```
 
-Install Qt 6.7 or newer, including Qt Quick/QML, Qt Multimedia and Qt Shader
-Tools. If discovery still fails, point the build helper at the correct Qt 6
-executable:
+```powershell
+.\build.ps1 doctor
+```
+
+Install Qt 6.7 or newer (**6.12** recommended), including Qt Quick/QML, Qt
+Multimedia, Qt SVG, and Qt Shader Tools. If discovery still fails, point the
+build helper at the correct Qt 6 executables:
 
 ```sh
 QMAKE=/path/to/qmake6 ./build.sh doctor
 QMAKE=/path/to/qmake6 QSB_PATH=/path/to/qsb ./build.sh build
 ```
 
-The helper's Linux package hints are in [Installation](installation.md).
+```powershell
+$env:QT_DIR   = "C:\Qt\6.12.0\msvc2022_64"
+$env:QMAKE    = "$env:QT_DIR\bin\qmake.exe"
+$env:QSB_PATH = "$env:QT_DIR\bin\qsb.exe"
+.\build.ps1 build --release
+```
+
+Full per-platform setup steps (including `aqtinstall` for Qt 6.12) are in
+[Installation](installation.md).
 
 ## Shader build fails
 
 The app build compiles shaders with Qt's `qsb` tool. Install the Qt Shader
 Tools component (Qt 6.7+) or set `QSB_PATH` to the matching executable. Check
 that `qmake` and `qsb` come from compatible Qt installations.
+
+## Linux build fails with missing headers or linker errors
+
+Building on Linux requires system development headers in addition to Qt 6:
+ALSA (`libasound2-dev` / `alsa-lib-devel`), D-Bus (`libdbus-1-dev` /
+`dbus-devel`), libsecret (`libsecret-1-dev` / `libsecret-devel`), GTK 3 and
+WebKitGTK 4.1 (`libgtk-3-dev` + `libwebkit2gtk-4.1-dev` /
+`webkit2gtk4.1-devel`), OpenGL, Vulkan, and `xkbcommon`. See the distro package
+lists in [Installation](installation.md#linux).
+
+If you installed Qt 6 via `aqtinstall`, make sure `QT_PLUGIN_PATH`,
+`QML2_IMPORT_PATH`, and `LD_LIBRARY_PATH` point to your `$QT_DIR` when running
+the binary directly.
+
+## macOS Intel (`x86_64`) build fails linking ONNX Runtime
+
+Intel macOS builds require an ONNX Runtime `1.23.2` `x86_64` dylib. Set
+`ORT_LIB_LOCATION` to the directory containing `libonnxruntime*.dylib` and
+export `ORT_PREFER_DYNAMIC_LINK=1` before running `./build.sh build` or
+`./build.sh bundle`.
+
+## Windows build or `windeployqt` fails
+
+Run `.\build.ps1` from a **Developer PowerShell for VS 2022** prompt matching
+your target architecture (`x64` or `ARM64`) so `cl.exe`, `link.exe`, and
+`rc.exe` are on `PATH`. Verify that your Qt kit (`msvc2022_64` vs
+`msvc2022_arm64`) matches your Rust target toolchain.
 
 ## Sign-in does not complete
 

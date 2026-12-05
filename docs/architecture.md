@@ -50,7 +50,7 @@ sequenceDiagram
   lyrics translation/romanization, and platform/service integrations (Discord
   Rich Presence, Last.fm, Apple Music Android Wrapper).
 - **`amuseic-core`** contains common models, route handling, artwork helpers and
-  localization.
+  localization (40 bundled locales in `assets/locales/`).
 - **`amuseic-api`** provides the HTTP client, endpoint operations and response
   models used by browsing, search, library, concerts, playlist editing and
   account actions.
@@ -67,6 +67,27 @@ sequenceDiagram
 - **`amuseic-auth-helper`** hosts the Apple authorization flow in a separate
   webview executable.
 
+## Rendering and media pipeline
+
+The Qt Quick / RHI UI layer uses several native C++ and Rust optimizations to
+keep idle CPU/GPU usage and memory overhead low:
+
+- **Shared glass backdrop pyramid**: Translucent chrome (`GlassBackdrop`)
+  samples a single shared `ShaderEffectSource` backed by a cached Kawase blur
+  pyramid (`SharedKawasePyramid` in `DualKawaseRhiBackdrop`) rather than
+  re-rendering independent blur passes per overlay.
+- **Native rounded artwork & animated artwork lifecycle**: Static covers are
+  rendered by the C++ `RoundedArtworkItem` with `QNetworkAccessManager`
+  caching. Animated artwork (`ArtworkImage.qml`) is proxied through a local
+  Rust HTTP cache (`animated_artwork_cache`, 64 MB RAM LRU + 256 MB disk cache
+  with 7-day TTL), and off-screen or hidden-page `MediaPlayer` instances are
+  unloaded after a short grace period with staggered reloads so scrolling does
+  not trigger CPU spikes or redundant network fetches.
+- **Lazy secondary windows**: `MiniPlayerWindow` and `VideoPlayer` are created
+  on demand rather than held resident in the scene graph at startup.
+- **Delta-updated lyrics**: `YouLyLyricsView` culls off-screen lyric lines and
+  receives delta frame/word updates from the Rust `YouLyFrameEngine`.
+
 ## Build and resources
 
 `crates/amuseic-app/build.rs` invokes Qt's build tooling, compiles shader
@@ -78,10 +99,12 @@ and `build.ps1` (Windows) wrap Cargo and Qt discovery, while
 
 ## Platform boundaries
 
-macOS, Linux, and Windows are all supported desktop targets:
+macOS (`arm64`, `x86_64`), Linux (`x86_64`, `aarch64`), and Windows (`x64`,
+`arm64`) are all supported desktop targets:
 
 - **macOS** configures native menus and windows, integrates with MediaPlayer /
-  Now Playing, and can use CoreML (Apple Neural Engine) for Sing Mode.
+  Now Playing, and can use CoreML (Apple Neural Engine) or ONNX Runtime for
+  Sing Mode.
 - **Linux** uses Qt, WebKitGTK (`amuseic-auth-helper`), D-Bus/MPRIS media
   controls, and `scripts/bundle-linux.sh` for `.AppDir` / `.AppImage` /
   `.tar.gz` packaging.

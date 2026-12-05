@@ -1,9 +1,9 @@
 # AMuseic
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-lightgrey)
-![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-lightgrey)
-![Windows x64](https://img.shields.io/badge/Windows-x64-lightgrey)
+![macOS 13+ arm64 | x86_64](https://img.shields.io/badge/macOS-13%2B%20(arm64%20%7C%20x86__64)-lightgrey)
+![Linux x86_64 | aarch64](https://img.shields.io/badge/Linux-x86__64%20%7C%20aarch64-lightgrey)
+![Windows x64 | arm64](https://img.shields.io/badge/Windows-x64%20%7C%20arm64-lightgrey)
 
 A native Apple Music desktop client built with Rust and Qt 6, with synchronized lyrics and **Sing Mode**, which reduces vocals in the playing track so you can sing along.
 
@@ -13,7 +13,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 >
 > **Terms of Service warning:** Using AMuseic may violate Apple's Terms of Service, including the Apple Media Services Terms and Conditions. Your Apple account could be restricted or suspended. You use it at your own risk, and the maintainers accept no responsibility for any consequences.
 >
-> **Limitation:** Lossless playback is requiring [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) due lacks of DRM for web API. To connect this client to the Wrapper, go to Settings -> Integration
+> **Limitation:** Lossless playback requires [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) due to the lack of DRM for the web API. To connect AMuseic to the Wrapper, go to Settings → Integrations.
 
 ## Features
 
@@ -52,30 +52,47 @@ Prebuilt desktop bundles for **macOS (arm64, x86_64)**, **Linux (x86_64, aarch64
 
 ### Build from source
 
-**Requirements**
-- Rust and Cargo (2024 edition)
-- Qt 6.7+ (6.12 Recommended) with Qt Quick/QML, Qt Multimedia, Qt SVG, and Qt Shader Tools
-- Qt 6 `qmake` (`qmake6` on many systems), `qsb`, and a C++17 compiler
+**Common requirements**
+- Rust and Cargo (2024 edition) via `rustup`
+- Qt 6.7+ (**6.12** recommended) with Qt Quick/QML, Qt Multimedia, Qt SVG, and Qt Shader Tools (`qmake` / `qmake6` and `qsb`)
+- A C++17 compiler
 
-**macOS / Linux:**
+**macOS (Apple Silicon & Intel)**
 ```sh
-./build.sh doctor           # check that tools are detected
+xcode-select --install
+brew install qt
+./build.sh doctor
 ./build.sh build --release
-./build.sh bundle --release # macOS .app or Linux AppDir/AppImage/tar.gz
+./build.sh bundle --release   # outputs target/AMuseic.app
+```
+> Building for Intel (`x86_64-apple-darwin`) also requires an ONNX Runtime dylib (`ORT_LIB_LOCATION` + `ORT_PREFER_DYNAMIC_LINK=1`). See [macOS build instructions](docs/installation.md#macos).
+
+**Linux (x86_64 & aarch64)**
+```sh
+# Ubuntu/Debian example (see docs/installation.md for Fedora, Arch, and Qt 6.12 via aqtinstall)
+sudo apt install build-essential clang lld pkg-config \
+  libasound2-dev libdbus-1-dev libsecret-1-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+  libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libxcb-cursor0 libxcb-xinerama0 \
+  qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev qt6-shader-baker 'qml6-module-*'
+
+./build.sh doctor
+./build.sh build --release
+./build.sh bundle --release   # outputs target/Amuseic.AppDir + .AppImage or .tar.gz
 ```
 
-**Windows (PowerShell):**
+**Windows (x64 & arm64 — Developer PowerShell for VS 2022)**
 ```powershell
-.\build.ps1 doctor          # check that tools are detected
+# Requires Visual Studio 2022 (Desktop development with C++), Rust (MSVC), Qt 6.7+ MSVC, and WebView2
+.\build.ps1 doctor
 .\build.ps1 build --release
-.\build.ps1 bundle --release # portable Windows folder and .zip
+.\build.ps1 bundle --release  # outputs target\AMuseic-windows\ and target\AMuseic-windows.zip
 ```
 
-If the tools aren't on `PATH`, set `QMAKE=/path/to/qmake6` or `QSB_PATH=/path/to/qsb`. Distribution-specific package names are listed in [`build.sh`](build.sh). See [Installation](docs/installation.md) for more.
+If Qt tools aren't on `PATH`, set `QMAKE=/path/to/qmake6` and `QSB_PATH=/path/to/qsb` (or `$env:QMAKE` / `$env:QSB_PATH` on Windows). See [Installation](docs/installation.md) for full per-platform instructions, `aqtinstall` commands, and bundling details.
 
 ## Quick start
 
-1. Run `./build.sh run`.
+1. Run `./build.sh run` (macOS/Linux) or `.\build.ps1 run` (Windows).
 2. Click **Sign In** and authorize in the sign-in window (or import a Media User Token manually).
 3. Start playback, then open **Lyrics** or **Up Next** from the player controls.
 4. For Sing Mode, go to Settings → Playback, enable it, wait for model setup, then lower the vocal level from the lyrics view.
@@ -103,7 +120,7 @@ macOS menus add more, including `⌘1`–`⌘5` for Home/New/Radio/Library/Searc
 
 **Is Sing Mode a karaoke catalog?** No. It processes the current track to reduce vocals and doesn't guarantee complete removal.
 
-**Which platforms are supported?** macOS (arm64), Linux (x86_64), and Windows (x64). Build and bundle helpers are provided for macOS/Linux (`build.sh`) and Windows (`build.ps1`).
+**Which platforms are supported?** macOS (arm64, x86_64), Linux (x86_64, aarch64), and Windows (x64, arm64). Build and bundle helpers are provided for macOS/Linux (`build.sh`) and Windows (`build.ps1`).
 
 More help: [FAQ](docs/faq.md) and [troubleshooting](docs/troubleshooting.md).
 
@@ -117,4 +134,4 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [known
 
 ## Acknowledgments
 
-Built with Rust, Qt 6/QML and the crates in the Cargo manifests. Sing Mode uses an HTDemucs model; verify its attribution and redistribution terms before redistributing model files. Apple Music and related marks belong to Apple Inc.
+Built with Rust, Qt 6/QML and the crates in the Cargo manifests. Sing Mode uses HTDemucs and UVR-MDX-NET models; verify their attribution and redistribution terms before redistributing model files. Apple Music and related marks belong to Apple Inc.

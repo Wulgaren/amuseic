@@ -9,14 +9,18 @@ change.
 AMuseic is a Rust 2024 workspace with a Qt 6/QML desktop application. Install:
 
 - Rust and Cargo with Rust 2024 edition support.
-- Qt 6.7 or newer, including Qt Quick/QML, Qt Multimedia and Qt Shader Tools.
+- Qt 6.7 or newer (**6.12** recommended), including Qt Quick/QML, Qt Multimedia, Qt SVG, and Qt Shader Tools.
 - Qt's `qmake6` (or Qt 6 `qmake`) and `qsb` shader compiler.
-- A C++ compiler.
+- A C++17 compiler (and platform WebView/system headers on Linux; see [Installation](docs/installation.md)).
 
 Run the prerequisite check:
 
 ```sh
-./build.sh doctor
+./build.sh doctor        # macOS / Linux
+```
+
+```powershell
+.\build.ps1 doctor       # Windows (Developer PowerShell for VS 2022)
 ```
 
 When Qt tools are not found automatically, set their paths:
@@ -25,16 +29,23 @@ When Qt tools are not found automatically, set their paths:
 QMAKE=/path/to/qmake6 QSB_PATH=/path/to/qsb ./build.sh build
 ```
 
-For distribution-specific Qt package hints, see `build.sh`. macOS and Linux
-builds/bundling are covered by `build.sh`, Windows builds/bundling are covered
-by `build.ps1`, and `.github/workflows/` runs automated CI, nightly prereleases,
-and tagged releases across all three platforms.
+```powershell
+$env:QMAKE = "C:\Qt\6.12.0\msvc2022_64\bin\qmake.exe"
+$env:QSB_PATH = "C:\Qt\6.12.0\msvc2022_64\bin\qsb.exe"
+.\build.ps1 build
+```
+
+For full per-platform setup instructions (macOS Apple Silicon & Intel, Linux
+distros + `aqtinstall`, Windows x64 & arm64), see
+[docs/installation.md](docs/installation.md). `.github/workflows/` runs
+automated CI, nightly prereleases, and tagged releases across all three
+platforms.
 
 ## Project structure
 
 | Path | Purpose |
 |---|---|
-| `crates/amuseic-app` | `Amuseic` binary, Qt/QML UI, Rust-to-QML bridge and macOS integration |
+| `crates/amuseic-app` | `AMuseic` binary, Qt/QML UI, Rust-to-QML bridge, and platform integrations |
 | `crates/amuseic-auth-helper` | Sign-in webview helper |
 | `crates/amuseic-api` | Apple Music API client and endpoint models |
 | `crates/amuseic-musickit` | Account/session state, player controller and queue |
@@ -57,15 +68,20 @@ and tagged releases across all three platforms.
 
 ## Tests and checks
 
-The repository build helper provides:
+The repository build helpers provide:
 
 ```sh
 ./build.sh test
 ./build.sh check
 ```
 
-`./build.sh test` currently selects the core, API, lyrics, MusicKit and playback
-crates. `./build.sh check` checks the app and authentication helper and runs
+```powershell
+.\build.ps1 test
+.\build.ps1 check
+```
+
+The `test` helper currently selects the core, API, lyrics, MusicKit and playback
+crates. The `check` helper checks the app and authentication helper and runs
 `qmllint` when it is installed. The current helper does not make QML lint
 failures fatal, so review its output rather than relying only on its exit code.
 

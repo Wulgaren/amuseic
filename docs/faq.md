@@ -38,9 +38,10 @@ available, with an encrypted fallback file.
 
 ## Which operating systems are supported?
 
-macOS (arm64), Linux (x86_64), and Windows (x64) are supported, with build and
-bundling helpers in [`build.sh`](../build.sh) (macOS/Linux) and
-[`build.ps1`](../build.ps1) (Windows).
+macOS (`arm64`, Intel `x86_64`), Linux (`x86_64`, `aarch64`), and Windows
+(`x64`, `arm64`) are supported, with build and bundling helpers in
+[`build.sh`](../build.sh) (macOS/Linux) and [`build.ps1`](../build.ps1)
+(Windows).
 
 ## Where can I download a release?
 
