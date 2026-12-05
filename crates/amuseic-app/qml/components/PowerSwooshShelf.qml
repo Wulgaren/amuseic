@@ -171,30 +171,15 @@ ColumnLayout {
                         }
                     }
 
-                    Rectangle {
-                        id: cardMask
-                        anchors.fill: parent
-                        radius: 10
-                        visible: false
-                        layer.enabled: cardRoot.visible
-                    }
-
                     Item {
                         id: tallContent
                         anchors.fill: parent
                         visible: cardRoot.isTall
-                        layer.enabled: cardRoot.visible && cardRoot.isTall
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: cardMask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 0.5
-                        }
 
                         ArtworkImage {
                             id: tallArt
                             anchors.fill: parent
-                            cornerRadius: 0
+                            cornerRadius: 10
                             sourceUrl: cardRoot.isTall ? (cardRoot.modelData.hero_artwork_url || "") : ""
                             videoUrl: cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
                         }
@@ -277,11 +262,11 @@ ColumnLayout {
                         anchors.fill: parent
                         visible: !cardRoot.isTall
                         layer.enabled: cardRoot.visible && !cardRoot.isTall
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: cardMask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 0.5
+                        layer.smooth: true
+                        layer.effect: ShaderEffect {
+                            readonly property vector2d uSize: Qt.vector2d(chinContent.width, chinContent.height)
+                            readonly property real uRadius: 10
+                            fragmentShader: "qrc:/shaders/rounded_mask.frag.qsb"
                         }
 
                         Item {
@@ -299,6 +284,7 @@ ColumnLayout {
                                 videoUrl: !cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
                                 onImageReadyChanged: if (imageReady && !cardRoot.isTall) chinReflectionSource.scheduleUpdate()
                                 onSourceUrlChanged: if (!cardRoot.isTall) Qt.callLater(chinReflectionSource.scheduleUpdate)
+                                onNearViewportChanged: if (nearViewport && !cardRoot.isTall) chinReflectionSource.scheduleUpdate()
                             }
                         }
 
@@ -320,8 +306,8 @@ ColumnLayout {
                                 anchors.fill: parent
                                 sourceItem: chinSquareArt
                                 smooth: true
-                                mipmap: true
-                                live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast && ((cardRoot.modelData.video_url || "").length > 0 || !chinArt.imageReady)
+                                mipmap: false
+                                live: !cardRoot.isTall && cardRoot.visible && !Theme.increasedContrast && (chinArt.shouldPlay || (!chinArt.imageReady && chinArt.nearViewport))
                                 onWidthChanged: if (!live && !cardRoot.isTall) scheduleUpdate()
                                 onHeightChanged: if (!live && !cardRoot.isTall) scheduleUpdate()
                                 visible: false
