@@ -61,7 +61,10 @@ ApplicationWindow {
     onVideoPlayerActiveChanged: {
         if (videoPlayerActive) {
             if (!root.videoPlayer) {
-                root.videoPlayer = videoPlayerComponent.createObject(null)
+                root.videoPlayer = videoPlayerComponent.createObject(null, {
+                    appBridge: bridge,
+                    playerBridge: playerBridge
+                })
             }
         } else if (root.videoPlayer) {
             Qt.callLater(root.destroyVideoPlayer)
@@ -70,7 +73,11 @@ ApplicationWindow {
 
     function openMiniPlayer() {
         if (!root.miniPlayerWindow) {
-            root.miniPlayerWindow = miniPlayerWindowComponent.createObject(null)
+            root.miniPlayerWindow = miniPlayerWindowComponent.createObject(null, {
+                appBridge: bridge,
+                playerBridge: playerBridge,
+                lyricsBridge: lyricsBridge
+            })
         }
         if (root.miniPlayerWindow) {
             root.miniPlayerWindow.visible = true
@@ -2823,17 +2830,21 @@ ApplicationWindow {
             MiniPlayerWindow {
                 id: miniPlayerInstance
                 visible: false
+                isAuthenticated: authBridge.is_authenticated
+                userPlaylists: root.parsedPlaylists
+                pinsList: root.parsedPins
+                downloadedIds: root.parsedOfflineStats.downloaded_ids || []
+                downloadingIds: root.parsedOfflineStats.downloading_ids || []
                 onVisibleChanged: {
                     root.syncMacMenuState()
                     if (!visible && root.miniPlayerWindow === miniPlayerInstance) {
                         Qt.callLater(root.closeMiniPlayer)
                     }
                 }
-                appBridge: bridge
-                playerBridge: playerBridge
-                lyricsBridge: lyricsBridge
-                onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+                onContextActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
                 onRestoreMainRequested: {
+                    if (root.visibility === Window.Minimized) root.showNormal()
+                    else if (!root.visible) root.show()
                     root.raise()
                     root.requestActivate()
                 }
@@ -2872,10 +2883,7 @@ ApplicationWindow {
 
         Component {
             id: videoPlayerComponent
-            VideoPlayer {
-                playerBridge: playerBridge
-                appBridge: bridge
-            }
+            VideoPlayer {}
         }
 
         Binding {

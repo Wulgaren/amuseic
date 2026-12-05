@@ -136,7 +136,7 @@ Window {
             }
         }
 
-        readonly property bool showHoverToolbar: cardHover.hovered || miniWin.expanded || miniWin.showVolumeBar
+        readonly property bool showHoverToolbar: cardHover.hovered
         readonly property color fgPrimary: Theme.isDark ? "#f5ffffff" : "#eb141417"
         readonly property color fgSecondary: Theme.isDark ? "#adffffff" : "#85141417"
         readonly property color pillBg: Theme.isDark ? "#24ffffff" : "#26000000"
@@ -211,43 +211,76 @@ Window {
                     visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: 140 } }
 
-                    Row {
+                    Rectangle {
                         Layout.alignment: Qt.AlignVCenter
-                        spacing: 7
+                        height: 30
+                        width: winCtrlRow.implicitWidth + 10
+                        radius: 15
+                        color: card.pillBg
+                        border.width: 1; border.color: card.pillBorder
 
-                        Rectangle {
-                            width: 12; height: 12; radius: 6
-                            color: "#ff5f57"
-                            border.width: 0.5; border.color: "#22000000"
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    miniWin.paneMode = "compact"
-                                    miniWin.visible = false
+                        Row {
+                            id: winCtrlRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Rectangle {
+                                width: 26; height: 24; radius: 12
+                                color: miniCloseM.containsMouse ? "#ccdc2626" : "transparent"
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 12; height: 12; iconWidth: 12; iconHeight: 12
+                                    source: "qrc:/icons/close.svg"
+                                    iconColor: miniCloseM.containsMouse ? "#ffffff" : card.fgPrimary
+                                }
+                                MouseArea {
+                                    id: miniCloseM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        miniWin.paneMode = "compact"
+                                        miniWin.visible = false
+                                    }
                                 }
                             }
-                        }
-                        Rectangle {
-                            width: 12; height: 12; radius: 6
-                            color: "#febc2e"
-                            border.width: 0.5; border.color: "#22000000"
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: miniWin.showMinimized()
+
+                            Rectangle {
+                                width: 26; height: 24; radius: 12
+                                color: miniExpandM.containsMouse ? "#20000000" : "transparent"
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 12; height: 12; iconWidth: 12; iconHeight: 12
+                                    source: "qrc:/icons/expand.svg"
+                                    iconColor: card.fgPrimary
+                                }
+                                MouseArea {
+                                    id: miniExpandM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        miniWin.visible = false
+                                        miniWin.restoreMainRequested()
+                                    }
+                                }
                             }
-                        }
-                        Rectangle {
-                            width: 12; height: 12; radius: 6
-                            color: "#28c840"
-                            border.width: 0.5; border.color: "#22000000"
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    miniWin.visible = false
-                                    miniWin.restoreMainRequested()
+
+                            Rectangle {
+                                width: 26; height: 24; radius: 12
+                                color: Theme.miniPlayerOnTop ? Theme.accentColor : (miniPinM.containsMouse ? "#20000000" : "transparent")
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 12; height: 12; iconWidth: 12; iconHeight: 12
+                                    source: "qrc:/icons/pin.svg"
+                                    iconColor: Theme.miniPlayerOnTop ? "#ffffff" : card.fgPrimary
+                                }
+                                MouseArea {
+                                    id: miniPinM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Theme.miniPlayerOnTop = !Theme.miniPlayerOnTop
                                 }
                             }
                         }
@@ -306,7 +339,7 @@ Window {
 
                             Rectangle {
                                 width: 30; height: 24; radius: 12
-                                color: miniWin.paneMode === "lyrics" ? "#0a84ff" : (miniLyM.containsMouse ? "#20000000" : "transparent")
+                                color: miniWin.paneMode === "lyrics" ? Theme.accentColor : (miniLyM.containsMouse ? "#20000000" : "transparent")
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
@@ -324,7 +357,7 @@ Window {
 
                             Rectangle {
                                 width: 30; height: 24; radius: 12
-                                color: miniWin.paneMode === "queue" ? "#0a84ff" : (miniQM.containsMouse ? "#20000000" : "transparent")
+                                color: miniWin.paneMode === "queue" ? Theme.accentColor : (miniQM.containsMouse ? "#20000000" : "transparent")
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
@@ -342,7 +375,7 @@ Window {
 
                             Rectangle {
                                 width: 30; height: 24; radius: 12
-                                color: miniWin.showVolumeBar ? "#0a84ff" : (miniVolM.containsMouse ? "#20000000" : "transparent")
+                                color: miniWin.showVolumeBar ? Theme.accentColor : (miniVolM.containsMouse ? "#20000000" : "transparent")
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
