@@ -210,7 +210,7 @@ public:
         uboH.uSigma = physSigma;
         uboH.uRadius = radius;
         uboH.uFlipY = flipY;
-        uboH.uFlipUvY = flipUvY;
+        uboH.uFlipUvY = 1.0f;
         u->updateDynamicBuffer(m_uboH.get(), 0, sizeof(uboH), &uboH);
 
         TextBlurUniformBlock uboV = uboH;
@@ -218,6 +218,7 @@ public:
         uboV.uTexel[1] = 1.0f / static_cast<float>(std::max(1, outSize.height()));
         uboV.uDir[0] = 0.0f;
         uboV.uDir[1] = 1.0f;
+        uboV.uFlipUvY = flipUvY;
         u->updateDynamicBuffer(m_uboV.get(), 0, sizeof(uboV), &uboV);
 
         cb->resourceUpdate(u);

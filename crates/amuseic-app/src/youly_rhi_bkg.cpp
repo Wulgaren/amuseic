@@ -1401,7 +1401,7 @@ public:
             ubo.uOffset = offset;
             ubo.uSaturation = 1.0f;
             ubo.uFlipY = flipY;
-            ubo.uFlipUvY = flipUvY;
+            ubo.uFlipUvY = (i == 0) ? 1.0f : flipUvY;
             ubo.uRadius = 0.0f;
             ubo.uItemSize[0] = static_cast<float>(dstSz.width());
             ubo.uItemSize[1] = static_cast<float>(dstSz.height());
@@ -2044,9 +2044,8 @@ public:
             const QSize dstSz = m_levelSizes[i];
             KawaseUniformBlock ubo = {};
             if (i == 0) {
-                const float uvY = (flipUvY > 0.5f) ? m_uvV0 : (1.0f - m_uvV0 - m_uvVh);
                 ubo.uUvRect[0] = m_uvU0;
-                ubo.uUvRect[1] = uvY;
+                ubo.uUvRect[1] = m_uvV0;
                 ubo.uUvRect[2] = m_uvUw;
                 ubo.uUvRect[3] = m_uvVh;
                 ubo.uHalfPixel[0] = (0.5f / static_cast<float>(std::max(1, dstSz.width()))) * m_uvUw;
@@ -2062,7 +2061,7 @@ public:
             ubo.uOffset = offset;
             ubo.uSaturation = 1.0f;
             ubo.uFlipY = flipY;
-            ubo.uFlipUvY = flipUvY;
+            ubo.uFlipUvY = (i == 0) ? 1.0f : flipUvY;
             ubo.uRadius = 0.0f;
             ubo.uItemSize[0] = static_cast<float>(dstSz.width());
             ubo.uItemSize[1] = static_cast<float>(dstSz.height());
