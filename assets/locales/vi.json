@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Tài khoản Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Hiển thị TV cục bộ trên màn hình thứ hai (Thử nghiệm)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Mô phỏng chế độ Cast TV trong cửa sổ riêng trên thiết bị này (kéo cửa sổ sang màn hình thứ hai hoặc nhấp đúp / nhấn F11 để toàn màn hình)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Truyền và TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Truyền lời bài hát và hình ảnh lên TV (Thử nghiệm)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Hiển thị lời bài hát đồng bộ và ảnh bìa trên máy tính, sau đó truyền trực tiếp đến Chromecast hoặc TV DLNA. Sử dụng thêm CPU/GPU."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Cần cài đặt FFmpeg trên hệ thống (ví dụ: brew install ffmpeg, winget install Gyan.FFmpeg hoặc dùng trình quản lý gói)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Thay đổi…"

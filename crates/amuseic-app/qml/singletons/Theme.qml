@@ -56,6 +56,8 @@ QtObject {
     property bool gaplessPlayback: true
     property bool soundCheck: false
     property bool dolbyPassthrough: false
+    property bool castTvVisuals: false
+    property bool castLocalScreen: false
     property string crossfadeMode: "automatic"
     property int crossfadeDurationSec: 5
 
@@ -288,6 +290,8 @@ QtObject {
             if (typeof s.gaplessPlayback === "boolean") gaplessPlayback = s.gaplessPlayback
             if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
             if (typeof s.dolbyPassthrough === "boolean") dolbyPassthrough = s.dolbyPassthrough
+            if (typeof s.castTvVisuals === "boolean") castTvVisuals = s.castTvVisuals
+            if (typeof s.castLocalScreen === "boolean") castLocalScreen = s.castLocalScreen
             if (typeof s.crossfadeMode === "string") crossfadeMode = s.crossfadeMode
             if (typeof s.crossfadeDurationSec === "number") crossfadeDurationSec = Math.max(1, Math.min(12, Math.round(s.crossfadeDurationSec)))
             if (typeof s.eqEnabled === "boolean") eqEnabled = s.eqEnabled
@@ -402,6 +406,8 @@ QtObject {
             gaplessPlayback: gaplessPlayback,
             soundCheck: soundCheck,
             dolbyPassthrough: dolbyPassthrough,
+            castTvVisuals: castTvVisuals,
+            castLocalScreen: castLocalScreen,
             crossfadeMode: crossfadeMode,
             crossfadeDurationSec: crossfadeDurationSec,
             eqEnabled: eqEnabled,
@@ -507,6 +513,8 @@ QtObject {
         gaplessPlayback = true
         soundCheck = false
         dolbyPassthrough = false
+        castTvVisuals = false
+        castLocalScreen = false
         crossfadeMode = "automatic"
         crossfadeDurationSec = 5
         eqEnabled = false

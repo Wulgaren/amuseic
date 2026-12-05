@@ -12,6 +12,8 @@ Item {
 
     property bool isOpen: false
     property var playerBridge: null
+    property bool localCastActive: false
+    signal toggleLocalCastRequested()
 
     readonly property bool isConnected: playerBridge ? playerBridge.cast_connected : false
     readonly property bool isConnecting: playerBridge ? playerBridge.cast_connecting : false
@@ -241,6 +243,70 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
+                    Rectangle {
+                        visible: root.playerBridge ? root.playerBridge.cast_local_screen_enabled : false
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 54
+                        radius: Theme.radiusMd
+                        color: root.localCastActive
+                            ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, Theme.isDark ? 0.18 : 0.11)
+                            : (localDevMouse.containsMouse ? (Theme.isDark ? "#18ffffff" : "#0f000000") : (Theme.isDark ? "#0cffffff" : "#07000000"))
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+
+                            SvgIcon {
+                                width: 19
+                                height: 19
+                                iconWidth: 19
+                                iconHeight: 19
+                                source: root.localCastActive ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                                iconColor: root.localCastActive ? Theme.accentColor : Theme.systemSecondary
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Text {
+                                    text: "This Device (Second Screen)"
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    color: Theme.systemPrimary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                Text {
+                                    text: root.localCastActive ? "Showing on 2nd window" : "Local TV Display"
+                                    font.pixelSize: 11
+                                    color: root.localCastActive ? Theme.accentColor : Theme.systemSecondary
+                                }
+                            }
+
+                            SvgIcon {
+                                visible: root.localCastActive
+                                width: 15
+                                height: 15
+                                iconWidth: 15
+                                iconHeight: 15
+                                source: "qrc:/icons/checkmark.svg"
+                                iconColor: Theme.accentColor
+                            }
+                        }
+
+                        MouseArea {
+                            id: localDevMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleLocalCastRequested()
+                        }
+                    }
+
                     Repeater {
                         model: root.discoveredDevices
                         delegate: Rectangle {
@@ -320,7 +386,7 @@ Item {
                     }
 
                     Item {
-                        visible: root.discoveredDevices.length === 0
+                        visible: root.discoveredDevices.length === 0 && !(root.playerBridge && root.playerBridge.cast_local_screen_enabled)
                         Layout.fillWidth: true
                         Layout.preferredHeight: 54
 

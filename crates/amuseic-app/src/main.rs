@@ -62,6 +62,16 @@ fn main() {
         bridge::init_sing_model(&model_path);
     }
 
+    let local_cast_flag = std::env::args()
+        .skip(1)
+        .any(|a| a == "--local-cast" || a == "--simulate-cast")
+        || std::env::var("AMUSEIC_LOCAL_CAST")
+            .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
+            .unwrap_or(false);
+    if local_cast_flag {
+        bridge::set_local_cast_flag(true);
+    }
+
     // Disable Qt 6.8+ incremental QV4 garbage collector slicing unless explicitly configured,
     // avoiding QV4::PersistentValueStorage corruption under rapid QML delegate churn on Qt 6.12.
     if std::env::var_os("QV4_GC_TIMELIMIT").is_none() {

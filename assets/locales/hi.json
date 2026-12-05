@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple खाता"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "दूसरी स्क्रीन पर स्थानीय TV डिस्प्ले (प्रायोगिक)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "इस डिवाइस पर अलग विंडो में Cast TV मोड का अनुकरण करें (इसे दूसरी मॉनिटर पर खींचें या फ़ुलस्क्रीन के लिए डबल-क्लिक करें / F11 दबाएँ)।"
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "कास्टिंग और TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "गीत के बोल और विज़ुअल TV पर कास्ट करें (प्रायोगिक)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "अपने कंप्यूटर पर समन्वयित बोल और आर्टवर्क रेंडर करें और उन्हें सीधे Chromecast या DLNA TV पर कास्ट करें। इससे अतिरिक्त CPU/GPU का उपयोग होता है।"
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "आपके सिस्टम पर FFmpeg इंस्टॉल होना आवश्यक है (जैसे brew install ffmpeg, winget install Gyan.FFmpeg या आपके पैकेज मैनेजर से)।"
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "बदलें…"

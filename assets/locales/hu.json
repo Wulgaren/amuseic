@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple‑fiók"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Helyi TV-kép megjelenítése második képernyőn (kísérleti)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "A Cast TV módot külön ablakban szimulálja ezen az eszközön (húzd át egy második kijelzőre, vagy kattints duplán / nyomd meg az F11-et a teljes képernyőhöz)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Átküldés és TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Dalszövegek és látványelemek átküldése TV-re (kísérleti)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "A szinkronizált dalszövegeket és borítóképeket a számítógépen jeleníti meg, majd közvetlenül Chromecast- vagy DLNA-televíziókra küldi. Több CPU/GPU-erőforrást használ."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Az FFmpeg telepítése szükséges a rendszeren (pl. brew install ffmpeg, winget install Gyan.FFmpeg vagy a csomagkezelőből)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Módosítás…"

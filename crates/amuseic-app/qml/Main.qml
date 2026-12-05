@@ -56,6 +56,51 @@ ApplicationWindow {
     property bool newFolderModalOpen: false
     property var miniPlayerWindow: null
     property var videoPlayer: null
+    property var castTvView: null
+    property var castLocalWindow: null
+    property bool localCastActive: false
+    readonly property bool castTvActive: playerBridge.cast_ffmpeg_available && Theme.castTvVisuals && (playerBridge.cast_connecting || (playerBridge.cast_connected && playerBridge.cast_tv_visuals_active))
+
+    onLocalCastActiveChanged: {
+        if (localCastActive && playerBridge.cast_local_screen_enabled) {
+            if (!root.castLocalWindow) {
+                root.castLocalWindow = castLocalWindowComponent.createObject(null, {
+                    playerBridge: playerBridge,
+                    lyricsBridge: lyricsBridge
+                })
+                if (root.castLocalWindow) {
+                    root.castLocalWindow.closedByUser.connect(function() {
+                        root.localCastActive = false
+                    })
+                }
+            }
+            if (root.castLocalWindow) {
+                root.castLocalWindow.show()
+                root.castLocalWindow.raise()
+            }
+        } else if (root.castLocalWindow) {
+            const w = root.castLocalWindow
+            root.castLocalWindow = null
+            w.visible = false
+            w.destroy()
+        }
+    }
+
+    onCastTvActiveChanged: {
+        if (castTvActive) {
+            if (!root.castTvView) {
+                root.castTvView = castTvViewComponent.createObject(root.contentItem, {
+                    playerBridge: playerBridge,
+                    lyricsBridge: lyricsBridge
+                })
+            }
+        } else if (root.castTvView) {
+            const w = root.castTvView
+            root.castTvView = null
+            w.visible = false
+            w.destroy()
+        }
+    }
     readonly property bool videoPlayerActive: playerBridge.is_video && playerBridge.video_url.length > 0 && !playerBridge.cast_connected
 
     onVideoPlayerActiveChanged: {
@@ -607,6 +652,7 @@ ApplicationWindow {
         function onUseListeningHistoryChanged() { playerBridge.set_listening_history(Theme.useListeningHistory) }
         function onSoundCheckChanged() { playerBridge.set_sound_check(Theme.soundCheck) }
         function onDolbyPassthroughChanged() { playerBridge.set_dolby_passthrough(Theme.dolbyPassthrough) }
+        function onCastTvVisualsChanged() { playerBridge.set_cast_tv_visuals(Theme.castTvVisuals) }
         function onAppLanguageChanged() {
             root.applyAppLanguage(true)
         }
@@ -635,6 +681,7 @@ ApplicationWindow {
             set_listening_history(Theme.useListeningHistory)
             set_sound_check(Theme.soundCheck)
             set_dolby_passthrough(Theme.dolbyPassthrough)
+            set_cast_tv_visuals(Theme.castTvVisuals)
             set_song_cache_settings(Theme.songCacheEnabled, Theme.songCacheMaxMb)
             Theme.downloadedIds = root.parsedOfflineStats.downloaded_ids || []
             Theme.downloadingIds = root.parsedOfflineStats.downloading_ids || []
@@ -2882,6 +2929,16 @@ ApplicationWindow {
         }
 
         Component {
+            id: castTvViewComponent
+            CastTvView {}
+        }
+
+        Component {
+            id: castLocalWindowComponent
+            CastLocalWindow {}
+        }
+
+        Component {
             id: videoPlayerComponent
             VideoPlayer {}
         }
@@ -2925,6 +2982,7 @@ ApplicationWindow {
             userDisplayName: authBridge.user_display_name
             drmLoaded: playerBridge.drm_cdm_loaded
             audioQuality: playerBridge.audio_quality
+            castFfmpegAvailable: playerBridge.cast_ffmpeg_available
             singAvailable: playerBridge.sing_available
             singDownloading: playerBridge.sing_downloading
             singDownloadProgress: playerBridge.sing_download_progress
@@ -2988,6 +3046,8 @@ ApplicationWindow {
         CastPickerModal {
             id: castPickerModal
             playerBridge: playerBridge
+            localCastActive: root.localCastActive
+            onToggleLocalCastRequested: root.localCastActive = !root.localCastActive
         }
 
         LocaleSwitcherModal {

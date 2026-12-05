@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple Hesabı"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "İkinci ekranda yerel TV görüntüsü (Deneysel)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Bu cihazda bağımsız bir pencerede Cast TV modunu simüle eder (pencereyi ikinci ekrana sürükleyin veya tam ekran için çift tıklayın / F11'e basın)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Yayın ve TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Şarkı sözlerini ve görselleri TV'ye yayınla (Deneysel)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Senkronize şarkı sözlerini ve görselleri bilgisayarınızda işler, ardından doğrudan Chromecast veya DLNA TV'lere yayınlar. Ek CPU/GPU kullanır."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Sisteminizde FFmpeg yüklü olmalıdır (ör. brew install ffmpeg, winget install Gyan.FFmpeg veya paket yöneticiniz aracılığıyla)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Değiştir…"

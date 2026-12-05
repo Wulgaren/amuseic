@@ -1,0 +1,347 @@
+import QtQuick
+import QtQuick.Layouts
+import "../singletons"
+import "../components"
+import com.amuseic.lyrics 1.0
+import com.amuseic.rhi 1.0
+
+Item {
+    id: tvWin
+    width: 1280
+    height: 720
+    x: -4000
+    y: -4000
+    z: -1000
+    visible: true
+    opacity: 1.0
+
+    property var playerBridge: null
+    property var lyricsBridge: null
+
+    function highResArt(url) {
+        if (!url || url.length === 0) return ""
+        if (url.indexOf("/image/thumb/gen/") >= 0 || url.indexOf("signature=") >= 0 || url.indexOf("X-Amz-Signature=") >= 0) {
+            return url
+        }
+        const qIdx = url.indexOf("?")
+        const base = qIdx >= 0 ? url.slice(0, qIdx) : url
+        const query = qIdx >= 0 ? url.slice(qIdx) : ""
+        return base.replace(/\/\d+x\d+([^/]*\.\w+)$/, "/1200x1200$1") + query
+    }
+
+    function formatTime(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000))
+        const m = Math.floor(total / 60)
+        const s = total % 60
+        return m + ":" + (s < 10 ? "0" : "") + s
+    }
+
+    readonly property string artworkUrl: highResArt(playerBridge ? (playerBridge.track_artwork_url || "") : "")
+    readonly property string artworkVideoUrl: playerBridge ? (playerBridge.track_artwork_video_url || "") : ""
+    readonly property string trackTitle: playerBridge ? (playerBridge.track_title || "AMuseic") : "AMuseic"
+    readonly property string trackArtist: playerBridge ? (playerBridge.track_artist || "") : ""
+    readonly property string trackAlbum: playerBridge ? (playerBridge.track_album || "") : ""
+    readonly property bool isPlaying: playerBridge ? playerBridge.is_playing : false
+    readonly property int posMs: playerBridge ? playerBridge.position_ms : 0
+    readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
+    readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
+    readonly property real progressFrac: Math.max(0.0, Math.min(1.0, playerBridge ? playerBridge.progress : 0.0))
+    readonly property string badgeText: playerBridge ? (playerBridge.audio_badge || "") : ""
+    readonly property bool isLossless: badgeText === "Lossless" || badgeText === "Hi-Res Lossless"
+    readonly property bool isDolby: badgeText.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool isSingBadge: badgeText === "Sing"
+
+    CastTvEncoder {
+        id: tvEncoder
+        active: tvWin.visible && tvWin.playerBridge && (tvWin.playerBridge.cast_connecting || tvWin.playerBridge.cast_tv_visuals_active)
+        targetItem: tvCanvas
+        captureWidth: 1280
+        captureHeight: 720
+        fps: 60
+    }
+
+    Item {
+        id: tvCanvas
+        anchors.fill: parent
+        layer.enabled: true
+        layer.textureSize: Qt.size(1280, 720)
+
+        Item {
+            id: tvBackdropLayer
+            anchors.fill: parent
+
+            Rectangle {
+                anchors.fill: parent
+                color: "#0e0e14"
+            }
+
+            YouLyDynamicBkg {
+                anchors.fill: parent
+                artworkUrl: tvWin.artworkUrl
+                active: tvWin.visible
+                playing: tvWin.isPlaying
+                pinchEnabled: true
+                reducedMotion: !tvWin.visible || Theme.reducedMotion
+            }
+        }
+
+        ShaderEffectSource {
+            id: tvBgSource
+            anchors.fill: parent
+            z: 0
+            sourceItem: tvBackdropLayer
+            textureSize: Qt.size(1280, 720)
+            live: tvWin.visible
+            hideSource: true
+            visible: tvWin.visible
+            smooth: true
+        }
+
+        Item {
+            id: tvLyricsPane
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: Math.round(tvCanvas.width * 0.46)
+            anchors.right: parent.right
+            z: 2
+            layer.enabled: tvWin.visible && Theme.lyricsRenderer !== "yourLyrics"
+            layer.smooth: true
+            layer.textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
+            layer.effect: ShaderEffect {
+                property variant bgSource: tvBgSource
+                property real uEdgeFade: 1.0
+                property vector4d uRect: Qt.vector4d(
+                    tvLyricsPane.x / Math.max(1, tvCanvas.width),
+                    0.0,
+                    tvLyricsPane.width / Math.max(1, tvCanvas.width),
+                    1.0
+                )
+                fragmentShader: "qrc:/shaders/plus_lighter.frag.qsb"
+            }
+
+            LyricsView {
+                rendererId: Theme.lyricsRenderer
+                anchors.fill: parent
+                anchors.rightMargin: Math.max(24, Math.round(tvCanvas.width * 0.10 * 0.55))
+                playerBridge: tvWin.playerBridge
+                lyricsBridge: tvWin.lyricsBridge
+                fullscreenMode: true
+                active: tvWin.visible
+                baseFontSize: 42
+                blurInactiveEnabled: Theme.lyricsBlurInactive
+                relaxScroll: Theme.lyricsRelaxScroll
+                replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
+                writtenByLabel: Strings.t("Amuseic.Lyrics.WrittenBy")
+                providedByLabel: Strings.t("Amuseic.Lyrics.ProvidedBy")
+                syncedByLabel: Strings.t("Amuseic.Lyrics.SyncedBy")
+                lyricsNotAvailableLabel: Strings.t("Amuseic.Lyrics.NotAvailable")
+                timingResetToastText: Strings.t("Amuseic.Lyrics.TimingReset")
+                timingOffsetToastTemplate: Strings.t("Amuseic.Lyrics.TimingOffset")
+            }
+        }
+
+        Item {
+            id: tvMainArea
+            anchors.fill: parent
+            anchors.topMargin: 48
+            anchors.bottomMargin: 28
+            anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.055))
+            anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.055))
+            z: 3
+
+            readonly property real controlsColWidth: Math.min(420, Math.round(width * 0.37))
+
+            Item {
+                id: tvLeftPlayerCol
+                width: tvMainArea.controlsColWidth
+                height: tvPlayerStack.implicitHeight
+                x: Math.max(0, Math.round((tvMainArea.width * 0.43 - width) * 0.5))
+                anchors.verticalCenter: parent.verticalCenter
+
+                ColumnLayout {
+                    id: tvPlayerStack
+                    width: parent.width
+                    spacing: 12
+
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        readonly property real side: Math.min(parent.width, Math.max(200, tvMainArea.height - 160))
+                        Layout.preferredWidth: side
+                        Layout.preferredHeight: side
+                        scale: tvWin.isPlaying ? 1.0 : 0.93
+                        Behavior on scale {
+                            enabled: !Theme.reducedMotion
+                            SpringAnimation { spring: Theme.springGentle; damping: Theme.dampingGentle }
+                        }
+
+                        RectShadow {
+                            radius: 12
+                            offsetY: 18
+                            blur: 32
+                            spread: -8
+                            color: "#80000000"
+                        }
+
+                        ArtworkImage {
+                            anchors.fill: parent
+                            cornerRadius: 12
+                            lazyLoad: false
+                            sourceUrl: tvWin.artworkUrl
+                            videoUrl: tvWin.artworkVideoUrl
+                            pauseForFullScreenModal: false
+                            forceAnimation: tvWin.visible
+                            paused: !tvWin.visible
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: tvMetaCol
+                        Layout.fillWidth: true
+                        Layout.topMargin: 6
+                        spacing: 3
+                        layer.enabled: tvWin.visible
+                        layer.smooth: true
+                        layer.textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
+                        layer.effect: ShaderEffect {
+                            property variant bgSource: tvBgSource
+                            property real uEdgeFade: 0.0
+                            property vector4d uRect: Qt.vector4d(
+                                (tvMainArea.x + tvLeftPlayerCol.x + tvMetaCol.x) / Math.max(1, tvCanvas.width),
+                                (tvMainArea.y + tvLeftPlayerCol.y + tvMetaCol.y) / Math.max(1, tvCanvas.height),
+                                tvMetaCol.width / Math.max(1, tvCanvas.width),
+                                tvMetaCol.height / Math.max(1, tvCanvas.height)
+                            )
+                            fragmentShader: "qrc:/shaders/plus_lighter.frag.qsb"
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: tvWin.trackTitle
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 19
+                            font.weight: Font.Bold
+                            color: "#ebffffff"
+                        }
+
+                        Row {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            clip: true
+
+                            Text {
+                                visible: tvWin.trackArtist.length > 0
+                                text: tvWin.trackArtist
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 15
+                                font.weight: Font.Medium
+                                color: "#99ffffff"
+                            }
+
+                            Text {
+                                visible: tvWin.trackArtist.length > 0 && tvWin.trackAlbum.length > 0
+                                text: " — "
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 15
+                                color: "#70ffffff"
+                            }
+
+                            Text {
+                                visible: tvWin.trackAlbum.length > 0
+                                text: tvWin.trackAlbum
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 15
+                                color: "#88ffffff"
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 16
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 5
+                                radius: height / 2
+                                color: "#38ffffff"
+
+                                Rectangle {
+                                    width: tvWin.isLiveStream ? parent.width : (parent.width * tvWin.progressFrac)
+                                    height: parent.height
+                                    radius: height / 2
+                                    color: "#ebffffff"
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 18
+
+                            RowLayout {
+                                anchors.fill: parent
+
+                                Text {
+                                    text: tvWin.isLiveStream
+                                        ? Strings.t("ASE.Web.Music.MediaComponents.Common.Badge.Live")
+                                        : tvWin.formatTime(tvWin.posMs)
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    font.features: ({ "tnum": 1 })
+                                    color: "#99ffffff"
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Text {
+                                    text: tvWin.isLiveStream
+                                        ? "Apple Music Radio"
+                                        : (tvWin.durMs > 0 ? ("-" + tvWin.formatTime(Math.max(0, tvWin.durMs - tvWin.posMs))) : "0:00")
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    font.features: ({ "tnum": 1 })
+                                    color: "#99ffffff"
+                                }
+                            }
+
+                            RowLayout {
+                                visible: tvWin.badgeText.length > 0 && !tvWin.isLiveStream
+                                anchors.centerIn: parent
+                                spacing: 4
+
+                                SvgIcon {
+                                    visible: tvWin.isLossless || tvWin.isDolby
+                                    Layout.preferredWidth: 14
+                                    Layout.preferredHeight: tvWin.isDolby ? 10 : 9
+                                    iconWidth: 14
+                                    iconHeight: tvWin.isDolby ? 10 : 9
+                                    source: tvWin.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                    iconColor: "#ccffffff"
+                                }
+
+                                Text {
+                                    text: tvWin.badgeText
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: tvWin.isSingBadge ? 11 : 10
+                                    font.weight: Font.DemiBold
+                                    color: "#ccffffff"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

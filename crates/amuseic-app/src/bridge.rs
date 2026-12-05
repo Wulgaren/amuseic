@@ -487,6 +487,9 @@ pub mod qobject {
         #[qproperty(QString, cast_devices_json)]
         #[qproperty(QString, cast_stream_url)]
         #[qproperty(QString, cast_error)]
+        #[qproperty(bool, cast_tv_visuals_active)]
+        #[qproperty(bool, cast_ffmpeg_available)]
+        #[qproperty(bool, cast_local_screen_enabled)]
         type PlayerBridge = super::PlayerBridgeRust;
 
         #[qinvokable]
@@ -701,6 +704,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn disconnect_cast(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn set_cast_tv_visuals(self: Pin<&mut PlayerBridge>, enabled: bool);
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
@@ -4413,6 +4419,9 @@ pub struct PlayerBridgeRust {
     cast_devices_json: QString,
     cast_stream_url: QString,
     cast_error: QString,
+    cast_tv_visuals_active: bool,
+    cast_ffmpeg_available: bool,
+    cast_local_screen_enabled: bool,
     last_video_seek_seq: u64,
 }
 
@@ -4484,6 +4493,9 @@ impl Default for PlayerBridgeRust {
             cast_devices_json: QString::from("[]"),
             cast_stream_url: QString::default(),
             cast_error: QString::default(),
+            cast_tv_visuals_active: false,
+            cast_ffmpeg_available: amuseic_playback::cast::is_ffmpeg_available(),
+            cast_local_screen_enabled: is_local_cast_flag_enabled(),
             last_video_seek_seq: 0,
         }
     }
@@ -4563,6 +4575,7 @@ fn apply_cast_status_to_qt(
         qobj.as_mut().set_cast_status_text(QString::from(&st.state));
         qobj.as_mut().set_cast_stream_url(QString::from(&st.stream_url));
         qobj.as_mut().set_cast_error(QString::from(&st.error));
+        qobj.as_mut().set_cast_tv_visuals_active(st.tv_visuals_active);
     });
 }
 
@@ -4590,9 +4603,15 @@ fn push_snapshot_to_qt(
             let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
             let is_playing = snap.is_playing;
             let pos_ms = snap.position_ms;
+            let qt_cast = qt_thread.clone();
             shared_runtime().spawn(async move {
+                let prev_tv = cast.is_tv_visuals_active();
                 cast.update_track(meta, direct_source, sing_on, pos_ms).await;
                 cast.set_playing(is_playing).await;
+                if cast.is_tv_visuals_active() != prev_tv {
+                    let st = cast.status().await;
+                    apply_cast_status_to_qt(&qt_cast, st);
+                }
             });
         }
     }
@@ -6403,6 +6422,23 @@ impl qobject::PlayerBridge {
         });
     }
 
+    pub fn set_cast_tv_visuals(self: Pin<&mut Self>, enabled: bool) {
+        let cast = Arc::clone(shared_cast_manager());
+        cast.set_tv_visuals_enabled(enabled);
+        if cast.is_active() {
+            let qt_thread = self.qt_thread();
+            let ctrl = Arc::clone(shared_controller());
+            shared_runtime().spawn(async move {
+                let snap = ctrl.snapshot().await;
+                let (meta, direct_source, sing_on) = resolve_cast_inputs(&snap);
+                cast.update_track(meta, direct_source, sing_on, snap.position_ms)
+                    .await;
+                let st = cast.status().await;
+                apply_cast_status_to_qt(&qt_thread, st);
+            });
+        }
+    }
+
     pub fn disconnect_cast(self: Pin<&mut Self>) {
         let qt_thread = self.qt_thread();
         let cast = Arc::clone(shared_cast_manager());
@@ -7906,4 +7942,28 @@ impl qobject::LyricsBridge {
             self.as_mut().update_playback_position(14_000);
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn amuseic_cast_push_video_frame(
+    rgba: *const u8,
+    len: usize,
+    width: u32,
+    height: u32,
+) {
+    if rgba.is_null() || len == 0 {
+        return;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(rgba, len) };
+    shared_cast_manager().push_video_frame(slice, width, height);
+}
+
+static LOCAL_CAST_FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_local_cast_flag(enabled: bool) {
+    LOCAL_CAST_FLAG.store(enabled, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn is_local_cast_flag_enabled() -> bool {
+    LOCAL_CAST_FLAG.load(std::sync::atomic::Ordering::Relaxed)
 }

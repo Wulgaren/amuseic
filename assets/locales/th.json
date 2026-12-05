@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "บัญชี Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "แสดง TV ในเครื่องบนหน้าจอที่สอง (ทดลอง)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "จำลองโหมด Cast TV ในหน้าต่างแยกบนอุปกรณ์นี้ (ลากไปยังจอที่สอง หรือดับเบิลคลิก / กด F11 เพื่อแสดงเต็มหน้าจอ)"
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "แคสต์และ TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "แคสต์เนื้อเพลงและภาพไปยัง TV (ทดลอง)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "แสดงเนื้อเพลงที่ซิงค์และภาพปกบนคอมพิวเตอร์ แล้วแคสต์ไปยัง Chromecast หรือ TV ที่รองรับ DLNA โดยตรง ใช้ CPU/GPU เพิ่มขึ้น"
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "ต้องติดตั้ง FFmpeg ในระบบ (เช่น brew install ffmpeg, winget install Gyan.FFmpeg หรือใช้ตัวจัดการแพ็กเกจ)"
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "เปลี่ยน…"

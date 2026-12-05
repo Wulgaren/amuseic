@@ -193,19 +193,88 @@ Item {
         onWheel: (wheel) => { wheel.accepted = true }
     }
 
+    readonly property bool castStaticBg: root.playerBridge ? (root.playerBridge.cast_connected || root.playerBridge.cast_tv_visuals_active) : false
+
     Item {
         id: fsBackdropLayer
         anchors.fill: parent
 
         readonly property bool winActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
 
+        Item {
+            id: fsStaticBgItem
+            anchors.fill: parent
+            visible: root.castStaticBg || fsDynamicBkg.opacity < 0.995
+            layer.enabled: visible
+            layer.smooth: true
+
+            Rectangle {
+                anchors.fill: parent
+                color: "#0c0c12"
+            }
+
+            Image {
+                id: fsStaticArt
+                anchors.fill: parent
+                source: root.artworkUrl
+                sourceSize: Qt.size(256, 256)
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                smooth: true
+                visible: false
+            }
+
+            MultiEffect {
+                id: fsStaticBlur1
+                anchors.fill: parent
+                source: fsStaticArt
+                visible: false
+                blurEnabled: true
+                blur: 1.0
+                blurMax: 64
+                saturation: 0.25
+                brightness: -0.10
+                autoPaddingEnabled: false
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                source: fsStaticBlur1
+                visible: fsStaticArt.status === Image.Ready
+                blurEnabled: true
+                blur: 1.0
+                blurMax: 64
+                brightness: -0.12
+                autoPaddingEnabled: false
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#4d14141c" }
+                    GradientStop { position: 0.5; color: "#5c101018" }
+                    GradientStop { position: 1.0; color: "#800c0c12" }
+                }
+            }
+        }
+
         YouLyDynamicBkg {
+            id: fsDynamicBkg
             anchors.fill: parent
             artworkUrl: root.artworkUrl
-            active: root.visible && fsBackdropLayer.winActive
+            opacity: root.castStaticBg ? 0.0 : 1.0
+            visible: opacity > 0.005
+            active: root.visible && fsBackdropLayer.winActive && opacity > 0.005
             playing: root.playerBridge ? root.playerBridge.is_playing : false
             pinchEnabled: root.rightPaneMode === "lyrics"
-            reducedMotion: !root.visible || !fsBackdropLayer.winActive || Theme.reducedMotion
+            reducedMotion: !root.visible || !fsBackdropLayer.winActive || root.castStaticBg || Theme.reducedMotion
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.reducedMotion ? 0 : 450
+                    easing.type: Easing.InOutCubic
+                }
+            }
         }
     }
 
@@ -871,8 +940,8 @@ Item {
                         sourceUrl: root.artworkUrl
                         videoUrl: root.artworkVideoUrl
                         pauseForFullScreenModal: false
-                        forceAnimation: root.isOpen
-                        paused: !root.isOpen
+                        forceAnimation: root.isOpen && !root.castStaticBg
+                        paused: !root.isOpen || root.castStaticBg
                     }
                 }
 

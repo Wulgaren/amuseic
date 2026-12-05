@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple 계정"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "두 번째 화면에 로컬 TV 표시 (실험적)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "이 기기의 독립 창에서 Cast TV 모드를 시뮬레이션합니다 (두 번째 모니터로 드래그하거나 더블 클릭 / F11을 눌러 전체 화면으로 전환)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "캐스팅 및 TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "가사와 시각 효과를 TV로 캐스팅 (실험적)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "컴퓨터에서 동기화된 가사와 아트워크를 렌더링해 Chromecast 또는 DLNA TV로 직접 캐스팅합니다. CPU/GPU를 추가로 사용합니다."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "시스템에 FFmpeg를 설치해야 합니다 (예: brew install ffmpeg, winget install Gyan.FFmpeg 또는 패키지 관리자 사용)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "변경…"

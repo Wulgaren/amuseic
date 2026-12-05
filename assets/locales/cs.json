@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Účet Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Místní zobrazení TV na druhé obrazovce (experimentální)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Simulujte režim Cast TV v samostatném okně na tomto zařízení (přetáhněte jej na druhý monitor nebo dvakrát klikněte / stiskněte F11 pro celou obrazovku)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Vysílání a TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Vysílat texty písní a vizuály do TV (experimentální)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Vykreslujte synchronizované texty a obrázky na počítači a vysílejte je přímo do zařízení Chromecast nebo televizorů DLNA. Využívá více CPU/GPU."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Vyžaduje instalaci FFmpeg do systému (např. brew install ffmpeg, winget install Gyan.FFmpeg nebo správce balíčků)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Změnit…"

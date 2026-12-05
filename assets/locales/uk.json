@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Обліковий запис Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Локальне відображення на ТВ на другому екрані (експериментально)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Імітує режим Cast TV в окремому вікні на цьому пристрої (перетягніть його на другий монітор або двічі клацніть / натисніть F11 для повноекранного режиму)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Трансляція та ТВ"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Транслювати тексти пісень і візуальні ефекти на ТВ (експериментально)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Відображає синхронізовані тексти пісень і обкладинки на комп’ютері та транслює їх безпосередньо на пристрої Chromecast або телевізори DLNA. Використовує додаткові ресурси CPU/GPU."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Потрібно встановити FFmpeg у системі (наприклад, brew install ffmpeg, winget install Gyan.FFmpeg або через менеджер пакетів)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Змінити…"

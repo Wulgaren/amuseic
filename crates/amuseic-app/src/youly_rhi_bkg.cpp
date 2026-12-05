@@ -1,4 +1,5 @@
 #include "youly_rhi_bkg.h"
+#include "cast_tv_encoder.h"
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
 
@@ -2503,6 +2504,7 @@ extern "C" void youly_register_rhi_qml_types() {
     qmlRegisterType<YouLyRhiBkg>("com.amuseic.rhi", 1, 0, "YouLyRhiBkg");
     qmlRegisterType<RoundedArtworkItem>("com.amuseic.rhi", 1, 0, "RoundedArtworkItem");
     qmlRegisterType<DualKawaseRhiBackdrop>("com.amuseic.rhi", 1, 0, "DualKawaseRhiBackdrop");
+    qmlRegisterType<CastTvEncoder>("com.amuseic.rhi", 1, 0, "CastTvEncoder");
 }
 
 extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {

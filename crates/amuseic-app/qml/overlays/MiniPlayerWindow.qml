@@ -22,10 +22,18 @@ Window {
     property var appBridge: null
     property var playerBridge: null
     property var lyricsBridge: null
+    property bool isAuthenticated: false
+    property var userPlaylists: []
+    property var pinsList: []
+    property var downloadedIds: []
+    property var downloadingIds: []
 
     onVisibleChanged: {
         if (visible && appBridge && typeof appBridge.configure_window === "function") {
             appBridge.configure_window()
+        } else if (!visible) {
+            miniContextMenu.close()
+            miniContextWindow.visible = false
         }
     }
     onHeightChanged: {
@@ -39,7 +47,20 @@ Window {
     property real scrubFraction: 0.0
 
     signal restoreMainRequested()
-    signal contextMenuRequested(var payload, real gx, real gy)
+    signal contextActionTriggered(string actionId, var item, var extra)
+
+    function openMiniContextMenu(payload, gx, gy) {
+        const scrX = miniWin.screen ? miniWin.screen.virtualX : 0
+        const scrY = miniWin.screen ? miniWin.screen.virtualY : 0
+        const scrW = miniWin.screen ? miniWin.screen.width : 1920
+        const scrH = miniWin.screen ? miniWin.screen.height : 1080
+        miniContextWindow.x = Math.max(scrX, Math.min(Math.round(gx - 20), scrX + scrW - miniContextWindow.width))
+        miniContextWindow.y = Math.max(scrY, Math.min(Math.round(gy - 12), scrY + scrH - miniContextWindow.height))
+        miniContextWindow.visible = true
+        miniContextWindow.raise()
+        miniContextWindow.requestActivate()
+        miniContextMenu.openAt(payload, gx, gy, true)
+    }
 
     readonly property bool hasTrack: playerBridge ? playerBridge.has_track : false
     readonly property string trackTitle: playerBridge ? (playerBridge.track_title || "Not Playing") : "Not Playing"
@@ -310,7 +331,7 @@ Window {
                             onClicked: {
                                 if (!miniWin.playerBridge || !miniWin.hasTrack) return
                                 const pt = miniMoreBtn.mapToGlobal(miniMoreBtn.width / 2, miniMoreBtn.height)
-                                miniWin.contextMenuRequested({
+                                miniWin.openMiniContextMenu({
                                     id: miniWin.playerBridge.track_id,
                                     kind: miniWin.playerBridge.track_kind || "songs",
                                     title: miniWin.trackTitle,
@@ -318,7 +339,8 @@ Window {
                                     album_name: miniWin.trackAlbum,
                                     artwork_url: miniWin.artworkUrl,
                                     artist_id: miniWin.playerBridge.track_artist_id,
-                                    album_id: miniWin.playerBridge.track_album_id
+                                    album_id: miniWin.playerBridge.track_album_id,
+                                    is_favorited: !!miniWin.playerBridge.track_is_favorited
                                 }, pt.x, pt.y)
                             }
                         }
@@ -637,6 +659,37 @@ Window {
                     }
                 }
             }
+        }
+    }
+
+    Window {
+        id: miniContextWindow
+        visible: false
+        transientParent: miniWin
+        flags: Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+        color: "transparent"
+        width: 500
+        height: 580
+
+        onActiveChanged: {
+            if (!active && visible) {
+                miniContextMenu.close()
+                visible = false
+            }
+        }
+
+        ContextMenu {
+            id: miniContextMenu
+            isAuthenticated: miniWin.isAuthenticated
+            userPlaylists: miniWin.userPlaylists
+            pinsList: miniWin.pinsList
+            downloadedIds: miniWin.downloadedIds
+            downloadingIds: miniWin.downloadingIds
+            onActionTriggered: (actionId, item, extra) => {
+                miniContextWindow.visible = false
+                miniWin.contextActionTriggered(actionId, item, extra)
+            }
+            onClosed: miniContextWindow.visible = false
         }
     }
 

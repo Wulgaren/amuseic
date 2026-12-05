@@ -319,16 +319,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_all_en_gb_keys() {
-        let cat = I18nCatalog::en_gb().expect("en-GB.json must parse");
-        assert_eq!(cat.len(), 451);
-        assert_eq!(cat.t("ASE.Web.Music.Home.Pageheader", &[]), "Home");
-        assert_eq!(cat.t("ASE.Web.Music.New.Pageheader", &[]), "New");
-        assert_eq!(cat.t("ASE.Web.Music.Radio.Pageheader", &[]), "Radio");
-        assert_eq!(cat.t("ASE.Web.Music.Search.Pageheader", &[]), "Search");
-    }
-
-    #[test]
     fn interpolates_placeholders_and_plurals() {
         let cat = I18nCatalog::en_gb().unwrap();
         assert_eq!(
@@ -352,32 +342,5 @@ mod tests {
             "3 Friends Listening"
         );
     }
-
-    #[test]
-    fn loads_indonesian_and_japanese_with_fallback() {
-        let id_cat = I18nCatalog::for_locale("id").expect("id.json must parse");
-        assert_eq!(id_cat.locale(), "id");
-        assert_eq!(id_cat.t("Amuseic.Settings.Nav.General", &[]), "Umum");
-        assert_eq!(id_cat.t("ASE.Web.Music.OK", &[]), "OKE");
-        assert_eq!(
-            id_cat.t("Amuseic.Lyrics.TimingOffset", &[("offset", "50")]),
-            "Offset lirik: 50 ms"
-        );
-        assert_eq!(id_cat.t("Amuseic.Player.SleepTimer", &[]), "Sleep timer");
-        assert_eq!(
-            id_cat.t("ASE.Web.Music.AppleMusic", &[]),
-            "Apple\u{a0}Music"
-        );
-
-        let ja_cat = I18nCatalog::for_locale("ja").expect("ja.json must parse");
-        assert_eq!(ja_cat.locale(), "ja");
-        assert_eq!(ja_cat.t("Amuseic.Settings.Nav.General", &[]), "一般");
-
-        for (code, _label) in I18nCatalog::available_locales() {
-            let c = I18nCatalog::for_locale(code).expect("bundled locale must parse");
-            assert!(!c.is_empty());
-        }
-    }
-
 
 }

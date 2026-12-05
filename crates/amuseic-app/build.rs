@@ -232,6 +232,8 @@ fn main() {
             .qml_file("qml/overlays/MiniPlayerWindow.qml")
             .qml_file("qml/overlays/VideoPlayer.qml")
             .qml_file("qml/overlays/CastPickerModal.qml")
+            .qml_file("qml/overlays/CastTvView.qml")
+            .qml_file("qml/overlays/CastLocalWindow.qml")
             .qml_file("qml/chrome/NavigationSidebar.qml")
             .qml_file("qml/chrome/TopMobileHeader.qml")
             .qml_file("qml/chrome/LcdDisplay.qml")
@@ -255,6 +257,10 @@ fn main() {
     }
 
     println!("cargo::rerun-if-changed=qml/overlays/CastPickerModal.qml");
+    println!("cargo::rerun-if-changed=qml/overlays/CastTvView.qml");
+    println!("cargo::rerun-if-changed=qml/overlays/CastLocalWindow.qml");
+    println!("cargo::rerun-if-changed=src/cast_tv_encoder.h");
+    println!("cargo::rerun-if-changed=src/cast_tv_encoder.cpp");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.cpp");
     println!("cargo::rerun-if-changed=src/macos_window.h");
@@ -300,6 +306,15 @@ fn main() {
         .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
     assert!(moc_status.success(), "moc failed on src/youly_rhi_bkg.h");
 
+    let moc_cast_out = out_dir.join("moc_cast_tv_encoder.cpp");
+    let moc_cast_status = Command::new(&moc)
+        .arg(manifest_dir.join("src/cast_tv_encoder.h"))
+        .arg("-o")
+        .arg(&moc_cast_out)
+        .status()
+        .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
+    assert!(moc_cast_status.success(), "moc failed on src/cast_tv_encoder.h");
+
     let mut private_includes = Vec::new();
     if let Some(qt_ver) = qmake_query("QT_VERSION") {
         if let Some(libs_dir) = qmake_query("QT_INSTALL_LIBS") {
@@ -333,6 +348,8 @@ fn main() {
             }
             cc.file("src/youly_rhi_bkg.cpp")
                 .file(&moc_out)
+                .file("src/cast_tv_encoder.cpp")
+                .file(&moc_cast_out)
                 .include("src")
                 .includes(&private_includes);
             if target_os == "macos" {

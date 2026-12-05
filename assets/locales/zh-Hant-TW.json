@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple 帳號"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "在第二個螢幕本機顯示 TV 畫面（實驗性）"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "在此裝置的獨立視窗中模擬 Cast TV 模式（將視窗拖曳到第二個螢幕，或按兩下 / 按 F11 進入全螢幕）。"
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "投放與電視"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "將歌詞與視覺效果投放到電視（實驗性）"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "在電腦上繪製同步歌詞與封面，並直接投放到 Chromecast 或 DLNA 電視。會額外使用 CPU/GPU。"
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "系統需要安裝 FFmpeg（例如 brew install ffmpeg、winget install Gyan.FFmpeg，或透過套件管理程式安裝）。"
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "更改…"

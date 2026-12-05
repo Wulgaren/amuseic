@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Cont Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Afișaj TV local pe un al doilea ecran (experimental)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Simulează modul Cast TV într-o fereastră separată pe acest dispozitiv (trageți fereastra pe un al doilea monitor sau faceți dublu clic / apăsați F11 pentru ecran complet)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Transmitere și TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Transmite versurile și elementele vizuale pe TV (experimental)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Redă versurile sincronizate și grafica pe computer, apoi le transmite direct către Chromecast sau televizoare DLNA. Utilizează resurse CPU/GPU suplimentare."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "FFmpeg trebuie instalat pe sistem (de ex. brew install ffmpeg, winget install Gyan.FFmpeg sau prin managerul de pachete)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Schimbă…"

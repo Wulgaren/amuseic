@@ -226,6 +226,124 @@ pub fn build_streaming_wav_header(sample_rate: u32) -> [u8; 44] {
 }
 
 /// Detects the best non-loopback local IPv4 address reachable from the LAN.
+
+/// Live WebM/Matroska video+audio stream buffer fed by the Qt `CastTvEncoder`
+/// when "Cast lyrics & visuals to TV" is enabled.
+pub struct CastVideoTap {
+    active: AtomicBool,
+    header_ready: AtomicBool,
+    header: std::sync::Mutex<Vec<u8>>,
+    header_notify: tokio::sync::Notify,
+    tx: broadcast::Sender<Arc<Vec<u8>>>,
+}
+
+impl CastVideoTap {
+    pub fn new() -> Self {
+        let (tx, _) = broadcast::channel(256);
+        Self {
+            active: AtomicBool::new(false),
+            header_ready: AtomicBool::new(false),
+            header: std::sync::Mutex::new(Vec::new()),
+            header_notify: tokio::sync::Notify::new(),
+            tx,
+        }
+    }
+
+    #[inline]
+    pub fn is_active(&self) -> bool {
+        self.active.load(Ordering::Relaxed)
+    }
+
+    pub fn set_active(&self, active: bool) {
+        self.active.store(active, Ordering::SeqCst);
+        if active {
+            self.reset();
+        }
+    }
+
+    pub fn reset(&self) {
+        self.header_ready.store(false, Ordering::SeqCst);
+        if let Ok(mut h) = self.header.lock() {
+            h.clear();
+        }
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Arc<Vec<u8>>> {
+        self.tx.subscribe()
+    }
+
+    pub fn header_bytes(&self) -> Option<Vec<u8>> {
+        if !self.header_ready.load(Ordering::Acquire) {
+            return None;
+        }
+        self.header.lock().ok().map(|h| h.clone()).filter(|h| !h.is_empty())
+    }
+
+    pub async fn wait_header(&self, timeout: std::time::Duration) -> Option<Vec<u8>> {
+        if let Some(h) = self.header_bytes() {
+            return Some(h);
+        }
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            if !self.is_active() {
+                return None;
+            }
+            if let Some(h) = self.header_bytes() {
+                return Some(h);
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return self.header.lock().ok().map(|h| h.clone()).filter(|h| !h.is_empty());
+            }
+            let _ = tokio::time::timeout(deadline - now, self.header_notify.notified()).await;
+        }
+    }
+
+    /// Pushes encoded WebM/Matroska bytes from the Qt encoder.
+    /// Captures everything before the first EBML Cluster (`0x1F 0x43 0xB6 0x75`)
+    /// as the reusable stream initialization header.
+    pub fn push_chunk(&self, data: &[u8]) {
+        if data.is_empty() || !self.active.load(Ordering::Relaxed) {
+            return;
+        }
+        if !self.header_ready.load(Ordering::Acquire) {
+            let mut broadcast_tail: Option<Vec<u8>> = None;
+            if let Ok(mut h) = self.header.lock() {
+                let prev_len = h.len();
+                h.extend_from_slice(data);
+                let search_from = prev_len.saturating_sub(3);
+                if let Some(rel) = h[search_from..]
+                    .windows(4)
+                    .position(|w| w == *b"moof")
+                {
+                    let moof_tag_pos = search_from + rel;
+                    let box_start = moof_tag_pos.saturating_sub(4);
+                    let tail = h.split_off(box_start);
+                    self.header_ready.store(true, Ordering::Release);
+                    self.header_notify.notify_waiters();
+                    if !tail.is_empty() {
+                        broadcast_tail = Some(tail);
+                    }
+                } else if h.len() >= 65_536 {
+                    self.header_ready.store(true, Ordering::Release);
+                    self.header_notify.notify_waiters();
+                }
+            }
+            if let Some(tail) = broadcast_tail {
+                let _ = self.tx.send(Arc::new(tail));
+            }
+            return;
+        }
+        let _ = self.tx.send(Arc::new(data.to_vec()));
+    }
+}
+
+impl Default for CastVideoTap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub fn detect_lan_ipv4() -> Ipv4Addr {
     for probe in ["8.8.8.8:80", "1.1.1.1:80", "192.168.1.1:80", "10.0.0.1:80"] {
         if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
@@ -350,7 +468,7 @@ pub struct CastAudioServer {
 }
 
 impl CastAudioServer {
-    pub async fn start(tap: Arc<CastAudioTap>) -> Result<Self, String> {
+    pub async fn start(tap: Arc<CastAudioTap>, video_tap: Arc<CastVideoTap>) -> Result<Self, String> {
         let listener = TcpListener::bind((IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0))
             .await
             .map_err(|e| format!("failed to bind cast audio server: {e}"))?;
@@ -364,11 +482,12 @@ impl CastAudioServer {
         let proxy_source: Arc<RwLock<Option<CastDirectSource>>> = Arc::new(RwLock::new(None));
         let (pcm_tx, _) = broadcast::channel::<Arc<Vec<u8>>>(128);
 
-        Self::spawn_pcm_pump(Arc::clone(&tap), pcm_tx.clone(), Arc::clone(&stop));
+        Self::spawn_pcm_pump(Arc::clone(&tap), Arc::clone(&video_tap), pcm_tx.clone(), Arc::clone(&stop));
 
         let srv_stop = Arc::clone(&stop);
         let srv_stop_notify = Arc::clone(&stop_notify);
         let srv_tap = Arc::clone(&tap);
+        let srv_video_tap = Arc::clone(&video_tap);
         let srv_proxy = Arc::clone(&proxy_source);
         tokio::spawn(async move {
             loop {
@@ -385,6 +504,7 @@ impl CastAudioServer {
                 let _ = stream.set_nodelay(true);
                 let client_tx = pcm_tx.clone();
                 let client_tap = Arc::clone(&srv_tap);
+                let client_video_tap = Arc::clone(&srv_video_tap);
                 let client_proxy = Arc::clone(&srv_proxy);
                 let client_stop = Arc::clone(&srv_stop);
 
@@ -521,6 +641,54 @@ impl CastAudioServer {
                         return;
                     }
 
+                    if path.starts_with("/stream/") && path.ends_with(".mp4") {
+                        let headers = concat!(
+                            "HTTP/1.1 200 OK\r\n",
+                            "Content-Type: video/mp4\r\n",
+                            "Accept-Ranges: none\r\n",
+                            "Cache-Control: no-cache, no-store\r\n",
+                            "Access-Control-Allow-Origin: *\r\n",
+                            "transferMode.dlna.org: Streaming\r\n",
+                            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n",
+                            "Connection: close\r\n\r\n"
+                        );
+                        if stream.write_all(headers.as_bytes()).await.is_err()
+                            || method.eq_ignore_ascii_case("HEAD")
+                        {
+                            return;
+                        }
+                        let mut rx = client_video_tap.subscribe();
+                        let Some(hdr) = client_video_tap
+                            .wait_header(std::time::Duration::from_secs(5))
+                            .await
+                        else {
+                            return;
+                        };
+                        if stream.write_all(&hdr).await.is_err() {
+                            return;
+                        }
+                        while !client_stop.load(Ordering::Relaxed)
+                            && client_video_tap.is_active()
+                        {
+                            match tokio::time::timeout(
+                                std::time::Duration::from_secs(4),
+                                rx.recv(),
+                            )
+                            .await
+                            {
+                                Ok(Ok(chunk)) => {
+                                    if stream.write_all(&chunk).await.is_err() {
+                                        break;
+                                    }
+                                }
+                                Ok(Err(broadcast::error::RecvError::Lagged(_))) => continue,
+                                Ok(Err(broadcast::error::RecvError::Closed)) => break,
+                                Err(_) => continue,
+                            }
+                        }
+                        return;
+                    }
+
                     if path.starts_with("/stream/") {
                         let headers = concat!(
                             "HTTP/1.1 200 OK\r\n",
@@ -587,6 +755,7 @@ impl CastAudioServer {
 
     fn spawn_pcm_pump(
         tap: Arc<CastAudioTap>,
+        video_tap: Arc<CastVideoTap>,
         tx: broadcast::Sender<Arc<Vec<u8>>>,
         stop: Arc<AtomicBool>,
     ) {
@@ -599,6 +768,11 @@ impl CastAudioServer {
                 interval.tick().await;
                 if stop.load(Ordering::Relaxed) {
                     break;
+                }
+                if video_tap.is_active() {
+                    pending.clear();
+                    empty_ticks = 0;
+                    continue;
                 }
                 if tx.receiver_count() == 0 {
                     pending.clear();
@@ -645,7 +819,19 @@ impl CastAudioServer {
         protocol: CastProtocol,
         token: &str,
         force_live_tap: bool,
+        use_tv_video: bool,
     ) -> ResolvedCastMedia {
+        if use_tv_video && matches!(protocol, CastProtocol::Chromecast | CastProtocol::Dlna) {
+            let url = format!("http://{}:{}/stream/{token}.mp4", self.lan_ip, self.port);
+            return ResolvedCastMedia {
+                url,
+                content_type: "video/mp4".to_owned(),
+                dlna_protocol_info: "http-get:*:video/mp4:DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000".to_owned(),
+                is_live: true,
+                uses_live_tap: true,
+            };
+        }
+
         if !force_live_tap {
             if let Some(src) = self.proxy_source.read().await.clone() {
                 match src {

@@ -21,6 +21,7 @@ Item {
     property string userDisplayName: ""
     property bool drmLoaded: false
     property string audioQuality: "aac"
+    property bool castFfmpegAvailable: false
     property bool singAvailable: false
     property bool singDownloading: false
     property real singDownloadProgress: 0.0
@@ -445,6 +446,28 @@ Item {
                                         }
                                     }
 
+                                    SectionTitle { text: Strings.t("Amuseic.Settings.General.CastingAndTv"); topGap: 6 }
+
+                                    InsetGroup {
+                                        SwitchRow {
+                                            enabled: root.castFfmpegAvailable
+                                            opacity: root.castFfmpegAvailable ? 1.0 : 0.52
+                                            title: Strings.t("Amuseic.Settings.General.CastTvVisuals")
+                                            subtitle: Strings.t(root.castFfmpegAvailable
+                                                ? "Amuseic.Settings.General.CastTvVisualsDesc"
+                                                : "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg")
+                                            checked: root.castFfmpegAvailable && Theme.castTvVisuals
+                                            onToggled: (v) => { if (root.castFfmpegAvailable) Theme.castTvVisuals = v }
+                                        }
+                                        RowSep {}
+                                        SwitchRow {
+                                            title: Strings.t("Amuseic.Settings.General.CastLocalScreen")
+                                            subtitle: Strings.t("Amuseic.Settings.General.CastLocalScreenDesc")
+                                            checked: Theme.castLocalScreen
+                                            onToggled: (v) => Theme.castLocalScreen = v
+                                        }
+                                    }
+
                                     SectionTitle { text: Strings.t("Amuseic.Settings.General.KeyboardShortcuts"); topGap: 6 }
 
                                     InsetGroup {
@@ -512,6 +535,7 @@ Item {
                                             checked: Theme.dolbyPassthrough
                                             onToggled: (v) => Theme.dolbyPassthrough = v
                                         }
+
                                     }
 
                                     Text {

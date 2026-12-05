@@ -23,6 +23,18 @@ fn main() {
             .compile("amuseic_coreml_sing");
         println!("cargo::rustc-link-lib=framework=CoreML");
         println!("cargo::rustc-link-lib=framework=Foundation");
+
+        println!("cargo::rerun-if-changed=src/cast/macos_hw_enc.c");
+        cc::Build::new()
+            .file("src/cast/macos_hw_enc.c")
+            .opt_level(2)
+            .compile("amuseic_macos_hw_enc");
+        println!("cargo::rustc-link-lib=objc");
+        println!("cargo::rustc-link-lib=framework=VideoToolbox");
+        println!("cargo::rustc-link-lib=framework=AudioToolbox");
+        println!("cargo::rustc-link-lib=framework=CoreMedia");
+        println!("cargo::rustc-link-lib=framework=CoreVideo");
+        println!("cargo::rustc-link-lib=framework=CoreFoundation");
     }
 
     #[cfg(target_os = "windows")]
@@ -33,5 +45,17 @@ fn main() {
             .cpp(true)
             .compile("amuseic_dml_adapter");
         println!("cargo::rustc-link-lib=dxgi");
+
+        println!("cargo::rerun-if-changed=src/cast/win_hw_enc.cpp");
+        cc::Build::new()
+            .file("src/cast/win_hw_enc.cpp")
+            .cpp(true)
+            .std("c++17")
+            .opt_level(2)
+            .compile("amuseic_win_hw_enc");
+        println!("cargo::rustc-link-lib=mfplat");
+        println!("cargo::rustc-link-lib=mfuuid");
+        println!("cargo::rustc-link-lib=ole32");
+        println!("cargo::rustc-link-lib=oleaut32");
     }
 }

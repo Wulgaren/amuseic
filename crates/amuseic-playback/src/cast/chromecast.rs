@@ -705,7 +705,7 @@ impl ChromecastSession {
         }
         let _ = self.send_json(RECEIVER_ID, NS_CONNECTION, json!({ "type": "CLOSE" }));
         self.alive.store(false, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(120)).await;
         if let Ok(mut guard) = self.tasks.lock() {
             for handle in guard.drain(..) {
                 handle.abort();

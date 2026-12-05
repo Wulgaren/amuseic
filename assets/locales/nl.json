@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Apple Account"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Lokale tv-weergave op een tweede scherm (experimenteel)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Simuleer de Cast TV-modus in een apart venster op dit apparaat (sleep het naar een tweede scherm of dubbelklik / druk op F11 voor volledig scherm)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Casten en tv"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Cast songteksten en beelden naar tv (experimenteel)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Toon gesynchroniseerde songteksten en artwork op je computer en cast ze rechtstreeks naar Chromecast- of DLNA-tv's. Gebruikt extra CPU/GPU."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "FFmpeg moet op je systeem zijn geïnstalleerd (bijv. brew install ffmpeg, winget install Gyan.FFmpeg of via je pakketbeheerder)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Wijzig…"

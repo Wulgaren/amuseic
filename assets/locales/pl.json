@@ -987,6 +987,30 @@
     "description": "Row title in General settings for managing Apple Account sign-in and playback key status.",
     "value": "Konto Apple"
   },
+  "Amuseic.Settings.General.CastLocalScreen": {
+    "description": "Toggle title in General settings to show Cast TV visuals in a local second-screen window.",
+    "value": "Lokalny obraz TV na drugim ekranie (eksperymentalne)"
+  },
+  "Amuseic.Settings.General.CastLocalScreenDesc": {
+    "description": "Helper text explaining how to use the local second-screen TV display.",
+    "value": "Symuluje tryb Cast TV w osobnym oknie na tym urządzeniu (przeciągnij je na drugi ekran lub kliknij dwukrotnie / naciśnij F11, aby włączyć pełny ekran)."
+  },
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Przesyłanie i TV"
+  },
+  "Amuseic.Settings.General.CastTvVisuals": {
+    "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
+    "value": "Przesyłaj teksty i elementy wizualne na TV (eksperymentalne)"
+  },
+  "Amuseic.Settings.General.CastTvVisualsDesc": {
+    "description": "Helper text describing TV casting of synced lyrics and artwork.",
+    "value": "Wyświetla zsynchronizowane teksty i okładki na komputerze, a następnie przesyła je bezpośrednio do urządzeń Chromecast lub telewizorów DLNA. Zużywa więcej zasobów CPU/GPU."
+  },
+  "Amuseic.Settings.General.CastTvVisualsRequiresFfmpeg": {
+    "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
+    "value": "Wymaga zainstalowania FFmpeg w systemie (np. brew install ffmpeg, winget install Gyan.FFmpeg lub za pomocą menedżera pakietów)."
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Zmień…"
