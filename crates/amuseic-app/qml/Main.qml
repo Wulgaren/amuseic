@@ -1424,6 +1424,10 @@ ApplicationWindow {
                                 sourceUrl: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.hero_artwork_url : ""
                                 videoUrl: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url : ""
                                 videoUrlMobile: (entryHost.artistHeroFlush && artistViewportBackdrop.hasVisual) ? pageModel.video_url_mobile : ""
+                                // Render animated/static hero into a single shared layer so left/right mirror
+                                // ShaderEffectSources reuse this texture instead of re-grabbing VideoOutput.
+                                layer.enabled: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && width > 0 && height > 0
+                                layer.smooth: true
                             }
 
                             Item {

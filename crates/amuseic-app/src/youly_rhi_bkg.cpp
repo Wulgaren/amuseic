@@ -1309,6 +1309,411 @@ struct KawaseUniformBlock {
     float uUvRect[4];
 };
 
+struct SharedKawaseKey {
+    QRhi *rhi = nullptr;
+    const QSGTextureProvider *provider = nullptr;
+    int levels = 0;
+    int blurKey = 0;
+
+    bool operator==(const SharedKawaseKey &o) const {
+        return rhi == o.rhi
+            && provider == o.provider
+            && levels == o.levels
+            && blurKey == o.blurKey;
+    }
+};
+
+inline size_t qHash(const SharedKawaseKey &k, size_t seed = 0) {
+    return qHashMulti(seed, k.rhi, k.provider, k.levels, k.blurKey);
+}
+
+// Shared full-source Dual Kawase pyramid reused across multiple GlassBackdrop panels
+// sampling sub-rects of the same backing layer (e.g. NavigationSidebar + LyricsDrawer + UpNextDrawer).
+// Each panel then executes only 1 final upsample pass (applying its own UV sub-rect, saturation,
+// and rounded-corner clip at full native resolution), staying 100% frame-synced.
+class SharedKawasePyramid {
+public:
+    static constexpr int kMaxLevels = 4;
+
+    explicit SharedKawasePyramid(QRhi *rhi)
+        : m_rhi(rhi) {}
+
+    ~SharedKawasePyramid() {
+        releaseResources();
+    }
+
+    QRhiTexture *renderIfNeeded(
+        QRhiCommandBuffer *cb,
+        QRhiTexture *srcRhiTex,
+        const QSize &srcTexSize,
+        uint64_t curGen,
+        int requestedLevels,
+        float offset,
+        float flipY,
+        float flipUvY
+    ) {
+        if (!m_rhi || !cb || !srcRhiTex || srcTexSize.isEmpty()) {
+            return nullptr;
+        }
+        if (!ensureInit()) {
+            return nullptr;
+        }
+        ensurePyramid(srcTexSize);
+        if (m_activeLevels <= 0 || !m_downPipeline || !m_upPipeline || !m_levelTex[0]) {
+            return nullptr;
+        }
+
+        const int levels = std::clamp(requestedLevels, 1, m_activeLevels);
+        if (m_hasValidFrame
+            && m_lastRenderedSrcTex == srcRhiTex
+            && m_lastRenderedGen == curGen
+            && m_lastRenderedLevels == levels
+            && std::abs(m_lastRenderedOffset - offset) < 1e-4f) {
+            return m_levelTex[0].get();
+        }
+
+        if (m_boundSrcTex != srcRhiTex || !m_downSrb[0]) {
+            m_downSrb[0].reset(m_rhi->newShaderResourceBindings());
+            m_downSrb[0]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_downUbo[0].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    srcRhiTex,
+                    m_sampler.get()
+                ),
+            });
+            m_downSrb[0]->create();
+            m_boundSrcTex = srcRhiTex;
+        }
+
+        QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
+        for (int i = 0; i < levels; ++i) {
+            const QSize dstSz = m_levelSizes[i];
+            KawaseUniformBlock ubo = {};
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
+            ubo.uOffset = offset;
+            ubo.uSaturation = 1.0f;
+            ubo.uFlipY = flipY;
+            ubo.uFlipUvY = flipUvY;
+            ubo.uRadius = 0.0f;
+            ubo.uItemSize[0] = static_cast<float>(dstSz.width());
+            ubo.uItemSize[1] = static_cast<float>(dstSz.height());
+            ubo.uUvRect[0] = 0.0f;
+            ubo.uUvRect[1] = 0.0f;
+            ubo.uUvRect[2] = 1.0f;
+            ubo.uUvRect[3] = 1.0f;
+            u->updateDynamicBuffer(m_downUbo[i].get(), 0, sizeof(ubo), &ubo);
+        }
+
+        for (int i = levels - 1; i >= 1; --i) {
+            const QSize dstSz = m_levelSizes[i - 1];
+            KawaseUniformBlock ubo = {};
+            ubo.uHalfPixel[0] = 0.5f / static_cast<float>(std::max(1, dstSz.width()));
+            ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, dstSz.height()));
+            ubo.uOffset = offset;
+            ubo.uSaturation = 1.0f;
+            ubo.uFlipY = flipY;
+            ubo.uFlipUvY = flipUvY;
+            ubo.uRadius = 0.0f;
+            ubo.uItemSize[0] = static_cast<float>(dstSz.width());
+            ubo.uItemSize[1] = static_cast<float>(dstSz.height());
+            ubo.uUvRect[0] = 0.0f;
+            ubo.uUvRect[1] = 0.0f;
+            ubo.uUvRect[2] = 1.0f;
+            ubo.uUvRect[3] = 1.0f;
+            u->updateDynamicBuffer(m_upUbo[i].get(), 0, sizeof(ubo), &ubo);
+        }
+        cb->resourceUpdate(u);
+
+        // Downsample: src -> L0 -> L1 -> ... -> L(levels-1)
+        for (int i = 0; i < levels; ++i) {
+            const QSize dstSz = m_levelSizes[i];
+            cb->beginPass(m_levelRt[i].get(), Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(m_downPipeline.get());
+            cb->setViewport(QRhiViewport(0, 0, dstSz.width(), dstSz.height()));
+            cb->setShaderResources(m_downSrb[i].get());
+            cb->draw(3);
+            cb->endPass();
+        }
+
+        // Intermediate upsample: L(levels-1) -> ... -> L0
+        // (The final L0 -> panel outRt pass runs per panel with its own UV sub-rect, saturation, and radius.)
+        for (int i = levels - 1; i >= 1; --i) {
+            const QSize dstSz = m_levelSizes[i - 1];
+            cb->beginPass(m_levelRt[i - 1].get(), Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(m_upPipeline.get());
+            cb->setViewport(QRhiViewport(0, 0, dstSz.width(), dstSz.height()));
+            cb->setShaderResources(m_upSrb[i].get());
+            cb->draw(3);
+            cb->endPass();
+        }
+
+        m_hasValidFrame = true;
+        m_lastRenderedSrcTex = srcRhiTex;
+        m_lastRenderedGen = curGen;
+        m_lastRenderedLevels = levels;
+        m_lastRenderedOffset = offset;
+        return m_levelTex[0].get();
+    }
+
+private:
+    void releaseResources() {
+        m_boundSrcTex = nullptr;
+        m_lastRenderedSrcTex = nullptr;
+        m_downPipeline.reset();
+        m_upPipeline.reset();
+        for (int i = 0; i < kMaxLevels; ++i) {
+            m_downSrb[i].reset();
+            m_upSrb[i].reset();
+            m_downUbo[i].reset();
+            m_upUbo[i].reset();
+            m_levelRt[i].reset();
+            m_levelRp[i].reset();
+            m_levelTex[i].reset();
+        }
+        m_dummySrb.reset();
+        m_dummyUbo.reset();
+        m_dummyTex.reset();
+        m_sampler.reset();
+        m_pyramidBaseSize = QSize();
+        m_activeLevels = 0;
+        m_hasValidFrame = false;
+    }
+
+    bool ensureInit() {
+        if (!m_sampler) {
+            m_sampler.reset(m_rhi->newSampler(
+                QRhiSampler::Linear,
+                QRhiSampler::Linear,
+                QRhiSampler::None,
+                QRhiSampler::ClampToEdge,
+                QRhiSampler::ClampToEdge
+            ));
+            m_sampler->create();
+        }
+        if (!m_vertShader.isValid()) {
+            m_vertShader = loadQsbShader(QStringLiteral(":/shaders/kawase_quad.vert.qsb"));
+            m_downFrag = loadQsbShader(QStringLiteral(":/shaders/kawase_down.frag.qsb"));
+            m_upFrag = loadQsbShader(QStringLiteral(":/shaders/kawase_up.frag.qsb"));
+        }
+        if (!m_vertShader.isValid() || !m_downFrag.isValid() || !m_upFrag.isValid()) {
+            return false;
+        }
+        if (!m_dummyUbo) {
+            m_dummyUbo.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+            m_dummyUbo->create();
+        }
+        if (!m_dummyTex) {
+            m_dummyTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(4, 4), 1, QRhiTexture::RenderTarget));
+            m_dummyTex->create();
+        }
+        if (!m_dummySrb) {
+            m_dummySrb.reset(m_rhi->newShaderResourceBindings());
+            m_dummySrb->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_dummyUbo.get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_dummyTex.get(),
+                    m_sampler.get()
+                ),
+            });
+            m_dummySrb->create();
+        }
+        return true;
+    }
+
+    void ensurePyramid(const QSize &baseSize) {
+        const int alignedW = std::max(16, ((baseSize.width() + 15) / 16) * 16);
+        const int alignedH = std::max(16, ((baseSize.height() + 15) / 16) * 16);
+        const QSize alignedBase(alignedW, alignedH);
+        if (m_pyramidBaseSize == alignedBase && m_activeLevels > 0 && m_downPipeline && m_upPipeline) {
+            return;
+        }
+        m_pyramidBaseSize = alignedBase;
+        m_boundSrcTex = nullptr;
+        m_lastRenderedSrcTex = nullptr;
+        m_hasValidFrame = false;
+
+        m_downPipeline.reset();
+        m_upPipeline.reset();
+        for (int i = 0; i < kMaxLevels; ++i) {
+            m_downSrb[i].reset();
+            m_upSrb[i].reset();
+            m_levelRt[i].reset();
+            m_levelRp[i].reset();
+            m_levelTex[i].reset();
+        }
+
+        int levels = 0;
+        int w = alignedW;
+        int h = alignedH;
+        for (int i = 0; i < kMaxLevels; ++i) {
+            w = std::max(1, w / 2);
+            h = std::max(1, h / 2);
+            m_levelSizes[i] = QSize(w, h);
+            levels = i + 1;
+
+            m_levelTex[i].reset(m_rhi->newTexture(
+                QRhiTexture::RGBA8,
+                m_levelSizes[i],
+                1,
+                QRhiTexture::RenderTarget
+            ));
+            m_levelTex[i]->create();
+
+            QRhiTextureRenderTargetDescription rtDesc(QRhiColorAttachment(m_levelTex[i].get()));
+            m_levelRt[i].reset(m_rhi->newTextureRenderTarget(rtDesc));
+            m_levelRp[i].reset(m_levelRt[i]->newCompatibleRenderPassDescriptor());
+            m_levelRt[i]->setRenderPassDescriptor(m_levelRp[i].get());
+            m_levelRt[i]->create();
+
+            if (!m_downUbo[i]) {
+                m_downUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+                m_downUbo[i]->create();
+            }
+            if (!m_upUbo[i]) {
+                m_upUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
+                m_upUbo[i]->create();
+            }
+            if (w <= 8 || h <= 8) {
+                break;
+            }
+        }
+        m_activeLevels = levels;
+
+        m_downSrb[0].reset();
+        for (int i = 1; i < m_activeLevels; ++i) {
+            m_downSrb[i].reset(m_rhi->newShaderResourceBindings());
+            m_downSrb[i]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_downUbo[i].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_levelTex[i - 1].get(),
+                    m_sampler.get()
+                ),
+            });
+            m_downSrb[i]->create();
+        }
+        for (int i = 1; i < m_activeLevels; ++i) {
+            m_upSrb[i].reset(m_rhi->newShaderResourceBindings());
+            m_upSrb[i]->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0,
+                    QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                    m_upUbo[i].get()
+                ),
+                QRhiShaderResourceBinding::sampledTexture(
+                    1,
+                    QRhiShaderResourceBinding::FragmentStage,
+                    m_levelTex[i].get(),
+                    m_sampler.get()
+                ),
+            });
+            m_upSrb[i]->create();
+        }
+
+        m_downPipeline.reset(m_rhi->newGraphicsPipeline());
+        m_downPipeline->setShaderStages({
+            {QRhiShaderStage::Vertex, m_vertShader},
+            {QRhiShaderStage::Fragment, m_downFrag},
+        });
+        m_downPipeline->setVertexInputLayout(QRhiVertexInputLayout());
+        m_downPipeline->setShaderResourceBindings(m_dummySrb.get());
+        m_downPipeline->setRenderPassDescriptor(m_levelRp[0].get());
+        m_downPipeline->create();
+
+        m_upPipeline.reset(m_rhi->newGraphicsPipeline());
+        m_upPipeline->setShaderStages({
+            {QRhiShaderStage::Vertex, m_vertShader},
+            {QRhiShaderStage::Fragment, m_upFrag},
+        });
+        m_upPipeline->setVertexInputLayout(QRhiVertexInputLayout());
+        m_upPipeline->setShaderResourceBindings(m_dummySrb.get());
+        m_upPipeline->setRenderPassDescriptor(m_levelRp[0].get());
+        m_upPipeline->create();
+    }
+
+    QRhi *m_rhi = nullptr;
+    std::unique_ptr<QRhiSampler> m_sampler;
+    QShader m_vertShader;
+    QShader m_downFrag;
+    QShader m_upFrag;
+
+    std::unique_ptr<QRhiBuffer> m_dummyUbo;
+    std::unique_ptr<QRhiTexture> m_dummyTex;
+    std::unique_ptr<QRhiShaderResourceBindings> m_dummySrb;
+    std::unique_ptr<QRhiGraphicsPipeline> m_downPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_upPipeline;
+
+    QSize m_pyramidBaseSize;
+    int m_activeLevels = 0;
+    std::array<QSize, kMaxLevels> m_levelSizes{};
+    std::array<std::unique_ptr<QRhiTexture>, kMaxLevels> m_levelTex;
+    std::array<std::unique_ptr<QRhiTextureRenderTarget>, kMaxLevels> m_levelRt;
+    std::array<std::unique_ptr<QRhiRenderPassDescriptor>, kMaxLevels> m_levelRp;
+    std::array<std::unique_ptr<QRhiBuffer>, kMaxLevels> m_downUbo;
+    std::array<std::unique_ptr<QRhiBuffer>, kMaxLevels> m_upUbo;
+    std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_downSrb;
+    std::array<std::unique_ptr<QRhiShaderResourceBindings>, kMaxLevels> m_upSrb;
+
+    QRhiTexture *m_boundSrcTex = nullptr;
+    QRhiTexture *m_lastRenderedSrcTex = nullptr;
+    uint64_t m_lastRenderedGen = 0;
+    int m_lastRenderedLevels = 0;
+    float m_lastRenderedOffset = 0.0f;
+    bool m_hasValidFrame = false;
+};
+
+struct SharedKawaseCache {
+    std::mutex mutex;
+    QHash<SharedKawaseKey, std::weak_ptr<SharedKawasePyramid>> entries;
+
+    std::shared_ptr<SharedKawasePyramid> acquire(const SharedKawaseKey &key) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = entries.find(key);
+        if (it != entries.end()) {
+            if (auto sp = it.value().lock()) {
+                return sp;
+            }
+        }
+        auto sp = std::make_shared<SharedKawasePyramid>(key.rhi);
+        entries.insert(key, sp);
+        return sp;
+    }
+
+    void pruneExpired() {
+        std::lock_guard<std::mutex> lock(mutex);
+        for (auto it = entries.begin(); it != entries.end(); ) {
+            if (it.value().expired()) {
+                it = entries.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+};
+
+SharedKawaseCache &sharedKawaseCache() {
+    static SharedKawaseCache s;
+    return s;
+}
+
 class DualKawaseRhiRenderer : public QQuickRhiItemRenderer {
 public:
     explicit DualKawaseRhiRenderer(std::shared_ptr<std::atomic<bool>> armed)
@@ -1342,7 +1747,6 @@ public:
             m_upFrag = loadQsbShader(QStringLiteral(":/shaders/kawase_up.frag.qsb"));
         }
         ensurePipelines();
-        ensurePyramid(renderTarget() ? renderTarget()->pixelSize() : QSize(64, 64));
     }
 
     void synchronize(QQuickRhiItem *item) override {
@@ -1403,6 +1807,10 @@ public:
             m_connectedProvider = provider;
             m_boundSrcTex = nullptr;
             m_downSrb[0].reset();
+            m_sharedPyramid.reset();
+            m_sharedKey = SharedKawaseKey{};
+            m_sharedFinalSrb.reset();
+            m_boundSharedL0Tex = nullptr;
             m_paramsDirty = true;
             if (provider) {
                 auto armedPtr = m_armed;
@@ -1475,10 +1883,127 @@ public:
             return;
         }
 
-        // Always size the blur pyramid to this panel's own output size (even when
-        // sampling a sub-rect out of a full-viewport shared layer texture).
+        m_srcRhiTex = srcRhiTex;
+        m_srcTexSize = srcTexSize;
+        const uint64_t curGen = m_connectedProvider ? sharedProviderGen().get(m_connectedProvider.data()) : 0;
+        const bool isSubRect = (m_uvUw < 0.9999f || m_uvVh < 0.9999f || m_uvU0 > 1e-4f || m_uvV0 > 1e-4f);
+        const int requestedLevels = std::clamp(m_iterations, 1, kMaxLevels);
+        const int blurKey = static_cast<int>(std::lround(std::clamp(m_blurStrength, 0.1, 1.5) * 100.0));
+
+        if (isSubRect && m_connectedProvider) {
+            const SharedKawaseKey nextKey{m_rhi, m_connectedProvider.data(), requestedLevels, blurKey};
+            if (!m_sharedPyramid || !(m_sharedKey == nextKey)) {
+                m_sharedPyramid = sharedKawaseCache().acquire(nextKey);
+                m_sharedKey = nextKey;
+                m_sharedFinalSrb.reset();
+                m_boundSharedL0Tex = nullptr;
+            }
+        } else if (m_sharedPyramid) {
+            m_sharedPyramid.reset();
+            m_sharedKey = SharedKawaseKey{};
+            m_sharedFinalSrb.reset();
+            m_boundSharedL0Tex = nullptr;
+        }
+
+        const bool useShared = isSubRect && m_sharedPyramid && m_sharedPyramid.use_count() >= 2;
+        const bool outResized = (m_lastOutSize != outSize);
+        if (m_hasValidFrame
+            && !outResized
+            && !m_paramsDirty
+            && m_usedSharedLastFrame == useShared
+            && m_boundSrcTex == m_srcRhiTex
+            && curGen == m_lastRenderedGen) {
+            return;
+        }
+
+        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
+        const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
+        const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
+        // KDE KWin-style Dual Kawase offset (>= 1.0 so the 5-tap downsample always low-pass filters >= 4x4 texels)
+        const float offset = 1.0f + std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.35f;
+        const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
+
+        if (useShared) {
+            if (m_activeLevels > 0) {
+                releaseLocalPyramid();
+            }
+            QRhiTexture *sharedL0 = m_sharedPyramid->renderIfNeeded(
+                cb,
+                srcRhiTex,
+                srcTexSize,
+                curGen,
+                requestedLevels,
+                offset,
+                flipY,
+                flipUvY
+            );
+            if (sharedL0) {
+                if (!m_sharedFinalUbo) {
+                    m_sharedFinalUbo.reset(m_rhi->newBuffer(
+                        QRhiBuffer::Dynamic,
+                        QRhiBuffer::UniformBuffer,
+                        sizeof(KawaseUniformBlock)
+                    ));
+                    m_sharedFinalUbo->create();
+                }
+                if (m_boundSharedL0Tex != sharedL0 || !m_sharedFinalSrb) {
+                    m_sharedFinalSrb.reset(m_rhi->newShaderResourceBindings());
+                    m_sharedFinalSrb->setBindings({
+                        QRhiShaderResourceBinding::uniformBuffer(
+                            0,
+                            QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                            m_sharedFinalUbo.get()
+                        ),
+                        QRhiShaderResourceBinding::sampledTexture(
+                            1,
+                            QRhiShaderResourceBinding::FragmentStage,
+                            sharedL0,
+                            m_sampler.get()
+                        ),
+                    });
+                    m_sharedFinalSrb->create();
+                    m_boundSharedL0Tex = sharedL0;
+                }
+
+                KawaseUniformBlock ubo = {};
+                const float uvY = (flipUvY > 0.5f) ? m_uvV0 : (1.0f - m_uvV0 - m_uvVh);
+                ubo.uHalfPixel[0] = (0.5f / static_cast<float>(std::max(1, outSize.width()))) * m_uvUw;
+                ubo.uHalfPixel[1] = (0.5f / static_cast<float>(std::max(1, outSize.height()))) * m_uvVh;
+                ubo.uOffset = offset;
+                ubo.uSaturation = static_cast<float>(m_saturation);
+                ubo.uFlipY = flipY;
+                ubo.uFlipUvY = flipUvY;
+                ubo.uRadius = (scaledRadius > 0.0f) ? scaledRadius : 0.0f;
+                ubo.uItemSize[0] = static_cast<float>(outSize.width());
+                ubo.uItemSize[1] = static_cast<float>(outSize.height());
+                ubo.uUvRect[0] = m_uvU0;
+                ubo.uUvRect[1] = uvY;
+                ubo.uUvRect[2] = m_uvUw;
+                ubo.uUvRect[3] = m_uvVh;
+
+                QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
+                u->updateDynamicBuffer(m_sharedFinalUbo.get(), 0, sizeof(ubo), &ubo);
+                cb->resourceUpdate(u);
+
+                cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
+                cb->setGraphicsPipeline(m_finalUpPipeline.get());
+                cb->setViewport(QRhiViewport(0, 0, outSize.width(), outSize.height()));
+                cb->setShaderResources(m_sharedFinalSrb.get());
+                cb->draw(3);
+                cb->endPass();
+
+                m_lastOutSize = outSize;
+                m_boundSrcTex = srcRhiTex;
+                m_hasValidFrame = true;
+                m_paramsDirty = false;
+                m_lastRenderedGen = curGen;
+                m_usedSharedLastFrame = true;
+                return;
+            }
+        }
+
+        // Single-panel or non-subrect fallback: size the local blur pyramid to this panel's output size.
         const QSize pyramidBase = outSize;
-        const bool pyramidResized = (m_pyramidBaseSize != pyramidBase || m_lastOutSize != outSize || m_activeLevels <= 0);
         ensurePyramid(pyramidBase);
         m_lastOutSize = outSize;
         if (m_activeLevels <= 0 || !m_downPipeline || !m_upPipeline) {
@@ -1486,17 +2011,6 @@ public:
                 cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
                 cb->endPass();
             }
-            return;
-        }
-
-        m_srcRhiTex = srcRhiTex;
-        m_srcTexSize = srcTexSize;
-        const uint64_t curGen = m_connectedProvider ? sharedProviderGen().get(m_connectedProvider.data()) : 0;
-        if (m_hasValidFrame
-            && !pyramidResized
-            && !m_paramsDirty
-            && m_boundSrcTex == m_srcRhiTex
-            && curGen == m_lastRenderedGen) {
             return;
         }
 
@@ -1520,15 +2034,8 @@ public:
             m_boundSrcTex = m_srcRhiTex;
         }
 
-        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
         const int levels = std::clamp(m_iterations, 1, m_activeLevels);
-        const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
-        const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        // KDE KWin-style Dual Kawase offset (>= 1.0 so the 5-tap downsample always low-pass filters >= 4x4 texels)
-        const float offset = 1.0f + std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.35f;
-
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
-        const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
 
         // Downsample UBOs: Bjørge/KWin halfpixel = 0.5 / dstSz (= 1.0 / srcSz for exact 2:1 steps)
         // Level 0 maps directly into the panel's UV sub-rect of the shared source texture.
@@ -1609,10 +2116,27 @@ public:
         m_hasValidFrame = true;
         m_paramsDirty = false;
         m_lastRenderedGen = curGen;
+        m_usedSharedLastFrame = false;
     }
 
 private:
     static constexpr int kMaxLevels = 4;
+
+    void releaseLocalPyramid() {
+        m_downPipeline.reset();
+        m_upPipeline.reset();
+        for (int i = 0; i < kMaxLevels; ++i) {
+            m_downSrb[i].reset();
+            m_upSrb[i].reset();
+            m_downUbo[i].reset();
+            m_upUbo[i].reset();
+            m_levelRt[i].reset();
+            m_levelRp[i].reset();
+            m_levelTex[i].reset();
+        }
+        m_pyramidBaseSize = QSize();
+        m_activeLevels = 0;
+    }
 
     void releaseResources() {
         if (m_providerConn) {
@@ -1624,25 +2148,20 @@ private:
         m_connectedProvider = nullptr;
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
-        m_downPipeline.reset();
-        m_upPipeline.reset();
+        m_sharedPyramid.reset();
+        m_sharedKey = SharedKawaseKey{};
+        m_sharedFinalSrb.reset();
+        m_sharedFinalUbo.reset();
+        m_boundSharedL0Tex = nullptr;
+        m_usedSharedLastFrame = false;
+        sharedKawaseCache().pruneExpired();
+        releaseLocalPyramid();
         m_finalUpPipeline.reset();
         m_finalRp = nullptr;
-        for (int i = 0; i < kMaxLevels; ++i) {
-            m_downSrb[i].reset();
-            m_upSrb[i].reset();
-            m_downUbo[i].reset();
-            m_upUbo[i].reset();
-            m_levelRt[i].reset();
-            m_levelRp[i].reset();
-            m_levelTex[i].reset();
-        }
         m_dummySrb.reset();
         m_dummyUbo.reset();
         m_dummyTex.reset();
         m_sampler.reset();
-        m_pyramidBaseSize = QSize();
-        m_activeLevels = 0;
         m_hasValidFrame = false;
         m_paramsDirty = true;
     }
@@ -1860,6 +2379,13 @@ private:
     float m_uvVh = 1.0f;
     bool m_hasValidFrame = false;
     bool m_paramsDirty = true;
+    bool m_usedSharedLastFrame = false;
+
+    SharedKawaseKey m_sharedKey;
+    std::shared_ptr<SharedKawasePyramid> m_sharedPyramid;
+    std::unique_ptr<QRhiBuffer> m_sharedFinalUbo;
+    std::unique_ptr<QRhiShaderResourceBindings> m_sharedFinalSrb;
+    QRhiTexture *m_boundSharedL0Tex = nullptr;
 
     double m_blurStrength = 0.90;
     double m_saturation = 1.85;

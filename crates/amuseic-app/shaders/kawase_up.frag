@@ -41,7 +41,8 @@ void main() {
     if (uRadius > 0.0) {
         vec2 halfSize = max(uItemSize * 0.5, vec2(0.5));
         float r = clamp(uRadius, 0.0, min(halfSize.x, halfSize.y));
-        vec2 p = abs(vUv * uItemSize - halfSize) - (halfSize - vec2(r));
+        vec2 localUv = (vUv - uUvRect.xy) / max(uUvRect.zw, vec2(1e-5));
+        vec2 p = abs(localUv * uItemSize - halfSize) - (halfSize - vec2(r));
         float dist = length(max(p, vec2(0.0))) + min(max(p.x, p.y), 0.0) - r;
         alpha = 1.0 - smoothstep(-0.75, 0.75, dist);
     }
