@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
 import com.amuseic.app 1.0
+import com.amuseic.rhi 1.0
 import "singletons"
 import "chrome"
 import "components"
@@ -1499,6 +1500,39 @@ ApplicationWindow {
                 readonly property real scrimOpacity: artistViewportBackdrop.artworkOpacity > 0.01
                     ? Math.min(0.28, scrollP * 0.35) * artistViewportBackdrop.artworkOpacity
                     : 0.0
+                readonly property bool heroLiveUpdating: !root.fullscreenCoversMain
+                    && artistViewportBackdrop.visible
+                    && artistViewportBackdrop.hasVisual
+                    && artistViewportBackdrop.artworkOpacity > 0.01
+                    && (sharedArtistHero.shouldPlay || heroStaticSettleTimer.running)
+
+                Timer {
+                    id: heroStaticSettleTimer
+                    interval: 380
+                    repeat: false
+                    onTriggered: {
+                        if (artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual) {
+                            leftMirrorSource.scheduleUpdate()
+                            if (root.dockedRightInset > 0.5) rightMirrorSource.scheduleUpdate()
+                            bottomReflectSource.scheduleUpdate()
+                            heroCompositeSource.scheduleUpdate()
+                        }
+                    }
+                }
+                function _bumpHeroStaticSnapshot() {
+                    if (!artistViewportBackdrop.visible || !artistViewportBackdrop.hasVisual) return
+                    heroStaticSettleTimer.restart()
+                }
+                Component.onCompleted: _bumpHeroStaticSnapshot()
+                onVisibleChanged: if (visible) _bumpHeroStaticSnapshot()
+                onHasVisualChanged: if (hasVisual) _bumpHeroStaticSnapshot()
+                onWidthChanged: _bumpHeroStaticSnapshot()
+                onHeroHChanged: _bumpHeroStaticSnapshot()
+                Connections {
+                    target: root
+                    function onSidebarWidthChanged() { artistViewportBackdrop._bumpHeroStaticSnapshot() }
+                    function onDockedRightInsetChanged() { artistViewportBackdrop._bumpHeroStaticSnapshot() }
+                }
 
                 Item {
                     id: heroParallaxStage
@@ -1544,6 +1578,9 @@ ApplicationWindow {
                                 // ShaderEffectSources reuse this texture instead of re-grabbing VideoOutput.
                                 layer.enabled: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && width > 0 && height > 0
                                 layer.smooth: true
+                                onImageReadyChanged: if (imageReady) artistViewportBackdrop._bumpHeroStaticSnapshot()
+                                onSourceUrlChanged: artistViewportBackdrop._bumpHeroStaticSnapshot()
+                                onShouldPlayChanged: artistViewportBackdrop._bumpHeroStaticSnapshot()
                             }
 
                             Item {
@@ -1554,11 +1591,12 @@ ApplicationWindow {
                                 clip: true
 
                                 ShaderEffectSource {
+                                    id: leftMirrorSource
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
                                     smooth: true
                                     textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
-                                    live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
+                                    live: artistViewportBackdrop.heroLiveUpdating
                                     sourceRect: Qt.rect(0, 0, Math.min(sharedArtistHero.width, Math.max(1, root.sidebarWidth)), artistViewportBackdrop.heroH)
                                     transform: Scale {
                                         origin.x: root.sidebarWidth / 2
@@ -1576,11 +1614,12 @@ ApplicationWindow {
                                 clip: true
 
                                 ShaderEffectSource {
+                                    id: rightMirrorSource
                                     anchors.fill: parent
                                     sourceItem: sharedArtistHero
                                     smooth: true
                                     textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
-                                    live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && root.dockedRightInset > 0.5
+                                    live: artistViewportBackdrop.heroLiveUpdating && root.dockedRightInset > 0.5
                                     readonly property real sliceW: Math.min(sharedArtistHero.width, Math.max(1, root.dockedRightInset))
                                     sourceRect: Qt.rect(Math.max(0, sharedArtistHero.width - sliceW), 0, sliceW, artistViewportBackdrop.heroH)
                                     transform: Scale {
@@ -1599,11 +1638,12 @@ ApplicationWindow {
                             clip: true
 
                             ShaderEffectSource {
+                                id: bottomReflectSource
                                 anchors.fill: parent
                                 sourceItem: topRowWrap
                                 smooth: true
                                 textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
-                                live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01
+                                live: artistViewportBackdrop.heroLiveUpdating
                                 sourceRect: Qt.rect(0, Math.max(0, artistViewportBackdrop.heroH - heroParallaxStage.reflectH), topRowWrap.width, heroParallaxStage.reflectH)
                                 transform: Scale {
                                     origin.y: heroParallaxStage.reflectH / 2
@@ -1627,13 +1667,14 @@ ApplicationWindow {
                     ShaderEffectSource {
                         id: heroCompositeSource
                         anchors.fill: parent
-                        visible: false
+                        visible: artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
+                        opacity: 0.001
                         hideSource: artistViewportBackdrop.scrollBlur >= 0.15
                         smooth: true
                         mipmap: false
                         sourceItem: heroReflections
                         textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
-                        live: !root.fullscreenCoversMain && artistViewportBackdrop.visible && artistViewportBackdrop.hasVisual && artistViewportBackdrop.artworkOpacity > 0.01 && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
+                        live: artistViewportBackdrop.heroLiveUpdating && (artistViewportBackdrop.blurFrameOpacity > 0.01 || artistViewportBackdrop.scrollBlur > 0.005)
                     }
 
                     Item {
@@ -1644,16 +1685,14 @@ ApplicationWindow {
                         visible: artistViewportBackdrop.scrollBlur > 0.005 && artistViewportBackdrop.artworkOpacity > 0.01
                         opacity: artistViewportBackdrop.artworkOpacity * blendIn
 
-                        MultiEffect {
+                        DualKawaseRhiBackdrop {
                             id: heroScrollBlurPass
                             anchors.fill: parent
-                            smooth: true
-                            source: heroCompositeSource
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blur: artistViewportBackdrop.scrollBlur
-                            blurMax: 32
-                            blurMultiplier: 0.5
+                            textureSource: heroCompositeSource
+                            blurStrength: Math.max(0.08, artistViewportBackdrop.scrollBlur * 0.90)
+                            saturation: 1.05
+                            iterations: 4
+                            cornerRadius: 0.0
                         }
                     }
 
@@ -1798,11 +1837,10 @@ ApplicationWindow {
 
                 Image {
                     id: artistNoHeroSource
-                    x: 0
-                    y: -pageFlickable.contentY
-                    width: parent.width
-                    height: 620
-                    visible: false
+                    width: 256
+                    height: 256
+                    visible: !artistViewportBackdrop.hasVisual && status === Image.Ready
+                    opacity: 0.001
                     source: (entryHost.artistHeroFlush && !artistViewportBackdrop.hasVisual) ? pageModel.artwork_url : ""
                     sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
@@ -1818,17 +1856,14 @@ ApplicationWindow {
                     clip: true
                     opacity: (entryHost.effectiveDarkAmbient ? 0.56 : 0.34) * (1.0 - artistViewportBackdrop.scrollP * 0.75)
 
-                    MultiEffect {
+                    DualKawaseRhiBackdrop {
                         id: artistNoHeroBlurPass
                         anchors.fill: parent
-                        smooth: true
-                        source: artistNoHeroSource
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blur: 1.0
-                        blurMax: 32
-                        blurMultiplier: 0.5
+                        textureSource: artistNoHeroSource
+                        blurStrength: 0.95
                         saturation: 1.2
+                        iterations: 4
+                        cornerRadius: 0.0
                     }
                 }
 
@@ -2182,7 +2217,7 @@ ApplicationWindow {
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && (pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts")
                         externalHeroBackdrop: entryHost.artistHeroFlush
-                        heroBackdropSource: artistViewportBackdrop
+                        heroBackdropSource: sharedArtistHero
                         heroHeight: root.artistHeroHeight
                         routeKind: pageModel.route_kind
                         title: pageModel.title

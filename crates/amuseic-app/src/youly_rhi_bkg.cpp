@@ -1866,6 +1866,13 @@ public:
         QSize srcTexSize;
         if (m_connectedProvider) {
             if (QSGTexture *sgTex = m_connectedProvider->texture()) {
+                if (sgTex->isAtlasTexture()) {
+                    QRhiResourceUpdateBatch *atlasBatch = m_rhi->nextResourceUpdateBatch();
+                    if (QSGTexture *standalone = sgTex->removedFromAtlas(atlasBatch)) {
+                        sgTex = standalone;
+                    }
+                    cb->resourceUpdate(atlasBatch);
+                }
                 if (QRhiTexture *tex = sgTex->rhiTexture()) {
                     if (!sgTex->textureSize().isEmpty()) {
                         srcRhiTex = tex;

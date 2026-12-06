@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import com.amuseic.rhi 1.0
 import "../singletons"
 import "../components"
 
@@ -285,15 +286,17 @@ ColumnLayout {
             cornerRadius: 0
             verticalAlign: 0.0
             videoCover: true
-            sourceUrl: root.heroArtworkUrl
-            videoUrl: root.videoUrl
-            videoUrlMobile: root.videoUrlMobile
+            sourceUrl: (!root.externalHeroBackdrop && root.hasArtistHeroVisual) ? root.heroArtworkUrl : ""
+            videoUrl: (!root.externalHeroBackdrop && root.hasArtistHeroVisual) ? root.videoUrl : ""
+            videoUrlMobile: (!root.externalHeroBackdrop && root.hasArtistHeroVisual) ? root.videoUrlMobile : ""
         }
 
         Image {
             id: noArtAmbientSource
-            anchors.fill: parent
-            visible: false
+            width: 256
+            height: 256
+            visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && status === Image.Ready
+            opacity: 0.001
             source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
@@ -306,17 +309,14 @@ ColumnLayout {
             visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && noArtAmbientSource.status === Image.Ready
             opacity: root.effectiveDark ? 0.48 : 0.28
 
-            MultiEffect {
+            DualKawaseRhiBackdrop {
                 id: detailAmbientBlurPass
                 anchors.fill: parent
-                smooth: true
-                source: noArtAmbientSource
-                autoPaddingEnabled: false
-                blurEnabled: true
-                blur: 1.0
-                blurMax: 32
-                blurMultiplier: 0.5
+                textureSource: noArtAmbientSource
+                blurStrength: 0.95
                 saturation: 1.15
+                iterations: 4
+                cornerRadius: 0.0
             }
         }
 
