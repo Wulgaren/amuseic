@@ -72,6 +72,7 @@ void CastTvEncoder::setCaptureWidth(int w) {
     emit captureSizeChanged();
     if (offscreenWindow_) {
         offscreenWindow_->setGeometry(0, 0, captureWidth_, captureHeight_);
+        offscreenWindow_->contentItem()->setSize(QSizeF(captureWidth_, captureHeight_));
     }
 }
 
@@ -84,6 +85,7 @@ void CastTvEncoder::setCaptureHeight(int h) {
     emit captureSizeChanged();
     if (offscreenWindow_) {
         offscreenWindow_->setGeometry(0, 0, captureWidth_, captureHeight_);
+        offscreenWindow_->contentItem()->setSize(QSizeF(captureWidth_, captureHeight_));
     }
 }
 
@@ -158,6 +160,7 @@ bool CastTvEncoder::initOffscreenRenderer() {
         return false;
     }
 
+    offscreenWindow_->contentItem()->setSize(QSizeF(captureWidth_, captureHeight_));
     originalParent_ = targetItem_->parentItem();
     targetItem_->setParentItem(offscreenWindow_->contentItem());
     targetItem_->setPosition(QPointF(0.0, 0.0));
@@ -211,7 +214,11 @@ bool CastTvEncoder::ensureRenderTarget(QRhi *rhi) {
         return false;
     }
 
-    offscreenWindow_->setRenderTarget(QQuickRenderTarget::fromRhiRenderTarget(renderTarget_.get()));
+    QQuickRenderTarget qrt = QQuickRenderTarget::fromRhiRenderTarget(renderTarget_.get());
+    qrt.setDevicePixelRatio(1.0);
+    offscreenWindow_->setRenderTarget(qrt);
+    offscreenWindow_->setGeometry(0, 0, captureWidth_, captureHeight_);
+    offscreenWindow_->contentItem()->setSize(QSizeF(captureWidth_, captureHeight_));
     targetSize_ = desired;
     return true;
 }
@@ -262,6 +269,10 @@ void CastTvEncoder::renderOffscreenFrame() {
     void *arp = objc_autoreleasePoolPush();
 #endif
 
+    if (offscreenWindow_->contentItem()->width() != captureWidth_
+        || offscreenWindow_->contentItem()->height() != captureHeight_) {
+        offscreenWindow_->contentItem()->setSize(QSizeF(captureWidth_, captureHeight_));
+    }
     if (targetItem_->width() != captureWidth_ || targetItem_->height() != captureHeight_) {
         targetItem_->setSize(QSizeF(captureWidth_, captureHeight_));
     }

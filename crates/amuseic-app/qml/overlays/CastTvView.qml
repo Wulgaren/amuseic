@@ -64,7 +64,10 @@ Item {
 
     Item {
         id: tvCanvas
-        anchors.fill: parent
+        x: 0
+        y: 0
+        width: tvWin.width
+        height: tvWin.height
 
         Item {
             id: tvBackdropLayer
