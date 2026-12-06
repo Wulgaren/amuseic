@@ -85,7 +85,7 @@ ColumnLayout {
         try {
             const parsed = JSON.parse(appBridge.load_search_history_json() || "[]")
             if (Array.isArray(parsed)) {
-                recentSearches = parsed.filter(v => typeof v === "object" && v !== null && typeof v.title === "string" && v.title.trim().length > 0).slice(0, 8)
+                recentSearches = parsed.filter(v => typeof v === "object" && v !== null && typeof v.title === "string" && v.title.trim().length > 0).slice(0, 16)
             }
         } catch (e) {}
     }
@@ -127,7 +127,7 @@ ColumnLayout {
                 next.push(cur)
             }
         }
-        recentSearches = next.slice(0, 8)
+        recentSearches = next.slice(0, 16)
         _saveRecent()
     }
 
@@ -229,14 +229,25 @@ ColumnLayout {
     }
 
     ColumnLayout {
+        id: recentSection
         Layout.fillWidth: true
-        Layout.leftMargin: root.gutter
-        Layout.rightMargin: root.gutter
         visible: !root.loading && root.recentSearches.length > 0 && !root.hasActiveQuery && root.regularShelves.length === 0 && root.tracks.length === 0
         spacing: 10
 
+        readonly property int rowsPerCol: root.recentSearches.length > 4 ? 2 : 1
+        readonly property var recentColumns: {
+            const cols = []
+            const step = recentSection.rowsPerCol
+            for (let i = 0; i < root.recentSearches.length; i += step) {
+                cols.push(root.recentSearches.slice(i, i + step))
+            }
+            return cols
+        }
+
         RowLayout {
             Layout.fillWidth: true
+            Layout.leftMargin: root.gutter
+            Layout.rightMargin: root.gutter
 
             Text {
                 Layout.fillWidth: true
@@ -256,133 +267,261 @@ ColumnLayout {
 
                 MouseArea {
                     anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.clearRecent()
                 }
             }
         }
 
         Item {
+            id: recentShelfWrap
             Layout.fillWidth: true
-            Layout.preferredHeight: recentFlow.implicitHeight
+            Layout.preferredHeight: recentSection.rowsPerCol === 2 ? (68 * 2 + 12) : 68
 
-            Flow {
-                id: recentFlow
-                width: parent.width
+            NumberAnimation {
+                id: recentScrollAnim
+                target: recentList
+                property: "contentX"
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
+
+            function smoothScrollBy(delta) {
+                const minX = recentList.originX
+                const maxX = Math.max(minX, recentList.originX + recentList.contentWidth + recentList.leftMargin + recentList.rightMargin - recentList.width)
+                const target = Math.max(minX, Math.min(maxX, recentList.contentX + delta))
+                recentScrollAnim.stop()
+                recentScrollAnim.from = recentList.contentX
+                recentScrollAnim.to = target
+                recentScrollAnim.start()
+            }
+
+            ListView {
+                id: recentList
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.sidebarBlurBleed ? -Theme.dockedLeftInset : 0
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.sidebarBlurBleed ? -Theme.dockedRightInset : 0
+                orientation: ListView.Horizontal
                 spacing: 14
+                leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
+                rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: recentSection.recentColumns
 
-                Repeater {
-                    model: root.recentSearches
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property string itemKind: String(modelData.kind || "").toLowerCase()
-                        readonly property bool isArtist: itemKind === "artists" || itemKind === "artist" || itemKind === "library-artists"
-                        readonly property bool isVideo: itemKind === "music-videos" || itemKind === "music-video" || itemKind === "library-music-videos"
-                        width: Math.max(200, Math.floor((recentFlow.width - 42) / 4))
-                        height: 68
-                        radius: 10
-                        color: recMouse.containsMouse ? Theme.tracklistHoverColor : Theme.shelfBg
-                        border.width: 1
-                        border.color: Theme.isDark ? "#18ffffff" : "#12000000"
+                delegate: ColumnLayout {
+                    required property var modelData
+                    readonly property real usableW: Math.max(220, recentShelfWrap.width - root.gutter * 2)
+                    width: Math.max(210, Math.floor((usableW - 42) / 4))
+                    spacing: 12
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 12
+                    Repeater {
+                        model: modelData
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property string itemKind: String(modelData.kind || "").toLowerCase()
+                            readonly property bool isArtist: itemKind === "artists" || itemKind === "artist" || itemKind === "library-artists"
+                            readonly property bool isVideo: itemKind === "music-videos" || itemKind === "music-video" || itemKind === "library-music-videos"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 68
+                            radius: 10
+                            color: recMouse.containsMouse ? Theme.tracklistHoverColor : Theme.shelfBg
+                            border.width: 1
+                            border.color: Theme.isDark ? "#18ffffff" : "#12000000"
 
-                            ArtworkImage {
-                                Layout.alignment: Qt.AlignVCenter
-                                Layout.preferredWidth: isVideo ? 52 : 44
-                                Layout.preferredHeight: isVideo ? 30 : 44
-                                sourceUrl: modelData.artwork_url || ""
-                                circular: isArtist
-                                cornerRadius: isVideo ? 5 : 6
-                            }
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignVCenter
-                                spacing: 2
+                                ArtworkImage {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: isVideo ? 52 : 44
+                                    Layout.preferredHeight: isVideo ? 30 : 44
+                                    sourceUrl: modelData.artwork_url || ""
+                                    circular: isArtist
+                                    cornerRadius: isVideo ? 5 : 6
+                                }
 
-                                Item {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: Math.max(recentTitleTxt.implicitHeight, 15)
-                                    clip: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: 2
 
-                                    Text {
-                                        id: recentTitleTxt
-                                        anchors.left: parent.left
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.min(implicitWidth, Math.max(0, parent.width - (recentExplicitBadge.visible ? 19 : 0)))
-                                        text: modelData.title || ""
-                                        elide: Text.ElideRight
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: Typography.bodySize
-                                        font.weight: Font.Medium
-                                        color: Theme.systemPrimary
-                                    }
-
-                                    Rectangle {
-                                        id: recentExplicitBadge
-                                        visible: !!modelData.is_explicit
-                                        anchors.left: recentTitleTxt.right
-                                        anchors.leftMargin: 5
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 14
-                                        height: 14
-                                        radius: 3
-                                        color: Theme.systemTertiary
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: Math.max(recentTitleTxt.implicitHeight, 15)
+                                        clip: true
 
                                         Text {
-                                            anchors.centerIn: parent
-                                            text: "E"
+                                            id: recentTitleTxt
+                                            anchors.left: parent.left
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.min(implicitWidth, Math.max(0, parent.width - (recentExplicitBadge.visible ? 19 : 0)))
+                                            text: modelData.title || ""
+                                            elide: Text.ElideRight
                                             font.family: Typography.fontFamily
-                                            font.pixelSize: 9
-                                            font.weight: Font.Bold
-                                            color: Theme.isDark ? "#1c1c1e" : "#ffffff"
+                                            font.pixelSize: Typography.bodySize
+                                            font.weight: Font.Medium
+                                            color: Theme.systemPrimary
+                                        }
+
+                                        Rectangle {
+                                            id: recentExplicitBadge
+                                            visible: !!modelData.is_explicit
+                                            anchors.left: recentTitleTxt.right
+                                            anchors.leftMargin: 5
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 14
+                                            height: 14
+                                            radius: 3
+                                            color: Theme.systemTertiary
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "E"
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 9
+                                                font.weight: Font.Bold
+                                                color: Theme.isDark ? "#1c1c1e" : "#ffffff"
+                                            }
                                         }
                                     }
-                                }
 
-                                Text {
-                                    visible: (modelData.subtitle || "").length > 0
-                                    Layout.fillWidth: true
-                                    text: modelData.subtitle || ""
-                                    elide: Text.ElideRight
-                                    font.family: Typography.fontFamily
-                                    font.pixelSize: Typography.calloutSize
-                                    color: Theme.systemSecondary
-                                }
+                                    Text {
+                                        visible: (modelData.subtitle || "").length > 0
+                                        Layout.fillWidth: true
+                                        text: modelData.subtitle || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.calloutSize
+                                        color: Theme.systemSecondary
+                                    }
 
-                                Text {
-                                    visible: !!modelData.from_library
-                                    Layout.fillWidth: true
-                                    text: "FROM YOUR LIBRARY"
-                                    elide: Text.ElideRight
-                                    font.family: Typography.fontFamily
-                                    font.pixelSize: 9
-                                    font.weight: Font.DemiBold
-                                    color: Theme.systemTertiary
+                                    Text {
+                                        visible: !!modelData.from_library
+                                        Layout.fillWidth: true
+                                        text: "FROM YOUR LIBRARY"
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                        color: Theme.systemTertiary
+                                    }
                                 }
                             }
-                        }
 
-                        MouseArea {
-                            id: recMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.addRecentItem(modelData)
-                                if (modelData.play_payload) {
-                                    root.playRequested(modelData.play_payload)
-                                } else if (modelData.route_path && modelData.route_path.length > 0) {
-                                    root.itemActivated(modelData.route_path)
+                            MouseArea {
+                                id: recMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const entry = modelData
+                                    const payload = entry ? entry.play_payload : null
+                                    const routePath = (entry && entry.route_path) ? String(entry.route_path) : ""
+                                    const title = (entry && entry.title) ? String(entry.title) : ""
+                                    root.addRecentItem(entry)
+                                    if (payload && typeof payload === "object") {
+                                        root.playRequested(payload)
+                                    } else if (routePath.length > 0) {
+                                        root.itemActivated(routePath)
+                                    } else if (title.length > 0) {
+                                        root.setQuery(title)
+                                        root.suggestionClicked(title)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            Item {
+                id: recentLeftPaddle
+                anchors.left: parent.left
+                anchors.leftMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 52
+                opacity: (recentShelfHover.hovered && !recentList.atXBeginning) ? 1.0 : 0.0
+                visible: opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                FrostedPillBackdrop {
+                    anchors.fill: parent
+                    sourceItem: recentList
+                    radius: 14
+                    variant: "thinMaterial"
+                    pressed: recentLeftPaddleMouse.pressed
+                    active: recentLeftPaddle.visible
+                }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    iconWidth: 14
+                    iconHeight: 8
+                    rotation: 90
+                    source: "qrc:/icons/chevron.svg"
+                    iconColor: Theme.systemSecondary
+                }
+
+                MouseArea {
+                    id: recentLeftPaddleMouse
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: recentShelfWrap.smoothScrollBy(-Math.max(260, recentShelfWrap.width * 0.72))
+                }
+            }
+
+            Item {
+                id: recentRightPaddle
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 52
+                opacity: (recentShelfHover.hovered && !recentList.atXEnd) ? 1.0 : 0.0
+                visible: opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                FrostedPillBackdrop {
+                    anchors.fill: parent
+                    sourceItem: recentList
+                    radius: 14
+                    variant: "thinMaterial"
+                    pressed: recentRightPaddleMouse.pressed
+                    active: recentRightPaddle.visible
+                }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    iconWidth: 14
+                    iconHeight: 8
+                    rotation: -90
+                    source: "qrc:/icons/chevron.svg"
+                    iconColor: Theme.systemSecondary
+                }
+
+                MouseArea {
+                    id: recentRightPaddleMouse
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: recentShelfWrap.smoothScrollBy(Math.max(260, recentShelfWrap.width * 0.72))
+                }
+            }
+
+            HoverHandler {
+                id: recentShelfHover
+                acceptedDevices: PointerDevice.AllDevices
             }
         }
     }
