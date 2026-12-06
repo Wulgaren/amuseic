@@ -192,57 +192,64 @@ fn main() {
     qrc.push_str("    </qresource>\n</RCC>\n");
     std::fs::write(&qrc_path, qrc).expect("write generated qrc");
 
-    let mut builder = CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.amuseic.app")
-            .version(1, 0)
-            .depend("com.amuseic.lyrics")
-            .qml_file("qml/Main.qml")
-            .qml_file("qml/singletons/Theme.qml")
-            .qml_file("qml/singletons/Typography.qml")
-            .qml_file("qml/singletons/Strings.qml")
-            .qml_file("qml/singletons/Router.qml")
-            .qml_file("qml/components/SvgIcon.qml")
-            .qml_file("qml/components/MarqueeText.qml")
-            .qml_file("qml/components/ArtworkImage.qml")
-            .qml_file("qml/components/LockupCard.qml")
-            .qml_file("qml/components/ShelfGrid.qml")
-            .qml_file("qml/components/PowerSwooshShelf.qml")
-            .qml_file("qml/components/CircleLockupShelf.qml")
-            .qml_file("qml/components/TwoRowLockupShelf.qml")
-            .qml_file("qml/components/TopSearchLockupShelf.qml")
-            .qml_file("qml/components/HeroShelf.qml")
-            .qml_file("qml/components/SongGridShelf.qml")
-            .qml_file("qml/components/MoreToExploreShelf.qml")
-            .qml_file("qml/components/TrackRow.qml")
-            .qml_file("qml/components/ContextMenu.qml")
-            .qml_file("qml/components/AppleQueueView.qml")
-            .qml_file("qml/components/FrostedPillBackdrop.qml")
-            .qml_file("qml/components/GlassBackdrop.qml")
-            .qml_file("qml/components/RectShadow.qml")
-            .qml_file("qml/components/YouLyDynamicBkg.qml")
-            .qml_file("qml/pages/HomePage.qml")
-            .qml_file("qml/pages/LibraryPage.qml")
-            .qml_file("qml/pages/CatalogPage.qml")
-            .qml_file("qml/pages/SearchPage.qml")
-            .qml_file("qml/pages/DetailPage.qml")
-            .qml_file("qml/overlays/AuthOAuthModal.qml")
-            .qml_file("qml/overlays/LocaleSwitcherModal.qml")
-            .qml_file("qml/overlays/SettingsModal.qml")
-            .qml_file("qml/overlays/FullscreenPlayer.qml")
-            .qml_file("qml/overlays/MiniPlayerWindow.qml")
-            .qml_file("qml/overlays/VideoPlayer.qml")
-            .qml_file("qml/overlays/CastPickerModal.qml")
-            .qml_file("qml/overlays/CastTvView.qml")
-            .qml_file("qml/overlays/CastLocalWindow.qml")
-            .qml_file("qml/chrome/NavigationSidebar.qml")
-            .qml_file("qml/chrome/TopMobileHeader.qml")
-            .qml_file("qml/chrome/LcdDisplay.qml")
-            .qml_file("qml/chrome/VolumeControl.qml")
-            .qml_file("qml/chrome/Footer.qml")
-            .qml_file("qml/chrome/PlayerBar.qml")
-            .qml_file("qml/chrome/UpNextDrawer.qml")
-            .qml_file("qml/chrome/LyricsDrawer.qml"),
-    )
+    const QML_FILES: &[&str] = &[
+        "qml/Main.qml",
+        "qml/singletons/Theme.qml",
+        "qml/singletons/Typography.qml",
+        "qml/singletons/Strings.qml",
+        "qml/singletons/Router.qml",
+        "qml/components/SvgIcon.qml",
+        "qml/components/MarqueeText.qml",
+        "qml/components/ArtworkImage.qml",
+        "qml/components/LockupCard.qml",
+        "qml/components/ShelfGrid.qml",
+        "qml/components/PowerSwooshShelf.qml",
+        "qml/components/CircleLockupShelf.qml",
+        "qml/components/TwoRowLockupShelf.qml",
+        "qml/components/TopSearchLockupShelf.qml",
+        "qml/components/HeroShelf.qml",
+        "qml/components/SongGridShelf.qml",
+        "qml/components/MoreToExploreShelf.qml",
+        "qml/components/TrackRow.qml",
+        "qml/components/ContextMenu.qml",
+        "qml/components/AppleQueueView.qml",
+        "qml/components/FrostedPillBackdrop.qml",
+        "qml/components/GlassBackdrop.qml",
+        "qml/components/RectShadow.qml",
+        "qml/components/YouLyDynamicBkg.qml",
+        "qml/pages/HomePage.qml",
+        "qml/pages/LibraryPage.qml",
+        "qml/pages/CatalogPage.qml",
+        "qml/pages/SearchPage.qml",
+        "qml/pages/DetailPage.qml",
+        "qml/overlays/AuthOAuthModal.qml",
+        "qml/overlays/LocaleSwitcherModal.qml",
+        "qml/overlays/SettingsModal.qml",
+        "qml/overlays/FullscreenPlayer.qml",
+        "qml/overlays/MiniPlayerWindow.qml",
+        "qml/overlays/VideoPlayer.qml",
+        "qml/overlays/CastPickerModal.qml",
+        "qml/overlays/CastTvView.qml",
+        "qml/overlays/CastLocalWindow.qml",
+        "qml/chrome/NavigationSidebar.qml",
+        "qml/chrome/TopMobileHeader.qml",
+        "qml/chrome/LcdDisplay.qml",
+        "qml/chrome/VolumeControl.qml",
+        "qml/chrome/Footer.qml",
+        "qml/chrome/PlayerBar.qml",
+        "qml/chrome/SearchBarOverlay.qml",
+        "qml/chrome/UpNextDrawer.qml",
+        "qml/chrome/LyricsDrawer.qml",
+    ];
+    let mut qml_module = QmlModule::new("com.amuseic.app")
+        .version(1, 0)
+        .depend("com.amuseic.lyrics");
+    for qml in QML_FILES {
+        println!("cargo::rerun-if-changed={qml}");
+        qml_module = qml_module.qml_file(*qml);
+    }
+
+    let mut builder = CxxQtBuilder::new_qml_module(qml_module)
     .qrc(&qrc_path)
     .qt_module("Gui")
     .qt_module("Network")
@@ -256,9 +263,6 @@ fn main() {
         builder = builder.qt_module("DBus");
     }
 
-    println!("cargo::rerun-if-changed=qml/overlays/CastPickerModal.qml");
-    println!("cargo::rerun-if-changed=qml/overlays/CastTvView.qml");
-    println!("cargo::rerun-if-changed=qml/overlays/CastLocalWindow.qml");
     println!("cargo::rerun-if-changed=src/cast_tv_encoder.h");
     println!("cargo::rerun-if-changed=src/cast_tv_encoder.cpp");
     println!("cargo::rerun-if-changed=src/youly_rhi_bkg.h");

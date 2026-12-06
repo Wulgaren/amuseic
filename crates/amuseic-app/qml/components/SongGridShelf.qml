@@ -180,12 +180,16 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
 
-                            RowLayout {
+                            Item {
                                 Layout.fillWidth: true
-                                spacing: 4
+                                Layout.preferredHeight: Math.max(songGridTitleTxt.implicitHeight, 15)
+                                clip: true
 
                                 Text {
-                                    Layout.fillWidth: true
+                                    id: songGridTitleTxt
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, Math.max(0, parent.width - (songGridExplicitBadge.visible ? 18 : 0)))
                                     text: modelData.title || ""
                                     elide: Text.ElideRight
                                     font.family: Typography.fontFamily
@@ -195,10 +199,14 @@ ColumnLayout {
                                 }
 
                                 Rectangle {
+                                    id: songGridExplicitBadge
                                     visible: !!modelData.is_explicit
+                                    anchors.left: songGridTitleTxt.right
+                                    anchors.leftMargin: 5
+                                    anchors.verticalCenter: parent.verticalCenter
                                     width: 13
                                     height: 13
-                                    radius: 2
+                                    radius: 2.5
                                     color: Theme.systemTertiary
 
                                     Text {

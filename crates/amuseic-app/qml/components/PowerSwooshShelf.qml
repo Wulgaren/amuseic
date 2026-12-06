@@ -181,6 +181,7 @@ ColumnLayout {
                             anchors.fill: parent
                             cornerRadius: 10
                             sourceUrl: cardRoot.isTall ? (cardRoot.modelData.hero_artwork_url || "") : ""
+                            bgColor: cardRoot.modelData.bg_color || ""
                             videoUrl: cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
                         }
 
@@ -206,12 +207,13 @@ ColumnLayout {
                             }
 
                             RowLayout {
+                                id: psTitleRow1
                                 width: parent.width
                                 spacing: 4
                                 visible: !cardRoot.hideTitle && (cardRoot.modelData.title || "").length > 0
 
                                 Text {
-                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: Math.max(0, psTitleRow1.width - (psExplicit1.visible ? 17 : 0))
                                     horizontalAlignment: Text.AlignLeft
                                     text: cardRoot.modelData.title || ""
                                     maximumLineCount: 2
@@ -224,11 +226,12 @@ ColumnLayout {
                                 }
 
                                 Rectangle {
+                                    id: psExplicit1
                                     visible: !!cardRoot.modelData.is_explicit
                                     Layout.preferredWidth: 13
                                     Layout.preferredHeight: 13
                                     Layout.alignment: Qt.AlignVCenter
-                                    radius: 2
+                                    radius: 2.5
                                     color: Qt.rgba(cardRoot.txtColor.r, cardRoot.txtColor.g, cardRoot.txtColor.b, 0.7)
 
                                     Text {
@@ -240,6 +243,8 @@ ColumnLayout {
                                         color: "#000000"
                                     }
                                 }
+
+                                Item { Layout.fillWidth: true }
                             }
 
                             Text {
@@ -281,6 +286,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 cornerRadius: 0
                                 sourceUrl: !cardRoot.isTall ? (cardRoot.modelData.artwork_url || "") : ""
+                                bgColor: cardRoot.modelData.bg_color || ""
                                 videoUrl: !cardRoot.isTall ? (cardRoot.modelData.video_url || "") : ""
                                 onImageReadyChanged: if (imageReady && !cardRoot.isTall) chinReflectionSource.scheduleUpdate()
                                 onSourceUrlChanged: if (!cardRoot.isTall) Qt.callLater(chinReflectionSource.scheduleUpdate)
@@ -376,13 +382,17 @@ ColumnLayout {
                                     visible: text.length > 0
                                 }
 
-                                RowLayout {
+                                Item {
                                     width: parent.width
-                                    spacing: 4
+                                    height: Math.max(psTitleTxt2.implicitHeight, 15)
+                                    clip: true
                                     visible: !cardRoot.hideTitle && (cardRoot.modelData.title || "").length > 0
 
                                     Text {
-                                        Layout.fillWidth: true
+                                        id: psTitleTxt2
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.min(implicitWidth, Math.max(0, parent.width - (psExplicit2.visible ? 17 : 0)))
                                         horizontalAlignment: Text.AlignLeft
                                         text: cardRoot.modelData.title || ""
                                         elide: Text.ElideRight
@@ -393,11 +403,14 @@ ColumnLayout {
                                     }
 
                                     Rectangle {
+                                        id: psExplicit2
                                         visible: !!cardRoot.modelData.is_explicit
-                                        Layout.preferredWidth: 13
-                                        Layout.preferredHeight: 13
-                                        Layout.alignment: Qt.AlignVCenter
-                                        radius: 2
+                                        anchors.left: psTitleTxt2.right
+                                        anchors.leftMargin: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 13
+                                        height: 13
+                                        radius: 2.5
                                         color: "#b3ffffff"
 
                                         Text {

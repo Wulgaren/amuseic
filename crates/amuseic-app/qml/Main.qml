@@ -291,6 +291,22 @@ ApplicationWindow {
             vw.visible = false
             vw.destroy()
         }
+        if (root.castLocalWindow) {
+            const lw = root.castLocalWindow
+            root.castLocalWindow = null
+            root.localCastActive = false
+            lw.visible = false
+            lw.destroy()
+        }
+        if (root.castTvView) {
+            const tv = root.castTvView
+            root.castTvView = null
+            tv.visible = false
+            tv.destroy()
+        }
+        if (playerBridge && (playerBridge.cast_connected || playerBridge.cast_connecting)) {
+            playerBridge.disconnect_cast()
+        }
         if (!_isOverlayLaunch) {
             Theme.fullscreenRightPaneMode = fullscreenPlayer.rightPaneMode
             Theme.lyricsDrawerOpen = playerBridge.lyrics_open
@@ -649,6 +665,16 @@ ApplicationWindow {
         function onEqSpatializerChanged() { _scheduleEqSync() }
         function onEqBassBoostChanged() { _scheduleEqSync() }
         function onEqClarityChanged() { _scheduleEqSync() }
+        function onEqAutoPreampChanged() { _scheduleEqSync() }
+        function onEqLimiterEnabledChanged() { _scheduleEqSync() }
+        function onEqLimiterCeilingDbChanged() { _scheduleEqSync() }
+        function onEqBandQChanged() { _scheduleEqSync() }
+        function onEqBalanceChanged() { _scheduleEqSync() }
+        function onEqMonoDownmixChanged() { _scheduleEqSync() }
+        function onEqSubsonicHpfHzChanged() { _scheduleEqSync() }
+        function onEqCrossfeedChanged() { _scheduleEqSync() }
+        function onEqBassFreqHzChanged() { _scheduleEqSync() }
+        function onEqClarityFreqHzChanged() { _scheduleEqSync() }
         function onUseListeningHistoryChanged() { playerBridge.set_listening_history(Theme.useListeningHistory) }
         function onSoundCheckChanged() { playerBridge.set_sound_check(Theme.soundCheck) }
         function onDolbyPassthroughChanged() { playerBridge.set_dolby_passthrough(Theme.dolbyPassthrough) }
@@ -1058,24 +1084,28 @@ ApplicationWindow {
     Connections {
         target: Router
         function onStackReset(newPath) {
+            if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
             root.activeSeeAllShelf = null
             suggestionTimer.stop()
             scrollTopAnim.stop()
             scrollViewportContainer.resetStack(newPath)
         }
         function onStackPushed(newPath) {
+            if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
             root.activeSeeAllShelf = null
             suggestionTimer.stop()
             scrollTopAnim.stop()
             scrollViewportContainer.pushRoute(newPath)
         }
         function onStackPopped(targetPath) {
+            if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
             root.activeSeeAllShelf = null
             suggestionTimer.stop()
             scrollTopAnim.stop()
             scrollViewportContainer.popRoute(targetPath)
         }
         function onStackForwarded(targetPath) {
+            if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
             root.activeSeeAllShelf = null
             suggestionTimer.stop()
             scrollTopAnim.stop()
@@ -1136,39 +1166,14 @@ ApplicationWindow {
         id: mainRoot
         anchors.fill: parent
 
-        NavigationSidebar {
-            id: sidebar
-            visible: !root.isMobileLayout && !root.fullscreenCoversMain
-            width: root.sidebarWidth
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            z: Theme.zWebChrome
-            currentScrollY: pageFlickable.contentY
-            isAuthenticated: authBridge.is_authenticated
-            userDisplayName: authBridge.user_display_name
-            userAvatarUrl: authBridge.user_avatar_url
-            storefront: authBridge.storefront
-            pinsList: root.parsedPins
-            playlistsList: root.parsedPlaylists
-            activeDownloads: root.parsedOfflineStats.active_downloads || []
-            ambientBgColor: root.effectiveBgHex
-            ambientIsDark: root.effectiveDarkAmbient
-            canGoBack: Router.canGoBack
-            canGoForward: Router.canGoForward
-            hasLeftTrafficLights: root.isMacChrome
-            backdropSource: scrollViewportContainer
-            onGoBackRequested: Router.goBack(pageFlickable.contentY)
-            onGoForwardRequested: Router.goForward(pageFlickable.contentY)
-            onSearchEdited: (term) => {
-                suggestionTimer.pendingTerm = term
-                suggestionTimer.restart()
+        PointHandler {
+            enabled: searchBarOverlay.visible && searchBarOverlay.inputActiveFocus
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onActiveChanged: {
+                if (active && !searchBarOverlay.containsWindowPoint(point.position.x, point.position.y)) {
+                    searchBarOverlay.clearFocus()
+                }
             }
-            onSignInRequested: authModal.open()
-            onSignOutRequested: authBridge.sign_out()
-            onOpenMyProfileRequested: Router.navigate("/profile/me", pageFlickable.contentY)
-            onSettingsRequested: settingsModal.open("")
-            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
 
         TopMobileHeader {
@@ -2115,11 +2120,14 @@ ApplicationWindow {
                                  && pageModel.route_kind === "search"
                         loading: pageModel.loading
                         isAuthenticated: authBridge.is_authenticated
+                        appBridge: bridge
+                        isActiveEntry: entryHost.isActive
                         hasActiveQuery: entryHost.routePath.startsWith("/search?term=")
                         shelves: entryHost.isSearchRoute ? entryHost.parsedShelves : []
                         tracks: entryHost.isSearchRoute ? entryHost.parsedTracks : []
                         suggestions: visible ? entryHost.parsedSuggestions : []
                         gutter: Theme.bodyGutterFor(root.width)
+                        scrollY: pageFlickable.contentY
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSuggestionClicked: (term) => {
                             suggestionTimer.stop()
@@ -2760,6 +2768,30 @@ ApplicationWindow {
             }
         }
 
+        SearchBarOverlay {
+            id: searchBarOverlay
+            visible: !root.fullscreenCoversMain
+                     && root.activeSeeAllShelf === null
+                     && root.pageModel.error_message.length === 0
+                     && root.pageModel.route_kind === "search"
+                     && root.searchPage !== null
+                     && scrollViewportContainer.swipeOffset <= 0.5
+            anchors.top: root.isMobileLayout ? mobileHeader.bottom : parent.top
+            anchors.topMargin: root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 62 : 14
+            anchors.left: root.isMobileLayout ? parent.left : sidebar.right
+            anchors.right: parent.right
+            anchors.rightMargin: root.dockedRightInset
+            z: Theme.zPlayerBar
+            gutter: Theme.bodyGutterFor(root.width)
+            backdropSource: scrollViewportContainer
+            searchPage: root.searchPage
+            isAuthenticated: authBridge.is_authenticated
+            loading: root.pageModel.loading
+            suggestions: root.searchPage ? root.searchPage.suggestions : []
+            scrollY: root.pageFlickable ? root.pageFlickable.contentY : 0
+            onSignInRequested: authModal.open()
+        }
+
         PlayerBar {
             id: playerBar
             visible: !root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen
@@ -2828,6 +2860,41 @@ ApplicationWindow {
             anchors.bottom: root.dockedSidePanel ? parent.bottom : playerBar.top
             anchors.bottomMargin: root.dockedSidePanel ? 0 : 12
             z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
+            onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+        }
+
+        NavigationSidebar {
+            id: sidebar
+            visible: !root.isMobileLayout && !root.fullscreenCoversMain
+            width: root.sidebarWidth
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            z: Theme.zWebChrome
+            currentScrollY: pageFlickable.contentY
+            isAuthenticated: authBridge.is_authenticated
+            userDisplayName: authBridge.user_display_name
+            userAvatarUrl: authBridge.user_avatar_url
+            storefront: authBridge.storefront
+            pinsList: root.parsedPins
+            playlistsList: root.parsedPlaylists
+            activeDownloads: root.parsedOfflineStats.active_downloads || []
+            ambientBgColor: root.effectiveBgHex
+            ambientIsDark: root.effectiveDarkAmbient
+            canGoBack: Router.canGoBack
+            canGoForward: Router.canGoForward
+            hasLeftTrafficLights: root.isMacChrome
+            backdropSource: scrollViewportContainer
+            onGoBackRequested: Router.goBack(pageFlickable.contentY)
+            onGoForwardRequested: Router.goForward(pageFlickable.contentY)
+            onSearchEdited: (term) => {
+                suggestionTimer.pendingTerm = term
+                suggestionTimer.restart()
+            }
+            onSignInRequested: authModal.open()
+            onSignOutRequested: authBridge.sign_out()
+            onOpenMyProfileRequested: Router.navigate("/profile/me", pageFlickable.contentY)
+            onSettingsRequested: settingsModal.open("")
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
 
@@ -2905,6 +2972,7 @@ ApplicationWindow {
 
         FullscreenPlayer {
             id: fullscreenPlayer
+            backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible)
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
             onRightPaneModeChanged: {
@@ -2951,6 +3019,7 @@ ApplicationWindow {
 
         ContextMenu {
             id: contextMenu
+            backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
             isAuthenticated: authBridge.is_authenticated
             userPlaylists: root.parsedPlaylists
             pinsList: root.parsedPins
@@ -2975,7 +3044,7 @@ ApplicationWindow {
         SettingsModal {
             id: settingsModal
             onNotificationSettingsChanged: (artistsAndShows, friends) => authBridge.update_notification_settings(artistsAndShows, friends)
-            backdropSource: scrollViewportContainer
+            backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
             currentStorefront: authBridge.storefront
             currentLanguage: authBridge.language
             isAuthenticated: authBridge.is_authenticated
@@ -3046,6 +3115,7 @@ ApplicationWindow {
         CastPickerModal {
             id: castPickerModal
             playerBridge: playerBridge
+            backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
             localCastActive: root.localCastActive
             onToggleLocalCastRequested: root.localCastActive = !root.localCastActive
         }

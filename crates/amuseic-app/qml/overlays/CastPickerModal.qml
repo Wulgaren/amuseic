@@ -12,6 +12,7 @@ Item {
 
     property bool isOpen: false
     property var playerBridge: null
+    property Item backdropSource: null
     property bool localCastActive: false
     signal toggleLocalCastRequested()
 
@@ -74,10 +75,27 @@ Item {
             hollow: true
         }
 
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+            sourceItem: root.backdropSource
+            live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+            blurStrength: Theme.glassBlurStrength
+            saturation: Theme.glassSaturation
+            cornerRadius: Theme.radiusLg
+            sourceRect: {
+                if (!root.backdropSource || root.backdropSource.width <= 0 || root.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const pt = dialogCard.mapToItem(root.backdropSource, 0, 0)
+                return Qt.rect(pt.x, pt.y, Math.max(1, dialogCard.width), Math.max(1, dialogCard.height))
+            }
+        }
+
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusLg
-            color: Theme.isDark ? "#f21e1e23" : "#faf8f8fa"
+            color: Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#c41e1e23" : "#d8f8f8fa")
             border.width: 1
             border.color: Theme.isDark ? "#26ffffff" : "#1a000000"
         }

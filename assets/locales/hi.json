@@ -971,6 +971,106 @@
     "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
     "value": "स्पैशलाइज़र (स्टीरियो वाइडनर)"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "ऑटो हेडरूम -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "एंटी-क्लिपिंग और सुरक्षा"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "ऑटो-प्रीएम्प (हेडरूम क्षतिपूर्ति)"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "क्लिपिंग रोकने के लिए EQ पीक बूस्ट के अनुसार प्रीएम्प को अपने आप कम करता है"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "ट्रू पीक लिमिटर"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "बिना विकृति के साफ ट्रांजिएंट सुरक्षा के लिए स्टीरियो-लिंक्ड लिमिटर"
+  },
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "लिमिटर सीमा"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "टोन और फ़िल्टर शेपिंग"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "बैंड Q (बैंडविड्थ)"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "चौड़ा"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "संकीर्ण"
+  },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "बेस शेल्फ़ कटऑफ़"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "स्पष्टता शेल्फ़ कटऑफ़"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "सब-बेस हाई-पास फ़िल्टर"
+  },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "बंद"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "स्टीरियो और हेडफ़ोन स्टेज"
+  },
+  "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
+    "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
+    "value": "हेडफ़ोन क्रॉसफ़ीड"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "स्टीरियो बैलेंस"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "केंद्र"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "बायाँ @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "दायाँ @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.MonoDownmix": {
+    "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
+    "value": "मोनो डाउनमिक्स"
+  },
+  "Amuseic.Settings.Eq.MonoDownmixDesc": {
+    "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
+    "value": "सिंगल-ईयरबड सुनने के लिए बाएँ और दाएँ चैनल को समान रूप से मिलाता है"
+  },
+  "Amuseic.Settings.Eq.ResetEffects": {
+    "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
+    "value": "ऑडियो प्रभाव रीसेट करें"
+  },
+  "Amuseic.Settings.Eq.ResetEffectsDesc": {
+    "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
+    "value": "आपके 10-बैंड EQ को रखते हुए सुरक्षा, टोन और स्टीरियो प्रभावों को डिफ़ॉल्ट पर रीसेट करता है"
+  },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
     "value": "खाता और क्षेत्र"

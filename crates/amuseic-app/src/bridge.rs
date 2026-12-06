@@ -111,6 +111,12 @@ pub mod qobject {
         fn save_settings_json(self: &AppBridge, json: &QString);
 
         #[qinvokable]
+        fn load_search_history_json(self: &AppBridge) -> QString;
+
+        #[qinvokable]
+        fn save_search_history_json(self: &AppBridge, json: &QString);
+
+        #[qinvokable]
         fn clear_cache(self: &AppBridge);
 
         #[qinvokable]
@@ -440,6 +446,7 @@ pub mod qobject {
         #[qproperty(QString, track_id)]
         #[qproperty(QString, track_kind)]
         #[qproperty(QString, track_title)]
+        #[qproperty(bool, track_is_explicit)]
         #[qproperty(QString, track_subtitle)]
         #[qproperty(QString, track_artist)]
         #[qproperty(QString, track_album)]
@@ -1305,6 +1312,10 @@ fn playback_state_file_path() -> Option<std::path::PathBuf> {
     settings_file_path().map(|p| p.with_file_name("playback_state.json"))
 }
 
+fn search_history_file_path() -> Option<std::path::PathBuf> {
+    settings_file_path().map(|p| p.with_file_name("search_history.json"))
+}
+
 fn load_persisted_playback_state() -> Option<PersistedPlaybackState> {
     let path = playback_state_file_path()?;
     let raw = std::fs::read_to_string(&path).ok()?;
@@ -1574,6 +1585,26 @@ impl qobject::AppBridge {
 
     pub fn save_settings_json(&self, json: &QString) {
         let Some(path) = settings_file_path() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, json.to_string());
+    }
+
+    pub fn load_search_history_json(&self) -> QString {
+        let Some(path) = search_history_file_path() else {
+            return QString::from("[]");
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(content) => QString::from(&content),
+            Err(_) => QString::from("[]"),
+        }
+    }
+
+    pub fn save_search_history_json(&self, json: &QString) {
+        let Some(path) = search_history_file_path() else {
             return;
         };
         if let Some(parent) = path.parent() {
@@ -4372,6 +4403,7 @@ pub struct PlayerBridgeRust {
     track_id: QString,
     track_kind: QString,
     track_title: QString,
+    track_is_explicit: bool,
     track_subtitle: QString,
     track_artist: QString,
     track_album: QString,
@@ -4446,6 +4478,7 @@ impl Default for PlayerBridgeRust {
             track_id: QString::default(),
             track_kind: QString::default(),
             track_title: QString::default(),
+            track_is_explicit: false,
             track_subtitle: QString::default(),
             track_artist: QString::default(),
             track_album: QString::default(),
@@ -4679,6 +4712,7 @@ fn push_snapshot_to_qt(
             .set_track_kind(QString::from(&snap.track_kind));
         qobj.as_mut()
             .set_track_title(QString::from(&snap.track_title));
+        qobj.as_mut().set_track_is_explicit(snap.track_is_explicit);
         qobj.as_mut()
             .set_track_subtitle(QString::from(&snap.track_subtitle));
         qobj.as_mut()

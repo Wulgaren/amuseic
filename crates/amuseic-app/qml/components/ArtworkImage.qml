@@ -7,6 +7,16 @@ import "../singletons"
 Item {
     id: root
     property string sourceUrl: ""
+    property string bgColor: ""
+    readonly property color effectivePlaceholderColor: {
+        const raw = String(root.bgColor || "").trim()
+        if (raw.length === 0) return Theme.playerMissingArtworkBg
+        const hex = raw.charAt(0) === "#" ? raw : ("#" + raw)
+        if (!/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(hex)) return Theme.playerMissingArtworkBg
+        // Match Apple Music web CSS: override #ebebeb fallback in dark mode so tiles don't flash white
+        if (Theme.isDark && hex.toLowerCase() === "#ebebeb") return "#323232"
+        return hex
+    }
     property string videoUrl: ""
     property string videoUrlMobile: ""
     readonly property string effectiveVideoUrl: ((root.height > root.width * 1.15 || (Window.window && Theme.isXSmall(Window.window.width))) && root.videoUrlMobile.length > 0)
@@ -417,10 +427,11 @@ Item {
         id: bg
         anchors.fill: parent
         radius: root.effectiveRadius
-        color: Theme.playerMissingArtworkBg
-        visible: !root.imageReady && root.effectiveVideoUrl.length === 0
+        color: root.effectivePlaceholderColor
+        visible: (!root.imageReady || roundedImg.opacity < 0.999) && !(videoLoader.active && root._videoOpaque)
 
         SvgIcon {
+            visible: root.sourceUrl.length === 0 && root.effectiveVideoUrl.length === 0
             anchors.centerIn: parent
             width: Math.min(40, parent.width * 0.35)
             height: width
@@ -438,7 +449,39 @@ Item {
         verticalAlign: root.effectiveVerticalAlign
         sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
-        visible: roundedImg.ready && !(videoLoader.active && root._videoOpaque)
+        opacity: 0.0
+        visible: (roundedImg.ready || opacity > 0.001) && !(videoLoader.active && root._videoOpaque)
+
+        NumberAnimation {
+            id: imgFadeIn
+            target: roundedImg
+            property: "opacity"
+            from: 0.0
+            to: 1.0
+            duration: 220
+            easing.type: Easing.OutQuad
+        }
+
+        onReadyChanged: {
+            if (ready) {
+                if (Theme.reducedMotion) {
+                    imgFadeIn.stop()
+                    opacity = 1.0
+                } else {
+                    imgFadeIn.restart()
+                }
+            } else {
+                imgFadeIn.stop()
+                opacity = 0.0
+            }
+        }
+
+        Component.onCompleted: {
+            if (ready) {
+                if (Theme.reducedMotion) opacity = 1.0
+                else imgFadeIn.restart()
+            }
+        }
     }
 
     Item {

@@ -140,6 +140,7 @@ ColumnLayout {
                                     anchors.fill: parent
                                     cornerRadius: 8
                                     sourceUrl: modelData.artwork_url || ""
+                                    bgColor: modelData.bg_color || ""
                                 }
 
                                 Rectangle {

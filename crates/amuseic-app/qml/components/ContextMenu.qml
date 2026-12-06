@@ -10,6 +10,7 @@ Item {
     visible: isOpen
 
     property bool isOpen: false
+    property Item backdropSource: null
     property bool isAuthenticated: false
     property bool playerBarActions: false
     property var targetItem: ({})
@@ -339,9 +340,41 @@ Item {
             x: Math.max(12, Math.min(root.anchorX, root.width - width - 12))
             y: Math.max(12, Math.min(root.anchorY, root.height - height - 12))
             radius: 10
-            color: Theme.isDark ? "#eb28282a" : "#f2f8f8fa"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            color: "transparent"
+
+            RectShadow {
+                radius: 10
+                offsetY: 8
+                blur: 24
+                color: "#44000000"
+                hollow: true
+            }
+
+            GlassBackdrop {
+                anchors.fill: parent
+                visible: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+                sourceItem: root.backdropSource
+                live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+                blurStrength: Theme.glassBlurStrength
+                saturation: Theme.glassSaturation
+                cornerRadius: 10
+                sourceRect: {
+                    const _deps = root.anchorX + root.anchorY + root.width + root.height + menuCard.x + menuCard.y + menuCard.width + menuCard.height
+                    if (!root.backdropSource || root.backdropSource.width <= 0 || root.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
+                    const pt = parent.mapToItem(root.backdropSource, 0, 0)
+                    return Qt.rect(pt.x, pt.y, Math.max(1, parent.width), Math.max(1, parent.height))
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                color: Theme.increasedContrast
+                    ? Theme.glassMaterialBackground
+                    : (Theme.isDark ? "#c428282a" : "#d8f8f8fa")
+                border.width: 1
+                border.color: Theme.glassMaterialInnerStroke
+            }
             opacity: root.visible ? 1.0 : 0.0
             scale: root.visible ? 1.0 : 0.96
             transformOrigin: Item.TopLeft
@@ -361,13 +394,7 @@ Item {
                 }
             }
 
-            layer.enabled: root.visible && !Theme.increasedContrast
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowColor: "#44000000"
-                shadowBlur: 0.85
-                shadowVerticalOffset: 8
-            }
+
 
             MouseArea {
                 anchors.fill: parent
@@ -475,6 +502,7 @@ Item {
         }
 
         Rectangle {
+            id: subMenuCard
             visible: root.subMenuOpen
             width: 210
             height: Math.min(280, subCol.implicitHeight + 12)
@@ -483,9 +511,41 @@ Item {
                 : Math.max(12, menuCard.x - width - 4)
             y: Math.max(12, Math.min(menuCard.y + 88, root.height - height - 12))
             radius: 10
-            color: Theme.isDark ? "#eb28282a" : "#f2f8f8fa"
-            border.width: 1
-            border.color: Theme.glassMaterialInnerStroke
+            color: "transparent"
+
+            RectShadow {
+                radius: 10
+                offsetY: 8
+                blur: 24
+                color: "#44000000"
+                hollow: true
+            }
+
+            GlassBackdrop {
+                anchors.fill: parent
+                visible: subMenuCard.visible && !Theme.increasedContrast && root.backdropSource !== null
+                sourceItem: root.backdropSource
+                live: subMenuCard.visible && !Theme.increasedContrast && root.backdropSource !== null
+                blurStrength: Theme.glassBlurStrength
+                saturation: Theme.glassSaturation
+                cornerRadius: 10
+                sourceRect: {
+                    const _deps = subMenuCard.x + subMenuCard.y + subMenuCard.width + subMenuCard.height + root.width + root.height
+                    if (!root.backdropSource || root.backdropSource.width <= 0 || root.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
+                    const pt = subMenuCard.mapToItem(root.backdropSource, 0, 0)
+                    return Qt.rect(pt.x, pt.y, Math.max(1, subMenuCard.width), Math.max(1, subMenuCard.height))
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                color: Theme.increasedContrast
+                    ? Theme.glassMaterialBackground
+                    : (Theme.isDark ? "#c428282a" : "#d8f8f8fa")
+                border.width: 1
+                border.color: Theme.glassMaterialInnerStroke
+            }
 
             MouseArea {
                 anchors.fill: parent

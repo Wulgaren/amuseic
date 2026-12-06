@@ -10,13 +10,18 @@ layout(std140, binding = 0) uniform BlurBuf {
     int uRadius;
     float uFlipY;
     float uFlipUvY;
+    float uOpacity;
+    float _pad0;
+    float _pad1;
+    float _pad2;
 };
 
 layout(binding = 1) uniform sampler2D uTexture;
 
 void main() {
+    float op = (uOpacity > 0.0) ? uOpacity : 1.0;
     if (uSigma <= 0.05 || uRadius <= 0) {
-        outColor = texture(uTexture, vUv);
+        outColor = texture(uTexture, vUv) * op;
         return;
     }
     float sigma2 = uSigma * uSigma;
@@ -46,5 +51,5 @@ void main() {
         sum += s * w;
         total += 2.0 * w;
     }
-    outColor = sum / total;
+    outColor = (sum / total) * op;
 }

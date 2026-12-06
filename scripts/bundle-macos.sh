@@ -95,6 +95,14 @@ else
     echo "Warning: macdeployqt not found; Qt 6 frameworks were not bundled." >&2
 fi
 
+# Ensure /usr/lib/swift is in LC_RPATH so @rpath/libswift*.dylib (e.g. libswiftCoreMedia.dylib
+# on x86_64 macOS) resolves against macOS's built-in Swift runtime in the dyld shared cache.
+if command -v install_name_tool >/dev/null 2>&1 && command -v otool >/dev/null 2>&1; then
+    if ! otool -l "${CONTENTS}/MacOS/AMuseic" | grep -q "path /usr/lib/swift "; then
+        install_name_tool -add_rpath /usr/lib/swift "${CONTENTS}/MacOS/AMuseic"
+    fi
+fi
+
 # Generate AppIcon.icns (and Assets.car if Xcode actool is available) from Amuseic.icon / app-icon.svg
 ICON_BUNDLE="${ROOT_DIR}/bundle/macos/Amuseic.icon"
 SVG_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"

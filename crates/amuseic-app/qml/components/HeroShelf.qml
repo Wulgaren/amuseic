@@ -153,6 +153,7 @@ ColumnLayout {
                             anchors.fill: parent
                             cornerRadius: 10
                             sourceUrl: modelData.hero_artwork_url || modelData.artwork_url || ""
+                            bgColor: modelData.bg_color || ""
                             videoUrl: modelData.video_url || ""
                             videoUrlMobile: modelData.video_url_mobile || ""
                         }

@@ -57,6 +57,7 @@ QtObject {
     property bool soundCheck: false
     property bool dolbyPassthrough: false
     property bool castTvVisuals: false
+    property var recentSearches: []
     property bool castLocalScreen: false
     property string crossfadeMode: "automatic"
     property int crossfadeDurationSec: 5
@@ -68,6 +69,16 @@ QtObject {
     property real eqSpatializer: 0.0
     property real eqBassBoost: 0.0
     property real eqClarity: 0.0
+    property bool eqAutoPreamp: true
+    property bool eqLimiterEnabled: true
+    property real eqLimiterCeilingDb: -0.5
+    property real eqBandQ: 1.41
+    property real eqBalance: 0.0
+    property bool eqMonoDownmix: false
+    property real eqSubsonicHpfHz: 0.0
+    property real eqCrossfeed: 0.0
+    property real eqBassFreqHz: 85.0
+    property real eqClarityFreqHz: 3500.0
     property string audioQuality: "aac"
     property bool songCacheEnabled: true
     property int songCacheMaxMb: 512
@@ -187,7 +198,17 @@ QtObject {
             preamp_db: eqPreampDb,
             spatializer: eqSpatializer,
             bass_boost: eqBassBoost,
-            clarity: eqClarity
+            clarity: eqClarity,
+            auto_preamp: eqAutoPreamp,
+            limiter_enabled: eqLimiterEnabled,
+            limiter_ceiling_db: eqLimiterCeilingDb,
+            band_q: eqBandQ,
+            balance: eqBalance,
+            mono_downmix: eqMonoDownmix,
+            subsonic_hpf_hz: eqSubsonicHpfHz,
+            crossfeed: eqCrossfeed,
+            bass_freq_hz: eqBassFreqHz,
+            clarity_freq_hz: eqClarityFreqHz
         })
     }
 
@@ -291,6 +312,7 @@ QtObject {
             if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
             if (typeof s.dolbyPassthrough === "boolean") dolbyPassthrough = s.dolbyPassthrough
             if (typeof s.castTvVisuals === "boolean") castTvVisuals = s.castTvVisuals
+            if (Array.isArray(s.recentSearches)) recentSearches = s.recentSearches.filter(v => typeof v === "string" && v.trim().length > 0).slice(0, 8)
             if (typeof s.castLocalScreen === "boolean") castLocalScreen = s.castLocalScreen
             if (typeof s.crossfadeMode === "string") crossfadeMode = s.crossfadeMode
             if (typeof s.crossfadeDurationSec === "number") crossfadeDurationSec = Math.max(1, Math.min(12, Math.round(s.crossfadeDurationSec)))
@@ -301,6 +323,16 @@ QtObject {
             if (typeof s.eqSpatializer === "number") eqSpatializer = Math.max(0, Math.min(1, s.eqSpatializer))
             if (typeof s.eqBassBoost === "number") eqBassBoost = Math.max(0, Math.min(1, s.eqBassBoost))
             if (typeof s.eqClarity === "number") eqClarity = Math.max(0, Math.min(1, s.eqClarity))
+            if (typeof s.eqAutoPreamp === "boolean") eqAutoPreamp = s.eqAutoPreamp
+            if (typeof s.eqLimiterEnabled === "boolean") eqLimiterEnabled = s.eqLimiterEnabled
+            if (typeof s.eqLimiterCeilingDb === "number") eqLimiterCeilingDb = Math.max(-6.0, Math.min(-0.1, s.eqLimiterCeilingDb))
+            if (typeof s.eqBandQ === "number") eqBandQ = Math.max(0.4, Math.min(4.0, s.eqBandQ))
+            if (typeof s.eqBalance === "number") eqBalance = Math.max(-1.0, Math.min(1.0, s.eqBalance))
+            if (typeof s.eqMonoDownmix === "boolean") eqMonoDownmix = s.eqMonoDownmix
+            if (typeof s.eqSubsonicHpfHz === "number") eqSubsonicHpfHz = Math.max(0.0, Math.min(80.0, s.eqSubsonicHpfHz))
+            if (typeof s.eqCrossfeed === "number") eqCrossfeed = Math.max(0.0, Math.min(1.0, s.eqCrossfeed))
+            if (typeof s.eqBassFreqHz === "number") eqBassFreqHz = Math.max(45.0, Math.min(180.0, s.eqBassFreqHz))
+            if (typeof s.eqClarityFreqHz === "number") eqClarityFreqHz = Math.max(2000.0, Math.min(8000.0, s.eqClarityFreqHz))
             if (typeof s.audioQuality === "string") audioQuality = s.audioQuality
             if (typeof s.songCacheEnabled === "boolean") songCacheEnabled = s.songCacheEnabled
             if (typeof s.songCacheMaxMb === "number") songCacheMaxMb = Math.max(64, Math.min(8192, Math.round(s.songCacheMaxMb)))
@@ -407,6 +439,7 @@ QtObject {
             soundCheck: soundCheck,
             dolbyPassthrough: dolbyPassthrough,
             castTvVisuals: castTvVisuals,
+            recentSearches: recentSearches,
             castLocalScreen: castLocalScreen,
             crossfadeMode: crossfadeMode,
             crossfadeDurationSec: crossfadeDurationSec,
@@ -417,6 +450,16 @@ QtObject {
             eqSpatializer: eqSpatializer,
             eqBassBoost: eqBassBoost,
             eqClarity: eqClarity,
+            eqAutoPreamp: eqAutoPreamp,
+            eqLimiterEnabled: eqLimiterEnabled,
+            eqLimiterCeilingDb: eqLimiterCeilingDb,
+            eqBandQ: eqBandQ,
+            eqBalance: eqBalance,
+            eqMonoDownmix: eqMonoDownmix,
+            eqSubsonicHpfHz: eqSubsonicHpfHz,
+            eqCrossfeed: eqCrossfeed,
+            eqBassFreqHz: eqBassFreqHz,
+            eqClarityFreqHz: eqClarityFreqHz,
             audioQuality: audioQuality,
             songCacheEnabled: songCacheEnabled,
             songCacheMaxMb: songCacheMaxMb,
@@ -514,6 +557,7 @@ QtObject {
         soundCheck = false
         dolbyPassthrough = false
         castTvVisuals = false
+        recentSearches = []
         castLocalScreen = false
         crossfadeMode = "automatic"
         crossfadeDurationSec = 5
@@ -524,6 +568,16 @@ QtObject {
         eqSpatializer = 0.0
         eqBassBoost = 0.0
         eqClarity = 0.0
+        eqAutoPreamp = true
+        eqLimiterEnabled = true
+        eqLimiterCeilingDb = -0.5
+        eqBandQ = 1.41
+        eqBalance = 0.0
+        eqMonoDownmix = false
+        eqSubsonicHpfHz = 0.0
+        eqCrossfeed = 0.0
+        eqBassFreqHz = 85.0
+        eqClarityFreqHz = 3500.0
         songCacheEnabled = true
         songCacheMaxMb = 512
         appLanguage = "auto"
@@ -561,6 +615,16 @@ QtObject {
     onEqSpatializerChanged: saveSettings()
     onEqBassBoostChanged: saveSettings()
     onEqClarityChanged: saveSettings()
+    onEqAutoPreampChanged: saveSettings()
+    onEqLimiterEnabledChanged: saveSettings()
+    onEqLimiterCeilingDbChanged: saveSettings()
+    onEqBandQChanged: saveSettings()
+    onEqBalanceChanged: saveSettings()
+    onEqMonoDownmixChanged: saveSettings()
+    onEqSubsonicHpfHzChanged: saveSettings()
+    onEqCrossfeedChanged: saveSettings()
+    onEqBassFreqHzChanged: saveSettings()
+    onEqClarityFreqHzChanged: saveSettings()
     onAudioQualityChanged: saveSettings()
     onSongCacheEnabledChanged: saveSettings()
     onSongCacheMaxMbChanged: saveSettings()
@@ -812,5 +876,21 @@ QtObject {
         const c = adaptedPageBg(rawBg)
         const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
         return lum < 0.45
+    }
+
+    function addRecentSearch(term) {
+        const clean = String(term || "").trim()
+        if (clean.length === 0) return
+        const next = [clean]
+        for (let i = 0; i < recentSearches.length; i++) {
+            if (recentSearches[i].toLowerCase() !== clean.toLowerCase()) {
+                next.push(recentSearches[i])
+            }
+        }
+        recentSearches = next.slice(0, 8)
+    }
+
+    function clearRecentSearches() {
+        recentSearches = []
     }
 }

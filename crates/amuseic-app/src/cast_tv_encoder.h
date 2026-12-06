@@ -8,10 +8,10 @@
 #include <QTimer>
 #include <rhi/qrhi.h>
 
-#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 extern "C" {
@@ -52,7 +52,7 @@ signals:
     void fpsChanged();
 
 private:
-    static constexpr int kReadbackSlots = 3;
+    static constexpr int kMaxInFlight = 3;
 
     void attachWindow();
     void detachWindow();
@@ -68,8 +68,6 @@ private:
 
     QTimer kickTimer_;
     QElapsedTimer frameThrottle_;
-    int nextSlot_ = 0;
-    std::array<std::atomic<bool>, kReadbackSlots> slotInFlight_{false, false, false};
-    std::array<QRhiReadbackResult, kReadbackSlots> readbackResults_;
+    std::shared_ptr<std::atomic<int>> inFlight_ = std::make_shared<std::atomic<int>>(0);
     std::vector<uint8_t> rgbaScratch_;
 };

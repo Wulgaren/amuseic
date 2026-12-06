@@ -971,6 +971,106 @@
     "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
     "value": "스페이셜라이저 (스테레오 와이드너)"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "자동 헤드룸 -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "클리핑 방지 및 보호"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "자동 프리앰프 (헤드룸 보정)"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "클리핑을 방지하기 위해 EQ 피크 부스트만큼 프리앰프를 자동으로 낮춥니다"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "트루 피크 리미터"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "왜곡 없이 트랜지언트를 깔끔하게 보호하는 스테레오 연동 리미터"
+  },
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "리미터 상한"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "톤 및 필터 셰이핑"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "밴드 Q (대역폭)"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "넓음"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "좁음"
+  },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "저음 셸프 컷오프"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "선명도 셸프 컷오프"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "서브베이스 하이패스 필터"
+  },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "끔"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "스테레오 및 헤드폰 스테이지"
+  },
+  "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
+    "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
+    "value": "헤드폰 크로스피드"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "스테레오 밸런스"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "중앙"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "좌 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "우 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.MonoDownmix": {
+    "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
+    "value": "모노 다운믹스"
+  },
+  "Amuseic.Settings.Eq.MonoDownmixDesc": {
+    "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
+    "value": "한쪽 이어버드 청취를 위해 좌우 채널을 균등하게 합칩니다"
+  },
+  "Amuseic.Settings.Eq.ResetEffects": {
+    "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
+    "value": "오디오 효과 재설정"
+  },
+  "Amuseic.Settings.Eq.ResetEffectsDesc": {
+    "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
+    "value": "10밴드 EQ는 유지하면서 보호, 톤 셰이핑 및 스테레오 효과를 기본값으로 복원합니다"
+  },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
     "value": "계정 및 지역"

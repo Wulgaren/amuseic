@@ -34,6 +34,9 @@ Item {
     }
 
     property bool isOpen: false
+    property bool backdropCaptureActive: false
+    layer.enabled: backdropCaptureActive && !Theme.increasedContrast && visible && width > 0 && height > 0
+    layer.smooth: false
     property string rightPaneMode: Theme.fullscreenRightPaneMode
     property var playerBridge: null
     property var lyricsBridge: null
@@ -97,6 +100,7 @@ Item {
     }
 
     readonly property string trackTitle: playerBridge ? (playerBridge.track_title || "") : ""
+    readonly property bool trackIsExplicit: playerBridge ? playerBridge.track_is_explicit : false
     readonly property string trackArtist: playerBridge ? (playerBridge.track_artist || "") : ""
     readonly property string trackAlbum: playerBridge ? (playerBridge.track_album || "") : ""
     readonly property string trackArtistId: playerBridge ? (playerBridge.track_artist_id || "") : ""
@@ -265,7 +269,7 @@ Item {
             opacity: root.castStaticBg ? 0.0 : 1.0
             visible: opacity > 0.005
             active: root.visible && fsBackdropLayer.winActive && opacity > 0.005
-            playing: root.playerBridge ? root.playerBridge.is_playing : false
+            playing: active
             pinchEnabled: root.rightPaneMode === "lyrics"
             reducedMotion: !root.visible || !fsBackdropLayer.winActive || root.castStaticBg || Theme.reducedMotion
 
@@ -280,6 +284,12 @@ Item {
 
     // for `plus_lighter.frag.qsb` (`hideSource: true` prevents double-rendering `YouLyDynamicBkg`
     // at mismatched 1x/2x sizes which otherwise thrashes `ensureTargetsAndPipelines` every frame).
+    Item {
+        id: fsBackdropAndLyrics
+        anchors.fill: parent
+        layer.enabled: fsLangPopover.visible && !Theme.increasedContrast && width > 0 && height > 0
+        layer.smooth: false
+
     ShaderEffectSource {
         id: fsBgSource
         anchors.fill: parent
@@ -368,6 +378,8 @@ Item {
         }
     }
 
+    }
+
     Rectangle {
         id: fsLangPopover
         visible: opacity > 0.01 && root.rightPaneMode === "lyrics" && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
@@ -381,10 +393,43 @@ Item {
         width: 204
         height: fsLangCol.implicitHeight + 12
         radius: 12
-        color: "#eb1e1e22"
-        border.width: 1
-        border.color: "#28ffffff"
+        color: "transparent"
         z: 50
+
+        RectShadow {
+            radius: 12
+            offsetY: 8
+            blur: 24
+            color: "#66000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: fsLangPopover.visible && !Theme.increasedContrast
+            sourceItem: fsBackdropAndLyrics
+            live: fsLangPopover.visible && !Theme.increasedContrast
+            blurStrength: Theme.glassBlurStrength
+            saturation: Theme.glassSaturation
+            cornerRadius: 12
+            sourceRect: {
+                const _deps = fsLangPopover.x + fsLangPopover.y + fsLangPopover.width + fsLangPopover.height + root.width + root.height
+                if (fsBackdropAndLyrics.width <= 0 || fsBackdropAndLyrics.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const rx = Math.max(0, Math.min(fsBackdropAndLyrics.width - 1, fsLangPopover.x))
+                const ry = Math.max(0, Math.min(fsBackdropAndLyrics.height - 1, fsLangPopover.y))
+                const rw = Math.max(1, Math.min(fsBackdropAndLyrics.width - rx, fsLangPopover.width))
+                const rh = Math.max(1, Math.min(fsBackdropAndLyrics.height - ry, fsLangPopover.height))
+                return Qt.rect(rx, ry, rw, rh)
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.increasedContrast ? "#eb1e1e22" : "#a81e1e22"
+            border.width: 1
+            border.color: "#28ffffff"
+        }
 
         Behavior on opacity {
             NumberAnimation {
@@ -973,12 +1018,12 @@ Item {
                         Item {
                             id: fsTitleClip
                             Layout.fillWidth: true
-                            Layout.preferredHeight: fsTitleText.implicitHeight
+                            Layout.preferredHeight: Math.max(fsTitleText.implicitHeight, 22)
                             clip: true
                             readonly property real gapPx: 48
                             readonly property real fadePx: 32
-                            readonly property bool overflows: fsTitleText.implicitWidth > width + 2
-                            readonly property real loopSpan: fsTitleText.implicitWidth + gapPx
+                            readonly property bool overflows: fsTitleCopy1.implicitWidth > width + 2
+                            readonly property real loopSpan: fsTitleCopy1.implicitWidth + gapPx
                             readonly property real fadeStop: Math.min(0.22, fadePx / Math.max(1, width))
                             readonly property real leftFadeStrength: !overflows ? 0.0 : Math.min(
                                 Math.min(1.0, Math.max(0.0, -fsTitleTrack.x / fadePx)),
@@ -997,24 +1042,72 @@ Item {
                             Row {
                                 id: fsTitleTrack
                                 x: 0
+                                anchors.verticalCenter: parent.verticalCenter
                                 spacing: fsTitleClip.gapPx
 
-                                Text {
-                                    id: fsTitleText
-                                    text: root.trackTitle
-                                    font.family: Typography.fontFamily
-                                    font.pixelSize: 19
-                                    font.weight: Font.Bold
-                                    color: "#ebffffff"
+                                Row {
+                                    id: fsTitleCopy1
+                                    spacing: 7
+
+                                    Text {
+                                        id: fsTitleText
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.trackTitle
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 19
+                                        font.weight: Font.Bold
+                                        color: "#ebffffff"
+                                    }
+
+                                    Rectangle {
+                                        visible: root.trackIsExplicit && root.trackTitle.length > 0
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 16
+                                        height: 16
+                                        radius: 3.5
+                                        color: "#73ffffff"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "E"
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                            color: "#d9000000"
+                                        }
+                                    }
                                 }
 
-                                Text {
+                                Row {
                                     visible: fsTitleClip.overflows
-                                    text: root.trackTitle
-                                    font.family: Typography.fontFamily
-                                    font.pixelSize: 19
-                                    font.weight: Font.Bold
-                                    color: "#ebffffff"
+                                    spacing: 7
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.trackTitle
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 19
+                                        font.weight: Font.Bold
+                                        color: "#ebffffff"
+                                    }
+
+                                    Rectangle {
+                                        visible: root.trackIsExplicit && root.trackTitle.length > 0
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 16
+                                        height: 16
+                                        radius: 3.5
+                                        color: "#73ffffff"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "E"
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                            color: "#d9000000"
+                                        }
+                                    }
                                 }
 
                                 SequentialAnimation on x {
@@ -1023,8 +1116,8 @@ Item {
                                     PauseAnimation { duration: 1500 }
                                     NumberAnimation {
                                         from: 0
-                                        to: -(fsTitleText.implicitWidth + fsTitleClip.gapPx)
-                                        duration: Math.max(2500, Math.round((fsTitleText.implicitWidth + fsTitleClip.gapPx) * 28))
+                                        to: -(fsTitleCopy1.implicitWidth + fsTitleClip.gapPx)
+                                        duration: Math.max(2500, Math.round((fsTitleCopy1.implicitWidth + fsTitleClip.gapPx) * 28))
                                         easing.type: Easing.Linear
                                     }
                                     PropertyAction { value: 0 }
@@ -1035,6 +1128,7 @@ Item {
                             Connections {
                                 target: root
                                 function onTrackTitleChanged() { fsTitleTrack.x = 0 }
+                                function onTrackIsExplicitChanged() { fsTitleTrack.x = 0 }
                             }
                         }
 

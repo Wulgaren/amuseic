@@ -197,6 +197,7 @@ ColumnLayout {
                                     anchors.fill: parent
                                     cornerRadius: card.isArtist ? 30 : 7
                                     sourceUrl: modelData.artwork_url || ""
+                                    bgColor: modelData.bg_color || ""
                                 }
 
                                 Rectangle {
@@ -227,11 +228,12 @@ ColumnLayout {
                                 spacing: 2
 
                                 RowLayout {
+                                    id: topTitleRow
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    spacing: 5
 
                                     Text {
-                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: Math.max(0, topTitleRow.width - (topExplicitBadge.visible ? 19 : 0))
                                         text: modelData.title || ""
                                         elide: Text.ElideRight
                                         maximumLineCount: 2
@@ -243,10 +245,12 @@ ColumnLayout {
                                     }
 
                                     Rectangle {
+                                        id: topExplicitBadge
                                         visible: !!modelData.is_explicit
-                                        width: 14
-                                        height: 14
-                                        radius: 2
+                                        Layout.preferredWidth: 14
+                                        Layout.preferredHeight: 14
+                                        Layout.alignment: Qt.AlignVCenter
+                                        radius: 3
                                         color: Theme.systemTertiary
 
                                         Text {
@@ -258,6 +262,8 @@ ColumnLayout {
                                             color: Theme.pageBg
                                         }
                                     }
+
+                                    Item { Layout.fillWidth: true }
                                 }
 
                                 Text {

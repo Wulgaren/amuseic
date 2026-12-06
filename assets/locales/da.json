@@ -971,6 +971,106 @@
     "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
     "value": "Spatializer (stereoudvider)"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "Auto-headroom -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "Antiklipning og beskyttelse"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "Auto-forforstærker (headroom)"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "Sænker automatisk forforstærkeren med EQ-toppen for at undgå klipning"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "True Peak-limiter"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "Stereokoblet limiter til ren transientbeskyttelse uden forvrængning"
+  },
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "Limiterloft"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "Tone- og filterformning"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "Bånd-Q (båndbredde)"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "Bred"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "Smal"
+  },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "Bas-shelf delefrekvens"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "Klarheds-shelf delefrekvens"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "Subbas højpasfilter"
+  },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "Fra"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "Stereo- og hovedtelefonscene"
+  },
+  "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
+    "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
+    "value": "Hovedtelefon-crossfeed"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "Stereobalance"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "Midten"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "V @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "H @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.MonoDownmix": {
+    "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
+    "value": "Mononedmiks"
+  },
+  "Amuseic.Settings.Eq.MonoDownmixDesc": {
+    "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
+    "value": "Kombinerer venstre og højre kanal ligeligt til lytning med én øreprop"
+  },
+  "Amuseic.Settings.Eq.ResetEffects": {
+    "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
+    "value": "Nulstil lydeffekter"
+  },
+  "Amuseic.Settings.Eq.ResetEffectsDesc": {
+    "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
+    "value": "Nulstiller beskyttelse, toneformning og stereoeffekter, mens din 10-bånds EQ bevares"
+  },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
     "value": "Konto og område"

@@ -282,7 +282,7 @@ cmd_doctor() {
 cmd_test() {
     require_rust
     info "Running workspace unit tests..."
-    cargo test -p amuseic-core -p amuseic-api -p amuseic-lyrics -p amuseic-musickit -p amuseic-playback ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    cargo test -p amuseic-core -p amuseic-api -p amuseic-lyrics -p amuseic-musickit -p amuseic-playback -p amuseic-auth-helper ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ok "All workspace unit tests passed."
 }
 
@@ -293,7 +293,7 @@ cmd_check() {
     cargo check -p amuseic-app -p amuseic-auth-helper
     if command -v qmllint >/dev/null 2>&1; then
         info "Running qmllint on QML files..."
-        qmllint crates/amuseic-app/qml/Main.qml crates/amuseic-app/qml/pages/*.qml crates/amuseic-app/qml/components/*.qml || true
+        qmllint crates/amuseic-app/qml/Main.qml crates/amuseic-app/qml/singletons/*.qml crates/amuseic-app/qml/components/*.qml crates/amuseic-app/qml/pages/*.qml crates/amuseic-app/qml/overlays/*.qml crates/amuseic-app/qml/chrome/*.qml
     fi
     ok "Check completed."
 }

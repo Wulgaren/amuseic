@@ -41,6 +41,8 @@ pub struct PlaybackSnapshot {
     pub track_id: String,
     pub track_kind: String,
     pub track_title: String,
+    #[serde(default)]
+    pub track_is_explicit: bool,
     pub track_subtitle: String,
     pub track_artist: String,
     pub track_album: String,
@@ -429,6 +431,7 @@ impl MusicKitController {
             track_id: cur.map(|c| c.id.clone()).unwrap_or_default(),
             track_kind: cur.map(|c| c.kind.clone()).unwrap_or_default(),
             track_title: eff_title,
+            track_is_explicit: cur.map(|c| c.is_explicit).unwrap_or(false),
             track_subtitle: subtitle,
             track_artist: eff_artist,
             track_album: eff_album,

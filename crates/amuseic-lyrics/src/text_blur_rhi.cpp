@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSGRenderNode>
 #include <QSGTexture>
 #include <QSGTextureProvider>
 #include <rhi/qrhi.h>
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace {
 
@@ -29,53 +31,44 @@ struct TextBlurUniformBlock {
     int32_t uRadius;
     float uFlipY;
     float uFlipUvY;
+    float uOpacity;
+    float _pad0;
+    float _pad1;
+    float _pad2;
 };
 
-class TextBlurRhiRenderer : public QQuickRhiItemRenderer {
+class TextBlurRenderNode : public QSGRenderNode {
 public:
-    explicit TextBlurRhiRenderer(std::shared_ptr<std::atomic<bool>> armed)
+    explicit TextBlurRenderNode(std::shared_ptr<std::atomic<bool>> armed)
         : m_armed(std::move(armed)) {}
 
-    ~TextBlurRhiRenderer() override {
+    ~TextBlurRenderNode() override {
         releaseResources();
     }
 
-    void initialize(QRhiCommandBuffer *) override {
-        if (m_rhi != rhi()) {
-            releaseResources();
-            m_rhi = rhi();
-        }
-        if (!m_rhi) {
-            return;
-        }
-        if (!m_sampler) {
-            m_sampler.reset(m_rhi->newSampler(
-                QRhiSampler::Linear,
-                QRhiSampler::Linear,
-                QRhiSampler::None,
-                QRhiSampler::ClampToEdge,
-                QRhiSampler::ClampToEdge
-            ));
-            m_sampler->create();
-        }
-        if (!m_vertShader.isValid()) {
-            m_vertShader = loadLyricsQsbShader(QStringLiteral(":/amuseic_lyrics/shaders/text_blur_rhi.vert.qsb"));
-            m_fragShader = loadLyricsQsbShader(QStringLiteral(":/amuseic_lyrics/shaders/text_blur_rhi.frag.qsb"));
-        }
-        ensurePipelines();
+    RenderingFlags flags() const override {
+        return BoundedRectRendering | NoExternalRendering;
     }
 
-    void synchronize(QQuickRhiItem *item) override {
-        auto *blurItem = qobject_cast<TextBlurRhiItem *>(item);
-        if (!blurItem) {
-            return;
-        }
+    StateFlags changedStates() const override {
+        return ViewportState | ScissorState;
+    }
 
+    QRectF rect() const override {
+        return QRectF(0.0, 0.0, m_itemWidth, m_itemHeight);
+    }
+
+    void sync(TextBlurRhiItem *blurItem) {
+        m_window = blurItem->window();
         const double nextSigma = std::max(0.0, blurItem->sigma());
         const double nextWidth = std::max(1.0, blurItem->width());
-        if (!qFuzzyCompare(m_sigma, nextSigma) || !qFuzzyCompare(m_itemWidth, nextWidth)) {
+        const double nextHeight = std::max(1.0, blurItem->height());
+        if (!qFuzzyCompare(m_sigma, nextSigma)
+            || !qFuzzyCompare(m_itemWidth, nextWidth)
+            || !qFuzzyCompare(m_itemHeight, nextHeight)) {
             m_sigma = nextSigma;
             m_itemWidth = nextWidth;
+            m_itemHeight = nextHeight;
             m_paramsDirty = true;
         }
 
@@ -111,15 +104,27 @@ public:
         }
     }
 
-    void render(QRhiCommandBuffer *cb) override {
-        QRhiRenderTarget *outRt = renderTarget();
-        if (!m_rhi || !outRt) {
+    // Runs AFTER QSGRenderer::preprocess() has updated the lyric line's layer texture
+    // and BEFORE cb->beginPass() starts the main/parent render pass.
+    void prepare() override {
+        m_canRender = false;
+
+        QRhi *r = m_window ? m_window->rhi() : nullptr;
+        QRhiCommandBuffer *cb = commandBuffer();
+        QRhiRenderTarget *rt = renderTarget();
+        if (!r || !cb || !rt) {
             return;
         }
-        if (!m_finalPipe || m_finalRp != outRt->renderPassDescriptor()) {
-            ensurePipelines();
+        const float op = static_cast<float>(std::clamp(inheritedOpacity(), 0.0, 1.0));
+        if (op <= 0.001f) {
+            return;
         }
-        if (!m_finalPipe) {
+
+        if (m_rhi != r) {
+            releaseRhiResources();
+            m_rhi = r;
+        }
+        if (!ensureCoreResources()) {
             return;
         }
 
@@ -127,11 +132,6 @@ public:
         QSize srcTexSize;
         if (m_connectedProvider) {
             if (QSGTexture *sgTex = m_connectedProvider->texture()) {
-                if (auto *dynTex = qobject_cast<QSGDynamicTexture *>(sgTex)) {
-                    if (dynTex->updateTexture()) {
-                        m_srcGen->fetch_add(1, std::memory_order_relaxed);
-                    }
-                }
                 if (QRhiTexture *tex = sgTex->rhiTexture()) {
                     if (!sgTex->textureSize().isEmpty()) {
                         srcRhiTex = tex;
@@ -140,40 +140,71 @@ public:
                 }
             }
         }
-
-        const QSize outSize = outRt->pixelSize();
-        if (outSize.isEmpty() || !srcRhiTex) {
+        if (!srcRhiTex || srcTexSize.isEmpty()) {
             m_boundSrcTex = nullptr;
             m_srbH.reset();
-            if (!m_hasValidFrame) {
-                cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
-                cb->endPass();
-            }
             return;
         }
 
-        const float dpr = static_cast<float>(outSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
-        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
+        const QSize rtPx = rt->pixelSize();
+        if (rtPx.isEmpty()) {
+            return;
+        }
+        const QMatrix4x4 proj = projectionMatrix() ? *projectionMatrix() : QMatrix4x4();
+        const QMatrix4x4 mv = matrix() ? *matrix() : QMatrix4x4();
+        const QMatrix4x4 mvp = proj * mv;
+        const QVector4D c0 = mvp * QVector4D(0.0f, 0.0f, 0.0f, 1.0f);
+        const QVector4D c1 = mvp * QVector4D(static_cast<float>(m_itemWidth), static_cast<float>(m_itemHeight), 0.0f, 1.0f);
+        if (std::abs(c0.w()) < 1e-6f || std::abs(c1.w()) < 1e-6f) {
+            return;
+        }
+        const float ndcX0 = c0.x() / c0.w();
+        const float ndcY0 = c0.y() / c0.w();
+        const float ndcX1 = c1.x() / c1.w();
+        const float ndcY1 = c1.y() / c1.w();
+        const float ySign = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
+        const float pxX0 = (ndcX0 * 0.5f + 0.5f) * static_cast<float>(rtPx.width());
+        const float pxX1 = (ndcX1 * 0.5f + 0.5f) * static_cast<float>(rtPx.width());
+        const float pxY0 = (ndcY0 * ySign * 0.5f + 0.5f) * static_cast<float>(rtPx.height());
+        const float pxY1 = (ndcY1 * ySign * 0.5f + 0.5f) * static_cast<float>(rtPx.height());
+        const float vpX = std::min(pxX0, pxX1);
+        const float vpY = std::min(pxY0, pxY1);
+        const float wPx = std::abs(pxX1 - pxX0);
+        const float hPx = std::abs(pxY1 - pxY0);
+        if (wPx < 1.0f || hPx < 1.0f) {
+            return;
+        }
+        const QSize outSize(std::max(1, static_cast<int>(std::lround(wPx))),
+                            std::max(1, static_cast<int>(std::lround(hPx))));
+        m_finalViewport = QRhiViewport(vpX, vpY, wPx, hPx);
+        m_rtPixelSize = rtPx;
+
+        ensureFinalPipeline(rt);
+        if (!m_finalPipe) {
+            return;
+        }
 
         const bool tempResized = (m_tempSize != outSize || !m_tempTex || !m_tempRt || !m_pipeH);
         ensureTempTarget(outSize);
         if (!m_tempRt || !m_pipeH) {
-            if (!m_hasValidFrame) {
-                cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
-                cb->endPass();
-            }
             return;
         }
 
+        const float dpr = wPx / static_cast<float>(std::max(1.0, m_itemWidth));
+        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
+        const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
+        const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
+        const int radius = (physSigma > 0.05f)
+            ? std::clamp(static_cast<int>(std::ceil(physSigma * 3.0f)), 1, 64)
+            : 0;
+
         m_srcRhiTex = srcRhiTex;
         const uint64_t curGen = m_srcGen->load(std::memory_order_relaxed);
-        if (m_hasValidFrame
-            && !tempResized
-            && !m_paramsDirty
-            && m_boundSrcTex == m_srcRhiTex
-            && curGen == m_lastRenderedGen) {
-            return;
-        }
+        const bool needPass1 = !m_hasValidFrame
+            || tempResized
+            || m_paramsDirty
+            || m_boundSrcTex != m_srcRhiTex
+            || curGen != m_lastRenderedGen;
 
         if (m_boundSrcTex != m_srcRhiTex || !m_srbH) {
             m_srbH.reset(m_rhi->newShaderResourceBindings());
@@ -194,62 +225,96 @@ public:
             m_boundSrcTex = m_srcRhiTex;
         }
 
-        const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
-        const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
-        const int radius = (physSigma > 0.05f)
-            ? std::clamp(static_cast<int>(std::ceil(physSigma * 3.0f)), 1, 64)
-            : 0;
-
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
 
-        TextBlurUniformBlock uboH = {};
-        uboH.uTexel[0] = 1.0f / static_cast<float>(std::max(1, srcTexSize.width()));
-        uboH.uTexel[1] = 1.0f / static_cast<float>(std::max(1, srcTexSize.height()));
-        uboH.uDir[0] = 1.0f;
-        uboH.uDir[1] = 0.0f;
-        uboH.uSigma = physSigma;
-        uboH.uRadius = radius;
-        uboH.uFlipY = flipY;
-        uboH.uFlipUvY = 1.0f;
-        u->updateDynamicBuffer(m_uboH.get(), 0, sizeof(uboH), &uboH);
+        if (needPass1) {
+            TextBlurUniformBlock uboH = {};
+            uboH.uTexel[0] = 1.0f / static_cast<float>(std::max(1, srcTexSize.width()));
+            uboH.uTexel[1] = 1.0f / static_cast<float>(std::max(1, srcTexSize.height()));
+            uboH.uDir[0] = 1.0f;
+            uboH.uDir[1] = 0.0f;
+            uboH.uSigma = physSigma;
+            uboH.uRadius = radius;
+            uboH.uFlipY = flipY;
+            uboH.uFlipUvY = 1.0f;
+            uboH.uOpacity = 1.0f;
+            u->updateDynamicBuffer(m_uboH.get(), 0, sizeof(uboH), &uboH);
+        }
 
-        TextBlurUniformBlock uboV = uboH;
+        TextBlurUniformBlock uboV = {};
         uboV.uTexel[0] = 1.0f / static_cast<float>(std::max(1, outSize.width()));
         uboV.uTexel[1] = 1.0f / static_cast<float>(std::max(1, outSize.height()));
         uboV.uDir[0] = 0.0f;
         uboV.uDir[1] = 1.0f;
+        uboV.uSigma = physSigma;
+        uboV.uRadius = radius;
+        uboV.uFlipY = flipY;
         uboV.uFlipUvY = flipUvY;
+        uboV.uOpacity = op;
         u->updateDynamicBuffer(m_uboV.get(), 0, sizeof(uboV), &uboV);
 
         cb->resourceUpdate(u);
 
-        // Pass 1: Horizontal blur -> m_tempRt
-        cb->beginPass(m_tempRt.get(), Qt::transparent, {1.0f, 0});
-        cb->setGraphicsPipeline(m_pipeH.get());
-        cb->setViewport(QRhiViewport(0, 0, outSize.width(), outSize.height()));
-        cb->setShaderResources(m_srbH.get());
-        cb->draw(3);
-        cb->endPass();
-
-        // Pass 2: Vertical blur -> outRt
-        cb->beginPass(outRt, Qt::transparent, {1.0f, 0});
-        cb->setGraphicsPipeline(m_finalPipe.get());
-        cb->setViewport(QRhiViewport(0, 0, outSize.width(), outSize.height()));
-        cb->setShaderResources(m_srbV.get());
-        cb->draw(3);
-        cb->endPass();
+        if (needPass1) {
+            cb->beginPass(m_tempRt.get(), Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(m_pipeH.get());
+            cb->setViewport(QRhiViewport(0, 0, outSize.width(), outSize.height()));
+            cb->setShaderResources(m_srbH.get());
+            cb->draw(3);
+            cb->endPass();
+        }
 
         m_hasValidFrame = true;
         m_paramsDirty = false;
         m_lastRenderedGen = curGen;
+        m_canRender = true;
     }
 
-private:
-    void releaseResources() {
+    void render(const RenderState *state) override {
+        if (!m_canRender || !m_finalPipe || !m_srbV) {
+            return;
+        }
+        QRhiCommandBuffer *cb = commandBuffer();
+        if (!cb) {
+            return;
+        }
+        const auto vp = m_finalViewport.viewport();
+        int sx0 = static_cast<int>(std::floor(vp[0]));
+        int sy0 = static_cast<int>(std::floor(vp[1]));
+        int sx1 = static_cast<int>(std::ceil(vp[0] + vp[2]));
+        int sy1 = static_cast<int>(std::ceil(vp[1] + vp[3]));
+        if (state && state->scissorEnabled()) {
+            const QRect sr = state->scissorRect();
+            sx0 = std::max(sx0, sr.x());
+            sy0 = std::max(sy0, sr.y());
+            sx1 = std::min(sx1, sr.x() + sr.width());
+            sy1 = std::min(sy1, sr.y() + sr.height());
+        }
+        sx0 = std::max(0, sx0);
+        sy0 = std::max(0, sy0);
+        sx1 = std::min(m_rtPixelSize.width(), sx1);
+        sy1 = std::min(m_rtPixelSize.height(), sy1);
+        if (sx1 <= sx0 || sy1 <= sy0) {
+            return;
+        }
+
+        cb->setGraphicsPipeline(m_finalPipe.get());
+        cb->setViewport(m_finalViewport);
+        cb->setScissor(QRhiScissor(sx0, sy0, sx1 - sx0, sy1 - sy0));
+        cb->setShaderResources(m_srbV.get());
+        cb->draw(3);
+    }
+
+    void releaseResources() override {
         if (m_providerConn) {
             QObject::disconnect(m_providerConn);
         }
         m_connectedProvider = nullptr;
+        releaseRhiResources();
+    }
+
+private:
+    void releaseRhiResources() {
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         m_srbH.reset();
@@ -258,7 +323,8 @@ private:
         m_uboV.reset();
         m_pipeH.reset();
         m_finalPipe.reset();
-        m_finalRp = nullptr;
+        m_finalRpFormat.clear();
+        m_finalSampleCount = 0;
         m_tempRt.reset();
         m_tempRp.reset();
         m_tempTex.reset();
@@ -269,17 +335,30 @@ private:
         m_tempSize = QSize();
         m_hasValidFrame = false;
         m_paramsDirty = true;
+        m_canRender = false;
     }
 
-    void ensurePipelines() {
-        if (!m_rhi || !m_vertShader.isValid() || !m_fragShader.isValid()) {
-            return;
+    bool ensureCoreResources() {
+        if (!m_rhi) {
+            return false;
         }
-        QRhiRenderTarget *outRt = renderTarget();
-        if (!outRt) {
-            return;
+        if (!m_sampler) {
+            m_sampler.reset(m_rhi->newSampler(
+                QRhiSampler::Linear,
+                QRhiSampler::Linear,
+                QRhiSampler::None,
+                QRhiSampler::ClampToEdge,
+                QRhiSampler::ClampToEdge
+            ));
+            m_sampler->create();
         }
-
+        if (!m_vertShader.isValid()) {
+            m_vertShader = loadLyricsQsbShader(QStringLiteral(":/amuseic_lyrics/shaders/text_blur_rhi.vert.qsb"));
+            m_fragShader = loadLyricsQsbShader(QStringLiteral(":/amuseic_lyrics/shaders/text_blur_rhi.frag.qsb"));
+        }
+        if (!m_vertShader.isValid() || !m_fragShader.isValid()) {
+            return false;
+        }
         if (!m_dummyUbo) {
             m_dummyUbo.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
             m_dummyUbo->create();
@@ -305,19 +384,41 @@ private:
             });
             m_dummySrb->create();
         }
+        return true;
+    }
 
-        if (!m_finalPipe || m_finalRp != outRt->renderPassDescriptor()) {
-            m_finalRp = outRt->renderPassDescriptor();
-            m_finalPipe.reset(m_rhi->newGraphicsPipeline());
-            m_finalPipe->setShaderStages({
-                {QRhiShaderStage::Vertex, m_vertShader},
-                {QRhiShaderStage::Fragment, m_fragShader},
-            });
-            m_finalPipe->setVertexInputLayout(QRhiVertexInputLayout());
-            m_finalPipe->setShaderResourceBindings(m_dummySrb.get());
-            m_finalPipe->setRenderPassDescriptor(m_finalRp);
-            m_finalPipe->create();
+    void ensureFinalPipeline(QRhiRenderTarget *rt) {
+        if (!m_rhi || !rt || !rt->renderPassDescriptor()) {
+            return;
         }
+        const QVector<quint32> fmt = rt->renderPassDescriptor()->serializedFormat();
+        const int samples = rt->sampleCount();
+        if (m_finalPipe && m_finalRpFormat == fmt && m_finalSampleCount == samples) {
+            return;
+        }
+        m_finalPipe.reset(m_rhi->newGraphicsPipeline());
+        m_finalPipe->setShaderStages({
+            {QRhiShaderStage::Vertex, m_vertShader},
+            {QRhiShaderStage::Fragment, m_fragShader},
+        });
+        m_finalPipe->setVertexInputLayout(QRhiVertexInputLayout());
+        m_finalPipe->setShaderResourceBindings(m_dummySrb.get());
+        m_finalPipe->setRenderPassDescriptor(rt->renderPassDescriptor());
+        m_finalPipe->setSampleCount(samples);
+        m_finalPipe->setFlags(QRhiGraphicsPipeline::UsesScissor);
+        QRhiGraphicsPipeline::TargetBlend blend;
+        blend.enable = true;
+        blend.srcColor = QRhiGraphicsPipeline::One;
+        blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+        blend.srcAlpha = QRhiGraphicsPipeline::One;
+        blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+        m_finalPipe->setTargetBlends({blend});
+        if (!m_finalPipe->create()) {
+            m_finalPipe.reset();
+            return;
+        }
+        m_finalRpFormat = fmt;
+        m_finalSampleCount = samples;
     }
 
     void ensureTempTarget(const QSize &size) {
@@ -354,9 +455,6 @@ private:
             m_uboV->create();
         }
 
-        m_srbH.reset();
-        m_boundSrcTex = nullptr;
-
         m_srbV.reset(m_rhi->newShaderResourceBindings());
         m_srbV->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(
@@ -373,19 +471,18 @@ private:
         });
         m_srbV->create();
 
-        if (!m_pipeH) {
-            m_pipeH.reset(m_rhi->newGraphicsPipeline());
-            m_pipeH->setShaderStages({
-                {QRhiShaderStage::Vertex, m_vertShader},
-                {QRhiShaderStage::Fragment, m_fragShader},
-            });
-            m_pipeH->setVertexInputLayout(QRhiVertexInputLayout());
-            m_pipeH->setShaderResourceBindings(m_dummySrb.get());
-            m_pipeH->setRenderPassDescriptor(m_tempRp.get());
-            m_pipeH->create();
-        }
+        m_pipeH.reset(m_rhi->newGraphicsPipeline());
+        m_pipeH->setShaderStages({
+            {QRhiShaderStage::Vertex, m_vertShader},
+            {QRhiShaderStage::Fragment, m_fragShader},
+        });
+        m_pipeH->setVertexInputLayout(QRhiVertexInputLayout());
+        m_pipeH->setShaderResourceBindings(m_dummySrb.get());
+        m_pipeH->setRenderPassDescriptor(m_tempRp.get());
+        m_pipeH->create();
     }
 
+    QPointer<QQuickWindow> m_window;
     QRhi *m_rhi = nullptr;
     std::unique_ptr<QRhiSampler> m_sampler;
     QShader m_vertShader;
@@ -404,7 +501,12 @@ private:
     std::unique_ptr<QRhiShaderResourceBindings> m_srbV;
     std::unique_ptr<QRhiGraphicsPipeline> m_pipeH;
     std::unique_ptr<QRhiGraphicsPipeline> m_finalPipe;
-    QRhiRenderPassDescriptor *m_finalRp = nullptr;
+    QVector<quint32> m_finalRpFormat;
+    int m_finalSampleCount = 0;
+
+    QRhiViewport m_finalViewport;
+    QSize m_rtPixelSize;
+    bool m_canRender = false;
 
     QPointer<QSGTextureProvider> m_connectedProvider;
     QMetaObject::Connection m_providerConn;
@@ -419,14 +521,14 @@ private:
     bool m_paramsDirty = true;
     double m_sigma = 0.0;
     double m_itemWidth = 1.0;
+    double m_itemHeight = 1.0;
 };
 
 } // namespace
 
 TextBlurRhiItem::TextBlurRhiItem(QQuickItem *parent)
-    : QQuickRhiItem(parent) {
+    : QQuickItem(parent) {
     setFlag(ItemHasContents, true);
-    setAlphaBlending(true);
 }
 
 TextBlurRhiItem::~TextBlurRhiItem() {
@@ -436,7 +538,7 @@ TextBlurRhiItem::~TextBlurRhiItem() {
 }
 
 void TextBlurRhiItem::itemChange(ItemChange change, const ItemChangeData &value) {
-    QQuickRhiItem::itemChange(change, value);
+    QQuickItem::itemChange(change, value);
     if (change == ItemSceneChange) {
         if (m_syncConn) {
             QObject::disconnect(m_syncConn);
@@ -462,8 +564,18 @@ void TextBlurRhiItem::itemChange(ItemChange change, const ItemChangeData &value)
     }
 }
 
-QQuickRhiItemRenderer *TextBlurRhiItem::createRenderer() {
-    return new TextBlurRhiRenderer(m_armed);
+QSGNode *TextBlurRhiItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
+    if (!isVisible() || width() <= 0.0 || height() <= 0.0 || !m_textureSource || !window()) {
+        delete oldNode;
+        return nullptr;
+    }
+    auto *node = static_cast<TextBlurRenderNode *>(oldNode);
+    if (!node) {
+        node = new TextBlurRenderNode(m_armed);
+    }
+    node->sync(this);
+    node->markDirty(QSGNode::DirtyForceUpdate);
+    return node;
 }
 
 void TextBlurRhiItem::setTextureSource(QQuickItem *src) {

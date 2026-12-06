@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import "../singletons"
 
 Item {
@@ -20,6 +21,7 @@ Item {
     property color clearColor: Theme.destructiveColor
     property color dragGhostBg: "#332c2c30"
     property color dragGhostBorder: "#44ffffff"
+    property color stickyHeaderBg: Theme.isDark ? "#eb202024" : "#f2ffffff"
 
     signal contextMenuRequested(var payload, real gx, real gy)
 
@@ -143,7 +145,6 @@ Item {
     property real dropIndicatorContentY: -1
     property var dragItemData: null
 
-    // Pending hold state
     property int holdQueueIdx: -1
     property var holdItemData: null
     property real holdStartPointerY: 0
@@ -166,14 +167,20 @@ Item {
         root.contextMenuRequested(payload, gx, gy)
     }
 
+    readonly property real _anchorHeaderOffset: root.showContinueSection
+        ? root.continueHeaderHeight
+        : (root.showAutoplaySection ? root.autoplayHeaderHeight : 0)
+
     function snapToAnchor() {
         if (flick.height <= 0) return
         const effH = Math.max(flick.contentHeight, root.expectedContentHeight)
-        const maxY = Math.max(0, effH - flick.height)
-        const targetY = Math.max(0, Math.min(root.anchorY, maxY))
+        const minY = -flick.topMargin
+        const maxY = Math.max(minY, effH - flick.height)
+        const desired = root.anchorY + root._anchorHeaderOffset - flick.topMargin
+        const targetY = Math.max(minY, Math.min(desired, maxY))
         flick.contentY = targetY
         root.prevAnchorY = root.anchorY
-        if (root.anchorY <= 0 || Math.abs(targetY - root.anchorY) <= 1.0) {
+        if (desired <= minY || Math.abs(targetY - desired) <= 1.0) {
             root.initialAnchorDone = true
         }
     }
@@ -480,14 +487,44 @@ Item {
                 Layout.fillWidth: true
                 spacing: 2
 
-                Text {
+                Item {
                     Layout.fillWidth: true
-                    text: (rowRoot.itemObj && rowRoot.itemObj.title) || ""
-                    elide: Text.ElideRight
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    color: root.fgPrimary
+                    Layout.preferredHeight: Math.max(queueTitleTxt.implicitHeight, 15)
+                    clip: true
+
+                    Text {
+                        id: queueTitleTxt
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - (queueExplicitBadge.visible ? 18 : 0)))
+                        text: (rowRoot.itemObj && rowRoot.itemObj.title) || ""
+                        elide: Text.ElideRight
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        color: root.fgPrimary
+                    }
+
+                    Rectangle {
+                        id: queueExplicitBadge
+                        visible: !!(rowRoot.itemObj && rowRoot.itemObj.is_explicit)
+                        anchors.left: queueTitleTxt.right
+                        anchors.leftMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 13
+                        height: 13
+                        radius: 2.5
+                        color: root.fgSecondary
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "E"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                            color: (root.fgPrimary.r + root.fgPrimary.g + root.fgPrimary.b) > 1.5 ? "#d9000000" : "#f2ffffff"
+                        }
+                    }
                 }
 
                 Text {
@@ -545,7 +582,6 @@ Item {
         anchors.fill: parent
         spacing: root.compact ? 10 : 12
 
-        // Top Apple-style pill toggle bar
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
@@ -592,14 +628,243 @@ Item {
             }
         }
 
-        // Single unified scrollable page: History -> Continue Playing -> AutoPlay
         Item {
+            id: queueViewport
             Layout.fillWidth: true
             Layout.fillHeight: true
+
+            readonly property real continueSecTop: root.historyBlockHeight + root.continueTopGap
+            readonly property real autoplaySecTop: root.historyBlockHeight
+                + (root.showContinueSection ? (root.continueTopGap + root.continueBodyHeight) : 0)
+                + root.autoplayTopGap
+            readonly property string activeStickySection: {
+                const y = flick.contentY + stickyHeaderBar.height + 2
+                if (root.showAutoplaySection && y >= autoplaySecTop) return "autoplay"
+                if (root.showContinueSection && y >= continueSecTop) return "continue"
+                if (root.historyEntries.length > 0) return "history"
+                if (root.showContinueSection) return "continue"
+                if (root.showAutoplaySection) return "autoplay"
+                return ""
+            }
+
+            // Vertical top + bottom opacity fade mask for the queue list.
+            // Uses a 4px-wide live ShaderEffectSource (hideSource: true) so it never goes stale
+            // when panelOpen toggles or queueViewport resizes.
+            Rectangle {
+                id: queueTopFadeMask
+                width: 4
+                height: Math.max(16, queueViewport.height)
+                readonly property real h: Math.max(16, height)
+                readonly property real stopTopZero: Math.max(0.0, Math.min(0.35, (stickyHeaderBar.height + 1) / h))
+                readonly property real stopTopFull: Math.max(stopTopZero + 0.005, Math.min(0.48, (stickyHeaderBar.height + 20) / h))
+                readonly property real stopBotFull: Math.max(stopTopFull + 0.01, Math.min(0.99, (h - 36) / h))
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#00ffffff" }
+                    GradientStop { position: queueTopFadeMask.stopTopZero; color: "#00ffffff" }
+                    GradientStop { position: queueTopFadeMask.stopTopFull; color: "#ffffffff" }
+                    GradientStop { position: queueTopFadeMask.stopBotFull; color: "#ffffffff" }
+                    GradientStop { position: 1.0; color: "#00ffffff" }
+                }
+            }
+
+            ShaderEffectSource {
+                id: queueFadeMaskSrc
+                anchors.fill: queueTopFadeMask
+                visible: false
+                sourceItem: queueTopFadeMask
+                hideSource: true
+                live: root.panelOpen && queueViewport.height > 0
+                smooth: true
+                textureSize: Qt.size(4, Math.max(16, Math.round(queueViewport.height)))
+            }
+
+            // Pinned section header floating over flickMaskWrap: sharp tracks are masked out
+            // behind this bar while stickyBlurSrc samples unmasked flick for a soft blurred glow.
+            Item {
+                id: stickyHeaderBar
+                visible: queueViewport.activeStickySection.length > 0
+                z: 30
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: !visible ? 0
+                    : (queueViewport.activeStickySection === "history" ? root.historyHeaderHeight
+                    : (queueViewport.activeStickySection === "continue" ? root.continueHeaderHeight
+                    : root.autoplayHeaderHeight))
+
+                ShaderEffectSource {
+                    id: stickyBlurSrc
+                    anchors.fill: parent
+                    visible: false
+                    sourceItem: flick
+                    sourceRect: Qt.rect(0, 0, Math.max(1, stickyHeaderBar.width), Math.max(1, stickyHeaderBar.height))
+                    live: root.panelOpen && stickyHeaderBar.visible && !Theme.increasedContrast && flick.height > 0
+                    smooth: true
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    visible: stickyHeaderBar.visible && !Theme.increasedContrast && flick.height > 0
+                    source: stickyBlurSrc
+                    blurEnabled: true
+                    blur: 1.0
+                    blurMax: 48
+                    autoPaddingEnabled: false
+                    opacity: 0.42
+                }
+
+                RowLayout {
+                    visible: queueViewport.activeStickySection === "history"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("Amuseic.UpNext.History")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: root.compact ? 15 : 17
+                        font.weight: Font.Bold
+                        color: root.fgPrimary
+                    }
+
+                    Text {
+                        text: Strings.t("ASE.Web.Music.UpNext.Clear")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: root.compact ? 12 : 13
+                        font.weight: Font.Medium
+                        color: root.clearColor
+                        opacity: stickyHistClearM.containsMouse ? 0.78 : 1.0
+
+                        MouseArea {
+                            id: stickyHistClearM
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.playerBridge) root.playerBridge.clear_history()
+                        }
+                    }
+                }
+
+                RowLayout {
+                    visible: queueViewport.activeStickySection === "continue"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Continue Playing"
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: root.compact ? 15 : 17
+                            font.weight: Font.Bold
+                            color: root.fgPrimary
+                        }
+
+                        Text {
+                            visible: root.continueSubtitle.length > 0
+                            Layout.fillWidth: true
+                            text: root.continueSubtitle
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: root.compact ? 12 : 13
+                            color: root.fgSecondary
+                        }
+                    }
+
+                    Text {
+                        visible: root.continueEntries.length > 0
+                        text: Strings.t("ASE.Web.Music.UpNext.Clear")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: root.compact ? 12 : 13
+                        font.weight: Font.Medium
+                        color: root.clearColor
+                        opacity: stickyContClearM.containsMouse ? 0.78 : 1.0
+
+                        MouseArea {
+                            id: stickyContClearM
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.playerBridge) root.playerBridge.clear_up_next()
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: queueViewport.activeStickySection === "autoplay"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        SvgIcon {
+                            width: root.compact ? 16 : 18
+                            height: root.compact ? 16 : 18
+                            iconWidth: root.compact ? 16 : 18
+                            iconHeight: root.compact ? 16 : 18
+                            source: "qrc:/icons/autoplay.svg"
+                            iconColor: root.fgPrimary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: Strings.t("ASE.Web.Music.UpNext.Autoplay.Heading")
+                            elide: Text.ElideRight
+                            font.family: Typography.fontFamily
+                            font.pixelSize: root.compact ? 15 : 17
+                            font.weight: Font.Bold
+                            color: root.fgPrimary
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Strings.t("ASE.Web.Music.UpNext.Autoplay.Description")
+                        elide: Text.ElideRight
+                        font.family: Typography.fontFamily
+                        font.pixelSize: root.compact ? 12 : 13
+                        color: root.fgSecondary
+                    }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: root.dividerColor
+                }
+            }
+
+            Item {
+                id: flickMaskWrap
+                anchors.fill: parent
+                z: 10
+                layer.enabled: root.panelOpen && !Theme.increasedContrast && width > 0 && height > 0 && stickyHeaderBar.visible
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: queueFadeMaskSrc
+                }
 
             Flickable {
                 id: flick
                 anchors.fill: parent
+                topMargin: stickyHeaderBar.height
                 clip: true
                 contentWidth: width
                 contentHeight: Math.max(queueCol.height, root.expectedContentHeight)
@@ -624,15 +889,16 @@ Item {
                     width: flick.width
                     spacing: 0
 
-                    // === 1. History Section (above Continue Playing; scroll UP to view) ===
                     Column {
                         width: parent.width
                         visible: root.historyEntries.length > 0
                         spacing: 0
 
                         Item {
+                            id: historyHeaderItem
                             width: parent.width
                             height: root.historyHeaderHeight
+                            opacity: queueViewport.activeStickySection === "history" ? 0.0 : 1.0
 
                             RowLayout {
                                 anchors.left: parent.left
@@ -690,7 +956,6 @@ Item {
                         }
                     }
 
-                    // === 2. Continue Playing Section ===
                     Column {
                         width: parent.width
                         visible: root.showContinueSection
@@ -703,8 +968,10 @@ Item {
                         }
 
                         Item {
+                            id: continueHeaderItem
                             width: parent.width
                             height: root.continueHeaderHeight
+                            opacity: queueViewport.activeStickySection === "continue" ? 0.0 : 1.0
 
                             RowLayout {
                                 anchors.left: parent.left
@@ -786,7 +1053,6 @@ Item {
                         }
                     }
 
-                    // === 3. AutoPlay Section ===
                     Column {
                         width: parent.width
                         visible: root.showAutoplaySection
@@ -799,8 +1065,10 @@ Item {
                         }
 
                         Item {
+                            id: autoplayHeaderItem
                             width: parent.width
                             height: root.autoplayHeaderHeight
+                            opacity: queueViewport.activeStickySection === "autoplay" ? 0.0 : 1.0
 
                             ColumnLayout {
                                 anchors.left: parent.left
@@ -856,15 +1124,14 @@ Item {
                         }
                     }
 
-                    // === 4. Apple-style bottom empty space ===
                     Item {
                         width: parent.width
                         height: root.tailSpacerHeight
                     }
                 }
             }
+            }
 
-            // Drop slot indicator line during long-press drag
             Item {
                 visible: root.dragActive && root.dropIndicatorContentY >= 0
                 z: 90
@@ -893,7 +1160,6 @@ Item {
                 }
             }
 
-            // Floating dragged track preview during long-press reorder
             Rectangle {
                 id: dragGhost
                 visible: root.dragActive && root.dragItemData !== null

@@ -971,6 +971,106 @@
     "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
     "value": "Spatializer (Διεύρυνση στερεοφωνίας)"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "Αυτόματο περιθώριο -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "Αποτροπή παραμόρφωσης & προστασία"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "Αυτόματος προενισχυτής"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "Μειώνει αυτόματα την προενίσχυση κατά την κορυφή του EQ για αποφυγή clipping"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "Περιοριστής True Peak"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "Στερεοφωνικός περιοριστής για καθαρή προστασία μεταβατικών χωρίς παραμόρφωση"
+  },
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "Όριο περιοριστή"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "Διαμόρφωση τόνου & φίλτρων"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "Συντελεστής Q (εύρος ζώνης)"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "Ευρύ"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "Στενό"
+  },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "Συχνότητα αποκοπής μπάσων"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "Συχνότητα αποκοπής καθαρότητας"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "Υψιπερατό φίλτρο υπομπάσων"
+  },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "Ανενεργό"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "Στερεοφωνική σκηνή & ακουστικά"
+  },
+  "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
+    "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
+    "value": "Crossfeed ακουστικών"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "Στερεοφωνική ισορροπία"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "Κέντρο"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "Α @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "Δ @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.MonoDownmix": {
+    "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
+    "value": "Μονοφωνική μίξη"
+  },
+  "Amuseic.Settings.Eq.MonoDownmixDesc": {
+    "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
+    "value": "Συνδυάζει ισόποσα αριστερό και δεξί κανάλι για ακρόαση με ένα ακουστικό"
+  },
+  "Amuseic.Settings.Eq.ResetEffects": {
+    "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
+    "value": "Επαναφορά ηχητικών εφέ"
+  },
+  "Amuseic.Settings.Eq.ResetEffectsDesc": {
+    "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
+    "value": "Επαναφέρει προστασία, τόνο και στερεοφωνικά εφέ διατηρώντας το EQ 10 ζωνών"
+  },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
     "value": "Λογαριασμός και περιοχή"

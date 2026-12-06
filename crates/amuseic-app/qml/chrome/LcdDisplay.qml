@@ -8,6 +8,7 @@ Item {
     id: root
     property bool darkSurface: Theme.isDark
     property string title: ""
+    property bool isExplicit: false
     property string subtitle: ""
     property string artistName: ""
     property string albumName: ""
@@ -132,6 +133,10 @@ Item {
                     fontSize: 13
                     fontWeight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
+                    showExplicitBadge: root.isExplicit
+                    badgeSize: 13
+                    badgeBgColor: root.fgTertiary
+                    badgeFgColor: root.darkSurface ? "#d9000000" : "#f2ffffff"
                 }
 
                 Rectangle {

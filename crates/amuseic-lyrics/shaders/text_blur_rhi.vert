@@ -9,6 +9,10 @@ layout(std140, binding = 0) uniform BlurBuf {
     int uRadius;
     float uFlipY;
     float uFlipUvY;
+    float uOpacity;
+    float _pad0;
+    float _pad1;
+    float _pad2;
 };
 
 void main() {

@@ -386,8 +386,9 @@ static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
     nsWin.hasShadow = YES;
     nsWin.level = NSFloatingWindowLevel;
     nsWin.movableByWindowBackground = NO;
-    nsWin.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllSpaces
-                              | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    nsWin.collectionBehavior = (nsWin.collectionBehavior & ~NSWindowCollectionBehaviorMoveToActiveSpace)
+                             | NSWindowCollectionBehaviorCanJoinAllSpaces
+                             | NSWindowCollectionBehaviorFullScreenAuxiliary;
 
     qtView.wantsLayer = YES;
     if (qtView.layer) {
@@ -642,8 +643,9 @@ void amuseic_configure_macos_windows() {
             nsWin.hasShadow = YES;
             nsWin.level = NSFloatingWindowLevel;
             nsWin.movableByWindowBackground = NO;
-            nsWin.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllSpaces
-                                      | NSWindowCollectionBehaviorFullScreenAuxiliary;
+            nsWin.collectionBehavior = (nsWin.collectionBehavior & ~NSWindowCollectionBehaviorMoveToActiveSpace)
+                                     | NSWindowCollectionBehaviorCanJoinAllSpaces
+                                     | NSWindowCollectionBehaviorFullScreenAuxiliary;
             view.wantsLayer = YES;
             if (view.layer) {
                 view.layer.opaque = NO;
@@ -671,6 +673,43 @@ void amuseic_configure_macos_windows() {
         nsWin.movableByWindowBackground = NO;
         if (@available(macOS 11.0, *)) {
             nsWin.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+            const BOOL isFullScreen = (nsWin.styleMask & NSWindowStyleMaskFullScreen) != 0;
+            if (isFullScreen) {
+                nsWin.toolbar = nil;
+            } else {
+                if (!nsWin.toolbar) {
+                    NSToolbar *tb = AMUSEIC_AUTORELEASE([[NSToolbar alloc] initWithIdentifier:@"AmuseicUnifiedTitlebar"]);
+                    nsWin.toolbar = tb;
+                }
+                nsWin.toolbarStyle = NSWindowToolbarStyleUnified;
+            }
+            if (!win->property("_amuseicFsToolbarObserver").toBool()) {
+                win->setProperty("_amuseicFsToolbarObserver", true);
+                NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+                [nc addObserverForName:NSWindowWillEnterFullScreenNotification
+                                object:nsWin
+                                 queue:[NSOperationQueue mainQueue]
+                            usingBlock:^(NSNotification *note) {
+                                NSWindow *w = note.object;
+                                if (w) {
+                                    w.toolbar = nil;
+                                }
+                            }];
+                [nc addObserverForName:NSWindowDidExitFullScreenNotification
+                                object:nsWin
+                                 queue:[NSOperationQueue mainQueue]
+                            usingBlock:^(NSNotification *note) {
+                                NSWindow *w = note.object;
+                                if (w) {
+                                    if (!w.toolbar) {
+                                        NSToolbar *tb = AMUSEIC_AUTORELEASE([[NSToolbar alloc] initWithIdentifier:@"AmuseicUnifiedTitlebar"]);
+                                        w.toolbar = tb;
+                                    }
+                                    w.toolbarStyle = NSWindowToolbarStyleUnified;
+                                    w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+                                }
+                            }];
+            }
         }
     }
     }

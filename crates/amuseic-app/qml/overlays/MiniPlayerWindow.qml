@@ -64,6 +64,7 @@ Window {
 
     readonly property bool hasTrack: playerBridge ? playerBridge.has_track : false
     readonly property string trackTitle: playerBridge ? (playerBridge.track_title || "Not Playing") : "Not Playing"
+    readonly property bool trackIsExplicit: playerBridge ? playerBridge.track_is_explicit : false
     readonly property string trackArtist: playerBridge ? (playerBridge.track_artist || "") : ""
     readonly property string trackAlbum: playerBridge ? (playerBridge.track_album || "") : ""
     readonly property string subtitleText: {
@@ -203,14 +204,44 @@ Window {
                         Layout.alignment: Qt.AlignVCenter
                         spacing: 2
 
-                        Text {
+                        Item {
                             Layout.fillWidth: true
-                            text: miniWin.trackTitle
-                            elide: Text.ElideRight
-                            font.family: Typography.fontFamily
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                            color: card.fgPrimary
+                            Layout.preferredHeight: Math.max(miniTitleTxt.implicitHeight, 16)
+                            clip: true
+
+                            Text {
+                                id: miniTitleTxt
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, Math.max(0, parent.width - (miniExplicitBadge.visible ? 20 : 0)))
+                                text: miniWin.trackTitle
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                                color: card.fgPrimary
+                            }
+
+                            Rectangle {
+                                id: miniExplicitBadge
+                                visible: miniWin.trackIsExplicit && miniWin.hasTrack
+                                anchors.left: miniTitleTxt.right
+                                anchors.leftMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14
+                                height: 14
+                                radius: 3
+                                color: card.fgSecondary
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "E"
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    color: Theme.isDark ? "#d9000000" : "#f2ffffff"
+                                }
+                            }
                         }
 
                         Text {

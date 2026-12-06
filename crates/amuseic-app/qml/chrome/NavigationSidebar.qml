@@ -93,7 +93,7 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.mobileDrawerMode ? 56 : 48
+            Layout.preferredHeight: root.mobileDrawerMode ? 56 : (root.hasLeftTrafficLights ? 52 : 48)
 
             DragHandler {
                 enabled: !root.mobileDrawerMode

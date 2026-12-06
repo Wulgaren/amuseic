@@ -1,15 +1,19 @@
 use super::audio_server::CastAudioTap;
 use aes::Aes128;
 use aes::cipher::{KeyIvInit, StreamCipher};
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use super::tv_ffmpeg::{detect_best_h264_encoder, find_ffmpeg};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use std::io::{Read, Write};
 use std::net::UdpSocket;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -444,6 +448,7 @@ impl StreamStats {
     }
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn is_h264_idr(au: &[u8]) -> bool {
     let mut i = 0usize;
     while i + 4 < au.len() {
@@ -469,6 +474,7 @@ fn is_h264_idr(au: &[u8]) -> bool {
     false
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn find_aud_start(buf: &[u8], from: usize) -> Option<usize> {
     if buf.len() < from + 5 {
         return None;
@@ -494,6 +500,7 @@ impl StereoResampler48k {
         }
     }
 
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     fn resample_to_le_bytes(&mut self, input: &[i16], src_rate: u32, out: &mut Vec<u8>) {
         let frames = input.len() / 2;
         if frames == 0 {

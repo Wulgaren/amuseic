@@ -73,6 +73,7 @@ Item {
                 id: cardArt
                 anchors.fill: parent
                 sourceUrl: root.itemData.artwork_url || ""
+                bgColor: root.itemData.bg_color || ""
                 circular: root.isArtist
                 cornerRadius: Theme.artworkRadius
             }
@@ -237,12 +238,13 @@ Item {
             Item {
                 width: root.cardWidth
                 height: 16
+                clip: true
 
                 Text {
+                    id: cardTitleTxt
                     anchors.left: parent.left
-                    anchors.right: explicitBadge.visible ? explicitBadge.left : parent.right
-                    anchors.rightMargin: explicitBadge.visible ? 4 : 0
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.max(0, parent.width - (explicitBadge.visible ? 17 : 0)))
                     text: root.itemData.title || ""
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
@@ -254,11 +256,12 @@ Item {
                 Rectangle {
                     id: explicitBadge
                     visible: !!root.itemData.is_explicit
-                    anchors.right: parent.right
+                    anchors.left: cardTitleTxt.right
+                    anchors.leftMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     width: 13
                     height: 13
-                    radius: 2
+                    radius: 2.5
                     color: Theme.systemTertiary
 
                     Text {

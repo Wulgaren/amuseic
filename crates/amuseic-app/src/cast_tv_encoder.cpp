@@ -28,6 +28,8 @@ CastTvEncoder::CastTvEncoder(QObject *parent) : QObject(parent) {
 }
 
 CastTvEncoder::~CastTvEncoder() {
+    active_ = false;
+    kickTimer_.stop();
     detachWindow();
 }
 
@@ -110,12 +112,6 @@ void CastTvEncoder::detachWindow() {
         renderConn_ = {};
     }
     connectedWindow_ = nullptr;
-    for (int i = 0; i < kReadbackSlots; ++i) {
-        slotInFlight_[i].store(false, std::memory_order_release);
-        readbackResults_[i].completed = nullptr;
-        readbackResults_[i].data.clear();
-        readbackResults_[i].data.squeeze();
-    }
     rgbaScratch_.clear();
     rgbaScratch_.shrink_to_fit();
 }
@@ -131,17 +127,13 @@ void CastTvEncoder::onAfterRendering() {
         }
     }
 
-    int slot = -1;
-    for (int attempt = 0; attempt < kReadbackSlots; ++attempt) {
-        const int cand = (nextSlot_ + attempt) % kReadbackSlots;
-        bool expected = false;
-        if (slotInFlight_[cand].compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
-            slot = cand;
-            nextSlot_ = (cand + 1) % kReadbackSlots;
+    int cur = inFlight_->load(std::memory_order_acquire);
+    while (cur < kMaxInFlight) {
+        if (inFlight_->compare_exchange_weak(cur, cur + 1, std::memory_order_acq_rel)) {
             break;
         }
     }
-    if (slot < 0) {
+    if (cur >= kMaxInFlight) {
         return;
     }
 
@@ -151,79 +143,82 @@ void CastTvEncoder::onAfterRendering() {
     QSGTexture *sgTex = provider ? provider->texture() : nullptr;
     QRhiTexture *rhiTex = sgTex ? sgTex->rhiTexture() : nullptr;
     if (!rhiTex) {
-        slotInFlight_[slot].store(false, std::memory_order_release);
+        inFlight_->fetch_sub(1, std::memory_order_acq_rel);
         return;
     }
 
     QSGRendererInterface *rif = connectedWindow_->rendererInterface();
     if (!rif) {
-        slotInFlight_[slot].store(false, std::memory_order_release);
+        inFlight_->fetch_sub(1, std::memory_order_acq_rel);
         return;
     }
     auto *rhi = static_cast<QRhi *>(rif->getResource(connectedWindow_, QSGRendererInterface::RhiResource));
     auto *sc = static_cast<QRhiSwapChain *>(rif->getResource(connectedWindow_, QSGRendererInterface::RhiSwapchainResource));
     QRhiCommandBuffer *cb = sc ? sc->currentFrameCommandBuffer() : nullptr;
     if (!rhi || !cb) {
-        slotInFlight_[slot].store(false, std::memory_order_release);
+        inFlight_->fetch_sub(1, std::memory_order_acq_rel);
         return;
     }
 
     const bool flipY = rhi->isYUpInFramebuffer();
     const int targetW = captureWidth_;
     const int targetH = captureHeight_;
-    QRhiReadbackResult &rb = readbackResults_[slot];
+    QPointer<CastTvEncoder> self(this);
+    auto inFlight = inFlight_;
+    auto *rb = new QRhiReadbackResult();
 
-    rb.completed = [this, slot, flipY, targetW, targetH]() {
+    rb->completed = [self, inFlight, rb, flipY, targetW, targetH]() {
 #ifdef __APPLE__
         void *arp = objc_autoreleasePoolPush();
 #endif
-        QRhiReadbackResult &res = readbackResults_[slot];
-        const QSize sz = res.pixelSize;
-        const int w = sz.width();
-        const int h = sz.height();
-        const QByteArray &raw = res.data;
-        const size_t expectedBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
+        if (self && self->active_) {
+            const QSize sz = rb->pixelSize;
+            const int w = sz.width();
+            const int h = sz.height();
+            const QByteArray &raw = rb->data;
+            const size_t expectedBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
 
-        if (active_ && w == targetW && h == targetH && static_cast<size_t>(raw.size()) >= expectedBytes) {
-            const auto *src = reinterpret_cast<const uint8_t *>(raw.constData());
-            const bool isBgra = (res.format == QRhiTexture::BGRA8);
-            const size_t stride = static_cast<size_t>(w) * 4;
+            if (w == targetW && h == targetH && static_cast<size_t>(raw.size()) >= expectedBytes) {
+                const auto *src = reinterpret_cast<const uint8_t *>(raw.constData());
+                const bool isBgra = (rb->format == QRhiTexture::BGRA8);
+                const size_t stride = static_cast<size_t>(w) * 4;
 #ifdef __APPLE__
-            const bool needSwap = !isBgra;
+                const bool needSwap = !isBgra;
 #else
-            const bool needSwap = isBgra;
+                const bool needSwap = isBgra;
 #endif
-            if (!needSwap && !flipY) {
-                amuseic_cast_push_video_frame(src, expectedBytes, static_cast<uint32_t>(w), static_cast<uint32_t>(h));
-            } else {
-                if (rgbaScratch_.size() != expectedBytes) {
-                    rgbaScratch_.resize(expectedBytes);
-                }
-                for (int y = 0; y < h; ++y) {
-                    const int srcY = flipY ? (h - 1 - y) : y;
-                    const uint8_t *sRow = src + static_cast<size_t>(srcY) * stride;
-                    uint8_t *dRow = rgbaScratch_.data() + static_cast<size_t>(y) * stride;
-                    if (needSwap) {
-                        for (int x = 0; x < w; ++x) {
-                            const size_t off = static_cast<size_t>(x) * 4;
-                            dRow[off + 0] = sRow[off + 2];
-                            dRow[off + 1] = sRow[off + 1];
-                            dRow[off + 2] = sRow[off + 0];
-                            dRow[off + 3] = sRow[off + 3];
-                        }
-                    } else {
-                        std::memcpy(dRow, sRow, stride);
+                if (!needSwap && !flipY) {
+                    amuseic_cast_push_video_frame(src, expectedBytes, static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+                } else {
+                    if (self->rgbaScratch_.size() != expectedBytes) {
+                        self->rgbaScratch_.resize(expectedBytes);
                     }
+                    for (int y = 0; y < h; ++y) {
+                        const int srcY = flipY ? (h - 1 - y) : y;
+                        const uint8_t *sRow = src + static_cast<size_t>(srcY) * stride;
+                        uint8_t *dRow = self->rgbaScratch_.data() + static_cast<size_t>(y) * stride;
+                        if (needSwap) {
+                            for (int x = 0; x < w; ++x) {
+                                const size_t off = static_cast<size_t>(x) * 4;
+                                dRow[off + 0] = sRow[off + 2];
+                                dRow[off + 1] = sRow[off + 1];
+                                dRow[off + 2] = sRow[off + 0];
+                                dRow[off + 3] = sRow[off + 3];
+                            }
+                        } else {
+                            std::memcpy(dRow, sRow, stride);
+                        }
+                    }
+                    amuseic_cast_push_video_frame(
+                        self->rgbaScratch_.data(),
+                        expectedBytes,
+                        static_cast<uint32_t>(w),
+                        static_cast<uint32_t>(h));
                 }
-                amuseic_cast_push_video_frame(
-                    rgbaScratch_.data(),
-                    expectedBytes,
-                    static_cast<uint32_t>(w),
-                    static_cast<uint32_t>(h));
             }
         }
-        res.data.clear();
-        slotInFlight_[slot].store(false, std::memory_order_release);
+        inFlight->fetch_sub(1, std::memory_order_acq_rel);
+        delete rb;
 #ifdef __APPLE__
         objc_autoreleasePoolPop(arp);
 #endif
@@ -231,6 +226,6 @@ void CastTvEncoder::onAfterRendering() {
 
     frameThrottle_.restart();
     QRhiResourceUpdateBatch *u = rhi->nextResourceUpdateBatch();
-    u->readBackTexture(QRhiReadbackDescription(rhiTex), &rb);
+    u->readBackTexture(QRhiReadbackDescription(rhiTex), rb);
     cb->resourceUpdate(u);
 }

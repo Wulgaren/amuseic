@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 import "../singletons"
 import "../components"
 
@@ -10,11 +9,16 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property var suggestions: []
+    property string queryText: ""
     property int gutter: 40
     property bool loading: false
     property bool isAuthenticated: false
     property string searchScope: "apple_music"
+    property var appBridge: null
+    property bool isActiveEntry: false
     property bool hasActiveQuery: false
+    property real scrollY: 0
+    readonly property bool isScrolled: scrollY > 4
     property var recentSearches: []
     property bool sugHovered: false
     signal itemActivated(string routePath)
@@ -24,18 +28,14 @@ ColumnLayout {
     signal searchCleared()
     signal scopeChanged(string scope, string term)
     signal signInRequested()
+    signal focusRequested()
     signal playRequested(var payload)
     signal playTrackListRequested(var tracks, int startIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal seeAllRequested(var shelfPayload)
 
-    property bool _suppressEdit: false
     function setQuery(term) {
-        if (pageSearchInput.text !== term) {
-            _suppressEdit = true
-            pageSearchInput.text = term
-            _suppressEdit = false
-        }
+        queryText = term || ""
     }
 
     function setScope(scope) {
@@ -43,20 +43,151 @@ ColumnLayout {
     }
 
     function focusInput() {
-        pageSearchInput.forceActiveFocus()
-        pageSearchInput.selectAll()
+        focusRequested()
     }
 
-    function addRecent(term) {
-        const clean = term.trim()
-        if (clean.length === 0) return
-        const next = [clean]
+    function _kindLabel(kind) {
+        const k = String(kind || "").toLowerCase()
+        if (k === "artists" || k === "artist" || k === "library-artists") return "Artist"
+        if (k === "songs" || k === "song" || k === "library-songs") return "Song"
+        if (k === "music-videos" || k === "music-video" || k === "library-music-videos") return "Music Video"
+        if (k === "albums" || k === "album" || k === "library-albums") return "Album"
+        if (k === "playlists" || k === "playlist" || k === "library-playlists") return "Playlist"
+        if (k === "stations" || k === "station") return "Station"
+        if (k === "curators" || k === "curator") return "Curator"
+        return ""
+    }
+
+    function _inferKindFromRoute(path) {
+        const p = String(path || "")
+        if (p.indexOf("/artist/") === 0) return "artists"
+        if (p.indexOf("/album/") === 0 || p.indexOf("/library/album/") === 0) return "albums"
+        if (p.indexOf("/playlist/") === 0 || p.indexOf("/library/playlist/") === 0) return "playlists"
+        if (p.indexOf("/music-video/") === 0) return "music-videos"
+        if (p.indexOf("/station/") === 0) return "stations"
+        if (p.indexOf("/curator/") === 0) return "curators"
+        return ""
+    }
+
+    function _formatSubtitle(kind, rawSub) {
+        const label = _kindLabel(kind)
+        const sub = String(rawSub || "").trim()
+        if (label === "Artist") return "Artist"
+        if (label.length > 0 && sub.length > 0) {
+            if (sub.toLowerCase().indexOf(label.toLowerCase()) === 0) return sub
+            return label + " · " + sub
+        }
+        return sub.length > 0 ? sub : label
+    }
+
+    function _loadRecent() {
+        if (!appBridge || typeof appBridge.load_search_history_json !== "function") return
+        try {
+            const parsed = JSON.parse(appBridge.load_search_history_json() || "[]")
+            if (Array.isArray(parsed)) {
+                recentSearches = parsed.filter(v => typeof v === "object" && v !== null && typeof v.title === "string" && v.title.trim().length > 0).slice(0, 8)
+            }
+        } catch (e) {}
+    }
+
+    function _saveRecent() {
+        if (!appBridge || typeof appBridge.save_search_history_json !== "function") return
+        appBridge.save_search_history_json(JSON.stringify(recentSearches))
+    }
+
+    function addRecentItem(entry) {
+        if (!entry || typeof entry !== "object") return
+        const title = String(entry.title || "").trim()
+        if (title.length === 0) return
+        _loadRecent()
+        const kind = String(entry.kind || "").trim()
+        const routePath = String(entry.route_path || "").trim()
+        const playPayload = entry.play_payload || null
+        const payloadId = (playPayload && playPayload.id) ? String(playPayload.id) : ""
+        const key = routePath.length > 0
+            ? ("route:" + routePath)
+            : (payloadId.length > 0 ? ("play:" + kind + ":" + payloadId) : ("item:" + kind + ":" + title.toLowerCase()))
+        const normalized = {
+            key: key,
+            kind: kind,
+            title: title,
+            subtitle: _formatSubtitle(kind, entry.subtitle || ""),
+            artwork_url: String(entry.artwork_url || ""),
+            route_path: routePath,
+            play_payload: playPayload,
+            is_explicit: !!entry.is_explicit,
+            from_library: !!entry.from_library
+        }
+        const next = [normalized]
         for (let i = 0; i < recentSearches.length; i++) {
-            if (recentSearches[i].toLowerCase() !== clean.toLowerCase()) {
-                next.push(recentSearches[i])
+            const cur = recentSearches[i]
+            if (!cur || typeof cur !== "object") continue
+            const curKey = cur.key || (cur.route_path ? ("route:" + cur.route_path) : ("item:" + (cur.kind || "") + ":" + String(cur.title || "").toLowerCase()))
+            if (curKey !== key) {
+                next.push(cur)
             }
         }
-        recentSearches = next.slice(0, 4)
+        recentSearches = next.slice(0, 8)
+        _saveRecent()
+    }
+
+    function recordRecentByRoute(routePath) {
+        const path = String(routePath || "")
+        if (path.length === 0) return
+        for (let i = 0; i < regularShelves.length; i++) {
+            const items = regularShelves[i].items || []
+            for (let j = 0; j < items.length; j++) {
+                const it = items[j]
+                if (it && it.route_path === path) {
+                    const k = it.kind || _inferKindFromRoute(path)
+                    addRecentItem({
+                        kind: k,
+                        title: it.title || "",
+                        subtitle: it.subtitle || "",
+                        artwork_url: it.artwork_url || "",
+                        route_path: path,
+                        play_payload: null,
+                        is_explicit: !!it.is_explicit,
+                        from_library: root.searchScope === "library" || !!it.in_library || path.indexOf("/library/") === 0
+                    })
+                    return
+                }
+            }
+        }
+    }
+
+    function recordRecentTrack(payload) {
+        if (!payload || typeof payload !== "object") return
+        const title = String(payload.title || payload.name || "").trim()
+        if (title.length === 0) return
+        const k = String(payload.kind || "songs")
+        const isVideo = k === "music-videos" || k === "music-video" || k === "library-music-videos"
+        addRecentItem({
+            kind: isVideo ? "music-videos" : k,
+            title: title,
+            subtitle: payload.artist_name || payload.subtitle || "",
+            artwork_url: payload.artwork_url || "",
+            route_path: payload.route_path || "",
+            play_payload: payload,
+            is_explicit: !!payload.is_explicit,
+            from_library: root.searchScope === "library" || !!payload.in_library || k.indexOf("library-") === 0
+        })
+    }
+
+    function clearRecent() {
+        recentSearches = []
+        _saveRecent()
+    }
+
+    Component.onCompleted: _loadRecent()
+    onAppBridgeChanged: _loadRecent()
+    onVisibleChanged: if (visible) _loadRecent()
+    onHasActiveQueryChanged: if (!hasActiveQuery) _loadRecent()
+    onIsActiveEntryChanged: {
+        if (isActiveEntry) {
+            _loadRecent()
+            if (!hasActiveQuery) setQuery("")
+        }
     }
 
     property var _cachedCategoryShelf: null
@@ -81,318 +212,14 @@ ColumnLayout {
     spacing: 24
 
     Item {
-        id: searchBarContainer
+        id: searchBarSpacer
         readonly property bool inlineMode: width >= 660
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
         Layout.topMargin: 14
         Layout.preferredHeight: inlineMode ? 42 : 84
-        z: 50
-
-        Rectangle {
-            id: searchPill
-            anchors.top: parent.top
-            anchors.topMargin: 2
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(420, Math.max(220, searchBarContainer.inlineMode ? parent.width - 412 : parent.width))
-            height: 38
-            radius: 19
-            color: Theme.isDark ? "#1c1c1e" : "#ffffff"
-            border.width: pageSearchInput.activeFocus ? 2 : 1
-            border.color: pageSearchInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.IBeamCursor
-                onClicked: pageSearchInput.forceActiveFocus()
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 12
-                spacing: 8
-
-                SvgIcon {
-                    Layout.preferredWidth: 15
-                    Layout.preferredHeight: 15
-                    iconWidth: 15
-                    iconHeight: 15
-                    source: "qrc:/icons/search.svg"
-                    iconColor: Theme.systemSecondary
-                }
-
-                TextInput {
-                    id: pageSearchInput
-                    Layout.fillWidth: true
-                    verticalAlignment: TextInput.AlignVCenter
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.bodySize
-                    color: Theme.systemPrimary
-                    clip: true
-                    selectByMouse: true
-
-                    Text {
-                        anchors.fill: parent
-                        verticalAlignment: Text.AlignVCenter
-                        text: Strings.t("ASE.Web.Music.Search.Pageheader")
-                        font: pageSearchInput.font
-                        color: Theme.systemTertiary
-                        visible: pageSearchInput.text.length === 0
-                    }
-
-                    onTextChanged: if (!root._suppressEdit) root.searchEdited(text)
-                    onAccepted: {
-                        const clean = text.trim()
-                        if (clean.length === 0) {
-                            root.searchCleared()
-                            return
-                        }
-                        root.addRecent(clean)
-                        pageSearchInput.focus = false
-                        root.searchSubmitted(clean)
-                    }
-                }
-
-                Rectangle {
-                    visible: pageSearchInput.text.length > 0
-                    Layout.preferredWidth: 18
-                    Layout.preferredHeight: 18
-                    radius: 9
-                    color: clearSearchMouse.containsMouse ? Theme.systemQuinary : "transparent"
-
-                    SvgIcon {
-                        anchors.centerIn: parent
-                        width: 10
-                        height: 10
-                        iconWidth: 10
-                        iconHeight: 10
-                        source: "qrc:/icons/close.svg"
-                        iconColor: Theme.systemSecondary
-                    }
-
-                    MouseArea {
-                        id: clearSearchMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            root._suppressEdit = true
-                            pageSearchInput.text = ""
-                            root._suppressEdit = false
-                            root.searchCleared()
-                            pageSearchInput.forceActiveFocus()
-                        }
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            id: scopeToggle
-            x: searchBarContainer.inlineMode
-                ? (parent.width - width)
-                : Math.round((parent.width - width) / 2)
-            y: searchBarContainer.inlineMode ? 5 : 46
-            width: 186
-            height: 32
-            radius: 16
-            color: Theme.isDark ? "#1affffff" : "#0d000000"
-
-                Row {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 2
-
-                    Rectangle {
-                        width: 90
-                        height: parent.height
-                        radius: 13
-                        color: root.searchScope === "apple_music"
-                            ? (Theme.isDark ? "#3a3a3c" : "#ffffff")
-                            : "transparent"
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Strings.t("ASE.Web.Music.AppleMusic")
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.calloutSize
-                            font.weight: root.searchScope === "apple_music" ? Font.DemiBold : Font.Normal
-                            color: Theme.systemPrimary
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                root.searchScope = "apple_music"
-                                root.scopeChanged("apple_music", pageSearchInput.text.trim())
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        width: 88
-                        height: parent.height
-                        radius: 13
-                        opacity: root.isAuthenticated ? 1.0 : 0.65
-                        color: root.searchScope === "library"
-                            ? (Theme.isDark ? "#3a3a3c" : "#ffffff")
-                            : "transparent"
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Strings.t("ASE.Web.Music.Your.Library")
-                            font.family: Typography.fontFamily
-                            font.pixelSize: Typography.calloutSize
-                            font.weight: root.searchScope === "library" ? Font.DemiBold : Font.Normal
-                            color: Theme.systemPrimary
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (!root.isAuthenticated) {
-                                    root.signInRequested()
-                                    return
-                                }
-                                root.searchScope = "library"
-                                root.scopeChanged("library", pageSearchInput.text.trim())
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                id: suggestionsPopup
-                visible: !root.loading && root.suggestions.length > 0 && (pageSearchInput.activeFocus || root.sugHovered)
-                anchors.top: searchPill.bottom
-                anchors.topMargin: 6
-                anchors.horizontalCenter: searchPill.horizontalCenter
-                width: searchPill.width
-                height: Math.min(320, sugCol.implicitHeight + 12)
-                radius: 12
-                z: 200
-                color: Theme.isDark ? "#f2262629" : "#f7ffffff"
-                border.width: 1
-                border.color: Theme.isDark ? "#2affffff" : "#18000000"
-                layer.enabled: visible
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: Theme.isDark ? "#70000000" : "#26000000"
-                    shadowBlur: 0.75
-                    shadowVerticalOffset: 8
-                }
-
-                HoverHandler {
-                    onHoveredChanged: root.sugHovered = hovered
-                }
-
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    contentWidth: width
-                    contentHeight: sugCol.implicitHeight
-                    clip: true
-
-                    Column {
-                        id: sugCol
-                        width: parent.width
-                        spacing: 2
-
-                        Repeater {
-                            model: suggestionsPopup.visible ? root.suggestions : []
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool isObject: typeof modelData === "object" && modelData !== null
-                                readonly property bool isTerm: !isObject || (modelData.kind || "term") === "term"
-                                readonly property string itemTitle: isObject ? (modelData.title || modelData.search_term || "") : String(modelData)
-                                readonly property string itemSubtitle: isObject ? (modelData.subtitle || "") : ""
-                                readonly property string itemArtwork: isObject ? (modelData.artwork_url || "") : ""
-                                readonly property string itemRoute: isObject ? (modelData.route || "") : ""
-                                readonly property string itemTerm: isObject ? (modelData.search_term || itemTitle) : String(modelData)
-                                readonly property bool isArtist: isObject && (modelData.kind || "") === "artists"
-                                width: sugCol.width
-                                height: isTerm ? 36 : 50
-                                radius: 8
-                                color: sugMouse.containsMouse ? Theme.tracklistHoverColor : "transparent"
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: 10
-
-                                    SvgIcon {
-                                        visible: isTerm || itemArtwork.length === 0
-                                        Layout.alignment: Qt.AlignVCenter
-                                        width: 13
-                                        height: 13
-                                        iconWidth: 13
-                                        iconHeight: 13
-                                        source: "qrc:/icons/search.svg"
-                                        iconColor: Theme.systemSecondary
-                                    }
-
-                                    ArtworkImage {
-                                        visible: !isTerm && itemArtwork.length > 0
-                                        Layout.alignment: Qt.AlignVCenter
-                                        Layout.preferredWidth: 36
-                                        Layout.preferredHeight: 36
-                                        sourceUrl: itemArtwork
-                                        cornerRadius: 6; circular: isArtist
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 1
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: itemTitle
-                                            elide: Text.ElideRight
-                                            font.family: Typography.fontFamily
-                                            font.pixelSize: Typography.bodySize
-                                            font.weight: isTerm ? Font.Normal : Font.Medium
-                                            color: Theme.systemPrimary
-                                        }
-
-                                        Text {
-                                            visible: !isTerm && itemSubtitle.length > 0
-                                            Layout.fillWidth: true
-                                            text: itemSubtitle
-                                            elide: Text.ElideRight
-                                            font.family: Typography.fontFamily
-                                            font.pixelSize: Typography.subheadSize
-                                            color: Theme.systemSecondary
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: sugMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        pageSearchInput.focus = false
-                                        if (!isTerm && itemRoute.length > 0) {
-                                            root.addRecent(itemTitle)
-                                            root.itemActivated(itemRoute)
-                                        } else {
-                                            root.setQuery(itemTerm)
-                                            root.addRecent(itemTerm)
-                                            root.suggestionClicked(itemTerm)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    }
 
     BusyIndicator {
         Layout.alignment: Qt.AlignHCenter
@@ -429,7 +256,7 @@ ColumnLayout {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: root.recentSearches = []
+                    onClicked: root.clearRecent()
                 }
             }
         }
@@ -441,40 +268,102 @@ ColumnLayout {
             Flow {
                 id: recentFlow
                 width: parent.width
-                spacing: 12
+                spacing: 14
 
                 Repeater {
                     model: root.recentSearches
                     delegate: Rectangle {
-                        required property string modelData
-                        width: Math.max(170, Math.floor((recentFlow.width - 36) / 4))
-                        height: 48
-                        radius: 8
+                        required property var modelData
+                        readonly property string itemKind: String(modelData.kind || "").toLowerCase()
+                        readonly property bool isArtist: itemKind === "artists" || itemKind === "artist" || itemKind === "library-artists"
+                        readonly property bool isVideo: itemKind === "music-videos" || itemKind === "music-video" || itemKind === "library-music-videos"
+                        width: Math.max(200, Math.floor((recentFlow.width - 42) / 4))
+                        height: 68
+                        radius: 10
                         color: recMouse.containsMouse ? Theme.tracklistHoverColor : Theme.shelfBg
+                        border.width: 1
+                        border.color: Theme.isDark ? "#18ffffff" : "#12000000"
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            spacing: 10
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
 
-                            SvgIcon {
-                                width: 14
-                                height: 14
-                                iconWidth: 14
-                                iconHeight: 14
-                                source: "qrc:/icons/search.svg"
-                                iconColor: Theme.systemSecondary
+                            ArtworkImage {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.preferredWidth: isVideo ? 52 : 44
+                                Layout.preferredHeight: isVideo ? 30 : 44
+                                sourceUrl: modelData.artwork_url || ""
+                                circular: isArtist
+                                cornerRadius: isVideo ? 5 : 6
                             }
 
-                            Text {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: modelData
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.bodySize
-                                font.weight: Font.Medium
-                                color: Theme.systemPrimary
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: 2
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.max(recentTitleTxt.implicitHeight, 15)
+                                    clip: true
+
+                                    Text {
+                                        id: recentTitleTxt
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.min(implicitWidth, Math.max(0, parent.width - (recentExplicitBadge.visible ? 19 : 0)))
+                                        text: modelData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.bodySize
+                                        font.weight: Font.Medium
+                                        color: Theme.systemPrimary
+                                    }
+
+                                    Rectangle {
+                                        id: recentExplicitBadge
+                                        visible: !!modelData.is_explicit
+                                        anchors.left: recentTitleTxt.right
+                                        anchors.leftMargin: 5
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 14
+                                        height: 14
+                                        radius: 3
+                                        color: Theme.systemTertiary
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "E"
+                                            font.family: Typography.fontFamily
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: Theme.isDark ? "#1c1c1e" : "#ffffff"
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: (modelData.subtitle || "").length > 0
+                                    Layout.fillWidth: true
+                                    text: modelData.subtitle || ""
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: Typography.calloutSize
+                                    color: Theme.systemSecondary
+                                }
+
+                                Text {
+                                    visible: !!modelData.from_library
+                                    Layout.fillWidth: true
+                                    text: "FROM YOUR LIBRARY"
+                                    elide: Text.ElideRight
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 9
+                                    font.weight: Font.DemiBold
+                                    color: Theme.systemTertiary
+                                }
                             }
                         }
 
@@ -482,9 +371,14 @@ ColumnLayout {
                             id: recMouse
                             anchors.fill: parent
                             hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                root.setQuery(modelData)
-                                root.suggestionClicked(modelData)
+                                root.addRecentItem(modelData)
+                                if (modelData.play_payload) {
+                                    root.playRequested(modelData.play_payload)
+                                } else if (modelData.route_path && modelData.route_path.length > 0) {
+                                    root.itemActivated(modelData.route_path)
+                                }
                             }
                         }
                     }
@@ -528,6 +422,7 @@ ColumnLayout {
                             anchors.fill: parent
                             cornerRadius: 10
                             sourceUrl: modelData.artwork_url || ""
+                            bgColor: modelData.bg_color || ""
                         }
 
                         Text {
@@ -599,9 +494,20 @@ ColumnLayout {
         shelves: root.regularShelves
         tracks: root.tracks
         gutter: root.gutter
-        onItemActivated: (path) => root.itemActivated(path)
-        onPlayRequested: (payload) => root.playRequested(payload)
-        onPlayTrackListRequested: (tracks, startIndex) => root.playTrackListRequested(tracks, startIndex)
+        onItemActivated: (path) => {
+            root.recordRecentByRoute(path)
+            root.itemActivated(path)
+        }
+        onPlayRequested: (payload) => {
+            root.recordRecentTrack(payload)
+            root.playRequested(payload)
+        }
+        onPlayTrackListRequested: (tracks, startIndex) => {
+            if (tracks && startIndex >= 0 && startIndex < tracks.length) {
+                root.recordRecentTrack(tracks[startIndex])
+            }
+            root.playTrackListRequested(tracks, startIndex)
+        }
         onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
         onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
     }

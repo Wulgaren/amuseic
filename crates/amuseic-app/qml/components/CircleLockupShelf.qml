@@ -143,6 +143,7 @@ ColumnLayout {
                             anchors.fill: parent
                             circular: true
                             sourceUrl: cell.modelData.artwork_url || ""
+                            bgColor: cell.modelData.bg_color || ""
                         }
 
                         Rectangle {

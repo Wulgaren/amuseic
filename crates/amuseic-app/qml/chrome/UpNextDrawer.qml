@@ -118,6 +118,7 @@ Item {
         hoverBg: root.hoverBg
         dividerColor: root.borderCol
         activePillBg: root.activePillBg
+        stickyHeaderBg: root.effectiveDark ? "#eb1c1c20" : "#f2f8f8fa"
         activePillFg: root.activePillFg
         clearColor: Theme.destructiveColor
         dragGhostBg: root.effectiveDark ? "#eb2c2c32" : "#f2f4f4f8"

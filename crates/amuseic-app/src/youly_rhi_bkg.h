@@ -204,7 +204,7 @@ private:
     QSize m_lastGeomImgSize;
 };
 
-class DualKawaseRhiBackdrop : public QQuickRhiItem {
+class DualKawaseRhiBackdrop : public QQuickItem {
     Q_OBJECT
 
     Q_PROPERTY(QQuickItem *textureSource READ textureSource WRITE setTextureSource NOTIFY textureSourceChanged)
@@ -218,7 +218,7 @@ public:
     explicit DualKawaseRhiBackdrop(QQuickItem *parent = nullptr);
     ~DualKawaseRhiBackdrop() override;
 
-    QQuickRhiItemRenderer *createRenderer() override;
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
 
     QQuickItem *textureSource() const { return m_textureSource; }
     void setTextureSource(QQuickItem *src);

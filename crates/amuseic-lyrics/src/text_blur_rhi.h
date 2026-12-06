@@ -2,11 +2,11 @@
 
 #include <QMetaObject>
 #include <QPointer>
-#include <QQuickRhiItem>
+#include <QQuickItem>
 #include <atomic>
 #include <memory>
 
-class TextBlurRhiItem : public QQuickRhiItem {
+class TextBlurRhiItem : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QQuickItem *textureSource READ textureSource WRITE setTextureSource NOTIFY textureSourceChanged)
     Q_PROPERTY(double sigma READ sigma WRITE setSigma NOTIFY paramsChanged)
@@ -26,7 +26,7 @@ signals:
     void paramsChanged();
 
 protected:
-    QQuickRhiItemRenderer *createRenderer() override;
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
 
 private:

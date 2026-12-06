@@ -42,6 +42,7 @@ Item {
     readonly property string trackArtist: playerBridge ? (playerBridge.track_artist || "") : ""
     readonly property string trackAlbum: playerBridge ? (playerBridge.track_album || "") : ""
     readonly property bool isPlaying: playerBridge ? playerBridge.is_playing : false
+    readonly property bool hasLyrics: lyricsBridge ? lyricsBridge.has_lyrics : false
     readonly property int posMs: playerBridge ? playerBridge.position_ms : 0
     readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
     readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
@@ -78,9 +79,9 @@ Item {
             YouLyDynamicBkg {
                 anchors.fill: parent
                 artworkUrl: tvWin.artworkUrl
-                active: tvWin.visible
-                playing: tvWin.isPlaying
-                pinchEnabled: true
+                active: tvWin.visible && tvWin.hasLyrics
+                playing: active
+                pinchEnabled: tvWin.hasLyrics
                 reducedMotion: !tvWin.visible || Theme.reducedMotion
             }
         }
@@ -99,13 +100,16 @@ Item {
 
         Item {
             id: tvLyricsPane
+            visible: opacity > 0.01
+            opacity: tvWin.hasLyrics ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic } }
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.leftMargin: Math.round(tvCanvas.width * 0.46)
             anchors.right: parent.right
             z: 2
-            layer.enabled: tvWin.visible && Theme.lyricsRenderer !== "yourLyrics"
+            layer.enabled: visible && tvWin.visible && Theme.lyricsRenderer !== "yourLyrics"
             layer.smooth: true
             layer.textureSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
             layer.effect: ShaderEffect {
@@ -150,14 +154,21 @@ Item {
             anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.055))
             z: 3
 
-            readonly property real controlsColWidth: Math.min(420, Math.round(width * 0.37))
+            readonly property real controlsColWidth: Math.min(420, tvWin.hasLyrics ? Math.round(width * 0.37) : Math.min(440, width - 32))
 
             Item {
                 id: tvLeftPlayerCol
                 width: tvMainArea.controlsColWidth
                 height: tvPlayerStack.implicitHeight
-                x: Math.max(0, Math.round((tvMainArea.width * 0.43 - width) * 0.5))
+                x: tvWin.hasLyrics
+                    ? Math.max(0, Math.round((tvMainArea.width * 0.43 - width) * 0.5))
+                    : Math.round((tvMainArea.width - width) * 0.5)
                 anchors.verticalCenter: parent.verticalCenter
+
+                Behavior on x {
+                    enabled: !Theme.reducedMotion
+                    SpringAnimation { spring: 3.4; damping: 0.28; epsilon: 0.25 }
+                }
 
                 ColumnLayout {
                     id: tvPlayerStack

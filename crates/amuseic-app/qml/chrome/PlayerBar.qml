@@ -280,6 +280,7 @@ Item {
                 isLoading: root.playerBridge ? root.playerBridge.is_loading : false
                 isFavorited: root.playerBridge ? root.playerBridge.track_is_favorited : false
                 title: root.playerBridge ? root.playerBridge.track_title : ""
+                isExplicit: root.playerBridge ? root.playerBridge.track_is_explicit : false
                 subtitle: root.playerBridge ? root.playerBridge.track_subtitle : ""
                 artistName: root.playerBridge ? root.playerBridge.track_artist : ""
                 albumName: root.playerBridge ? root.playerBridge.track_album : ""

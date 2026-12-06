@@ -674,6 +674,7 @@ ColumnLayout {
                 cornerRadius: root.isProfile ? 120 : 10
                 circular: root.isProfile
                 verticalAlign: root.isMusicVideo ? 0.5 : 0.0
+                bgColor: root.bgColor || ""
                 sourceUrl: root.artworkUrl
                 videoUrl: root.videoUrl
             }
@@ -1513,6 +1514,7 @@ ColumnLayout {
                             anchors.fill: parent
                             cornerRadius: 8
                             sourceUrl: latestReleaseCol.firstItem.artwork_url || ""
+                            bgColor: latestReleaseCol.firstItem.bg_color || ""
                         }
 
                         Rectangle {

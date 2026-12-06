@@ -10,7 +10,7 @@ layout(std140, binding = 0) uniform KawaseBuf {
     float uFlipY;
     float uFlipUvY;
     float uRadius;
-    float _pad0;
+    float uOpacity;
     vec2 uItemSize;
     vec2 _pad1;
     vec4 uUvRect;
@@ -47,5 +47,7 @@ void main() {
         alpha = 1.0 - smoothstep(-0.75, 0.75, dist);
     }
 
-    outColor = vec4(col.rgb * alpha, alpha);
+    float op = (uOpacity > 0.0) ? uOpacity : 1.0;
+    float a = alpha * op;
+    outColor = vec4(col.rgb * a, a);
 }
