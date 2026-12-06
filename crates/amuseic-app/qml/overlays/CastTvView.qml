@@ -64,8 +64,6 @@ Item {
     Item {
         id: tvCanvas
         anchors.fill: parent
-        layer.enabled: true
-        layer.textureSize: Qt.size(1280, 720)
 
         Item {
             id: tvBackdropLayer

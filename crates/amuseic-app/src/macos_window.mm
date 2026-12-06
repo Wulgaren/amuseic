@@ -739,6 +739,41 @@ void amuseic_set_keep_awake(bool enabled) {
     }
 }
 
+void amuseic_set_cast_keep_awake(bool enabled) {
+    static IOPMAssertionID castAssertionId = kIOPMNullAssertionID;
+    static id<NSObject> castActivity = nil;
+
+    @autoreleasepool {
+        if (enabled) {
+            if (castAssertionId == kIOPMNullAssertionID) {
+                IOPMAssertionCreateWithName(
+                    kIOPMAssertionTypePreventUserIdleSystemSleep,
+                    kIOPMAssertionLevelOn,
+                    CFSTR("AMuseic Cast TV visuals"),
+                    &castAssertionId
+                );
+            }
+            if (castActivity == nil) {
+                const NSActivityOptions opts = NSActivityUserInitiated | NSActivityLatencyCritical;
+                castActivity = [[[NSProcessInfo processInfo]
+                    beginActivityWithOptions:opts
+                                      reason:@"AMuseic Cast TV offscreen rendering"] retain];
+            }
+        } else {
+            if (castAssertionId != kIOPMNullAssertionID) {
+                if (IOPMAssertionRelease(castAssertionId) == kIOReturnSuccess) {
+                    castAssertionId = kIOPMNullAssertionID;
+                }
+            }
+            if (castActivity != nil) {
+                [[NSProcessInfo processInfo] endActivity:castActivity];
+                [castActivity release];
+                castActivity = nil;
+            }
+        }
+    }
+}
+
 void amuseic_update_macos_menu_state(
     bool has_track,
     bool is_playing,

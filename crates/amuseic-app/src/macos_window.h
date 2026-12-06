@@ -7,6 +7,8 @@ void amuseic_configure_macos_windows();
 
 void amuseic_set_keep_awake(bool enabled);
 
+void amuseic_set_cast_keep_awake(bool enabled);
+
 QString amuseic_preferred_language();
 
 void amuseic_update_macos_menu_state(

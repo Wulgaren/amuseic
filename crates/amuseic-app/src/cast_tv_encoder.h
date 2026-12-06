@@ -4,15 +4,19 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
+#include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <QTimer>
 #include <rhi/qrhi.h>
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <vector>
+
+#ifdef __linux__
+#include <QProcess>
+#endif
 
 extern "C" {
 void amuseic_cast_push_video_frame(const uint8_t *rgba, size_t len, uint32_t width, uint32_t height);
@@ -52,22 +56,32 @@ signals:
     void fpsChanged();
 
 private:
-    static constexpr int kMaxInFlight = 3;
-
-    void attachWindow();
-    void detachWindow();
-    void onAfterRendering();
+    bool initOffscreenRenderer();
+    bool ensureRenderTarget(QRhi *rhi);
+    void releaseRenderTarget();
+    void teardownOffscreenRenderer();
+    void renderOffscreenFrame();
+    void setSystemKeepAwake(bool enabled);
 
     bool active_ = false;
+    bool rendering_ = false;
     QPointer<QQuickItem> targetItem_;
-    QPointer<QQuickWindow> connectedWindow_;
-    QMetaObject::Connection renderConn_;
+    QPointer<QQuickItem> originalParent_;
     int captureWidth_ = 1280;
     int captureHeight_ = 720;
     int fps_ = 30;
 
-    QTimer kickTimer_;
-    QElapsedTimer frameThrottle_;
-    std::shared_ptr<std::atomic<int>> inFlight_ = std::make_shared<std::atomic<int>>(0);
+    std::unique_ptr<QQuickRenderControl> renderControl_;
+    std::unique_ptr<QQuickWindow> offscreenWindow_;
+    std::unique_ptr<QRhiTexture> texture_;
+    std::unique_ptr<QRhiRenderBuffer> depthStencil_;
+    std::unique_ptr<QRhiTextureRenderTarget> renderTarget_;
+    std::unique_ptr<QRhiRenderPassDescriptor> rpDesc_;
+    QSize targetSize_;
+
+    QTimer frameTimer_;
     std::vector<uint8_t> rgbaScratch_;
+#ifdef __linux__
+    std::unique_ptr<QProcess> linuxInhibitProc_;
+#endif
 };
