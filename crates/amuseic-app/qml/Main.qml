@@ -680,6 +680,8 @@ ApplicationWindow {
         function onSoundCheckChanged() { playerBridge.set_sound_check(Theme.soundCheck) }
         function onDolbyPassthroughChanged() { playerBridge.set_dolby_passthrough(Theme.dolbyPassthrough) }
         function onCastTvVisualsChanged() { playerBridge.set_cast_tv_visuals(Theme.castTvVisuals) }
+        function onCastTvPresetChanged() { playerBridge.set_cast_tv_video_config(Theme.castTvWidth, Theme.castTvHeight, Theme.castTvFps, Theme.castTvBitrateKbps) }
+        function onCastTvBitrateKbpsChanged() { playerBridge.set_cast_tv_video_config(Theme.castTvWidth, Theme.castTvHeight, Theme.castTvFps, Theme.castTvBitrateKbps) }
         function onAppLanguageChanged() {
             root.applyAppLanguage(true)
         }
@@ -709,6 +711,7 @@ ApplicationWindow {
             set_sound_check(Theme.soundCheck)
             set_dolby_passthrough(Theme.dolbyPassthrough)
             set_cast_tv_visuals(Theme.castTvVisuals)
+            set_cast_tv_video_config(Theme.castTvWidth, Theme.castTvHeight, Theme.castTvFps, Theme.castTvBitrateKbps)
             set_song_cache_settings(Theme.songCacheEnabled, Theme.songCacheMaxMb)
             Theme.downloadedIds = root.parsedOfflineStats.downloaded_ids || []
             Theme.downloadingIds = root.parsedOfflineStats.downloading_ids || []

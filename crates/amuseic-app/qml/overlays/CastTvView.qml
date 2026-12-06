@@ -7,8 +7,9 @@ import com.amuseic.rhi 1.0
 
 Item {
     id: tvWin
-    width: 1280
-    height: 720
+    width: Theme.castTvWidth
+    height: Theme.castTvHeight
+    readonly property real uiScale: width / 1280.0
     x: -4000
     y: -4000
     z: -1000
@@ -56,9 +57,9 @@ Item {
         id: tvEncoder
         active: tvWin.visible && tvWin.playerBridge && (tvWin.playerBridge.cast_connecting || tvWin.playerBridge.cast_tv_visuals_active)
         targetItem: tvCanvas
-        captureWidth: 1280
-        captureHeight: 720
-        fps: 60
+        captureWidth: Theme.castTvWidth
+        captureHeight: Theme.castTvHeight
+        fps: Theme.castTvFps
     }
 
     Item {
@@ -89,7 +90,7 @@ Item {
             anchors.fill: parent
             z: 0
             sourceItem: tvBackdropLayer
-            textureSize: Qt.size(1280, 720)
+            textureSize: Qt.size(tvWin.width, tvWin.height)
             live: tvWin.visible
             hideSource: true
             visible: tvWin.visible
@@ -130,7 +131,7 @@ Item {
                 lyricsBridge: tvWin.lyricsBridge
                 fullscreenMode: true
                 active: tvWin.visible
-                baseFontSize: 42
+                baseFontSize: Math.round(42 * tvWin.uiScale)
                 blurInactiveEnabled: Theme.lyricsBlurInactive
                 relaxScroll: Theme.lyricsRelaxScroll
                 replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
@@ -146,13 +147,13 @@ Item {
         Item {
             id: tvMainArea
             anchors.fill: parent
-            anchors.topMargin: 48
-            anchors.bottomMargin: 28
+            anchors.topMargin: Math.round(48 * tvWin.uiScale)
+            anchors.bottomMargin: Math.round(28 * tvWin.uiScale)
             anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.055))
             anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.055))
             z: 3
 
-            readonly property real controlsColWidth: Math.min(420, tvWin.hasLyrics ? Math.round(width * 0.37) : Math.min(440, width - 32))
+            readonly property real controlsColWidth: Math.min(Math.round(420 * tvWin.uiScale), tvWin.hasLyrics ? Math.round(width * 0.37) : Math.min(Math.round(440 * tvWin.uiScale), width - 32))
 
             Item {
                 id: tvLeftPlayerCol
@@ -175,7 +176,7 @@ Item {
 
                     Item {
                         Layout.alignment: Qt.AlignHCenter
-                        readonly property real side: Math.min(parent.width, Math.max(200, tvMainArea.height - 160))
+                        readonly property real side: Math.min(parent.width, Math.max(Math.round(200 * tvWin.uiScale), tvMainArea.height - Math.round(160 * tvWin.uiScale)))
                         Layout.preferredWidth: side
                         Layout.preferredHeight: side
                         scale: tvWin.isPlaying ? 1.0 : 0.93
@@ -229,7 +230,7 @@ Item {
                             text: tvWin.trackTitle
                             elide: Text.ElideRight
                             font.family: Typography.fontFamily
-                            font.pixelSize: 19
+                            font.pixelSize: Math.round(19 * tvWin.uiScale)
                             font.weight: Font.Bold
                             color: "#ebffffff"
                         }
@@ -243,7 +244,7 @@ Item {
                                 visible: tvWin.trackArtist.length > 0
                                 text: tvWin.trackArtist
                                 font.family: Typography.fontFamily
-                                font.pixelSize: 15
+                                font.pixelSize: Math.round(15 * tvWin.uiScale)
                                 font.weight: Font.Medium
                                 color: "#99ffffff"
                             }
@@ -252,7 +253,7 @@ Item {
                                 visible: tvWin.trackArtist.length > 0 && tvWin.trackAlbum.length > 0
                                 text: " — "
                                 font.family: Typography.fontFamily
-                                font.pixelSize: 15
+                                font.pixelSize: Math.round(15 * tvWin.uiScale)
                                 color: "#70ffffff"
                             }
 
@@ -261,7 +262,7 @@ Item {
                                 text: tvWin.trackAlbum
                                 elide: Text.ElideRight
                                 font.family: Typography.fontFamily
-                                font.pixelSize: 15
+                                font.pixelSize: Math.round(15 * tvWin.uiScale)
                                 color: "#88ffffff"
                             }
                         }
@@ -304,7 +305,7 @@ Item {
                                         ? Strings.t("ASE.Web.Music.MediaComponents.Common.Badge.Live")
                                         : tvWin.formatTime(tvWin.posMs)
                                     font.family: Typography.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * tvWin.uiScale)
                                     font.weight: Font.Medium
                                     font.features: ({ "tnum": 1 })
                                     color: "#99ffffff"
@@ -317,7 +318,7 @@ Item {
                                         ? "Apple Music Radio"
                                         : (tvWin.durMs > 0 ? ("-" + tvWin.formatTime(Math.max(0, tvWin.durMs - tvWin.posMs))) : "0:00")
                                     font.family: Typography.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * tvWin.uiScale)
                                     font.weight: Font.Medium
                                     font.features: ({ "tnum": 1 })
                                     color: "#99ffffff"
@@ -342,7 +343,7 @@ Item {
                                 Text {
                                     text: tvWin.badgeText
                                     font.family: Typography.fontFamily
-                                    font.pixelSize: tvWin.isSingBadge ? 11 : 10
+                                    font.pixelSize: Math.round((tvWin.isSingBadge ? 11 : 10) * tvWin.uiScale)
                                     font.weight: Font.DemiBold
                                     color: "#ccffffff"
                                 }

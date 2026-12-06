@@ -57,6 +57,11 @@ QtObject {
     property bool soundCheck: false
     property bool dolbyPassthrough: false
     property bool castTvVisuals: false
+    property string castTvPreset: "1080p60"
+    property int castTvBitrateKbps: 8000
+    readonly property int castTvWidth: castTvPreset.indexOf("1080p") === 0 ? 1920 : 1280
+    readonly property int castTvHeight: castTvPreset.indexOf("1080p") === 0 ? 1080 : 720
+    readonly property int castTvFps: castTvPreset.indexOf("60") >= 0 ? 60 : 30
     property var recentSearches: []
     property bool castLocalScreen: false
     property string crossfadeMode: "automatic"
@@ -312,6 +317,8 @@ QtObject {
             if (typeof s.soundCheck === "boolean") soundCheck = s.soundCheck
             if (typeof s.dolbyPassthrough === "boolean") dolbyPassthrough = s.dolbyPassthrough
             if (typeof s.castTvVisuals === "boolean") castTvVisuals = s.castTvVisuals
+            if (typeof s.castTvPreset === "string" && (s.castTvPreset === "720p30" || s.castTvPreset === "720p60" || s.castTvPreset === "1080p30" || s.castTvPreset === "1080p60")) castTvPreset = s.castTvPreset
+            if (typeof s.castTvBitrateKbps === "number") castTvBitrateKbps = Math.max(2500, Math.min(16000, Math.round(s.castTvBitrateKbps / 500) * 500))
             if (Array.isArray(s.recentSearches)) recentSearches = s.recentSearches.filter(v => typeof v === "string" && v.trim().length > 0).slice(0, 8)
             if (typeof s.castLocalScreen === "boolean") castLocalScreen = s.castLocalScreen
             if (typeof s.crossfadeMode === "string") crossfadeMode = s.crossfadeMode
@@ -439,6 +446,8 @@ QtObject {
             soundCheck: soundCheck,
             dolbyPassthrough: dolbyPassthrough,
             castTvVisuals: castTvVisuals,
+            castTvPreset: castTvPreset,
+            castTvBitrateKbps: castTvBitrateKbps,
             recentSearches: recentSearches,
             castLocalScreen: castLocalScreen,
             crossfadeMode: crossfadeMode,
@@ -557,6 +566,8 @@ QtObject {
         soundCheck = false
         dolbyPassthrough = false
         castTvVisuals = false
+        castTvPreset = "1080p60"
+        castTvBitrateKbps = 8000
         recentSearches = []
         castLocalScreen = false
         crossfadeMode = "automatic"

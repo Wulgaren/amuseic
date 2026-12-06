@@ -459,6 +459,31 @@ Item {
                                             checked: root.castFfmpegAvailable && Theme.castTvVisuals
                                             onToggled: (v) => { if (root.castFfmpegAvailable) Theme.castTvVisuals = v }
                                         }
+                                        RowSep { visible: root.castFfmpegAvailable && Theme.castTvVisuals }
+                                        PopupSelectRow {
+                                            visible: root.castFfmpegAvailable && Theme.castTvVisuals
+                                            title: Strings.t("Amuseic.Settings.General.CastTvQuality")
+                                            subtitle: Strings.t("Amuseic.Settings.General.CastTvQualityDesc")
+                                            currentValue: Theme.castTvPreset
+                                            options: [
+                                                { value: "1080p60", label: Strings.t("Amuseic.Settings.General.CastTvQuality1080p60") },
+                                                { value: "1080p30", label: Strings.t("Amuseic.Settings.General.CastTvQuality1080p30") },
+                                                { value: "720p60", label: Strings.t("Amuseic.Settings.General.CastTvQuality720p60") },
+                                                { value: "720p30", label: Strings.t("Amuseic.Settings.General.CastTvQuality720p30") }
+                                            ]
+                                            onOptionSelected: (val) => Theme.castTvPreset = val
+                                        }
+                                        RowSep { visible: root.castFfmpegAvailable && Theme.castTvVisuals }
+                                        InlineSliderRow {
+                                            visible: root.castFfmpegAvailable && Theme.castTvVisuals
+                                            title: Strings.t("Amuseic.Settings.General.CastTvBitrate")
+                                            value: Theme.castTvBitrateKbps
+                                            from: 2500
+                                            to: 16000
+                                            stepSize: 500
+                                            valueText: Strings.t("Amuseic.Settings.General.CastTvBitrateValue", { mbps: (Theme.castTvBitrateKbps / 1000.0).toFixed(1) })
+                                            onMovedValue: (v) => Theme.castTvBitrateKbps = Math.max(2500, Math.min(16000, Math.round(v / 500) * 500))
+                                        }
                                         RowSep {}
                                         SwitchRow {
                                             title: Strings.t("Amuseic.Settings.General.CastLocalScreen")

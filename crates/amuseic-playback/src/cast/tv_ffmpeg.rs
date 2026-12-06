@@ -1,3 +1,4 @@
+use super::CastVideoConfig;
 use super::audio_server::{CastAudioTap, CastVideoTap};
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -10,10 +11,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-const TV_WIDTH: u32 = 1280;
-const TV_HEIGHT: u32 = 720;
-const TV_FPS: u32 = 30;
-const FRAME_BYTES: usize = (TV_WIDTH as usize) * (TV_HEIGHT as usize) * 4;
+
 
 fn probe_ffmpeg_path() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -113,12 +111,16 @@ pub struct TvFfmpegPipeline {
     stop: Arc<AtomicBool>,
     latest_frame: Arc<Mutex<Vec<u8>>>,
     child: Arc<Mutex<Option<Child>>>,
+    width: u32,
+    height: u32,
+    frame_bytes: usize,
 }
 
 impl TvFfmpegPipeline {
     pub fn start(
         tap: Arc<CastAudioTap>,
         video_tap: Arc<CastVideoTap>,
+        cfg: CastVideoConfig,
     ) -> Result<Self, String> {
         let ffmpeg = find_ffmpeg().ok_or_else(|| {
             "FFmpeg is not installed on this system. Install FFmpeg to enable Cast TV visuals."
@@ -135,6 +137,13 @@ impl TvFfmpegPipeline {
 
         let sample_rate = tap.sample_rate().max(8_000);
         let encoder = detect_best_h264_encoder(ffmpeg);
+        let width = cfg.width;
+        let height = cfg.height;
+        let fps = cfg.fps;
+        let frame_bytes = cfg.frame_bytes();
+        let bitrate_arg = format!("{}k", cfg.bitrate_kbps);
+        let maxrate_arg = format!("{}k", (cfg.bitrate_kbps * 12) / 10);
+        let bufsize_arg = format!("{}k", cfg.bitrate_kbps / 2);
 
         let mut cmd = Command::new(ffmpeg);
         cmd.args([
@@ -146,9 +155,9 @@ impl TvFfmpegPipeline {
             "-pix_fmt",
             "rgba",
             "-video_size",
-            &format!("{TV_WIDTH}x{TV_HEIGHT}"),
+            &format!("{width}x{height}"),
             "-framerate",
-            &TV_FPS.to_string(),
+            &fps.to_string(),
             "-i",
             "pipe:0",
             "-f",
@@ -169,20 +178,52 @@ impl TvFfmpegPipeline {
 
         match encoder {
             "h264_videotoolbox" => {
-                cmd.args(["-realtime", "true", "-b:v", "2800k"]);
+                cmd.args([
+                    "-realtime",
+                    "true",
+                    "-profile:v",
+                    "high",
+                    "-b:v",
+                    &bitrate_arg,
+                    "-maxrate",
+                    &maxrate_arg,
+                ]);
             }
-            "libx264" => {
+            "h264_nvenc" => {
                 cmd.args([
                     "-preset",
-                    "ultrafast",
+                    "p4",
+                    "-tune",
+                    "ll",
+                    "-profile:v",
+                    "high",
+                    "-b:v",
+                    &bitrate_arg,
+                    "-maxrate",
+                    &maxrate_arg,
+                    "-bufsize",
+                    &bufsize_arg,
+                ]);
+            }
+            "libx264" => {
+                let preset = if width >= 1920 && fps >= 60 { "ultrafast" } else { "veryfast" };
+                cmd.args([
+                    "-preset",
+                    preset,
                     "-tune",
                     "zerolatency",
+                    "-profile:v",
+                    "high",
                     "-b:v",
-                    "2500k",
+                    &bitrate_arg,
+                    "-maxrate",
+                    &maxrate_arg,
+                    "-bufsize",
+                    &bufsize_arg,
                 ]);
             }
             _ => {
-                cmd.args(["-b:v", "2500k"]);
+                cmd.args(["-b:v", &bitrate_arg, "-maxrate", &maxrate_arg]);
             }
         }
 
@@ -190,7 +231,7 @@ impl TvFfmpegPipeline {
             "-pix_fmt",
             "yuv420p",
             "-g",
-            &(TV_FPS * 2).to_string(),
+            &(fps * 2).to_string(),
             "-c:a",
             "aac",
             "-b:a",
@@ -224,7 +265,7 @@ impl TvFfmpegPipeline {
             .ok_or_else(|| "ffmpeg stdout unavailable".to_owned())?;
 
         let stop = Arc::new(AtomicBool::new(false));
-        let mut initial_frame = vec![0u8; FRAME_BYTES];
+        let mut initial_frame = vec![0u8; frame_bytes];
         for px in initial_frame.chunks_exact_mut(4) {
             px[0] = 14;
             px[1] = 14;
@@ -282,12 +323,12 @@ impl TvFfmpegPipeline {
         std::thread::Builder::new()
             .name("amuseic-cast-tv-video".to_owned())
             .spawn(move || {
-                let frame_period = Duration::from_micros(1_000_000 / u64::from(TV_FPS));
+                let frame_period = Duration::from_micros(1_000_000 / u64::from(fps));
                 let mut next_tick = Instant::now();
-                let mut scratch = vec![0u8; FRAME_BYTES];
+                let mut scratch = vec![0u8; frame_bytes];
                 while !video_stop.load(Ordering::Relaxed) {
                     if let Ok(guard) = video_latest.lock() {
-                        if guard.len() == FRAME_BYTES {
+                        if guard.len() == frame_bytes {
                             scratch.copy_from_slice(&guard);
                         }
                     }
@@ -326,6 +367,9 @@ impl TvFfmpegPipeline {
             stop,
             latest_frame,
             child: child_arc,
+            width,
+            height,
+            frame_bytes,
         })
     }
 
@@ -333,7 +377,7 @@ impl TvFfmpegPipeline {
         if self.stop.load(Ordering::Relaxed) {
             return;
         }
-        if width != TV_WIDTH || height != TV_HEIGHT || rgba.len() != FRAME_BYTES {
+        if width != self.width || height != self.height || rgba.len() != self.frame_bytes {
             return;
         }
         if let Ok(mut guard) = self.latest_frame.lock() {

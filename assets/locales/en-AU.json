@@ -1111,6 +1111,38 @@
     "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
     "value": "Requires FFmpeg installed on your system (e.g. brew install ffmpeg, winget install Gyan.FFmpeg, or your package manager)."
   },
+  "Amuseic.Settings.General.CastTvQuality": {
+    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
+    "value": "Cast Video Quality"
+  },
+  "Amuseic.Settings.General.CastTvQualityDesc": {
+    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
+    "value": "Resolution and frame rate for TV visuals (applies on next Cast session)"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p60": {
+    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
+    "value": "1080p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p30": {
+    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
+    "value": "1080p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p60": {
+    "description": "Option label for 720p at 60 frames per second Cast TV output.",
+    "value": "720p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p30": {
+    "description": "Option label for 720p at 30 frames per second Cast TV output.",
+    "value": "720p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvBitrate": {
+    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
+    "value": "Cast Video Bitrate"
+  },
+  "Amuseic.Settings.General.CastTvBitrateValue": {
+    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
+    "value": "@@mbps@@ Mbps"
+  },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Change…"

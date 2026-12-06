@@ -714,6 +714,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_cast_tv_visuals(self: Pin<&mut PlayerBridge>, enabled: bool);
+
+        #[qinvokable]
+        fn set_cast_tv_video_config(self: Pin<&mut PlayerBridge>, width: i32, height: i32, fps: i32, bitrate_kbps: i32);
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
@@ -6471,6 +6474,21 @@ impl qobject::PlayerBridge {
                 apply_cast_status_to_qt(&qt_thread, st);
             });
         }
+    }
+
+    pub fn set_cast_tv_video_config(
+        self: Pin<&mut Self>,
+        width: i32,
+        height: i32,
+        fps: i32,
+        bitrate_kbps: i32,
+    ) {
+        shared_cast_manager().set_tv_video_config(
+            width.max(0) as u32,
+            height.max(0) as u32,
+            fps.max(0) as u32,
+            bitrate_kbps.max(0) as u32,
+        );
     }
 
     pub fn disconnect_cast(self: Pin<&mut Self>) {

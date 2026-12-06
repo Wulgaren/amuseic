@@ -227,6 +227,47 @@ fn direct_source_key(src: &Option<CastDirectSource>) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CastVideoConfig {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+}
+
+impl Default for CastVideoConfig {
+    fn default() -> Self {
+        Self {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            bitrate_kbps: 8000,
+        }
+    }
+}
+
+impl CastVideoConfig {
+    pub fn sanitized(width: u32, height: u32, fps: u32, bitrate_kbps: u32) -> Self {
+        let (w, h) = if width >= 1600 || height >= 900 {
+            (1920, 1080)
+        } else {
+            (1280, 720)
+        };
+        let f = if fps >= 45 { 60 } else { 30 };
+        let br = bitrate_kbps.clamp(2500, 16000);
+        Self {
+            width: w,
+            height: h,
+            fps: f,
+            bitrate_kbps: br,
+        }
+    }
+
+    pub fn frame_bytes(self) -> usize {
+        (self.width as usize) * (self.height as usize) * 4
+    }
+}
+
 pub struct CastManager {
     http: Client,
     tap: Arc<CastAudioTap>,
@@ -234,6 +275,7 @@ pub struct CastManager {
     tv_pipeline: std::sync::Mutex<Option<tv_ffmpeg::TvFfmpegPipeline>>,
     active_mirroring: std::sync::Mutex<Option<Arc<CastMirroringSession>>>,
     tv_visuals_enabled: AtomicBool,
+    tv_video_config: std::sync::Mutex<CastVideoConfig>,
     server: Mutex<Option<CastAudioServer>>,
     devices: RwLock<Vec<CastDevice>>,
     active: Mutex<Option<ActiveSession>>,
@@ -260,6 +302,7 @@ impl CastManager {
             tv_pipeline: std::sync::Mutex::new(None),
             active_mirroring: std::sync::Mutex::new(None),
             tv_visuals_enabled: AtomicBool::new(false),
+            tv_video_config: std::sync::Mutex::new(CastVideoConfig::default()),
             server: Mutex::new(None),
             devices: RwLock::new(Vec::new()),
             active: Mutex::new(None),
@@ -317,6 +360,20 @@ impl CastManager {
         self.tv_visuals_enabled.load(Ordering::Relaxed) && tv_ffmpeg::is_ffmpeg_available()
     }
 
+    pub fn set_tv_video_config(&self, width: u32, height: u32, fps: u32, bitrate_kbps: u32) {
+        let cfg = CastVideoConfig::sanitized(width, height, fps, bitrate_kbps);
+        if let Ok(mut g) = self.tv_video_config.lock() {
+            *g = cfg;
+        }
+    }
+
+    pub fn tv_video_config(&self) -> CastVideoConfig {
+        self.tv_video_config
+            .lock()
+            .map(|g| *g)
+            .unwrap_or_default()
+    }
+
     pub fn is_tv_visuals_active(&self) -> bool {
         self.video_tap.is_active()
     }
@@ -338,7 +395,7 @@ impl CastManager {
     fn start_tv_pipeline(&self) -> bool {
         self.stop_tv_pipeline();
         self.video_tap.set_active(true);
-        match tv_ffmpeg::TvFfmpegPipeline::start(Arc::clone(&self.tap), Arc::clone(&self.video_tap)) {
+        match tv_ffmpeg::TvFfmpegPipeline::start(Arc::clone(&self.tap), Arc::clone(&self.video_tap), self.tv_video_config()) {
             Ok(pipe) => {
                 if let Ok(mut guard) = self.tv_pipeline.lock() {
                     *guard = Some(pipe);
@@ -584,6 +641,7 @@ impl CastManager {
                 &device.host,
                 device.port,
                 Arc::clone(&self.tap),
+                self.tv_video_config(),
             )
             .await
             {

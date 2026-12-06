@@ -1,3 +1,4 @@
+use super::CastVideoConfig;
 use super::audio_server::CastAudioTap;
 use aes::Aes128;
 use aes::cipher::{KeyIvInit, StreamCipher};
@@ -136,13 +137,7 @@ const VIDEO_SSRC: u32 = 600_001;
 const AUDIO_PT: u8 = 127;
 const VIDEO_PT: u8 = 96;
 
-const TV_WIDTH: u32 = 1280;
-const TV_HEIGHT: u32 = 720;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-const TV_FPS: u32 = 60;
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const TV_FPS: u32 = 30;
-const FRAME_BYTES: usize = (TV_WIDTH as usize) * (TV_HEIGHT as usize) * 4;
+
 const MAX_VIDEO_CHUNK: usize = 1200;
 
 #[derive(Debug)]
@@ -716,6 +711,9 @@ pub struct CastMirroringSession {
     latest_frame: Arc<Mutex<(Vec<u8>, Instant)>>,
     qml_frames: Arc<AtomicU32>,
     children: Arc<Mutex<Vec<Child>>>,
+    width: u32,
+    height: u32,
+    frame_bytes: usize,
 }
 
 impl CastMirroringSession {
@@ -723,7 +721,14 @@ impl CastMirroringSession {
         host: &str,
         port: u16,
         tap: Arc<CastAudioTap>,
+        cfg: CastVideoConfig,
     ) -> Result<Self, String> {
+        let tv_width = cfg.width;
+        let tv_height = cfg.height;
+        let tv_fps = cfg.fps;
+        let bitrate_kbps = cfg.bitrate_kbps;
+        let bitrate_bps = (bitrate_kbps as i32).saturating_mul(1000);
+        let frame_bytes = cfg.frame_bytes();
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let ffmpeg = find_ffmpeg().ok_or_else(|| {
             "FFmpeg is required on this system for Chromecast Mirroring mode.".to_owned()
@@ -867,15 +872,15 @@ impl CastMirroringSession {
                             "index": 1,
                             "type": "video_source",
                             "codecName": "h264",
-                            "profile": "main",
-                            "level": "4",
+                            "profile": "high",
+                            "level": if tv_width >= 1920 && tv_fps >= 50 { "4.2" } else { "4" },
                             "rtpProfile": "cast",
                             "rtpPayloadType": VIDEO_PT,
                             "ssrc": VIDEO_SSRC,
-                            "maxBitRate": 8000000,
-                            "maxFrameRate": format!("{}/1000", TV_FPS * 1000),
+                            "maxBitRate": (u64::from(bitrate_kbps) * 1200).max(8_000_000),
+                            "maxFrameRate": format!("{}/1000", tv_fps * 1000),
                             "renderMode": "video",
-                            "resolutions": [{ "width": TV_WIDTH, "height": TV_HEIGHT }],
+                            "resolutions": [{ "width": tv_width, "height": tv_height }],
                             "targetDelay": 400,
                             "timeBase": "1/90000",
                             "aesKey": to_hex_16(&video_key),
@@ -961,7 +966,7 @@ impl CastMirroringSession {
             .map_err(|e| format!("failed to connect mirroring UDP socket: {e}"))?;
         let udp = Arc::new(udp);
 
-        let mut initial_frame = vec![0u8; FRAME_BYTES];
+        let mut initial_frame = vec![0u8; frame_bytes];
         for px in initial_frame.chunks_exact_mut(4) {
             px[0] = 14;
             px[1] = 14;
@@ -1132,10 +1137,10 @@ impl CastMirroringSession {
                     });
                     let enc = unsafe {
                         amuseic_hw_h264_create(
-                            TV_WIDTH as i32,
-                            TV_HEIGHT as i32,
-                            TV_FPS as i32,
-                            4_500_000,
+                            tv_width as i32,
+                            tv_height as i32,
+                            tv_fps as i32,
+                            bitrate_bps,
                             macos_h264_on_frame,
                             (&mut *cb_ctx as *mut MacosVideoCbCtx).cast(),
                         )
@@ -1145,7 +1150,7 @@ impl CastMirroringSession {
                         return;
                     }
 
-                    let frame_period = Duration::from_micros(1_000_000 / u64::from(TV_FPS));
+                    let frame_period = Duration::from_micros(1_000_000 / u64::from(tv_fps));
                     let mut next_tick = Instant::now();
                     let video_delay_us: i64 = std::env::var("AMUSEIC_CAST_VIDEO_DELAY_MS")
                         .ok()
@@ -1153,13 +1158,13 @@ impl CastMirroringSession {
                         .unwrap_or(0)
                         .clamp(-200, 800)
                         * 1_000;
-                    let mut scratch = vec![0u8; FRAME_BYTES];
+                    let mut scratch = vec![0u8; frame_bytes];
                     let mut last_pts_us: i64 = -1;
 
                     while !v_stop.load(Ordering::Relaxed) {
                         let mut cap_time = Instant::now();
                         if let Ok(guard) = v_latest.lock() {
-                            if guard.0.len() == FRAME_BYTES {
+                            if guard.0.len() == frame_bytes {
                                 scratch.copy_from_slice(&guard.0);
                                 cap_time = guard.1;
                             }
@@ -1174,7 +1179,7 @@ impl CastMirroringSession {
                         let base_us = if (now_us - cap_us) <= 80_000 { cap_us } else { now_us };
                         let mut pts_us = (base_us + video_delay_us).max(0);
                         if pts_us <= last_pts_us {
-                            pts_us = last_pts_us + (1_000_000 / i64::from(TV_FPS));
+                            pts_us = last_pts_us + (1_000_000 / i64::from(tv_fps));
                         }
                         last_pts_us = pts_us;
                         let _ = unsafe {
@@ -1387,56 +1392,78 @@ impl CastMirroringSession {
                 "-pix_fmt",
                 "rgba",
                 "-video_size",
-                &format!("{TV_WIDTH}x{TV_HEIGHT}"),
+                &format!("{tv_width}x{tv_height}"),
                 "-framerate",
-                &TV_FPS.to_string(),
+                &tv_fps.to_string(),
                 "-i",
                 "pipe:0",
                 "-c:v",
                 encoder,
             ]);
+            let bitrate_arg = format!("{bitrate_kbps}k");
+            let maxrate_arg = format!("{}k", (bitrate_kbps * 12) / 10);
+            let bufsize_arg = format!("{}k", (bitrate_kbps / 4).max(800));
             match encoder {
                 "h264_videotoolbox" => {
                     cmd.args([
                         "-realtime",
                         "true",
                         "-profile:v",
-                        "main",
+                        "high",
                         "-bf",
                         "0",
                         "-b:v",
-                        "6000k",
+                        &bitrate_arg,
                         "-maxrate",
-                        "8000k",
+                        &maxrate_arg,
+                    ]);
+                }
+                "h264_nvenc" => {
+                    cmd.args([
+                        "-preset",
+                        "p4",
+                        "-tune",
+                        "ll",
+                        "-profile:v",
+                        "high",
+                        "-bf",
+                        "0",
+                        "-b:v",
+                        &bitrate_arg,
+                        "-maxrate",
+                        &maxrate_arg,
+                        "-bufsize",
+                        &bufsize_arg,
                     ]);
                 }
                 "libx264" => {
+                    let preset = if tv_width >= 1920 && tv_fps >= 60 { "ultrafast" } else { "veryfast" };
                     cmd.args([
                         "-preset",
-                        "ultrafast",
+                        preset,
                         "-tune",
                         "zerolatency",
                         "-profile:v",
-                        "main",
+                        "high",
                         "-bf",
                         "0",
                         "-b:v",
-                        "6000k",
+                        &bitrate_arg,
                         "-maxrate",
-                        "8000k",
+                        &maxrate_arg,
                         "-bufsize",
-                        "800k",
+                        &bufsize_arg,
                     ]);
                 }
                 _ => {
-                    cmd.args(["-bf", "0", "-b:v", "6000k"]);
+                    cmd.args(["-bf", "0", "-b:v", &bitrate_arg, "-maxrate", &maxrate_arg]);
                 }
             }
             cmd.args([
                 "-pix_fmt",
                 "yuv420p",
                 "-g",
-                &TV_FPS.to_string(),
+                &tv_fps.to_string(),
                 "-bsf:v",
                 "h264_metadata=aud=insert",
                 "-f",
@@ -1465,12 +1492,12 @@ impl CastMirroringSession {
             std::thread::Builder::new()
                 .name("amuseic-mirror-video-in".to_owned())
                 .spawn(move || {
-                    let frame_period = Duration::from_micros(1_000_000 / u64::from(TV_FPS));
+                    let frame_period = Duration::from_micros(1_000_000 / u64::from(tv_fps));
                     let mut next_tick = Instant::now();
-                    let mut scratch = vec![0u8; FRAME_BYTES];
+                    let mut scratch = vec![0u8; frame_bytes];
                     while !v_stop.load(Ordering::Relaxed) {
                         if let Ok(guard) = v_latest.lock() {
-                            if guard.0.len() == FRAME_BYTES {
+                            if guard.0.len() == frame_bytes {
                                 scratch.copy_from_slice(&guard.0);
                             }
                         }
@@ -1681,6 +1708,9 @@ impl CastMirroringSession {
             latest_frame,
             qml_frames,
             children,
+            width: tv_width,
+            height: tv_height,
+            frame_bytes,
         })
     }
 
@@ -1688,7 +1718,7 @@ impl CastMirroringSession {
         if self.stop.load(Ordering::Relaxed) {
             return;
         }
-        if width != TV_WIDTH || height != TV_HEIGHT || rgba.len() != FRAME_BYTES {
+        if width != self.width || height != self.height || rgba.len() != self.frame_bytes {
             return;
         }
         if let Ok(mut guard) = self.latest_frame.lock() {
