@@ -116,6 +116,12 @@ Item {
     }
 
     // Runs at full display refresh rate (60/120Hz) whenever playing or springs are moving.
+    function stepOffscreen() {
+        if (root.visible && (root.nowPlaying.playing || lyricsEngine.running)) {
+            lyricsEngine.step(root.nowPlaying.livePosition(), root.nowPlaying.playing)
+        }
+    }
+
     FrameAnimation {
         running: root.visible && (root.nowPlaying.playing || lyricsEngine.running)
         onTriggered: lyricsEngine.step(root.nowPlaying.livePosition(), root.nowPlaying.playing)

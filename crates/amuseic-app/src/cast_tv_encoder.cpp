@@ -146,6 +146,8 @@ bool CastTvEncoder::initOffscreenRenderer() {
 
     renderControl_ = std::make_unique<QQuickRenderControl>();
     offscreenWindow_ = std::make_unique<QQuickWindow>(renderControl_.get());
+    offscreenWindow_->setProperty("_amuseicOffscreen", true);
+    offscreenWindow_->setProperty("_amuseicFrameHost", QVariant::fromValue<QObject *>(this));
     offscreenWindow_->setColor(Qt::black);
     offscreenWindow_->setGeometry(0, 0, captureWidth_, captureHeight_);
 
@@ -277,6 +279,7 @@ void CastTvEncoder::renderOffscreenFrame() {
         targetItem_->setSize(QSizeF(captureWidth_, captureHeight_));
     }
 
+    emit beforeOffscreenFrame();
     renderControl_->polishItems();
     renderControl_->beginFrame();
     renderControl_->sync();

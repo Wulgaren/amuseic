@@ -54,6 +54,7 @@ signals:
     void targetItemChanged();
     void captureSizeChanged();
     void fpsChanged();
+    void beforeOffscreenFrame();
 
 private:
     bool initOffscreenRenderer();

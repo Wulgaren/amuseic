@@ -141,6 +141,7 @@ private:
     QTimer m_frameTimer;
     QMetaObject::Connection m_winVisConn;
     QMetaObject::Connection m_winVisibleConn;
+    QMetaObject::Connection m_offscreenFrameConn;
     int m_settleFrames = 0;
 };
 

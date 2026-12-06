@@ -9,6 +9,7 @@ Item {
     property var lyricsBridge: null
     property bool fullscreenMode: true
     property bool active: true
+    property var offscreenFrameHost: null
     property real baseFontSize: fullscreenMode ? 38 : 28
     property color defaultLyricColor: "#ffffff"
     property bool blurInactiveEnabled: true
@@ -66,6 +67,7 @@ Item {
             fullscreenMode: root.fullscreenMode
             defaultLyricColor: root.defaultLyricColor
             active: root.active
+            offscreenFrameHost: root.offscreenFrameHost
             baseFontSize: root.baseFontSize
             blurInactiveEnabled: root.blurInactiveEnabled
             relaxScroll: root.relaxScroll
@@ -90,6 +92,7 @@ Item {
             fullscreenMode: root.fullscreenMode
             defaultLyricColor: root.defaultLyricColor
             active: root.active
+            offscreenFrameHost: root.offscreenFrameHost
             baseFontSize: root.baseFontSize
             blurInactiveEnabled: root.blurInactiveEnabled
             relaxScroll: root.relaxScroll

@@ -690,7 +690,8 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
     m_frameTimer.setInterval(33);
     connect(&m_frameTimer, &QTimer::timeout, this, [this]() {
         QQuickWindow *win = window();
-        if (!isVisible() || !win || !win->isVisible() || win->visibility() == QWindow::Minimized) {
+        const bool isOffscreen = win && win->property("_amuseicOffscreen").toBool();
+        if (!isVisible() || !win || (!isOffscreen && (!win->isVisible() || win->visibility() == QWindow::Minimized))) {
             m_frameTimer.stop();
             return;
         }
@@ -709,6 +710,11 @@ YouLyRhiBkg::YouLyRhiBkg(QQuickItem *parent) : QQuickRhiItem(parent) {
 
 void YouLyRhiBkg::syncFrameTimer() {
     QQuickWindow *win = window();
+    const bool isOffscreen = win && win->property("_amuseicOffscreen").toBool();
+    if (isOffscreen) {
+        m_frameTimer.stop();
+        return;
+    }
     const bool winActive = win && win->isVisible() && win->visibility() != QWindow::Minimized;
     const bool needFrames = isVisible() && winActive && (!m_reducedMotion || m_settleFrames > 0);
     if (needFrames) {
@@ -729,13 +735,32 @@ void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
         if (m_winVisibleConn) {
             QObject::disconnect(m_winVisibleConn);
         }
+        if (m_offscreenFrameConn) {
+            QObject::disconnect(m_offscreenFrameConn);
+        }
         if (QQuickWindow *win = value.window) {
-            m_winVisConn = QObject::connect(win, &QWindow::visibilityChanged, this, [this](QWindow::Visibility) {
-                syncFrameTimer();
-            });
-            m_winVisibleConn = QObject::connect(win, &QWindow::visibleChanged, this, [this](bool) {
-                syncFrameTimer();
-            });
+            if (auto *host = qobject_cast<CastTvEncoder *>(win->property("_amuseicFrameHost").value<QObject *>())) {
+                m_offscreenFrameConn = QObject::connect(host, &CastTvEncoder::beforeOffscreenFrame, this, [this]() {
+                    if (!isVisible()) {
+                        return;
+                    }
+                    if (m_reducedMotion) {
+                        if (m_settleFrames > 0) {
+                            --m_settleFrames;
+                        } else {
+                            return;
+                        }
+                    }
+                    update();
+                });
+            } else {
+                m_winVisConn = QObject::connect(win, &QWindow::visibilityChanged, this, [this](QWindow::Visibility) {
+                    syncFrameTimer();
+                });
+                m_winVisibleConn = QObject::connect(win, &QWindow::visibleChanged, this, [this](bool) {
+                    syncFrameTimer();
+                });
+            }
         }
         syncFrameTimer();
     } else if (change == ItemVisibleHasChanged) {

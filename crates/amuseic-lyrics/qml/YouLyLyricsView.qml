@@ -12,6 +12,7 @@ Item {
     property var lyricsBridge: null
     property bool fullscreenMode: true
     property bool active: true
+    property var offscreenFrameHost: null
     property real baseFontSize: fullscreenMode ? 38 : 28
     property string writtenByLabel: "Written by:"
     property string providedByLabel: "Lyrics provided by:"
@@ -496,24 +497,36 @@ Item {
         onTriggered: root._toastVisible = false
     }
 
-    readonly property bool windowActive: Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+    readonly property bool isOffscreenWindow: root.offscreenFrameHost !== null
+    readonly property bool windowActive: isOffscreenWindow || (Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized)
+    readonly property bool _shouldTickLyrics: root.active && root.visible && root.windowActive && !root.isPlainTextMode && (root.isPlaying || root._pauseSettleActive) && (root.assembledData.lines && root.assembledData.lines.length > 0)
+
+    function _tickLyricsFrame() {
+        const now = Date.now();
+        const posMs = root._effectivePositionMs(now);
+        const force = root._forceNextScroll;
+        root._forceNextScroll = false;
+        bridge.tick_playback(
+            posMs,
+            now,
+            flick.contentY,
+            force,
+            root.relaxScroll,
+            root.lightweight
+        );
+    }
 
     FrameAnimation {
         id: frameDriver
-        running: root.active && root.visible && root.windowActive && !root.isPlainTextMode && (root.isPlaying || root._pauseSettleActive) && (root.assembledData.lines && root.assembledData.lines.length > 0)
-        onTriggered: {
-            const now = Date.now();
-            const posMs = root._effectivePositionMs(now);
-            const force = root._forceNextScroll;
-            root._forceNextScroll = false;
-            bridge.tick_playback(
-                posMs,
-                now,
-                flick.contentY,
-                force,
-                root.relaxScroll,
-                root.lightweight
-            );
+        running: !root.isOffscreenWindow && root._shouldTickLyrics
+        onTriggered: root._tickLyricsFrame()
+    }
+
+    Connections {
+        target: root.offscreenFrameHost
+        enabled: root.isOffscreenWindow && root._shouldTickLyrics
+        function onBeforeOffscreenFrame() {
+            root._tickLyricsFrame();
         }
     }
 

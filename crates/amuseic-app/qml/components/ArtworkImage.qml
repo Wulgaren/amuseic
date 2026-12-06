@@ -140,9 +140,10 @@ Item {
     property bool nearViewport: false
 
     readonly property bool windowActive: Window.window !== null
-        && Window.window.visible
-        && Window.window.visibility !== Window.Hidden
-        && Window.window.visibility !== Window.Minimized
+        && (Boolean(Window.window._amuseicOffscreen)
+            || (Window.window.visible
+                && Window.window.visibility !== Window.Hidden
+                && Window.window.visibility !== Window.Minimized))
 
     readonly property bool shouldPlay: root.effectiveVideoUrl.length > 0
         && root.visible

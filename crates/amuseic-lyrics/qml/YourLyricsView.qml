@@ -12,6 +12,7 @@ Item {
     property var lyricsBridge: null
     property bool fullscreenMode: true
     property bool active: true
+    property var offscreenFrameHost: null
     property real baseFontSize: fullscreenMode ? 38 : 28
     property color defaultLyricColor: "#ffffff"
     property bool blurInactiveEnabled: true
@@ -568,6 +569,16 @@ Item {
     }
 
     // Timing offset toast
+    Connections {
+        target: root.offscreenFrameHost
+        enabled: root.offscreenFrameHost !== null && root.active && root.visible && columnLoader.item !== null
+        function onBeforeOffscreenFrame() {
+            if (columnLoader.item && columnLoader.item.columnItem) {
+                columnLoader.item.columnItem.stepOffscreen()
+            }
+        }
+    }
+
     Timer {
         id: toastHideTimer
         interval: 1800

@@ -134,6 +134,7 @@ Item {
                 lyricsBridge: tvWin.lyricsBridge
                 fullscreenMode: true
                 active: tvWin.visible
+                offscreenFrameHost: tvEncoder
                 baseFontSize: Math.round(42 * tvWin.uiScale)
                 blurInactiveEnabled: Theme.lyricsBlurInactive
                 relaxScroll: Theme.lyricsRelaxScroll
