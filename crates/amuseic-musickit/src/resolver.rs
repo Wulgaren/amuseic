@@ -377,6 +377,8 @@ impl MKPlayableAssetResolver {
             "library-songs" => "library-song",
             "music-videos" => "musicVideo",
             "library-music-videos" => "library-music-video",
+            "uploaded-videos" => "uploadedVideo",
+            "uploaded-audios" => "uploadedAudio",
             "stations" => "radioStation",
             other => other,
         };

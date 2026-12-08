@@ -353,8 +353,12 @@ pub(super) async fn fetch_grouping(
         .param("include[albums]", "artists")
         .param("include[songs]", "artists")
         .param("include[music-videos]", "artists")
+        .param("include[uploaded-videos]", "artists")
+        .param("include[uploaded-audios]", "artists")
         .param("include[stations]", "events,radio-show")
         .param("include[editorial-elements]", "children,contents,room")
+        .param("extend[stations]", "airTime,supportsAirTimeUpdates")
+        .param("meta[stations]", "inflectionPoints")
         .param("extend[station-events]", "editorialVideo")
         .param("fields[artists]", "name,url,artwork,editorialArtwork,genreNames,plainEditorialNotes")
         .param("fields[albums]", "artistName,artistUrl,artwork,contentRating,editorialArtwork,plainEditorialNotes,name,playParams,releaseDate,url,trackCount")
@@ -407,6 +411,28 @@ fn shelf_see_all_route(el: &Value) -> String {
     String::new()
 }
 
+fn enrich_station_lockup(mapper: &ResourceMapper, res: &Value, lockup: &mut LockupItem) {
+    if lockup.kind != "stations" {
+        return;
+    }
+    if lockup.subtitle.is_empty() {
+        if let Some(show) = mapper.related(res, "radio-show").into_iter().next() {
+            let name = attr_str(show, "name");
+            if !name.is_empty() && name != lockup.title {
+                lockup.subtitle = name;
+            }
+        }
+    }
+    if lockup.subtitle.is_empty() {
+        if let Some(ev) = mapper.related(res, "events").into_iter().next() {
+            let name = attr_str(ev, "name");
+            if !name.is_empty() && name != lockup.title {
+                lockup.subtitle = name;
+            }
+        }
+    }
+}
+
 fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
     let mapper = ResourceMapper::from_response(body);
     let mut shelves = Vec::new();
@@ -439,7 +465,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
         let see_all_route = shelf_see_all_route(shelf_el);
 
         match kind_code {
-            // 316: Editorial Hero / SuperHero Carousel
             "316" => {
                 let mut items = Vec::new();
                 for child_el in mapper.related(shelf_el, "children") {
@@ -450,6 +475,10 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                         .next()
                         .unwrap_or(child_el);
                     let mut lockup = lockup_from_value(target);
+                    enrich_station_lockup(&mapper, target, &mut lockup);
+                    if lockup.title.is_empty() {
+                        lockup.title = attr_str(child_el, "name");
+                    }
                     if !eyebrow.is_empty() {
                         lockup.eyebrow = eyebrow;
                     }
@@ -457,12 +486,21 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     if lockup.hero_artwork_url.is_empty() {
                         if let Some((art_url, wide_22_9)) =
                             hero_card_artwork_from_value(target, 960, 540)
+                                .or_else(|| hero_card_artwork_from_value(child_el, 960, 540))
                         {
                             lockup.hero_artwork_url = art_url;
                             is_22_9 = wide_22_9;
                         } else {
-                            lockup.hero_artwork_url = lockup.artwork_url.clone();
+                            let child_art = artwork_from_value(child_el, 960);
+                            lockup.hero_artwork_url = if !lockup.artwork_url.is_empty() {
+                                lockup.artwork_url.clone()
+                            } else {
+                                child_art
+                            };
                         }
+                    }
+                    if lockup.artwork_url.is_empty() {
+                        lockup.artwork_url = lockup.hero_artwork_url.clone();
                     }
                     if lockup.video_url.is_empty() {
                         let v_keys: &[&str] = if is_22_9 {
@@ -510,7 +548,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 385: Brick / Promo Carousel
             "385" => {
                 let mut items = Vec::new();
                 for child_el in mapper.related(shelf_el, "children") {
@@ -521,15 +558,30 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                         .next()
                         .unwrap_or(child_el);
                     let mut lockup = lockup_from_value(target);
+                    enrich_station_lockup(&mapper, target, &mut lockup);
+                    if lockup.title.is_empty() {
+                        lockup.title = attr_str(child_el, "name");
+                    }
                     if !eyebrow.is_empty() {
                         lockup.eyebrow = eyebrow;
                     }
-                    let promo_art = artwork_from_value(child_el, 480);
-                    if !promo_art.is_empty() {
-                        lockup.hero_artwork_url = promo_art;
+                    let promo_art = artwork_from_value(child_el, 640);
+                    let ed_art = editorial_artwork_from_value(child_el, 640, 360)
+                        .or_else(|| editorial_artwork_from_value(target, 640, 360))
+                        .unwrap_or_default();
+                    let best_wide = if !promo_art.is_empty() {
+                        promo_art
+                    } else {
+                        ed_art
+                    };
+                    if !best_wide.is_empty() {
+                        lockup.hero_artwork_url = best_wide.clone();
+                        lockup.artwork_url = best_wide;
                     }
                     lockup.aspect_ratio = "wide".into();
-                    items.push(lockup);
+                    if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
+                        items.push(lockup);
+                    }
                 }
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
@@ -542,7 +594,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 327: 4-Row Multi-Column Song Grid (Best New Songs, Trending Songs)
             "327" => {
                 let tracks: Vec<TrackItem> = mapper
                     .related(shelf_el, "contents")
@@ -563,19 +614,43 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 326: Standard Lockup Carousel (Albums, Playlists, Stations, Videos)
             "326" => {
                 let contents = mapper.related(shelf_el, "contents");
-                let items: Vec<LockupItem> = contents
+                let mut items: Vec<LockupItem> = contents
                     .into_iter()
                     .map(|v| {
                         let mut item = lockup_from_value(v);
+                        enrich_station_lockup(&mapper, v, &mut item);
                         if item.kind == "music-videos" || item.kind == "uploaded-videos" {
                             item.aspect_ratio = "wide".into();
                         }
                         item
                     })
+                    .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
                     .collect();
+                if items.is_empty() {
+                    for child_el in mapper.related(shelf_el, "children") {
+                        let target = mapper
+                            .related(child_el, "contents")
+                            .into_iter()
+                            .next()
+                            .unwrap_or(child_el);
+                        let mut item = lockup_from_value(target);
+                        enrich_station_lockup(&mapper, target, &mut item);
+                        if item.title.is_empty() {
+                            item.title = attr_str(child_el, "name");
+                        }
+                        if item.artwork_url.is_empty() {
+                            item.artwork_url = artwork_from_value(child_el, 632);
+                        }
+                        if item.kind == "music-videos" || item.kind == "uploaded-videos" {
+                            item.aspect_ratio = "wide".into();
+                        }
+                        if !item.title.is_empty() || !item.artwork_url.is_empty() {
+                            items.push(item);
+                        }
+                    }
+                }
                 if !items.is_empty() {
                     let is_two_row = matches!(
                         shelf_title.as_str(),
@@ -601,10 +676,37 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 394 / 317: Editorial / On Air Now Station Row
             "394" | "317" => {
                 let contents = mapper.related(shelf_el, "contents");
-                let items: Vec<LockupItem> = contents.into_iter().map(lockup_from_value).collect();
+                let mut items: Vec<LockupItem> = contents
+                    .into_iter()
+                    .map(|v| {
+                        let mut l = lockup_from_value(v);
+                        enrich_station_lockup(&mapper, v, &mut l);
+                        l
+                    })
+                    .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
+                    .collect();
+                if items.is_empty() {
+                    for child_el in mapper.related(shelf_el, "children") {
+                        let target = mapper
+                            .related(child_el, "contents")
+                            .into_iter()
+                            .next()
+                            .unwrap_or(child_el);
+                        let mut l = lockup_from_value(target);
+                        enrich_station_lockup(&mapper, target, &mut l);
+                        if l.title.is_empty() {
+                            l.title = attr_str(child_el, "name");
+                        }
+                        if l.artwork_url.is_empty() {
+                            l.artwork_url = artwork_from_value(child_el, 632);
+                        }
+                        if !l.title.is_empty() || !l.artwork_url.is_empty() {
+                            items.push(l);
+                        }
+                    }
+                }
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: shelf_id,
@@ -622,7 +724,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 391: More to Explore (3-column link pills)
             "391" => {
                 let mut items = Vec::new();
                 if let Some(links) = shelf_el
@@ -662,7 +763,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                     });
                 }
             }
-            // 488: Apple Music Radio live stations / broadcast showcase shelf
             "488" => {
                 let mut items = Vec::new();
                 for child_el in mapper.related(shelf_el, "children") {
@@ -672,6 +772,7 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                         .next()
                         .unwrap_or(child_el);
                     let mut lockup = lockup_from_value(target);
+                    enrich_station_lockup(&mapper, target, &mut lockup);
                     if lockup.title.is_empty() {
                         lockup.title = attr_str(child_el, "name");
                     }
@@ -684,7 +785,12 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                             .unwrap_or_else(|| lockup.artwork_url.clone());
                     }
                     if lockup.artwork_url.is_empty() {
-                        lockup.artwork_url = lockup.hero_artwork_url.clone();
+                        let child_art = artwork_from_value(child_el, 632);
+                        lockup.artwork_url = if !lockup.hero_artwork_url.is_empty() {
+                            lockup.hero_artwork_url.clone()
+                        } else {
+                            child_art
+                        };
                     }
                     if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
                         items.push(lockup);
@@ -692,7 +798,8 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                 }
                 if items.is_empty() {
                     for res in mapper.related(shelf_el, "contents") {
-                        let lockup = lockup_from_value(res);
+                        let mut lockup = lockup_from_value(res);
+                        enrich_station_lockup(&mapper, res, &mut lockup);
                         if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
                             items.push(lockup);
                         }
@@ -717,7 +824,11 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                 let mut items: Vec<LockupItem> = mapper
                     .related(shelf_el, "contents")
                     .into_iter()
-                    .map(lockup_from_value)
+                    .map(|v| {
+                        let mut l = lockup_from_value(v);
+                        enrich_station_lockup(&mapper, v, &mut l);
+                        l
+                    })
                     .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
                     .collect();
                 if items.is_empty() {
@@ -727,7 +838,14 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
                             .into_iter()
                             .next()
                             .unwrap_or(child_el);
-                        let l = lockup_from_value(target);
+                        let mut l = lockup_from_value(target);
+                        enrich_station_lockup(&mapper, target, &mut l);
+                        if l.title.is_empty() {
+                            l.title = attr_str(child_el, "name");
+                        }
+                        if l.artwork_url.is_empty() {
+                            l.artwork_url = artwork_from_value(child_el, 632);
+                        }
                         if !l.title.is_empty() || !l.artwork_url.is_empty() {
                             items.push(l);
                         }

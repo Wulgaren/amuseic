@@ -100,20 +100,67 @@ pub(super) fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
     let raw = v
         .pointer("/attributes/artwork/url")
         .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            const EDITORIAL_KEYS: &[&str] = &[
+                "staticDetailSquare",
+                "radioShowArtwork",
+                "subscriptionHero",
+                "storeFlowcase",
+                "superHeroWide",
+                "superHeroTall",
+                "originalFlowcaseBrick",
+                "bannerUber",
+                "generalBadge",
+            ];
+            for key in EDITORIAL_KEYS {
+                if let Some(u) = v
+                    .pointer(&format!("/attributes/editorialArtwork/{key}/url"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Some(u);
+                }
+            }
+            const VIDEO_KEYS: &[&str] = &[
+                "motionDetailSquare",
+                "motionSquareVideo1x1",
+                "motionMediumVideo16x9",
+                "motionWideVideo21x9",
+            ];
+            for key in VIDEO_KEYS {
+                if let Some(u) = v
+                    .pointer(&format!("/attributes/editorialVideo/{key}/previewFrame/url"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Some(u);
+                }
+            }
+            None
+        })
         .unwrap_or("");
+    let is_wide = matches!(
+        kind,
+        "music-videos" | "uploaded-videos" | "library-music-videos"
+    );
     let crop = match kind {
         "playlists"
         | "library-playlists"
         | "artists"
         | "library-artists"
         | "stations"
+        | "station-events"
         | "curators"
         | "apple-curators"
-        | "record-labels" => "cc",
+        | "record-labels"
+        | "uploaded-videos"
+        | "uploaded-audios" => "cc",
         "editorial-items" => "sr",
         _ => "bf",
     };
-    format_artwork_url_js(raw, 632, 632, Some(crop), None, ArtworkFormat::Webp, 1.0)
+    let (w, h) = if is_wide { (640, 360) } else { (632, 632) };
+    format_artwork_url_js(raw, w, h, Some(crop), None, ArtworkFormat::Webp, 1.0)
 }
 
 pub(super) fn detail_static_artwork(v: &Value, size: u32) -> String {
@@ -227,7 +274,20 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
-    let title = attr_str(v, "name");
+    let title = {
+        let name = attr_str(v, "name");
+        if !name.is_empty() {
+            name
+        } else {
+            v.pointer("/attributes/shortName")
+                .or_else(|| v.pointer("/attributes/editorialNotes/name"))
+                .or_else(|| v.pointer("/attributes/title"))
+                .or_else(|| v.pointer("/attributes/headline"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned()
+        }
+    };
     let subtitle = match kind.as_str() {
         "albums" | "library-albums" => attr_str(v, "artistName"),
         "playlists" | "library-playlists" => {
@@ -239,12 +299,32 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
             }
         }
         "library-playlist-folders" => "Playlist Folder".to_owned(),
-        "stations" => v
+        "stations" | "station-events" => v
             .pointer("/attributes/editorialNotes/tagline")
             .or_else(|| v.pointer("/attributes/editorialNotes/short"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
+        "apple-curators" | "curators" => v
+            .pointer("/attributes/editorialNotes/tagline")
+            .or_else(|| v.pointer("/attributes/editorialNotes/short"))
+            .or_else(|| v.pointer("/attributes/kind"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "uploaded-videos" | "uploaded-audios" => {
+            let a = attr_str(v, "artistName");
+            if !a.is_empty() {
+                a
+            } else {
+                v.pointer("/attributes/curatorName")
+                    .or_else(|| v.pointer("/attributes/editorialNotes/tagline"))
+                    .or_else(|| v.pointer("/attributes/editorialNotes/short"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            }
+        }
         "artists" | "library-artists" => v
             .pointer("/attributes/genreNames/0")
             .and_then(Value::as_str)
@@ -258,7 +338,18 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
                 String::new()
             }
         }
-        _ => attr_str(v, "artistName"),
+        _ => {
+            let a = attr_str(v, "artistName");
+            if !a.is_empty() {
+                a
+            } else {
+                v.pointer("/attributes/editorialNotes/tagline")
+                    .or_else(|| v.pointer("/attributes/editorialNotes/short"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            }
+        }
     };
     let description = v
         .pointer("/attributes/editorialNotes/short")
@@ -274,6 +365,26 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
         "playlists" => format!("/playlist/{id}"),
         "artists" => format!("/artist/{id}"),
         "stations" => format!("/radio/{id}"),
+        "station-events" => v
+            .pointer("/relationships/station/data/0/id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(|sid| format!("/radio/{sid}"))
+            .or_else(|| {
+                v.pointer("/attributes/url")
+                    .and_then(Value::as_str)
+                    .and_then(|u| {
+                        u.strip_prefix("https://music.apple.com")
+                            .or_else(|| u.strip_prefix("https://beta.music.apple.com"))
+                    })
+                    .filter(|p| p.starts_with('/'))
+                    .map(ToOwned::to_owned)
+            })
+            .unwrap_or_else(|| format!("/radio/{id}")),
+        "apple-curators" | "curators" => format!("/curator/{id}"),
+        "rooms" => format!("/room/{id}"),
+        "multirooms" => format!("/multi-room/{id}"),
+        "groupings" => format!("/grouping/{id}"),
         "songs" => v
             .pointer("/relationships/albums/data/0/id")
             .and_then(Value::as_str)
@@ -286,6 +397,7 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
         "music-videos" | "library-music-videos" | "uploaded-videos" => {
             format!("/music-video/{id}")
         }
+        "uploaded-audios" => format!("/uploaded-audio/{id}"),
         "social-profiles" => {
             let handle = attr_str(v, "handle");
             if !handle.is_empty() {
@@ -294,7 +406,17 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
                 format!("/profile/{id}")
             }
         }
-        _ => format!("/{kind}/{id}"),
+        _ => v
+            .pointer("/attributes/url")
+            .or_else(|| v.pointer("/attributes/link/url"))
+            .and_then(Value::as_str)
+            .and_then(|u| {
+                u.strip_prefix("https://music.apple.com")
+                    .or_else(|| u.strip_prefix("https://beta.music.apple.com"))
+            })
+            .filter(|p| p.starts_with('/'))
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("/{kind}/{id}")),
     };
     let is_wide =
         kind == "music-videos" || kind == "uploaded-videos" || kind == "library-music-videos";

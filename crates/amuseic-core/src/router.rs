@@ -323,6 +323,8 @@ impl Route {
             },
             ["radio"] => Self::Radio,
             ["radio", id]
+            | ["radio-episode", id]
+            | ["radio-episode", _, id]
             | ["station", id]
             | ["station", _, id]
             | ["stations", id]
@@ -371,6 +373,14 @@ impl Route {
             | ["music-video", _, id]
             | ["music-videos", id]
             | ["music-videos", _, id]
+            | ["uploaded-video", id]
+            | ["uploaded-video", _, id]
+            | ["uploaded-videos", id]
+            | ["uploaded-videos", _, id]
+            | ["uploaded-audio", id]
+            | ["uploaded-audio", _, id]
+            | ["uploaded-audios", id]
+            | ["uploaded-audios", _, id]
             | ["music-movie", id]
             | ["music-movie", _, id]
             | ["music-movies", id]

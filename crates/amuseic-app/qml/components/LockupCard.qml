@@ -43,7 +43,7 @@ Item {
                 root.playRequested(root.itemData)
                 return
             }
-            if (root.itemData.kind === "music-videos" || root.itemData.kind === "songs") {
+            if (root.itemData.kind === "music-videos" || root.itemData.kind === "songs" || root.itemData.kind === "uploaded-audios") {
                 root.playRequested(root.itemData)
                 return
             }
@@ -72,7 +72,7 @@ Item {
             ArtworkImage {
                 id: cardArt
                 anchors.fill: parent
-                sourceUrl: root.itemData.artwork_url || ""
+                sourceUrl: root.itemData.artwork_url || root.itemData.hero_artwork_url || ""
                 bgColor: root.itemData.bg_color || ""
                 circular: root.isArtist
                 cornerRadius: Theme.artworkRadius

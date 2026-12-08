@@ -690,9 +690,29 @@ pub async fn fetch_music_video(
         .param("include", "artists,albums")
         .param("views", "more-by-artist,more-in-genre")
         .param("extend", "editorialNotes");
-    let body = client
+    let body = match client
         .get_json(&format!("/v1/catalog/{sf}/music-videos/{id}"), &q)
-        .await?;
+        .await
+    {
+        Ok(b) => b,
+        Err(ApiError::BadStatus { status: 404, .. }) => {
+            let uq = AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .add_to_set("extend", &["editorialNotes", "editorialArtwork"]);
+            match client
+                .get_json(&format!("/v1/catalog/{sf}/uploaded-videos/{id}"), &uq)
+                .await
+            {
+                Ok(b) => b,
+                Err(_) => {
+                    client
+                        .get_json(&format!("/v1/catalog/{sf}/uploaded-audios/{id}"), &uq)
+                        .await?
+                }
+            }
+        }
+        Err(e) => return Err(e),
+    };
     let mapper = ResourceMapper::from_response(&body);
     let ids = extract_data_identifiers(&body);
     let mv = ids
@@ -725,7 +745,7 @@ pub async fn fetch_music_video(
     ] {
         let mut items = view_lockups(&mapper, mv, view_key);
         for it in &mut items {
-            if it.kind == "music-videos" {
+            if it.kind == "music-videos" || it.kind == "uploaded-videos" {
                 it.aspect_ratio = "wide".into();
             }
         }
@@ -748,6 +768,14 @@ pub async fn fetch_music_video(
     let raw_art = mv
         .pointer("/attributes/artwork/url")
         .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            mv.pointer("/attributes/editorialArtwork/superHeroWide/url")
+                .or_else(|| mv.pointer("/attributes/editorialArtwork/subscriptionHero/url"))
+                .or_else(|| mv.pointer("/attributes/editorialArtwork/staticDetailSquare/url"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or("");
     let artwork_url = format_artwork_url(
         raw_art,
@@ -758,9 +786,24 @@ pub async fn fetch_music_video(
         ArtworkFormat::Jpeg,
         2.0,
     );
+    let resource_kind = mv
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("music-videos")
+        .to_owned();
     let mut page = PageData {
         title: attr_str(mv, "name"),
-        subtitle: attr_str(mv, "artistName"),
+        subtitle: {
+            let a = attr_str(mv, "artistName");
+            if !a.is_empty() {
+                a
+            } else {
+                mv.pointer("/attributes/editorialNotes/tagline")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            }
+        },
         artist_id: mv_artist_id,
         artwork_url,
         bg_color,
@@ -778,17 +821,15 @@ pub async fn fetch_music_video(
             .to_owned(),
         release_date: attr_str(mv, "releaseDate"),
         resource_id: id.to_owned(),
-        resource_kind: mv
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or("music-videos")
-            .to_owned(),
+        resource_kind: resource_kind.clone(),
         share_url: attr_str(mv, "url"),
         tracks: vec![track],
         shelves,
         ..Default::default()
     };
-    hydrate_catalog_detail_user_states(client, sf, lang, "music-videos", id, &mut page).await;
+    if resource_kind == "music-videos" {
+        hydrate_catalog_detail_user_states(client, sf, lang, "music-videos", id, &mut page).await;
+    }
     Ok(page)
 }
 
@@ -872,8 +913,54 @@ pub async fn fetch_container_tracks(
         }
         "music-videos" => {
             let q = AmpQuery::new(lang).param("include", "artists,albums");
-            let body = client
+            let body = match client
                 .get_json(&format!("/v1/catalog/{sf}/music-videos/{id}"), &q)
+                .await
+            {
+                Ok(b) => b,
+                Err(ApiError::BadStatus { status: 404, .. }) => {
+                    client
+                        .get_json(&format!("/v1/catalog/{sf}/uploaded-videos/{id}"), &q)
+                        .await?
+                }
+                Err(e) => return Err(e),
+            };
+            let mapper = ResourceMapper::from_response(&body);
+            let tracks = extract_data_identifiers(&body)
+                .into_iter()
+                .filter_map(|ident| mapper.resource(&ident.id, &ident.resource_type))
+                .enumerate()
+                .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
+                .collect();
+            Ok(tracks)
+        }
+        "uploaded-videos" => {
+            let q = AmpQuery::new(lang).param("include", "artists,albums");
+            let body = match client
+                .get_json(&format!("/v1/catalog/{sf}/uploaded-videos/{id}"), &q)
+                .await
+            {
+                Ok(b) => b,
+                Err(ApiError::BadStatus { status: 404, .. }) => {
+                    client
+                        .get_json(&format!("/v1/catalog/{sf}/music-videos/{id}"), &q)
+                        .await?
+                }
+                Err(e) => return Err(e),
+            };
+            let mapper = ResourceMapper::from_response(&body);
+            let tracks = extract_data_identifiers(&body)
+                .into_iter()
+                .filter_map(|ident| mapper.resource(&ident.id, &ident.resource_type))
+                .enumerate()
+                .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
+                .collect();
+            Ok(tracks)
+        }
+        "uploaded-audios" => {
+            let q = AmpQuery::new(lang).param("include", "artists,albums");
+            let body = client
+                .get_json(&format!("/v1/catalog/{sf}/uploaded-audios/{id}"), &q)
                 .await?;
             let mapper = ResourceMapper::from_response(&body);
             let tracks = extract_data_identifiers(&body)
@@ -920,9 +1007,12 @@ pub async fn fetch_container_tracks(
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
 
-            if !is_live {
-                let tracks = fetch_station_next_tracks(client, lang, id).await?;
-                return Ok(tracks);
+            if !is_live && client.has_user_token().await {
+                if let Ok(tracks) = fetch_station_next_tracks(client, lang, id).await {
+                    if !tracks.is_empty() {
+                        return Ok(tracks);
+                    }
+                }
             }
 
             let title = station_node
@@ -934,7 +1024,7 @@ pub async fn fetch_container_tracks(
                 .as_ref()
                 .and_then(|s| s.pointer("/attributes/editorialNotes/tagline"))
                 .and_then(Value::as_str)
-                .unwrap_or("Live Radio")
+                .unwrap_or(if is_live { "Live Radio" } else { "Apple Music Radio" })
                 .to_owned();
             let artwork_url = station_node
                 .as_ref()
@@ -945,10 +1035,62 @@ pub async fn fetch_container_tracks(
                 kind: "stations".into(),
                 title,
                 artist_name,
-                album_name: "Live Radio".into(),
+                album_name: if is_live {
+                    "Live Radio".into()
+                } else {
+                    "Apple Music Radio".into()
+                },
                 artwork_url,
                 ..Default::default()
             }])
+        }
+        "station-events" => {
+            let q = AmpQuery::new(lang).param("include", "station");
+            if let Ok(body) = client
+                .get_json(&format!("/v1/catalog/{sf}/station-events/{id}"), &q)
+                .await
+            {
+                let mapper = ResourceMapper::from_response(&body);
+                let ev = extract_data_identifiers(&body)
+                    .first()
+                    .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+                    .or_else(|| body.pointer("/data/0"));
+                if let Some(sid) = ev
+                    .and_then(|e| e.pointer("/relationships/station/data/0/id"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Box::pin(fetch_container_tracks(client, sf, lang, "stations", sid))
+                        .await;
+                }
+            }
+            Ok(Vec::new())
+        }
+        "apple-curators" | "curators" => {
+            let page = super::browse::fetch_curator(client, sf, lang, id).await?;
+            for shelf in page.shelves {
+                if !shelf.tracks.is_empty() {
+                    return Ok(shelf.tracks);
+                }
+                for item in shelf.items {
+                    if matches!(
+                        item.kind.as_str(),
+                        "stations" | "playlists" | "albums" | "uploaded-videos" | "uploaded-audios"
+                    ) && !item.id.is_empty()
+                    {
+                        if let Ok(tracks) = Box::pin(fetch_container_tracks(
+                            client, sf, lang, &item.kind, &item.id,
+                        ))
+                        .await
+                        {
+                            if !tracks.is_empty() {
+                                return Ok(tracks);
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Vec::new())
         }
         _ => Ok(Vec::new()),
     }
