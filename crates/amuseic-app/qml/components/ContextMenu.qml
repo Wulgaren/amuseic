@@ -239,6 +239,9 @@ Item {
 
         list.push({ id: "sep3", separator: true })
 
+        if ((kind === "library-playlists" || kind === "library-albums") && (it.catalog_id || "").length > 0) {
+            list.push({ id: "show_in_apple_music", label: "Show in Apple Music", icon: "qrc:/icons/external-arrow.svg" })
+        }
         if (isTrack) {
             list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/more.svg" })
         }

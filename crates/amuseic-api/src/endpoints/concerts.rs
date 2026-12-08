@@ -312,14 +312,16 @@ pub async fn fetch_concerts_page(
     lang: &str,
     geo_hash: Option<&str>,
     date_preset: Option<&str>,
+    genre_id: Option<&str>,
 ) -> Result<PageData, ApiError> {
     let hub_id = if sf.is_empty() { "us" } else { sf };
     let clean_geo = geo_hash.map(str::trim).filter(|s| !s.is_empty());
     let date_filter = concert_date_filter_for_preset(date_preset);
+    let clean_genre = genre_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "all");
 
-    // Match Apple Music web Global Hub (`yce` / `kce`): when no location is selected
-    // and no date filter is active, fetch popular concerts across global hub cities.
-    if clean_geo.is_none() && date_filter.is_none() {
+    if clean_geo.is_none() && date_filter.is_none() && clean_genre.is_none() {
         let cities = [
             ("dr5r", "New York"),
             ("9q5c", "Los Angeles"),
@@ -407,10 +409,11 @@ pub async fn fetch_concerts_page(
         "all-upcoming-concerts",
         "more-upcoming-concerts",
     ];
+    let genre_slice: Vec<&str> = clean_genre.into_iter().collect();
     let opts = crate::extended_endpoints::ConcertsHubOptions {
         geo_hash: clean_geo,
         date_filter: date_filter.as_deref(),
-        genre_ids: &[],
+        genre_ids: &genre_slice,
     };
     let body = crate::extended_endpoints::fetch_concerts_hub_with_options(
         client,

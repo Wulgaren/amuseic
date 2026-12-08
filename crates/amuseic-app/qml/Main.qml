@@ -1412,7 +1412,7 @@ ApplicationWindow {
                     property bool isPeeking: false
                     property real pendingRestoreScrollY: -1
                     readonly property bool isHomeRoute: pageModel.route_kind === "home"
-                    readonly property bool isCatalogRoute: pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts"
+                    readonly property bool isCatalogRoute: pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts" || pageModel.route_kind === "charts" || pageModel.route_kind === "replay"
                     readonly property bool isSearchRoute: pageModel.route_kind === "search"
                     readonly property bool isDetailRoute: pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts"
                     readonly property bool isLibraryRoute: pageModel.route_kind === "library"
@@ -1737,15 +1737,47 @@ ApplicationWindow {
                         id: catalogPage
                         Layout.fillWidth: true
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
-                                 && (pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts")
+                                 && (pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts" || pageModel.route_kind === "charts" || pageModel.route_kind === "replay")
                         routeKind: pageModel.route_kind
+                        shareUrl: pageModel.share_url
+                        subtitle: pageModel.subtitle
                         concertGeoHash: pageModel.concert_geo_hash
                         concertDatePreset: pageModel.concert_date_preset
-                        onConcertFilterChanged: (geoHash, datePreset) => {
+                        concertGenreId: {
+                            const m = (entryHost.routePath || "").match(/[?&]genre=([^&]+)/)
+                            return m ? decodeURIComponent(m[1]) : ""
+                        }
+                        chartKind: {
+                            const clean = (entryHost.routePath || "").split("?")[0]
+                            const segs = clean.split("/").filter(s => s.length > 0)
+                            if (segs.length >= 2 && (segs[0] === "charts" || segs[0] === "top-charts")) return segs[1]
+                            return ""
+                        }
+                        chartGenreId: {
+                            const raw = entryHost.routePath || ""
+                            const clean = raw.split("?")[0]
+                            const segs = clean.split("/").filter(s => s.length > 0)
+                            if (segs.length >= 3 && (segs[0] === "charts" || segs[0] === "top-charts")) return segs[2]
+                            const m = raw.match(/[?&]genre=([^&]+)/)
+                            return m ? decodeURIComponent(m[1]) : ""
+                        }
+                        onConcertFilterChanged: (geoHash, datePreset, genreId) => {
                             const parts = []
                             if (geoHash && geoHash.length > 0) parts.push("geo=" + encodeURIComponent(geoHash))
                             if (datePreset && datePreset.length > 0 && datePreset !== "all") parts.push("date=" + encodeURIComponent(datePreset))
+                            if (genreId && genreId.length > 0) parts.push("genre=" + encodeURIComponent(genreId))
                             const target = parts.length > 0 ? ("/concerts?" + parts.join("&")) : "/concerts"
+                            Router.navigate(target, 0)
+                        }
+                        onChartFilterChanged: (kind, genreId) => {
+                            let target = "/charts"
+                            if (kind && kind.length > 0 && genreId && genreId.length > 0) {
+                                target = "/charts/" + encodeURIComponent(kind) + "/" + encodeURIComponent(genreId)
+                            } else if (kind && kind.length > 0) {
+                                target = "/charts/" + encodeURIComponent(kind)
+                            } else if (genreId && genreId.length > 0) {
+                                target = "/charts?genre=" + encodeURIComponent(genreId)
+                            }
                             Router.navigate(target, 0)
                         }
                         shelves: entryHost.isCatalogRoute ? entryHost.parsedShelves : []
@@ -2193,6 +2225,11 @@ ApplicationWindow {
                     root.mobileDrawerOpen = false
                     settingsModal.open("")
                 }
+                onNewFolderRequested: {
+                    root.mobileDrawerOpen = false
+                    if (!authBridge.is_authenticated) authModal.open()
+                    else root.newFolderModalOpen = true
+                }
                 onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
             }
         }
@@ -2324,6 +2361,10 @@ ApplicationWindow {
             onSignOutRequested: authBridge.sign_out()
             onOpenMyProfileRequested: Router.navigate("/profile/me", pageFlickable.contentY)
             onSettingsRequested: settingsModal.open("")
+            onNewFolderRequested: {
+                if (!authBridge.is_authenticated) authModal.open()
+                else root.newFolderModalOpen = true
+            }
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
 
@@ -2681,6 +2722,13 @@ ApplicationWindow {
             Router.navigate("/credits/" + id, pageFlickable.contentY)
             return
         }
+        if (actionId === "show_in_apple_music" && it.catalog_id) {
+            const catRoute = kind === "library-playlists"
+                ? ("/playlist/" + it.catalog_id)
+                : ("/album/" + it.catalog_id)
+            Router.navigate(catRoute, pageFlickable.contentY)
+            return
+        }
         if (actionId === "view_profile") {
             if (it.route_path && it.route_path.length > 0) {
                 Router.navigate(it.route_path, pageFlickable.contentY)
@@ -2846,6 +2894,7 @@ ApplicationWindow {
         if (path.startsWith("/library/all-playlists")) return Strings.t("ASE.Web.Music.AllPlaylists.Pageheader")
         if (path.startsWith("/library-mix/favorite-songs")) return Strings.t("Amuseic.Routes.FavoriteSongs")
         if (path.startsWith("/charts") || path.startsWith("/top-charts")) return Strings.t("FUSE.TopCharts.SectionTitle")
+        if (path.startsWith("/replay")) return "Replay"
         if (path.startsWith("/concerts")) return Strings.t("Amuseic.Routes.Concerts")
         if (path.startsWith("/profile")) return Strings.t("Amuseic.Routes.Profile")
         if (path.startsWith("/curator")) return Strings.t("ASE.Web.Music.IXDisplayableKind.brand.one")

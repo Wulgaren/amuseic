@@ -62,6 +62,7 @@ pub enum Route {
     Concerts {
         geo_hash: Option<String>,
         date_preset: Option<String>,
+        genre_id: Option<String>,
     },
     ConcertDetail {
         id: String,
@@ -389,6 +390,7 @@ impl Route {
             ["concerts"] => Self::Concerts {
                 geo_hash: query.get("geo").filter(|s| !s.is_empty()).cloned(),
                 date_preset: query.get("date").filter(|s| !s.is_empty()).cloned(),
+                genre_id: query.get("genre").filter(|s| !s.is_empty()).cloned(),
             },
             ["concerts", "artist", id] => Self::ArtistConcerts {
                 id: (*id).to_owned(),
@@ -483,13 +485,18 @@ impl Route {
                 kind: Some(k),
                 genre_id: None,
             } => format!("/charts/{k}"),
-            Self::Charts { kind: None, .. } => "/charts".into(),
+            Self::Charts {
+                kind: None,
+                genre_id: Some(g),
+            } => format!("/charts?genreId={}", percent_encode_component(g)),
+            Self::Charts { kind: None, genre_id: None } => "/charts".into(),
             Self::Profile { handle } => format!("/profile/{handle}"),
             Self::Credits { id } => format!("/credits/{id}"),
             Self::LyricsSnippet { id, .. } => format!("/lyrics/{id}"),
             Self::Concerts {
                 geo_hash,
                 date_preset,
+                genre_id,
             } => {
                 let mut params = Vec::new();
                 if let Some(g) = geo_hash.as_deref().filter(|s| !s.is_empty()) {
@@ -497,6 +504,9 @@ impl Route {
                 }
                 if let Some(d) = date_preset.as_deref().filter(|s| !s.is_empty()) {
                     params.push(format!("date={}", percent_encode_component(d)));
+                }
+                if let Some(gn) = genre_id.as_deref().filter(|s| !s.is_empty()) {
+                    params.push(format!("genre={}", percent_encode_component(gn)));
                 }
                 if params.is_empty() {
                     "/concerts".into()

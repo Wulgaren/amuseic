@@ -1763,34 +1763,106 @@ pub async fn fetch_charts_page(
     client: &AmpClient,
     sf: &str,
     lang: &str,
+    kind: Option<&str>,
     genre: Option<&str>,
 ) -> Result<PageData, ApiError> {
     let body = crate::extended_endpoints::fetch_charts(client, sf, lang, genre).await?;
     let mapper = ResourceMapper::from_response(&body);
     let mut shelves = Vec::new();
+    let kind_filter = kind
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "all")
+        .map(|k| match k {
+            "top-songs" | "songs" => "songs",
+            "top-albums" | "albums" => "albums",
+            "top-playlists" | "playlists" => "playlists",
+            "top-music-videos" | "music-videos" => "music-videos",
+            "city-charts" | "cityCharts" => "cityCharts",
+            "daily-top-100" | "dailyGlobalTopCharts" => "dailyGlobalTopCharts",
+            other => other,
+        });
+
     if let Some(results) = body.get("results").and_then(Value::as_object) {
-        for (group_key, charts_val) in results {
-            if let Some(arr) = charts_val.as_array() {
-                for chart in arr {
-                    let chart_title = chart
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(group_key)
-                        .to_owned();
-                    let data_arr = chart.get("data").and_then(Value::as_array);
-                    let mut items = Vec::new();
-                    if let Some(entries) = data_arr {
-                        for entry in entries {
+        let preferred_order = [
+            "songs",
+            "albums",
+            "playlists",
+            "music-videos",
+            "dailyGlobalTopCharts",
+            "cityCharts",
+        ];
+        let mut keys: Vec<&String> = Vec::new();
+        for pref in preferred_order {
+            if let Some((k, _)) = results.get_key_value(pref) {
+                keys.push(k);
+            }
+        }
+        for k in results.keys() {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+
+        for group_key in keys {
+            if let Some(want) = kind_filter {
+                if group_key != want {
+                    continue;
+                }
+            }
+            let Some(arr) = results.get(group_key).and_then(Value::as_array) else {
+                continue;
+            };
+            for chart in arr {
+                let chart_title = chart
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(group_key)
+                    .to_owned();
+                let Some(entries) = chart.get("data").and_then(Value::as_array) else {
+                    continue;
+                };
+                if group_key == "songs" {
+                    let tracks: Vec<TrackItem> = entries
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, entry)| {
                             let resolved = entry
                                 .get("id")
                                 .and_then(Value::as_str)
                                 .zip(entry.get("type").and_then(Value::as_str))
                                 .and_then(|(id, t)| mapper.resource(id, t))
                                 .unwrap_or(entry);
-                            let l = lockup_from_value(resolved);
-                            if !l.title.is_empty() {
-                                items.push(l);
-                            }
+                            track_with_catalog_fallback(&mapper, resolved, (idx + 1) as u32)
+                        })
+                        .filter(|t| !t.title.is_empty())
+                        .collect();
+                    if !tracks.is_empty() {
+                        shelves.push(ShelfSection {
+                            id: format!("chart-{group_key}-{}", shelves.len()),
+                            title: chart_title,
+                            kind: "song_grid".into(),
+                            items: Vec::new(),
+                            tracks,
+                            hide_chevron: true,
+                            ..Default::default()
+                        });
+                    }
+                } else {
+                    let is_wide = group_key == "music-videos";
+                    let mut items = Vec::new();
+                    for entry in entries {
+                        let resolved = entry
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .zip(entry.get("type").and_then(Value::as_str))
+                            .and_then(|(id, t)| mapper.resource(id, t))
+                            .unwrap_or(entry);
+                        let mut l = lockup_from_value(resolved);
+                        if is_wide {
+                            l.aspect_ratio = "wide".into();
+                        }
+                        if !l.title.is_empty() {
+                            items.push(l);
                         }
                     }
                     if !items.is_empty() {
@@ -1799,6 +1871,7 @@ pub async fn fetch_charts_page(
                             title: chart_title,
                             kind: "lockup".into(),
                             items,
+                            hide_chevron: true,
                             ..Default::default()
                         });
                     }
@@ -1808,6 +1881,105 @@ pub async fn fetch_charts_page(
     }
     Ok(PageData {
         title: "Top Charts".into(),
+        genre: genre.unwrap_or("").to_owned(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_replay_page(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+) -> Result<PageData, ApiError> {
+    let mut shelves = Vec::new();
+    let has_user = client.has_user_token().await;
+    if has_user {
+        let q = AmpQuery::new(lang)
+            .param("limit", "100")
+            .param("include", "catalog");
+        if let Ok(body) = client.get_json("/v1/me/library/playlists", &q).await {
+            let mapper = ResourceMapper::from_response(&body);
+            let mut replay_items: Vec<LockupItem> = Vec::new();
+            for ident in extract_data_identifiers(&body) {
+                let Some(res) = mapper.resource(&ident.id, &ident.resource_type) else {
+                    continue;
+                };
+                let cat = mapper.related(res, "catalog").into_iter().next();
+                let pl_type = res
+                    .pointer("/attributes/playlistType")
+                    .or_else(|| cat.and_then(|c| c.pointer("/attributes/playlistType")))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let name = attr_str(res, "name");
+                let is_replay = pl_type == "replay"
+                    || name.starts_with("Replay ")
+                    || name.starts_with("Replay:")
+                    || name.eq_ignore_ascii_case("Replay");
+                if !is_replay {
+                    continue;
+                }
+                let mut l = lockup_from_value(res);
+                if let Some(c) = cat {
+                    if l.artwork_url.is_empty() {
+                        l.artwork_url = artwork_from_value(c, 300);
+                    }
+                    if l.catalog_id.is_empty() {
+                        l.catalog_id = c
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned();
+                    }
+                }
+                replay_items.push(l);
+            }
+            replay_items.sort_by(|a, b| b.title.cmp(&a.title));
+            if !replay_items.is_empty() {
+                shelves.push(ShelfSection {
+                    id: "replay-playlists".into(),
+                    title: "Your Replay Mixes".into(),
+                    kind: "lockup".into(),
+                    items: replay_items,
+                    hide_chevron: true,
+                    ..Default::default()
+                });
+            }
+        }
+
+        let hr_q = AmpQuery::new(lang).param("limit", "20");
+        if let Ok(hr_body) = client
+            .get_json("/v1/me/history/heavy-rotation", &hr_q)
+            .await
+        {
+            let hr_mapper = ResourceMapper::from_response(&hr_body);
+            let hr_items: Vec<LockupItem> = extract_data_identifiers(&hr_body)
+                .into_iter()
+                .filter_map(|ident| hr_mapper.resource(&ident.id, &ident.resource_type))
+                .map(lockup_from_value)
+                .filter(|l| !l.title.is_empty())
+                .collect();
+            if !hr_items.is_empty() {
+                shelves.push(ShelfSection {
+                    id: "replay-heavy-rotation".into(),
+                    title: "Heavy Rotation".into(),
+                    kind: "lockup".into(),
+                    items: hr_items,
+                    hide_chevron: true,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    Ok(PageData {
+        title: "Replay".into(),
+        subtitle: if has_user {
+            "Your top songs, albums, and artists across every year.".into()
+        } else {
+            "Sign in to see your Apple Music Replay mixes and listening insights.".into()
+        },
+        share_url: format!("https://replay.music.apple.com/{sf}"),
         shelves,
         ..Default::default()
     })

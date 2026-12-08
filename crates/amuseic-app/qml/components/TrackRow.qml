@@ -200,6 +200,16 @@ Rectangle {
                 radius: 3
                 color: root.effDark ? "#ffffff" : root.fgPrimary
             }
+
+            Rectangle {
+                anchors.centerIn: parent
+                visible: !root.showPointerDot && root.showNumber && !root.isPlaylist && !!root.trackData.is_popular
+                width: 5
+                height: 5
+                radius: 2.5
+                color: root.fgSecondary
+                opacity: 0.7
+            }
         }
 
         // Fixed track number / play indicator column (album view)

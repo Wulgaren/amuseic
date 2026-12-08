@@ -422,6 +422,11 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
         share_url: attr_str(v, "url"),
         is_favorited: rating == 1,
         rating,
+        is_popular: v
+            .pointer("/meta/popularity")
+            .or_else(|| v.pointer("/attributes/popularity"))
+            .and_then(Value::as_f64)
+            .is_some_and(|p| p >= 0.75),
     }
 }
 

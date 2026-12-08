@@ -151,6 +151,9 @@ ColumnLayout {
         const copy = root.tracks.slice()
         const dir = root.playlistSortAsc ? 1 : -1
         copy.sort((a, b) => {
+            if (root.playlistSortKey === "time") {
+                return (Number(a.duration_ms || 0) - Number(b.duration_ms || 0)) * dir
+            }
             let va = ""
             let vb = ""
             if (root.playlistSortKey === "artist") {
@@ -215,6 +218,7 @@ ColumnLayout {
         return {
             id: root.resourceId,
             kind: effKind,
+            catalog_id: root.catalogId,
             title: root.title,
             subtitle: root.subtitle,
             share_url: root.shareUrl,
@@ -1789,10 +1793,16 @@ ColumnLayout {
                     Layout.minimumWidth: 40
                     Layout.maximumWidth: 40
                     horizontalAlignment: Text.AlignRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.playlistSortKey === "time" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: root.fgSecondary
+                    font.weight: root.playlistSortKey === "time" ? Font.DemiBold : Font.Normal
+                    color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePlaylistSort("time")
+                    }
                 }
 
                 Item { Layout.preferredWidth: 66; Layout.preferredHeight: 18 }
@@ -1906,6 +1916,36 @@ ColumnLayout {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.itemActivated("/album/" + root.catalogId)
+        }
+    }
+
+    Item {
+        visible: root.resourceKind === "library-playlists" && root.catalogId.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: -10
+        implicitHeight: showInAppleMusicTxt.implicitHeight + 8
+
+        Text {
+            id: showInAppleMusicTxt
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Show in Apple Music"
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.bodySize
+            font.weight: Font.Medium
+            font.underline: showInAppleMusicMouse.containsMouse
+            color: Theme.systemRed
+        }
+
+        MouseArea {
+            id: showInAppleMusicMouse
+            width: showInAppleMusicTxt.implicitWidth
+            height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.itemActivated("/playlist/" + root.catalogId)
         }
     }
 

@@ -98,6 +98,8 @@ pub struct TrackItem {
     pub is_favorited: bool,
     #[serde(default)]
     pub rating: i8,
+    #[serde(default)]
+    pub is_popular: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

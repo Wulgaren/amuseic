@@ -80,6 +80,20 @@ pub async fn fetch_album(
         })
         .unwrap_or_default();
 
+    let popularity_by_id: std::collections::HashMap<&str, f64> = album
+        .pointer("/relationships/tracks/data")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|entry| {
+                    let tid = entry.get("id").and_then(Value::as_str)?;
+                    let pop = entry.pointer("/meta/popularity").and_then(Value::as_f64)?;
+                    Some((tid, pop))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     let tracks: Vec<TrackItem> = mapper
         .related(album, "tracks")
         .into_iter()
@@ -91,6 +105,11 @@ pub async fn fetch_album(
             }
             if t.artist_id.is_empty() && !album_artist_id.is_empty() {
                 t.artist_id = album_artist_id.clone();
+            }
+            if !t.is_popular {
+                if let Some(&pop) = popularity_by_id.get(t.id.as_str()) {
+                    t.is_popular = pop >= 0.75;
+                }
             }
             t
         })

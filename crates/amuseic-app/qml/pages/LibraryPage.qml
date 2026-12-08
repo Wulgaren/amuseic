@@ -90,16 +90,25 @@ ColumnLayout {
 
     property string sortKey: "default"
     property bool sortAsc: true
+    property string playlistTypeFilter: "all"
+    readonly property bool isAllPlaylistsPage: currentPath === "/library/all-playlists" || currentPath === "/library/all-playlists/"
     onCurrentPathChanged: {
         sortKey = "default"
         sortAsc = true
+        playlistTypeFilter = "all"
         ensureInitialArtistSelected()
     }
 
     readonly property var rawPrimaryItems: (shelves.length > 0 && shelves[0].items) ? shelves[0].items : []
     readonly property var primaryItems: {
-        if (sortKey === "default" || rawPrimaryItems.length <= 1) return rawPrimaryItems
-        const copy = rawPrimaryItems.slice()
+        let base = rawPrimaryItems
+        if (isAllPlaylistsPage && playlistTypeFilter === "yours") {
+            base = base.filter(it => !!it.can_edit || !!it.is_folder)
+        } else if (isAllPlaylistsPage && playlistTypeFilter === "apple") {
+            base = base.filter(it => !it.can_edit && !it.is_folder)
+        }
+        if (sortKey === "default" || base.length <= 1) return base
+        const copy = base.slice()
         const dir = sortAsc ? 1 : -1
         copy.sort((a, b) => {
             const va = String((sortKey === "artist" ? (a.subtitle || "") : (a.title || ""))).toLowerCase()
@@ -115,6 +124,9 @@ ColumnLayout {
         const copy = tracks.slice()
         const dir = sortAsc ? 1 : -1
         copy.sort((a, b) => {
+            if (sortKey === "time") {
+                return (Number(a.duration_ms || 0) - Number(b.duration_ms || 0)) * dir
+            }
             let va = ""
             let vb = ""
             if (sortKey === "artist") {
@@ -649,11 +661,45 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: !root.isArtistsSplitView && (root.rawPrimaryItems.length > 1 || root.tracks.length > 1)
+        visible: !root.isArtistsSplitView && (root.rawPrimaryItems.length > 1 || root.tracks.length > 1 || root.isAllPlaylistsPage)
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
         spacing: 8
+
+        Repeater {
+            model: root.isAllPlaylistsPage ? [
+                { key: "all", label: "All" },
+                { key: "yours", label: "Your Playlists" },
+                { key: "apple", label: "Apple Music" }
+            ] : []
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool isSel: root.playlistTypeFilter === modelData.key
+                height: 26
+                width: plFilterTxt.implicitWidth + 20
+                radius: 13
+                color: isSel ? Theme.systemRed : (plFilterMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                Text {
+                    id: plFilterTxt
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    font.weight: isSel ? Font.DemiBold : Font.Normal
+                    color: isSel ? "#ffffff" : Theme.systemPrimary
+                }
+
+                MouseArea {
+                    id: plFilterMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.playlistTypeFilter = modelData.key
+                }
+            }
+        }
 
         Item { Layout.fillWidth: true }
 
@@ -788,10 +834,18 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: libSongsHeader.titleW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.sortKey === "title" ? (root.sortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: Theme.systemSecondary
+                    font.weight: root.sortKey === "title" ? Font.DemiBold : Font.Normal
+                    color: (root.sortKey === "title" || hdrTitleMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                    MouseArea {
+                        id: hdrTitleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleSort("title")
+                    }
                 }
 
                 Text {
@@ -799,10 +853,18 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: libSongsHeader.artistW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.sortKey === "artist" ? (root.sortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: Theme.systemSecondary
+                    font.weight: root.sortKey === "artist" ? Font.DemiBold : Font.Normal
+                    color: (root.sortKey === "artist" || hdrArtistMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                    MouseArea {
+                        id: hdrArtistMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleSort("artist")
+                    }
                 }
 
                 Text {
@@ -810,10 +872,18 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: libSongsHeader.albumW
                     elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.sortKey === "album" ? (root.sortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: Theme.systemSecondary
+                    font.weight: root.sortKey === "album" ? Font.DemiBold : Font.Normal
+                    color: (root.sortKey === "album" || hdrAlbumMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                    MouseArea {
+                        id: hdrAlbumMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleSort("album")
+                    }
                 }
 
                 Text {
@@ -821,10 +891,18 @@ ColumnLayout {
                     Layout.minimumWidth: 40
                     Layout.maximumWidth: 40
                     horizontalAlignment: Text.AlignRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.sortKey === "time" ? (root.sortAsc ? " ↑" : " ↓") : "")
                     font.family: Typography.fontFamily
                     font.pixelSize: 12
-                    color: Theme.systemSecondary
+                    font.weight: root.sortKey === "time" ? Font.DemiBold : Font.Normal
+                    color: (root.sortKey === "time" || hdrTimeMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                    MouseArea {
+                        id: hdrTimeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleSort("time")
+                    }
                 }
 
                 Item { Layout.preferredWidth: 66; Layout.preferredHeight: 18 }

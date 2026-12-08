@@ -257,12 +257,14 @@ impl qobject::PageModel {
                 Route::Concerts {
                     geo_hash,
                     date_preset,
+                    genre_id,
                 } => endpoints::fetch_concerts_page(
                     &client,
                     &sf,
                     &lang,
                     geo_hash.as_deref(),
                     date_preset.as_deref(),
+                    genre_id.as_deref(),
                 )
                 .await
                 .map_err(|e| e.to_string()),
@@ -276,11 +278,18 @@ impl qobject::PageModel {
                         .await
                         .map_err(|e| e.to_string())
                 }
-                Route::Charts { genre_id, .. } => {
-                    endpoints::fetch_charts_page(&client, &sf, &lang, genre_id.as_deref())
-                        .await
-                        .map_err(|e| e.to_string())
-                }
+                Route::Charts { kind, genre_id } => endpoints::fetch_charts_page(
+                    &client,
+                    &sf,
+                    &lang,
+                    kind.as_deref(),
+                    genre_id.as_deref(),
+                )
+                .await
+                .map_err(|e| e.to_string()),
+                Route::Replay => endpoints::fetch_replay_page(&client, &sf, &lang)
+                    .await
+                    .map_err(|e| e.to_string()),
                 Route::Song { id } => endpoints::fetch_song_to_album_page(&client, &sf, &lang, &id)
                     .await
                     .map_err(|e| e.to_string()),
@@ -870,8 +879,9 @@ fn route_kind_name(r: &Route) -> &'static str {
         | Route::Room { .. }
         | Route::MultiRoom { .. }
         | Route::RecommendationSeeAll { .. }
-        | Route::ArtistSeeAll { .. }
-        | Route::Charts { .. } => "new",
+        | Route::ArtistSeeAll { .. } => "new",
+        Route::Charts { .. } => "charts",
+        Route::Replay => "replay",
         Route::Concerts { .. } => "concerts",
         Route::ConcertDetail { .. } => "concert",
         Route::ArtistConcerts { .. } => "artist-concerts",

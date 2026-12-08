@@ -8,6 +8,11 @@ ColumnLayout {
     property string routeKind: ""
     property string concertGeoHash: ""
     property string concertDatePreset: "all"
+    property string concertGenreId: ""
+    property string chartKind: ""
+    property string chartGenreId: ""
+    property string shareUrl: ""
+    property string subtitle: ""
     property var shelves: []
     property var tracks: []
     property int gutter: 25
@@ -19,7 +24,8 @@ ColumnLayout {
     signal playTrackListRequested(var tracks, int startIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal seeAllRequested(var shelfPayload)
-    signal concertFilterChanged(string geoHash, string datePreset)
+    signal concertFilterChanged(string geoHash, string datePreset, string genreId)
+    signal chartFilterChanged(string chartKind, string genreId)
 
     readonly property var concertCities: [
         { hash: "", label: Strings.t("MusicUI.ConcertsHub.FacetItem.Location") },
@@ -44,10 +50,40 @@ ColumnLayout {
         { key: "this-month", label: Strings.t("ASE.Web.Music.DatePicker.Preset.ThisMonth") }
     ]
 
+    readonly property var musicGenres: [
+        { id: "", label: "All Genres" },
+        { id: "14", label: "Pop" },
+        { id: "18", label: "Hip-Hop/Rap" },
+        { id: "15", label: "R&B/Soul" },
+        { id: "21", label: "Rock" },
+        { id: "7", label: "Electronic" },
+        { id: "20", label: "Alternative" },
+        { id: "6", label: "Country" },
+        { id: "12", label: "Latin" },
+        { id: "51", label: "K-Pop" },
+        { id: "27", label: "J-Pop" },
+        { id: "11", label: "Jazz" },
+        { id: "5", label: "Classical" },
+        { id: "17", label: "Dance" },
+        { id: "100020", label: "Indie" }
+    ]
+
+    readonly property var chartKinds: [
+        { key: "", label: "All Charts" },
+        { key: "top-songs", label: "Top Songs" },
+        { key: "top-albums", label: "Top Albums" },
+        { key: "top-playlists", label: "Top Playlists" },
+        { key: "top-music-videos", label: "Music Videos" },
+        { key: "city-charts", label: "City Charts" },
+        { key: "daily-top-100", label: "Daily Top 100" }
+    ]
+
     spacing: 20
 
     property bool cityMenuOpen: false
     property bool dateMenuOpen: false
+    property bool genreMenuOpen: false
+    property bool chartGenreMenuOpen: false
 
     function activeCityLabel() {
         for (let i = 0; i < concertCities.length; i++) {
@@ -63,6 +99,221 @@ ColumnLayout {
             }
         }
         return Strings.t("MusicUI.ConcertsHub.FacetItem.Date")
+    }
+
+    function genreLabelFor(gid, fallback) {
+        for (let i = 0; i < musicGenres.length; i++) {
+            if (musicGenres[i].id === (gid || "")) {
+                return musicGenres[i].id === "" ? fallback : musicGenres[i].label
+            }
+        }
+        return fallback
+    }
+
+    Rectangle {
+        visible: root.routeKind === "replay"
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        implicitHeight: replayHeroRow.implicitHeight + 40
+        radius: 14
+        color: Theme.shelfBg
+        border.width: 1
+        border.color: Theme.navigationBorderColor
+
+        RowLayout {
+            id: replayHeroRow
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 16
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Apple Music Replay"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.title2Size
+                    font.weight: Font.Bold
+                    color: Theme.systemPrimary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: (root.subtitle && root.subtitle.length > 0) ? root.subtitle : "Your year in music, highlights, and top songs all in one place."
+                    wrapMode: Text.WordWrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.bodySize
+                    color: Theme.systemSecondary
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: replayBtnTxt.implicitWidth + 28
+                Layout.preferredHeight: 36
+                radius: 18
+                color: replayBtnM.containsMouse ? Qt.darker(Theme.systemRed, 1.08) : Theme.systemRed
+
+                Text {
+                    id: replayBtnTxt
+                    anchors.centerIn: parent
+                    text: "Open Apple Music Replay"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.weight: Font.DemiBold
+                    color: "#ffffff"
+                }
+
+                MouseArea {
+                    id: replayBtnM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Qt.openUrlExternally((root.shareUrl && root.shareUrl.length > 0) ? root.shareUrl : "https://replay.music.apple.com")
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        visible: root.routeKind === "charts"
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 8
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Repeater {
+                model: root.chartKinds
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property bool active: (root.chartKind || "") === modelData.key
+                    width: ckTxt.implicitWidth + 22
+                    height: 30
+                    radius: 15
+                    color: active ? Theme.systemRed : (ckM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                    Text {
+                        id: ckTxt
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: active ? Font.DemiBold : Font.Medium
+                        color: active ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    MouseArea {
+                        id: ckM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.chartGenreMenuOpen = false
+                            root.chartFilterChanged(modelData.key, root.chartGenreId)
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                readonly property bool isFiltered: (root.chartGenreId || "").length > 0
+                width: chartGenreRow.implicitWidth + 22
+                height: 30
+                radius: 15
+                color: isFiltered ? Theme.systemRed : (chartGenreM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                Row {
+                    id: chartGenreRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.genreLabelFor(root.chartGenreId, "All Genres")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.Medium
+                        color: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9
+                        height: 9
+                        iconWidth: 9
+                        iconHeight: 9
+                        rotation: root.chartGenreMenuOpen ? 180 : 0
+                        source: "qrc:/icons/chevron.svg"
+                        iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
+                    }
+                }
+
+                MouseArea {
+                    id: chartGenreM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.chartGenreMenuOpen = !root.chartGenreMenuOpen
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.chartGenreMenuOpen
+            Layout.maximumWidth: 560
+            Layout.fillWidth: true
+            implicitHeight: chartGenreFlow.implicitHeight + 16
+            radius: 12
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            Flow {
+                id: chartGenreFlow
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                Repeater {
+                    model: root.musicGenres
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool active: (root.chartGenreId || "") === modelData.id
+                        width: cgfTxt.implicitWidth + 20
+                        height: 28
+                        radius: 14
+                        color: active ? Theme.systemRed : (cgfM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                        Text {
+                            id: cgfTxt
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: active ? Font.DemiBold : Font.Medium
+                            color: active ? "#ffffff" : Theme.systemPrimary
+                        }
+
+                        MouseArea {
+                            id: cgfM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.chartGenreMenuOpen = false
+                                root.chartFilterChanged(root.chartKind, modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     ColumnLayout {
@@ -125,6 +376,7 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.dateMenuOpen = false
+                        root.genreMenuOpen = false
                         root.cityMenuOpen = !root.cityMenuOpen
                     }
                 }
@@ -170,7 +422,54 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.cityMenuOpen = false
+                        root.genreMenuOpen = false
                         root.dateMenuOpen = !root.dateMenuOpen
+                    }
+                }
+            }
+
+            Rectangle {
+                readonly property bool isFiltered: (root.concertGenreId || "").length > 0
+                width: genreChipRow.implicitWidth + 24
+                height: 32
+                radius: 16
+                color: isFiltered ? Theme.systemRed : (genreChipM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                Row {
+                    id: genreChipRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.genreLabelFor(root.concertGenreId, "Genre")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.Medium
+                        color: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
+                    }
+
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9
+                        height: 9
+                        iconWidth: 9
+                        iconHeight: 9
+                        rotation: root.genreMenuOpen ? 180 : 0
+                        source: "qrc:/icons/chevron.svg"
+                        iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
+                    }
+                }
+
+                MouseArea {
+                    id: genreChipM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.cityMenuOpen = false
+                        root.dateMenuOpen = false
+                        root.genreMenuOpen = !root.genreMenuOpen
                     }
                 }
             }
@@ -219,7 +518,7 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.cityMenuOpen = false
-                                root.concertFilterChanged(modelData.hash, root.concertDatePreset)
+                                root.concertFilterChanged(modelData.hash, root.concertDatePreset, root.concertGenreId)
                             }
                         }
                     }
@@ -268,7 +567,58 @@ ColumnLayout {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.dateMenuOpen = false
-                                root.concertFilterChanged(root.concertGeoHash, modelData.key)
+                                root.concertFilterChanged(root.concertGeoHash, modelData.key, root.concertGenreId)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.genreMenuOpen
+            Layout.maximumWidth: 560
+            Layout.fillWidth: true
+            implicitHeight: concertGenreFlow.implicitHeight + 16
+            radius: 12
+            color: Theme.isDark ? "#f2242428" : "#f7ffffff"
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            Flow {
+                id: concertGenreFlow
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                Repeater {
+                    model: root.musicGenres
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool active: (root.concertGenreId || "") === modelData.id
+                        width: gfTxt.implicitWidth + 20
+                        height: 28
+                        radius: 14
+                        color: active ? Theme.systemRed : (gfM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+                        Text {
+                            id: gfTxt
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.subheadSize
+                            font.weight: active ? Font.DemiBold : Font.Medium
+                            color: active ? "#ffffff" : Theme.systemPrimary
+                        }
+
+                        MouseArea {
+                            id: gfM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.genreMenuOpen = false
+                                root.concertFilterChanged(root.concertGeoHash, root.concertDatePreset, modelData.id)
                             }
                         }
                     }

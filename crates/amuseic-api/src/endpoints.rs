@@ -20,7 +20,7 @@ pub use browse::{
     fetch_artist_see_all_page, fetch_charts_page, fetch_curator, fetch_grouping_by_id,
     fetch_home_recommendations, fetch_home_recommendations_voice, fetch_home_upsell,
     fetch_multiroom_page, fetch_new_page, fetch_radio_page, fetch_recommendations_see_all_page,
-    fetch_room_page, fetch_station_detail, parse_recommendations_page,
+    fetch_replay_page, fetch_room_page, fetch_station_detail, parse_recommendations_page,
 };
 pub use catalog::{
     create_continuous_station, fetch_album, fetch_artist, fetch_container_tracks,
