@@ -140,6 +140,7 @@ Item {
                 }
 
                 Rectangle {
+                    id: audioBadgePill
                     visible: root.audioBadge.length > 0
                     readonly property bool isLosslessBadge: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
                     readonly property bool isDolbyBadge: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
@@ -155,12 +156,12 @@ Item {
                         spacing: 3
 
                         SvgIcon {
-                            visible: parent.parent.isLosslessBadge || parent.parent.isDolbyBadge
+                            visible: audioBadgePill.isLosslessBadge || audioBadgePill.isDolbyBadge
                             Layout.preferredWidth: 11
-                            Layout.preferredHeight: parent.parent.isDolbyBadge ? 8 : 7
+                            Layout.preferredHeight: audioBadgePill.isDolbyBadge ? 8 : 7
                             iconWidth: 11
-                            iconHeight: parent.parent.isDolbyBadge ? 8 : 7
-                            source: parent.parent.isDolbyBadge ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                            iconHeight: audioBadgePill.isDolbyBadge ? 8 : 7
+                            source: audioBadgePill.isDolbyBadge ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
                             iconColor: root.fgSecondary
                         }
 

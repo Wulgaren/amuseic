@@ -216,24 +216,42 @@ public:
         m_sampler.reset(r->newSampler(
             QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
             QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
-        m_sampler->create();
+        if (!m_sampler->create()) {
+            releaseResources();
+            return;
+        }
 
         m_artSampler.reset(r->newSampler(
             QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::Linear,
             QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
-        m_artSampler->create();
+        if (!m_artSampler->create()) {
+            releaseResources();
+            return;
+        }
 
         m_rotateUbo.reset(r->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(RotateUniformBlock)));
-        m_rotateUbo->create();
+        if (!m_rotateUbo->create()) {
+            releaseResources();
+            return;
+        }
 
         m_blurUboH.reset(r->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(BlurUniformBlock)));
-        m_blurUboH->create();
+        if (!m_blurUboH->create()) {
+            releaseResources();
+            return;
+        }
 
         m_blurUboV.reset(r->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(BlurUniformBlock)));
-        m_blurUboV->create();
+        if (!m_blurUboV->create()) {
+            releaseResources();
+            return;
+        }
 
         m_pinchUbo.reset(r->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(PinchUniformBlock)));
-        m_pinchUbo->create();
+        if (!m_pinchUbo->create()) {
+            releaseResources();
+            return;
+        }
 
         m_uploadedGen = 0;
         m_artworkDirty = false;
@@ -330,6 +348,13 @@ public:
         }
         if (srbNeedsRebuild) {
             rebuildRotateSrb();
+        }
+        if (!m_renderRt || !m_blurRt || !m_rotatePipe || !m_blurPipe || !m_pinchPipe
+            || !m_rotateSrb || !m_blurSrbH || !m_blurSrbV || !m_pinchSrb
+            || !m_rotateUbo || !m_blurUboH || !m_blurUboV || !m_pinchUbo
+            || !m_meshVbo || !m_meshIbo || m_meshIndexCount == 0) {
+            u->release();
+            return;
         }
 
         YouLyFrameInput in = {};
@@ -468,30 +493,43 @@ private:
     }
 
     void rebuildRotateSrb() {
-        if (!m_rotateSrb) return;
+        if (!m_rotateSrb || !m_rotateUbo || !m_artworkTex || !m_prevArtworkTex || !m_artSampler) {
+            m_rotateSrb.reset();
+            return;
+        }
         m_rotateSrb->destroy();
         m_rotateSrb->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_rotateUbo.get()),
             QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_artworkTex.get(), m_artSampler.get()),
             QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, m_prevArtworkTex.get(), m_artSampler.get()),
         });
-        m_rotateSrb->create();
+        if (!m_rotateSrb->create()) {
+            m_rotateSrb.reset();
+        }
     }
 
     void rebuildPinchMeshBuffers(QRhi *r, bool landscape, double strength, int presetIdx) {
         buildPinchMeshFromRust(landscape, strength, presetIdx, m_pendingVerts, m_pendingIdxs);
-        m_meshIndexCount = static_cast<quint32>(m_pendingIdxs.size());
         m_meshActiveLandscape = landscape;
         m_meshActiveStrength = strength;
         m_meshActivePreset = presetIdx;
         m_meshDirty = true;
 
-        if (!m_pendingVerts.empty() && !m_pendingIdxs.empty()) {
-            m_meshVbo.reset(r->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, m_pendingVerts.size() * sizeof(float)));
-            m_meshVbo->create();
-            m_meshIbo.reset(r->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, m_pendingIdxs.size() * sizeof(uint16_t)));
-            m_meshIbo->create();
+        if (m_pendingVerts.empty() || m_pendingIdxs.empty()) {
+            m_meshVbo.reset();
+            m_meshIbo.reset();
+            m_meshIndexCount = 0;
+            return;
         }
+        m_meshVbo.reset(r->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, m_pendingVerts.size() * sizeof(float)));
+        m_meshIbo.reset(r->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, m_pendingIdxs.size() * sizeof(uint16_t)));
+        if (!m_meshVbo->create() || !m_meshIbo->create()) {
+            m_meshVbo.reset();
+            m_meshIbo.reset();
+            m_meshIndexCount = 0;
+            return;
+        }
+        m_meshIndexCount = static_cast<quint32>(m_pendingIdxs.size());
     }
 
     void releaseResources() {
@@ -556,19 +594,49 @@ private:
             ? QRhiTexture::RGBA16F
             : QRhiTexture::RGBA8;
 
+        if (!m_sampler || !m_artSampler || !m_rotateUbo || !m_blurUboH || !m_blurUboV || !m_pinchUbo || !m_lastOutRp) {
+            return;
+        }
+
         m_renderTex.reset(r->newTexture(fmt, m_blurSize, 1, QRhiTexture::RenderTarget));
-        m_renderTex->create();
+        if (!m_renderTex->create()) {
+            m_renderTex.reset();
+            return;
+        }
         m_renderRt.reset(r->newTextureRenderTarget({m_renderTex.get()}));
         m_renderRp.reset(m_renderRt->newCompatibleRenderPassDescriptor());
+        if (!m_renderRp) {
+            m_renderRt.reset();
+            m_renderTex.reset();
+            return;
+        }
         m_renderRt->setRenderPassDescriptor(m_renderRp.get());
-        m_renderRt->create();
+        if (!m_renderRt->create()) {
+            m_renderRt.reset();
+            m_renderRp.reset();
+            m_renderTex.reset();
+            return;
+        }
 
         m_blurTex.reset(r->newTexture(fmt, m_blurSize, 1, QRhiTexture::RenderTarget));
-        m_blurTex->create();
+        if (!m_blurTex->create()) {
+            m_blurTex.reset();
+            return;
+        }
         m_blurRt.reset(r->newTextureRenderTarget({m_blurTex.get()}));
         m_blurRp.reset(m_blurRt->newCompatibleRenderPassDescriptor());
+        if (!m_blurRp) {
+            m_blurRt.reset();
+            m_blurTex.reset();
+            return;
+        }
         m_blurRt->setRenderPassDescriptor(m_blurRp.get());
-        m_blurRt->create();
+        if (!m_blurRt->create()) {
+            m_blurRt.reset();
+            m_blurRp.reset();
+            m_blurTex.reset();
+            return;
+        }
 
         const bool landscape = outSize.width() > outSize.height();
         const double strength = std::clamp(m_pinchStrength, 0.0, 1.0);
@@ -576,27 +644,39 @@ private:
 
         m_rotateSrb.reset(r->newShaderResourceBindings());
         rebuildRotateSrb();
+        if (!m_rotateSrb) {
+            return;
+        }
 
         m_blurSrbH.reset(r->newShaderResourceBindings());
         m_blurSrbH->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_blurUboH.get()),
             QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_renderTex.get(), m_sampler.get()),
         });
-        m_blurSrbH->create();
+        if (!m_blurSrbH->create()) {
+            m_blurSrbH.reset();
+            return;
+        }
 
         m_blurSrbV.reset(r->newShaderResourceBindings());
         m_blurSrbV->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_blurUboV.get()),
             QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_blurTex.get(), m_sampler.get()),
         });
-        m_blurSrbV->create();
+        if (!m_blurSrbV->create()) {
+            m_blurSrbV.reset();
+            return;
+        }
 
         m_pinchSrb.reset(r->newShaderResourceBindings());
         m_pinchSrb->setBindings({
             QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_pinchUbo.get()),
             QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, m_renderTex.get(), m_sampler.get()),
         });
-        m_pinchSrb->create();
+        if (!m_pinchSrb->create()) {
+            m_pinchSrb.reset();
+            return;
+        }
 
         if (!m_rotateVertShader.isValid()) {
             m_rotateVertShader = loadQsbShader(QStringLiteral(":/shaders/mesh_rotate.vert.qsb"));
@@ -605,6 +685,11 @@ private:
             m_blurFragShader = loadQsbShader(QStringLiteral(":/shaders/mesh_blur.frag.qsb"));
             m_pinchVertShader = loadQsbShader(QStringLiteral(":/shaders/mesh_pinch.vert.qsb"));
             m_pinchFragShader = loadQsbShader(QStringLiteral(":/shaders/mesh_pinch.frag.qsb"));
+        }
+        if (!m_rotateVertShader.isValid() || !m_rotateFragShader.isValid()
+            || !m_blurVertShader.isValid() || !m_blurFragShader.isValid()
+            || !m_pinchVertShader.isValid() || !m_pinchFragShader.isValid()) {
+            return;
         }
 
         m_rotatePipe.reset(r->newGraphicsPipeline());
@@ -615,7 +700,11 @@ private:
         });
         m_rotatePipe->setShaderResourceBindings(m_rotateSrb.get());
         m_rotatePipe->setRenderPassDescriptor(m_renderRp.get());
-        if (!m_rotatePipe->create()) qWarning("YouLyRhiBkg: m_rotatePipe->create() failed");
+        if (!m_rotatePipe->create()) {
+            qWarning("YouLyRhiBkg: m_rotatePipe->create() failed");
+            m_rotatePipe.reset();
+            return;
+        }
 
         m_blurPipe.reset(r->newGraphicsPipeline());
         m_blurPipe->setShaderStages({
@@ -624,7 +713,11 @@ private:
         });
         m_blurPipe->setShaderResourceBindings(m_blurSrbH.get());
         m_blurPipe->setRenderPassDescriptor(m_blurRp.get());
-        if (!m_blurPipe->create()) qWarning("YouLyRhiBkg: m_blurPipe->create() failed");
+        if (!m_blurPipe->create()) {
+            qWarning("YouLyRhiBkg: m_blurPipe->create() failed");
+            m_blurPipe.reset();
+            return;
+        }
 
         QRhiVertexInputLayout pinchInput;
         pinchInput.setBindings({{6 * sizeof(float)}});
@@ -642,8 +735,11 @@ private:
         });
         m_pinchPipe->setVertexInputLayout(pinchInput);
         m_pinchPipe->setShaderResourceBindings(m_pinchSrb.get());
-        m_pinchPipe->setRenderPassDescriptor(renderTarget()->renderPassDescriptor());
-        if (!m_pinchPipe->create()) qWarning("YouLyRhiBkg: m_pinchPipe->create() failed");
+        m_pinchPipe->setRenderPassDescriptor(m_lastOutRp);
+        if (!m_pinchPipe->create()) {
+            qWarning("YouLyRhiBkg: m_pinchPipe->create() failed");
+            m_pinchPipe.reset();
+        }
     }
 
     QSize m_lastOutSize;
@@ -782,6 +878,9 @@ void YouLyRhiBkg::itemChange(ItemChange change, const ItemChangeData &value) {
 }
 
 YouLyRhiBkg::~YouLyRhiBkg() {
+    if (m_offscreenFrameConn) {
+        QObject::disconnect(m_offscreenFrameConn);
+    }
     if (m_winVisConn) {
         QObject::disconnect(m_winVisConn);
     }
@@ -1146,12 +1245,15 @@ public:
             }
             f.flush();
         }
-        if (QFile::exists(finalPath)) {
-            QFile::remove(finalPath);
-        }
-        if (!QFile::rename(tmpPath, finalPath)) {
-            QFile::remove(tmpPath);
-            return;
+        {
+            std::lock_guard<std::mutex> lock(m_writeMutex);
+            if (QFile::exists(finalPath)) {
+                QFile::remove(finalPath);
+            }
+            if (!QFile::rename(tmpPath, finalPath)) {
+                QFile::remove(tmpPath);
+                return;
+            }
         }
         const qint64 approx = m_approxBytes.fetch_add(bytes.size(), std::memory_order_relaxed) + bytes.size();
         if (approx > kMaxDiskBytes + kPruneHeadroomBytes) {
@@ -1235,6 +1337,7 @@ private:
     }
 
     QString m_dirPath;
+    std::mutex m_writeMutex;
     std::atomic<qint64> m_approxBytes{0};
     std::atomic<bool> m_pruneRunning{false};
     std::atomic<quint64> m_tmpSeq{0};
@@ -1292,6 +1395,12 @@ public:
             auto waiters = m_waiters.take(urlKey);
             for (auto &fn : waiters) {
                 fn(bytes, ok);
+            }
+        });
+        QObject::connect(reply, &QObject::destroyed, [this, urlKey]() {
+            auto waiters = m_waiters.take(urlKey);
+            for (auto &fn : waiters) {
+                fn({}, false);
             }
         });
     }
@@ -1906,7 +2015,11 @@ public:
                     m_sampler.get()
                 ),
             });
-            m_downSrb[0]->create();
+            if (!m_downSrb[0]->create()) {
+                m_downSrb[0].reset();
+                m_boundSrcTex = nullptr;
+                return nullptr;
+            }
             m_boundSrcTex = srcRhiTex;
         }
 
@@ -2014,7 +2127,10 @@ private:
                 QRhiSampler::ClampToEdge,
                 QRhiSampler::ClampToEdge
             ));
-            m_sampler->create();
+            if (!m_sampler->create()) {
+                m_sampler.reset();
+                return false;
+            }
         }
         if (!m_vertShader.isValid()) {
             m_vertShader = loadQsbShader(QStringLiteral(":/shaders/kawase_quad.vert.qsb"));
@@ -2026,11 +2142,17 @@ private:
         }
         if (!m_dummyUbo) {
             m_dummyUbo.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
-            m_dummyUbo->create();
+            if (!m_dummyUbo->create()) {
+                m_dummyUbo.reset();
+                return false;
+            }
         }
         if (!m_dummyTex) {
             m_dummyTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(4, 4), 1, QRhiTexture::RenderTarget));
-            m_dummyTex->create();
+            if (!m_dummyTex->create()) {
+                m_dummyTex.reset();
+                return false;
+            }
         }
         if (!m_dummySrb) {
             m_dummySrb.reset(m_rhi->newShaderResourceBindings());
@@ -2047,7 +2169,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_dummySrb->create();
+            if (!m_dummySrb->create()) {
+                m_dummySrb.reset();
+                return false;
+            }
         }
         return true;
     }
@@ -2074,6 +2199,20 @@ private:
             m_levelTex[i].reset();
         }
 
+        auto failPyramid = [this]() {
+            m_downPipeline.reset();
+            m_upPipeline.reset();
+            for (int i = 0; i < kMaxLevels; ++i) {
+                m_downSrb[i].reset();
+                m_upSrb[i].reset();
+                m_levelRt[i].reset();
+                m_levelRp[i].reset();
+                m_levelTex[i].reset();
+            }
+            m_activeLevels = 0;
+            m_pyramidBaseSize = QSize();
+        };
+
         int levels = 0;
         int w = alignedW;
         int h = alignedH;
@@ -2089,21 +2228,39 @@ private:
                 1,
                 QRhiTexture::RenderTarget
             ));
-            m_levelTex[i]->create();
+            if (!m_levelTex[i]->create()) {
+                failPyramid();
+                return;
+            }
 
             QRhiTextureRenderTargetDescription rtDesc(QRhiColorAttachment(m_levelTex[i].get()));
             m_levelRt[i].reset(m_rhi->newTextureRenderTarget(rtDesc));
             m_levelRp[i].reset(m_levelRt[i]->newCompatibleRenderPassDescriptor());
+            if (!m_levelRp[i]) {
+                failPyramid();
+                return;
+            }
             m_levelRt[i]->setRenderPassDescriptor(m_levelRp[i].get());
-            m_levelRt[i]->create();
+            if (!m_levelRt[i]->create()) {
+                failPyramid();
+                return;
+            }
 
             if (!m_downUbo[i]) {
                 m_downUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
-                m_downUbo[i]->create();
+                if (!m_downUbo[i]->create()) {
+                    m_downUbo[i].reset();
+                    failPyramid();
+                    return;
+                }
             }
             if (!m_upUbo[i]) {
                 m_upUbo[i].reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(KawaseUniformBlock)));
-                m_upUbo[i]->create();
+                if (!m_upUbo[i]->create()) {
+                    m_upUbo[i].reset();
+                    failPyramid();
+                    return;
+                }
             }
             if (w <= 8 || h <= 8) {
                 break;
@@ -2127,7 +2284,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_downSrb[i]->create();
+            if (!m_downSrb[i]->create()) {
+                failPyramid();
+                return;
+            }
         }
         for (int i = 1; i < m_activeLevels; ++i) {
             m_upSrb[i].reset(m_rhi->newShaderResourceBindings());
@@ -2144,7 +2304,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_upSrb[i]->create();
+            if (!m_upSrb[i]->create()) {
+                failPyramid();
+                return;
+            }
         }
 
         m_downPipeline.reset(m_rhi->newGraphicsPipeline());
@@ -2155,7 +2318,10 @@ private:
         m_downPipeline->setVertexInputLayout(QRhiVertexInputLayout());
         m_downPipeline->setShaderResourceBindings(m_dummySrb.get());
         m_downPipeline->setRenderPassDescriptor(m_levelRp[0].get());
-        m_downPipeline->create();
+        if (!m_downPipeline->create()) {
+            failPyramid();
+            return;
+        }
 
         m_upPipeline.reset(m_rhi->newGraphicsPipeline());
         m_upPipeline->setShaderStages({
@@ -2165,7 +2331,10 @@ private:
         m_upPipeline->setVertexInputLayout(QRhiVertexInputLayout());
         m_upPipeline->setShaderResourceBindings(m_dummySrb.get());
         m_upPipeline->setRenderPassDescriptor(m_levelRp[0].get());
-        m_upPipeline->create();
+        if (!m_upPipeline->create()) {
+            failPyramid();
+            return;
+        }
     }
 
     QRhi *m_rhi = nullptr;
@@ -2360,6 +2529,7 @@ public:
     void prepare() override {
         m_canRender = false;
         m_finalSrb = nullptr;
+        m_standaloneAtlasTex.reset();
 
         QRhi *r = m_window ? m_window->rhi() : nullptr;
         QRhiCommandBuffer *cb = commandBuffer();
@@ -2387,7 +2557,8 @@ public:
                 if (sgTex->isAtlasTexture()) {
                     QRhiResourceUpdateBatch *atlasBatch = m_rhi->nextResourceUpdateBatch();
                     if (QSGTexture *standalone = sgTex->removedFromAtlas(atlasBatch)) {
-                        sgTex = standalone;
+                        m_standaloneAtlasTex.reset(standalone);
+                        sgTex = m_standaloneAtlasTex.get();
                     }
                     cb->resourceUpdate(atlasBatch);
                 }
@@ -2497,7 +2668,10 @@ public:
                         QRhiBuffer::UniformBuffer,
                         sizeof(KawaseUniformBlock)
                     ));
-                    m_sharedFinalUbo->create();
+                    if (!m_sharedFinalUbo->create()) {
+                        m_sharedFinalUbo.reset();
+                        return;
+                    }
                 }
                 if (m_boundSharedL0Tex != sharedL0 || !m_sharedFinalSrb) {
                     m_sharedFinalSrb.reset(m_rhi->newShaderResourceBindings());
@@ -2514,7 +2688,11 @@ public:
                             m_sampler.get()
                         ),
                     });
-                    m_sharedFinalSrb->create();
+                    if (!m_sharedFinalSrb->create()) {
+                        m_sharedFinalSrb.reset();
+                        m_boundSharedL0Tex = nullptr;
+                        return;
+                    }
                     m_boundSharedL0Tex = sharedL0;
                 }
 
@@ -2579,7 +2757,11 @@ public:
                     m_sampler.get()
                 ),
             });
-            m_downSrb[0]->create();
+            if (!m_downSrb[0]->create()) {
+                m_downSrb[0].reset();
+                m_boundSrcTex = nullptr;
+                return;
+            }
             m_boundSrcTex = m_srcRhiTex;
         }
 
@@ -2755,6 +2937,7 @@ private:
     }
 
     void releaseRhiResources() {
+        m_standaloneAtlasTex.reset();
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         m_sharedPyramid.reset();
@@ -2790,7 +2973,10 @@ private:
                 QRhiSampler::ClampToEdge,
                 QRhiSampler::ClampToEdge
             ));
-            m_sampler->create();
+            if (!m_sampler->create()) {
+                m_sampler.reset();
+                return false;
+            }
         }
         if (!m_vertShader.isValid()) {
             m_vertShader = loadQsbShader(QStringLiteral(":/shaders/kawase_quad.vert.qsb"));
@@ -2806,11 +2992,17 @@ private:
                 QRhiBuffer::UniformBuffer,
                 sizeof(KawaseUniformBlock)
             ));
-            m_dummyUbo->create();
+            if (!m_dummyUbo->create()) {
+                m_dummyUbo.reset();
+                return false;
+            }
         }
         if (!m_dummyTex) {
             m_dummyTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1), 1, QRhiTexture::RenderTarget));
-            m_dummyTex->create();
+            if (!m_dummyTex->create()) {
+                m_dummyTex.reset();
+                return false;
+            }
         }
         if (!m_dummySrb) {
             m_dummySrb.reset(m_rhi->newShaderResourceBindings());
@@ -2827,7 +3019,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_dummySrb->create();
+            if (!m_dummySrb->create()) {
+                m_dummySrb.reset();
+                return false;
+            }
         }
         return true;
     }
@@ -2882,26 +3077,42 @@ private:
         for (int i = 0; i < m_activeLevels; ++i) {
             m_levelSizes[i] = sz;
             m_levelTex[i].reset(m_rhi->newTexture(QRhiTexture::RGBA8, sz, 1, QRhiTexture::RenderTarget));
-            m_levelTex[i]->create();
+            if (!m_levelTex[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
             QRhiTextureRenderTargetDescription rtDesc(QRhiColorAttachment(m_levelTex[i].get()));
             m_levelRt[i].reset(m_rhi->newTextureRenderTarget(rtDesc));
             m_levelRp[i].reset(m_levelRt[i]->newCompatibleRenderPassDescriptor());
+            if (!m_levelRp[i]) {
+                releaseLocalPyramid();
+                return;
+            }
             m_levelRt[i]->setRenderPassDescriptor(m_levelRp[i].get());
-            m_levelRt[i]->create();
+            if (!m_levelRt[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
 
             m_downUbo[i].reset(m_rhi->newBuffer(
                 QRhiBuffer::Dynamic,
                 QRhiBuffer::UniformBuffer,
                 sizeof(KawaseUniformBlock)
             ));
-            m_downUbo[i]->create();
+            if (!m_downUbo[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
 
             m_upUbo[i].reset(m_rhi->newBuffer(
                 QRhiBuffer::Dynamic,
                 QRhiBuffer::UniformBuffer,
                 sizeof(KawaseUniformBlock)
             ));
-            m_upUbo[i]->create();
+            if (!m_upUbo[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
 
             sz = QSize(std::max(1, sz.width() / 2), std::max(1, sz.height() / 2));
         }
@@ -2921,7 +3132,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_downSrb[i]->create();
+            if (!m_downSrb[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
         }
         for (int i = 0; i < m_activeLevels; ++i) {
             m_upSrb[i].reset(m_rhi->newShaderResourceBindings());
@@ -2938,7 +3152,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_upSrb[i]->create();
+            if (!m_upSrb[i]->create()) {
+                releaseLocalPyramid();
+                return;
+            }
         }
 
         m_downPipeline.reset(m_rhi->newGraphicsPipeline());
@@ -2949,7 +3166,10 @@ private:
         m_downPipeline->setVertexInputLayout(QRhiVertexInputLayout());
         m_downPipeline->setShaderResourceBindings(m_dummySrb.get());
         m_downPipeline->setRenderPassDescriptor(m_levelRp[0].get());
-        m_downPipeline->create();
+        if (!m_downPipeline->create()) {
+            releaseLocalPyramid();
+            return;
+        }
 
         m_upPipeline.reset(m_rhi->newGraphicsPipeline());
         m_upPipeline->setShaderStages({
@@ -2959,11 +3179,15 @@ private:
         m_upPipeline->setVertexInputLayout(QRhiVertexInputLayout());
         m_upPipeline->setShaderResourceBindings(m_dummySrb.get());
         m_upPipeline->setRenderPassDescriptor(m_levelRp[0].get());
-        m_upPipeline->create();
+        if (!m_upPipeline->create()) {
+            releaseLocalPyramid();
+            return;
+        }
     }
 
     QPointer<QQuickWindow> m_window;
     QRhi *m_rhi = nullptr;
+    std::unique_ptr<QSGTexture> m_standaloneAtlasTex;
     std::unique_ptr<QRhiSampler> m_sampler;
     QShader m_vertShader;
     QShader m_downFrag;
@@ -3051,7 +3275,9 @@ void DualKawaseRhiBackdrop::itemChange(ItemChange change, const ItemChangeData &
                 this,
                 [this]() {
                     if (isVisible() && m_textureSource && m_textureSource->isVisible()) {
-                        update();
+                        if (m_armed->exchange(false, std::memory_order_acq_rel)) {
+                            update();
+                        }
                     }
                 },
                 Qt::DirectConnection

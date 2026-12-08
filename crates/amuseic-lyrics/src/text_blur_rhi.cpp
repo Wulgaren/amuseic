@@ -186,7 +186,7 @@ public:
 
         const bool tempResized = (m_tempSize != outSize || !m_tempTex || !m_tempRt || !m_pipeH);
         ensureTempTarget(outSize);
-        if (!m_tempRt || !m_pipeH) {
+        if (!m_tempRt || !m_pipeH || !m_uboH || !m_uboV || !m_srbV) {
             return;
         }
 
@@ -221,7 +221,11 @@ public:
                     m_sampler.get()
                 ),
             });
-            m_srbH->create();
+            if (!m_srbH->create()) {
+                m_srbH.reset();
+                m_boundSrcTex = nullptr;
+                return;
+            }
             m_boundSrcTex = m_srcRhiTex;
         }
 
@@ -350,7 +354,10 @@ private:
                 QRhiSampler::ClampToEdge,
                 QRhiSampler::ClampToEdge
             ));
-            m_sampler->create();
+            if (!m_sampler->create()) {
+                m_sampler.reset();
+                return false;
+            }
         }
         if (!m_vertShader.isValid()) {
             m_vertShader = loadLyricsQsbShader(QStringLiteral(":/amuseic_lyrics/shaders/text_blur_rhi.vert.qsb"));
@@ -361,11 +368,17 @@ private:
         }
         if (!m_dummyUbo) {
             m_dummyUbo.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
-            m_dummyUbo->create();
+            if (!m_dummyUbo->create()) {
+                m_dummyUbo.reset();
+                return false;
+            }
         }
         if (!m_dummyTex) {
             m_dummyTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(4, 4), 1, QRhiTexture::RenderTarget));
-            m_dummyTex->create();
+            if (!m_dummyTex->create()) {
+                m_dummyTex.reset();
+                return false;
+            }
         }
         if (!m_dummySrb) {
             m_dummySrb.reset(m_rhi->newShaderResourceBindings());
@@ -382,7 +395,10 @@ private:
                     m_sampler.get()
                 ),
             });
-            m_dummySrb->create();
+            if (!m_dummySrb->create()) {
+                m_dummySrb.reset();
+                return false;
+            }
         }
         return true;
     }
@@ -437,22 +453,49 @@ private:
         m_tempRp.reset();
         m_tempTex.reset();
 
+        auto resetTemp = [this]() {
+            m_pipeH.reset();
+            m_srbV.reset();
+            m_tempRt.reset();
+            m_tempRp.reset();
+            m_tempTex.reset();
+            m_tempSize = QSize();
+        };
+
         m_tempTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget));
-        m_tempTex->create();
+        if (!m_tempTex->create()) {
+            resetTemp();
+            return;
+        }
 
         QRhiTextureRenderTargetDescription rtDesc(QRhiColorAttachment(m_tempTex.get()));
         m_tempRt.reset(m_rhi->newTextureRenderTarget(rtDesc));
         m_tempRp.reset(m_tempRt->newCompatibleRenderPassDescriptor());
+        if (!m_tempRp) {
+            resetTemp();
+            return;
+        }
         m_tempRt->setRenderPassDescriptor(m_tempRp.get());
-        m_tempRt->create();
+        if (!m_tempRt->create()) {
+            resetTemp();
+            return;
+        }
 
         if (!m_uboH) {
             m_uboH.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
-            m_uboH->create();
+            if (!m_uboH->create()) {
+                m_uboH.reset();
+                resetTemp();
+                return;
+            }
         }
         if (!m_uboV) {
             m_uboV.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
-            m_uboV->create();
+            if (!m_uboV->create()) {
+                m_uboV.reset();
+                resetTemp();
+                return;
+            }
         }
 
         m_srbV.reset(m_rhi->newShaderResourceBindings());
@@ -469,7 +512,10 @@ private:
                 m_sampler.get()
             ),
         });
-        m_srbV->create();
+        if (!m_srbV->create()) {
+            resetTemp();
+            return;
+        }
 
         m_pipeH.reset(m_rhi->newGraphicsPipeline());
         m_pipeH->setShaderStages({
@@ -479,7 +525,10 @@ private:
         m_pipeH->setVertexInputLayout(QRhiVertexInputLayout());
         m_pipeH->setShaderResourceBindings(m_dummySrb.get());
         m_pipeH->setRenderPassDescriptor(m_tempRp.get());
-        m_pipeH->create();
+        if (!m_pipeH->create()) {
+            resetTemp();
+            return;
+        }
     }
 
     QPointer<QQuickWindow> m_window;

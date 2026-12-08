@@ -805,6 +805,20 @@ impl qobject::PlayerBridge {
         let qt_thread = self.qt_thread();
         let qt_thread_pos = self.qt_thread();
         let ctrl_pos = Arc::clone(&ctrl);
+        let persist_notify = Arc::new(tokio::sync::Notify::new());
+        let persist_notify_pos = Arc::clone(&persist_notify);
+        let persist_notify_snap = Arc::clone(&persist_notify);
+        let ctrl_persist = Arc::clone(&ctrl);
+        shared_runtime().spawn(async move {
+            loop {
+                persist_notify.notified().await;
+                let state = ctrl_persist.export_persisted_state().await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    save_persisted_playback_state(&state);
+                })
+                .await;
+            }
+        });
         shared_runtime().spawn(async move {
             let mut pos_rx = ctrl_pos.subscribe_position_ticks();
             let mut last_persisted = std::time::Instant::now();
@@ -826,8 +840,7 @@ impl qobject::PlayerBridge {
                         });
                         if last_persisted.elapsed() >= std::time::Duration::from_secs(5) {
                             last_persisted = std::time::Instant::now();
-                            let state = ctrl_pos.export_persisted_state().await;
-                            save_persisted_playback_state(&state);
+                            persist_notify_pos.notify_one();
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
@@ -848,8 +861,7 @@ impl qobject::PlayerBridge {
                 match rx.recv().await {
                     Ok(snap) => {
                         push_snapshot_to_qt(&qt_thread, snap);
-                        let state = ctrl.export_persisted_state().await;
-                        save_persisted_playback_state(&state);
+                        persist_notify_snap.notify_one();
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,

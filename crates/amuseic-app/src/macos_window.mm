@@ -5,6 +5,7 @@
 #include <QtCore/QEvent>
 #include <QtCore/QIODevice>
 #include <QtCore/QMetaObject>
+#include <QtCore/QPointer>
 #include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QWheelEvent>
@@ -482,7 +483,7 @@ public:
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override {
-        if (obj != m_window || ev->type() != QEvent::Wheel || !m_window) {
+        if (!m_window || obj != m_window.data() || ev->type() != QEvent::Wheel) {
             return false;
         }
         auto *we = static_cast<QWheelEvent *>(ev);
@@ -601,7 +602,7 @@ private:
         );
     }
 
-    QQuickWindow *m_window = nullptr;
+    QPointer<QQuickWindow> m_window;
     State m_state = State::Idle;
     bool m_absorbMomentum = false;
     qreal m_accumX = 0.0;
@@ -686,7 +687,7 @@ void amuseic_configure_macos_windows() {
             if (!win->property("_amuseicFsToolbarObserver").toBool()) {
                 win->setProperty("_amuseicFsToolbarObserver", true);
                 NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-                [nc addObserverForName:NSWindowWillEnterFullScreenNotification
+                id<NSObject> enterObs = [nc addObserverForName:NSWindowWillEnterFullScreenNotification
                                 object:nsWin
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification *note) {
@@ -695,7 +696,7 @@ void amuseic_configure_macos_windows() {
                                     w.toolbar = nil;
                                 }
                             }];
-                [nc addObserverForName:NSWindowDidExitFullScreenNotification
+                id<NSObject> exitObs = [nc addObserverForName:NSWindowDidExitFullScreenNotification
                                 object:nsWin
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification *note) {
@@ -709,6 +710,27 @@ void amuseic_configure_macos_windows() {
                                     w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
                                 }
                             }];
+#if !__has_feature(objc_arc)
+                if (enterObs) [enterObs retain];
+                if (exitObs) [exitObs retain];
+#endif
+                QObject::connect(win, &QObject::destroyed, [enterObs, exitObs]() {
+                    @autoreleasepool {
+                        NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+                        if (enterObs) {
+                            [center removeObserver:enterObs];
+#if !__has_feature(objc_arc)
+                            [enterObs release];
+#endif
+                        }
+                        if (exitObs) {
+                            [center removeObserver:exitObs];
+#if !__has_feature(objc_arc)
+                            [exitObs release];
+#endif
+                        }
+                    }
+                });
             }
         }
     }
@@ -755,9 +777,12 @@ void amuseic_set_cast_keep_awake(bool enabled) {
             }
             if (castActivity == nil) {
                 const NSActivityOptions opts = NSActivityUserInitiated | NSActivityLatencyCritical;
-                castActivity = [[[NSProcessInfo processInfo]
+                castActivity = [[NSProcessInfo processInfo]
                     beginActivityWithOptions:opts
-                                      reason:@"AMuseic Cast TV offscreen rendering"] retain];
+                                      reason:@"AMuseic Cast TV offscreen rendering"];
+#if !__has_feature(objc_arc)
+                [castActivity retain];
+#endif
             }
         } else {
             if (castAssertionId != kIOPMNullAssertionID) {
@@ -767,7 +792,9 @@ void amuseic_set_cast_keep_awake(bool enabled) {
             }
             if (castActivity != nil) {
                 [[NSProcessInfo processInfo] endActivity:castActivity];
+#if !__has_feature(objc_arc)
                 [castActivity release];
+#endif
                 castActivity = nil;
             }
         }

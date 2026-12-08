@@ -183,6 +183,9 @@ ApplicationWindow {
         root.activeSeeAllShelf = null
         pageFlickable.contentY = root._savedSeeAllScrollY
     }
+    function closeLyricsDrawer() {
+        playerBridge.lyrics_open = false
+    }
     function navigateToArtist(artistId, artistName, trackId, trackKind) {
         if (artistId && artistId.length > 0) {
             const artRoute = artistId.startsWith("r.") ? ("/library/artist/" + artistId) : ("/artist/" + artistId)
@@ -644,7 +647,6 @@ ApplicationWindow {
                 Qt.callLater(function() {
                     root._eqSyncPending = false
                     playerBridge.set_museic_eq(Theme.eqConfigJson())
-        playerBridge.update_integrations_config(Theme.integrationsConfigJson())
                 })
             }
         }
@@ -2362,7 +2364,7 @@ ApplicationWindow {
             anchors.bottom: root.dockedSidePanel ? parent.bottom : playerBar.top
             anchors.bottomMargin: root.dockedSidePanel ? 0 : 12
             z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
-            onCloseRequested: playerBridge.lyrics_open = false
+            onCloseRequested: root.closeLyricsDrawer()
         }
 
         Component {

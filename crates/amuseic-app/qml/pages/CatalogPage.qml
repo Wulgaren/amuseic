@@ -361,6 +361,7 @@ ColumnLayout {
                     }
 
                     Grid {
+                        id: concertGrid
                         Layout.fillWidth: true
                         Layout.leftMargin: root.gutter
                         Layout.rightMargin: root.gutter
@@ -375,7 +376,7 @@ ColumnLayout {
                                 required property var modelData
                                 readonly property var dateParts: (modelData.eyebrow || "").split("|")
                                 readonly property bool hasArt: (modelData.artwork_url || "").length > 0
-                                width: Math.floor((parent.width - parent.columnSpacing * (parent.colCount - 1)) / parent.colCount)
+                                width: Math.floor((concertGrid.width - concertGrid.columnSpacing * (concertGrid.colCount - 1)) / concertGrid.colCount)
                                 height: 60
                                 radius: 10
                                 color: concRowM.containsMouse ? Theme.systemQuinary : "transparent"
