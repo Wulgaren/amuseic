@@ -675,6 +675,7 @@ void amuseic_configure_macos_windows() {
         if (@available(macOS 11.0, *)) {
             nsWin.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
             const BOOL isFullScreen = (nsWin.styleMask & NSWindowStyleMaskFullScreen) != 0;
+            win->setProperty("nativeMacFullScreen", static_cast<bool>(isFullScreen));
             if (isFullScreen) {
                 nsWin.toolbar = nil;
             } else {
@@ -687,18 +688,31 @@ void amuseic_configure_macos_windows() {
             if (!win->property("_amuseicFsToolbarObserver").toBool()) {
                 win->setProperty("_amuseicFsToolbarObserver", true);
                 NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+                QPointer<QWindow> safeWin(win);
                 id<NSObject> enterObs = [nc addObserverForName:NSWindowWillEnterFullScreenNotification
                                 object:nsWin
-                                 queue:[NSOperationQueue mainQueue]
+                                 queue:nil
                             usingBlock:^(NSNotification *note) {
                                 NSWindow *w = note.object;
                                 if (w) {
                                     w.toolbar = nil;
                                 }
+                                if (safeWin) {
+                                    safeWin->setProperty("nativeMacFullScreen", true);
+                                }
+                            }];
+                id<NSObject> willExitObs = [nc addObserverForName:NSWindowWillExitFullScreenNotification
+                                object:nsWin
+                                 queue:nil
+                            usingBlock:^(NSNotification *note) {
+                                Q_UNUSED(note);
+                                if (safeWin) {
+                                    safeWin->setProperty("nativeMacFullScreen", false);
+                                }
                             }];
                 id<NSObject> exitObs = [nc addObserverForName:NSWindowDidExitFullScreenNotification
                                 object:nsWin
-                                 queue:[NSOperationQueue mainQueue]
+                                 queue:nil
                             usingBlock:^(NSNotification *note) {
                                 NSWindow *w = note.object;
                                 if (w) {
@@ -709,18 +723,28 @@ void amuseic_configure_macos_windows() {
                                     w.toolbarStyle = NSWindowToolbarStyleUnified;
                                     w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
                                 }
+                                if (safeWin) {
+                                    safeWin->setProperty("nativeMacFullScreen", false);
+                                }
                             }];
 #if !__has_feature(objc_arc)
                 if (enterObs) [enterObs retain];
+                if (willExitObs) [willExitObs retain];
                 if (exitObs) [exitObs retain];
 #endif
-                QObject::connect(win, &QObject::destroyed, [enterObs, exitObs]() {
+                QObject::connect(win, &QObject::destroyed, [enterObs, willExitObs, exitObs]() {
                     @autoreleasepool {
                         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
                         if (enterObs) {
                             [center removeObserver:enterObs];
 #if !__has_feature(objc_arc)
                             [enterObs release];
+#endif
+                        }
+                        if (willExitObs) {
+                            [center removeObserver:willExitObs];
+#if !__has_feature(objc_arc)
+                            [willExitObs release];
 #endif
                         }
                         if (exitObs) {

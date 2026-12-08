@@ -34,6 +34,7 @@ Item {
     }
 
     property bool isOpen: false
+    property bool hasLeftTrafficLights: Qt.platform.os === "osx" && (!Window.window || Window.window.visibility !== Window.FullScreen)
     property bool backdropCaptureActive: false
     layer.enabled: backdropCaptureActive && !Theme.increasedContrast && visible && width > 0 && height > 0
     layer.smooth: false
@@ -848,7 +849,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 48
+        height: root.hasLeftTrafficLights ? 52 : 66
         z: 10
 
         DragHandler {
@@ -860,7 +861,7 @@ Item {
             id: fsTopPill
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: 82
+            anchors.leftMargin: root.hasLeftTrafficLights ? 94 : 16
             width: 90
             height: 34
             radius: 17
@@ -933,7 +934,7 @@ Item {
     Item {
         id: mainArea
         anchors.fill: parent
-        anchors.topMargin: 48
+        anchors.topMargin: topBar.height
         anchors.bottomMargin: 28
         anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.055))
         anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.055))

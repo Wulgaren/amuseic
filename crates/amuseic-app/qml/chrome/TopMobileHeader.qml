@@ -37,7 +37,7 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: root.hasLeftTrafficLights ? 76 : 12
+        anchors.leftMargin: root.hasLeftTrafficLights ? 90 : 12
         anchors.rightMargin: 12 + root.rightWindowInset
 
         Item {

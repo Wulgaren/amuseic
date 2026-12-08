@@ -104,7 +104,7 @@ Rectangle {
             RowLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.leftMargin: root.mobileDrawerMode ? 16 : (root.hasLeftTrafficLights ? 82 : 16)
+                anchors.leftMargin: root.mobileDrawerMode ? 16 : (root.hasLeftTrafficLights ? 92 : 16)
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6

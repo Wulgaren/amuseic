@@ -21,6 +21,8 @@ ApplicationWindow {
     visible: true
     readonly property string windowChromeMode: bridge.window_chrome_mode()
     readonly property bool isMacChrome: windowChromeMode === "macos"
+    property bool nativeMacFullScreen: false
+    readonly property bool showMacTrafficLights: isMacChrome && !nativeMacFullScreen
     readonly property bool isWindowsExpandedChrome: windowChromeMode === "windows-expanded"
     readonly property bool isLinuxCsdChrome: windowChromeMode === "linux-csd"
     readonly property int topRightWindowInset: isWindowsExpandedChrome ? 142 : (isLinuxCsdChrome ? 116 : 0)
@@ -1180,7 +1182,7 @@ ApplicationWindow {
             z: Theme.zWebChrome
             drawerOpen: root.mobileDrawerOpen
             canGoBack: Router.canGoBack
-            hasLeftTrafficLights: root.isMacChrome
+            hasLeftTrafficLights: root.showMacTrafficLights
             rightWindowInset: root.topRightWindowInset
             onToggleDrawer: root.mobileDrawerOpen = !root.mobileDrawerOpen
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
@@ -2310,7 +2312,7 @@ ApplicationWindow {
             ambientIsDark: root.effectiveDarkAmbient
             canGoBack: Router.canGoBack
             canGoForward: Router.canGoForward
-            hasLeftTrafficLights: root.isMacChrome
+            hasLeftTrafficLights: root.showMacTrafficLights
             backdropSource: scrollViewportContainer
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
             onGoForwardRequested: Router.goForward(pageFlickable.contentY)
@@ -2400,6 +2402,7 @@ ApplicationWindow {
 
         FullscreenPlayer {
             id: fullscreenPlayer
+            hasLeftTrafficLights: root.showMacTrafficLights
             backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible)
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
