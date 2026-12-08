@@ -91,7 +91,7 @@ Item {
         if (raw.indexOf("/image/thumb/gen/") >= 0 || raw.indexOf("signature=") >= 0 || raw.indexOf("X-Amz-Signature=") >= 0) {
             return raw
         }
-        if (root._lockedW <= 0 || root._lockedH <= 0) return raw
+        if (root._lockedW <= 0 || root._lockedH <= 0) return ""
 
         const qIdx = raw.indexOf("?")
         const base = qIdx >= 0 ? raw.slice(0, qIdx) : raw

@@ -1,0 +1,1230 @@
+use super::browse::fetch_grouping;
+use super::catalog::parse_artist_response;
+use super::lyrics::{extract_ttml_from_lyrics_response, parse_lyrics_snippet_response};
+use super::search::{parse_search_results_page, parse_search_suggestions_response};
+use super::*;
+
+#[test]
+fn parse_recommendations_maps_powerswoosh_reason_and_bg_color() {
+    let raw = serde_json::json!({
+        "data": [{ "id": "rec-1", "type": "personal-recommendation" }],
+        "resources": {
+            "personal-recommendation": {
+                "rec-1": {
+                    "id": "rec-1",
+                    "type": "personal-recommendation",
+                    "attributes": {
+                        "title": { "stringForDisplay": "Top Picks for You" },
+                        "display": {
+                            "kind": "MusicNotesHeroShelf",
+                            "decorations": ["explanation"]
+                        }
+                    },
+                    "relationships": {
+                        "contents": {
+                            "data": [{
+                                "id": "pl.u-1",
+                                "type": "playlists",
+                                "meta": {
+                                    "reason": { "stringForDisplay": "Made for You" }
+                                }
+                            }]
+                        }
+                    }
+                }
+            },
+            "playlists": {
+                "pl.u-1": {
+                    "id": "pl.u-1",
+                    "type": "playlists",
+                    "attributes": {
+                        "name": "Heavy Rotation Mix",
+                        "artistNames": "Denny Caknan, Bernadya",
+                        "artwork": {
+                            "url": "https://is1-ssl.mzstatic.com/image/thumb/x/{w}x{h}bb.{f}",
+                            "bgColor": "f5a623"
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let page = parse_recommendations_page(&raw);
+    assert_eq!(page.shelves.len(), 1);
+    let s = &page.shelves[0];
+    assert_eq!(s.kind, "powerswoosh");
+    assert_eq!(s.title, "Top Picks for You");
+    assert!(s.hide_chevron);
+    assert_eq!(s.items[0].eyebrow, "Made for You");
+    assert_eq!(s.items[0].subtitle, "Denny Caknan, Bernadya");
+    assert_eq!(s.items[0].bg_color, "#f5a623");
+    assert_eq!(s.items[0].aspect_ratio, "chin");
+}
+
+#[test]
+fn parse_recommendations_prefers_motion_tall_and_primary_content_header() {
+    let raw = serde_json::json!({
+        "data": [
+            { "id": "rec-1", "type": "personal-recommendation" },
+            { "id": "rec-2", "type": "personal-recommendation" }
+        ],
+        "resources": {
+            "personal-recommendation": {
+                "rec-1": {
+                    "id": "rec-1",
+                    "type": "personal-recommendation",
+                    "attributes": {
+                        "title": { "stringForDisplay": "Top Picks for You" },
+                        "display": { "kind": "MusicNotesHeroShelf", "decorations": ["explanation"] }
+                    },
+                    "relationships": {
+                        "contents": {
+                            "data": [{
+                                "id": "pl.pm-heavy",
+                                "type": "playlists",
+                                "meta": { "reason": { "stringForDisplay": "Made for You" } }
+                            }]
+                        }
+                    }
+                },
+                "rec-2": {
+                    "id": "rec-2",
+                    "type": "personal-recommendation",
+                    "attributes": {
+                        "title": { "stringForDisplay": "More from Daft Punk" },
+                        "display": { "kind": "MusicCoverShelf", "decorations": [] }
+                    },
+                    "relationships": {
+                        "primary-content": { "data": [{ "id": "5468295", "type": "artists" }] },
+                        "contents": { "data": [{ "id": "1440857781", "type": "albums" }] }
+                    }
+                }
+            },
+            "playlists": {
+                "pl.pm-heavy": {
+                    "id": "pl.pm-heavy",
+                    "type": "playlists",
+                    "attributes": {
+                        "name": "Heavy Rotation",
+                        "playlistType": "personal-mix",
+                        "artistNames": "Bridgit Mendler, J-Rocks",
+                        "editorialVideo": {
+                            "motionTallVideo3x4": {
+                                "previewFrame": {
+                                    "url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/x/{w}x{h}bb.{f}"
+                                }
+                            }
+                        },
+                        "artwork": { "url": "https://is1-ssl.mzstatic.com/image/thumb/x/{w}x{h}cc.{f}", "bgColor": "cb6900" }
+                    }
+                }
+            },
+            "artists": {
+                "5468295": {
+                    "id": "5468295",
+                    "type": "artists",
+                    "attributes": {
+                        "name": "Daft Punk",
+                        "artwork": { "url": "https://is1-ssl.mzstatic.com/image/thumb/a/{w}x{h}ac.{f}" }
+                    }
+                }
+            },
+            "albums": {
+                "1440857781": {
+                    "id": "1440857781",
+                    "type": "albums",
+                    "attributes": {
+                        "name": "Random Access Memories",
+                        "artistName": "Daft Punk",
+                        "artwork": { "url": "https://is1-ssl.mzstatic.com/image/thumb/b/{w}x{h}bb.{f}" }
+                    }
+                }
+            }
+        }
+    });
+
+    let page = parse_recommendations_page(&raw);
+    assert_eq!(page.shelves.len(), 2);
+    assert_eq!(page.shelves[0].items[0].aspect_ratio, "tall");
+    assert!(page.shelves[0].items[0].hide_title);
+    assert!(
+        page.shelves[0].items[0]
+            .hero_artwork_url
+            .contains("900x1200")
+    );
+    assert_eq!(page.shelves[1].header_eyebrow, "More From");
+    assert_eq!(page.shelves[1].title, "Daft Punk");
+    assert_eq!(page.shelves[1].header_artwork_kind, "artists");
+    assert!(!page.shelves[1].hide_chevron);
+}
+
+#[test]
+fn parse_recommendations_preserves_sht_crop_in_super_hero_tall() {
+    let raw = serde_json::json!({
+        "data": [{
+            "id": "rec-sht",
+            "type": "personal-recommendation"
+        }],
+        "resources": {
+            "personal-recommendation": {
+                "rec-sht": {
+                    "id": "rec-sht",
+                    "type": "personal-recommendation",
+                    "attributes": {
+                        "title": { "stringForDisplay": "Top Picks for You" },
+                        "display": { "kind": "MusicNotesHeroShelf" }
+                    },
+                    "relationships": {
+                        "contents": {
+                            "data": [{ "id": "alb-1", "type": "albums" }]
+                        }
+                    }
+                }
+            },
+            "albums": {
+                "alb-1": {
+                    "id": "alb-1",
+                    "type": "albums",
+                    "attributes": {
+                        "name": "Test Album",
+                        "artistName": "Test Artist",
+                        "artwork": {
+                            "url": "https://is1-ssl.mzstatic.com/image/thumb/Music20/v4/cover.jpg/{w}x{h}bb.{f}"
+                        },
+                        "editorialArtwork": {
+                            "superHeroTall": {
+                                "url": "https://is1-ssl.mzstatic.com/image/thumb/Music20/v4/cover.jpg/{w}x{h}SHT.AMTPPS01.{f}?l=en-GB"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let page = parse_recommendations_page(&raw);
+    assert_eq!(page.shelves[0].items[0].aspect_ratio, "tall");
+    assert_eq!(
+        page.shelves[0].items[0].hero_artwork_url,
+        "https://is1-ssl.mzstatic.com/image/thumb/Music20/v4/cover.jpg/900x1200SHT.AMTPPS01.jpg?l=en-GB"
+    );
+}
+
+#[test]
+fn parses_amp_singular_search_results_and_top_results_suggestions() {
+    let raw_search = serde_json::json!({
+        "results": {
+            "top": {
+                "name": "Top Results",
+                "data": [{ "id": "159260351", "type": "artists" }]
+            },
+            "song": {
+                "name": "Songs",
+                "data": [{ "id": "1001", "type": "songs" }]
+            },
+            "album": {
+                "name": "Albums",
+                "data": [{ "id": "2001", "type": "albums" }]
+            }
+        },
+        "resources": {
+            "artists": {
+                "159260351": {
+                    "id": "159260351",
+                    "type": "artists",
+                    "attributes": { "name": "Taylor Swift", "genreNames": ["Pop"] }
+                }
+            },
+            "songs": {
+                "1001": {
+                    "id": "1001",
+                    "type": "songs",
+                    "attributes": {
+                        "name": "Cruel Summer",
+                        "artistName": "Taylor Swift",
+                        "albumName": "Lover",
+                        "durationInMillis": 178000
+                    }
+                }
+            },
+            "albums": {
+                "2001": {
+                    "id": "2001",
+                    "type": "albums",
+                    "attributes": { "name": "1989 (Taylor's Version)", "artistName": "Taylor Swift" }
+                }
+            }
+        }
+    });
+    let page = parse_search_results_page(&raw_search, "taylor swift");
+    assert_eq!(page.shelves.len(), 3);
+    assert_eq!(page.shelves[0].id, "search-top");
+    assert_eq!(page.shelves[0].items[0].title, "Taylor Swift");
+    assert_eq!(page.shelves[1].id, "search-songs");
+    assert_eq!(page.shelves[1].tracks[0].title, "Cruel Summer");
+    assert_eq!(page.shelves[2].id, "search-albums");
+    assert_eq!(page.shelves[2].items[0].title, "1989 (Taylor's Version)");
+
+    let raw_sug = serde_json::json!({
+        "results": {
+            "suggestions": [
+                { "kind": "terms", "displayTerm": "taylor swift", "searchTerm": "taylor swift" },
+                { "kind": "topResults", "content": { "id": "159260351", "type": "artists" } }
+            ]
+        },
+        "resources": {
+            "artists": {
+                "159260351": {
+                    "id": "159260351",
+                    "type": "artists",
+                    "attributes": { "name": "Taylor Swift" }
+                }
+            }
+        }
+    });
+    let sugs = parse_search_suggestions_response(&raw_sug);
+    assert_eq!(sugs, vec!["taylor swift"]);
+
+    let raw_sug2 = serde_json::json!({
+        "results": {
+            "suggestions": [
+                { "kind": "terms", "displayTerm": "taylor", "searchTerm": "taylor" },
+                { "kind": "topResults", "content": { "id": "159260351", "type": "artists" } }
+            ]
+        },
+        "resources": {
+            "artists": {
+                "159260351": {
+                    "id": "159260351",
+                    "type": "artists",
+                    "attributes": { "name": "Taylor Swift" }
+                }
+            }
+        }
+    });
+    let sugs2 = parse_search_suggestions_response(&raw_sug2);
+    assert_eq!(sugs2, vec!["taylor", "Taylor Swift"]);
+}
+
+#[test]
+fn extracts_ttml_and_parses_lyrics_snippet() {
+    let raw_lyr = serde_json::json!({
+        "data": [{
+            "id": "123",
+            "type": "syllable-lyrics",
+            "attributes": { "ttml": "<tt><body><div><p begin=\"1.0\" end=\"2.0\">Hi</p></div></body></tt>" }
+        }]
+    });
+    assert!(
+        extract_ttml_from_lyrics_response(&raw_lyr, "en-gb")
+            .unwrap()
+            .contains("Hi")
+    );
+
+    let raw_loc = serde_json::json!({
+        "data": [{
+            "id": "123",
+            "type": "syllable-lyrics",
+            "attributes": {
+                "ttml": "<tt><body><div><p begin=\"1.0\" end=\"2.0\">Hola</p></div></body></tt>",
+                "ttmlLocalizations": {
+                    "en": "<tt><head><metadata><iTunesMetadata><translations><translation xml:lang=\"en\"><text for=\"L1\">Hello</text></translation></translations></iTunesMetadata></metadata></head><body><div><p begin=\"1.0\" end=\"2.0\" itunes:key=\"L1\">Hola</p></div></body></tt>"
+                }
+            }
+        }]
+    });
+    assert!(
+        extract_ttml_from_lyrics_response(&raw_loc, "en-gb")
+            .unwrap()
+            .contains("<translations")
+    );
+
+    let raw_snip = serde_json::json!({
+        "data": [{
+            "id": "123",
+            "type": "songs",
+            "attributes": {
+                "name": "Cruel Summer",
+                "artistName": "Taylor Swift",
+                "albumName": "Lover",
+                "url": "https://music.apple.com/us/lyrics/123?ts=1000&te=5000",
+                "artwork": { "url": "https://is1-ssl.mzstatic.com/image/thumb/x/{w}x{h}bb.{f}" }
+            }
+        }],
+        "meta": {
+            "snippet": {
+                "lines": ["Fever dream high in the quiet of the night"]
+            }
+        }
+    });
+    let snip = parse_lyrics_snippet_response(&raw_snip, "123", 1000, 5000);
+    assert_eq!(snip.song_name, "Cruel Summer");
+    assert_eq!(snip.snippet_lines.len(), 1);
+}
+
+#[tokio::test]
+async fn lyrics_snippet_sends_platform_web_and_parses_results_shape() {
+    let pke_body = serde_json::json!({
+        "results": {
+            "text": "Fever dream high\nQuiet of the night",
+            "album": {
+                "attributes": {
+                    "name": "Lover",
+                    "artistName": "Taylor Swift",
+                    "url": "https://music.apple.com/us/album/lover/1468058165",
+                    "artwork": {
+                        "url": "https://is1-ssl.mzstatic.com/image/thumb/x/{w}x{h}bb.{f}"
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured_path = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let cap = captured_path.clone();
+    let body_bytes = serde_json::to_vec(&pke_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            if let Some(first_line) = req.lines().next() {
+                *cap.lock().unwrap() = first_line.to_owned();
+            }
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let snip = fetch_lyrics_snippet(&client, "us", "en-us", "123", 1000, 5000, "tok")
+        .await
+        .unwrap();
+
+    let req_line = captured_path.lock().unwrap().clone();
+    assert!(
+        req_line.contains("platform=web"),
+        "expected platform=web in request line: {req_line}"
+    );
+    assert_eq!(
+        snip.snippet_lines,
+        vec!["Fever dream high", "Quiet of the night"]
+    );
+    assert!(
+        snip.artwork_url.contains("600x600"),
+        "expected artwork_url from results.album.attributes.artwork, got {:?}",
+        snip.artwork_url
+    );
+    assert!(
+        snip.share_url
+            .contains("https://music.apple.com/us/album/lover/1468058165")
+            && snip.share_url.contains("i=123"),
+        "expected share_url from results.album.attributes.url with i=123, got {:?}",
+        snip.share_url
+    );
+}
+
+#[tokio::test]
+async fn library_detail_user_state_hydration_uses_active_storefront() {
+    let lib_album_body = serde_json::json!({
+        "data": [{
+            "id": "l.1",
+            "type": "library-albums",
+            "attributes": { "name": "Test Album", "artistName": "Test Artist" },
+            "relationships": {
+                "catalog": { "data": [{ "id": "1440857781", "type": "albums" }] },
+                "tracks": { "data": [{ "id": "i.1", "type": "library-songs" }] }
+            }
+        }],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": { "name": "Track 1", "artistName": "Test Artist", "playParams": { "id": "i.1", "catalogId": "1001", "kind": "song" } }
+                }
+            },
+            "albums": {
+                "1440857781": {
+                    "id": "1440857781",
+                    "type": "albums",
+                    "attributes": { "name": "Test Album", "artistName": "Test Artist" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let paths_c = paths.clone();
+    let lib_bytes = serde_json::to_vec(&lib_album_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let paths_c = paths_c.clone();
+            let lib_bytes = lib_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                paths_c.lock().unwrap().push(first.clone());
+                let body_bytes = if first.contains("/v1/me/library/albums/") {
+                    lib_bytes
+                } else {
+                    b"{}".to_vec()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body_bytes.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body_bytes).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+    let _ = fetch_container_tracks(&client, "gb", "en-gb", "library-albums", "l.1")
+        .await
+        .unwrap();
+
+    let captured = paths.lock().unwrap().clone();
+    assert!(
+        captured.iter().any(|p| p.contains("/v1/catalog/gb?")),
+        "expected /v1/catalog/gb? user-state hydration, got {captured:?}"
+    );
+}
+
+#[tokio::test]
+async fn fetch_album_hydrates_all_requested_views_and_params() {
+    let album_body = serde_json::json!({
+        "data": [{ "id": "alb-1", "type": "albums" }],
+        "resources": {
+            "albums": {
+                "alb-1": {
+                    "id": "alb-1",
+                    "type": "albums",
+                    "attributes": { "name": "Album 1", "artistName": "Artist 1" },
+                    "views": {
+                        "more-by-artist": { "data": [{ "id": "alb-2", "type": "albums" }] },
+                        "related-videos": { "data": [{ "id": "mv-1", "type": "music-videos" }] },
+                        "audio-extras": { "data": [{ "id": "alb-3", "type": "albums" }] },
+                        "video-extras": { "data": [{ "id": "mv-2", "type": "music-videos" }] }
+                    }
+                },
+                "alb-2": { "id": "alb-2", "type": "albums", "attributes": { "name": "More Album", "artistName": "Artist 1" } },
+                "alb-3": { "id": "alb-3", "type": "albums", "attributes": { "name": "Audio Extra", "artistName": "Artist 1" } }
+            },
+            "music-videos": {
+                "mv-1": { "id": "mv-1", "type": "music-videos", "attributes": { "name": "Related Video", "artistName": "Artist 1" } },
+                "mv-2": { "id": "mv-2", "type": "music-videos", "attributes": { "name": "Video Extra", "artistName": "Artist 1" } }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let req_c = req_line.clone();
+    let body_bytes = serde_json::to_vec(&album_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_album(&client, "us", "en-us", "alb-1").await.unwrap();
+
+    let shelf_ids: Vec<&str> = page.shelves.iter().map(|s| s.id.as_str()).collect();
+    for expected in [
+        "album-more-by-artist",
+        "album-related-videos",
+        "album-audio-extras",
+        "album-video-extras",
+    ] {
+        assert!(
+            shelf_ids.contains(&expected),
+            "missing shelf {expected}, got {shelf_ids:?}"
+        );
+    }
+    let line = req_line.lock().unwrap().clone();
+    assert!(
+        line.contains("include%5Bmusic-videos%5D=artists"),
+        "missing include[music-videos]: {line}"
+    );
+    assert!(
+        line.contains("fields%5Bartists%5D=name%2Curl"),
+        "missing fields[artists]: {line}"
+    );
+    assert!(
+        line.contains("fields%5Brecord-labels%5D=name%2Curl"),
+        "missing fields[record-labels]: {line}"
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_search_hydrates_library_music_videos() {
+    let search_body = serde_json::json!({
+        "results": {
+            "library-music-videos": {
+                "data": [{ "id": "i.mv1", "type": "library-music-videos" }]
+            }
+        },
+        "resources": {
+            "library-music-videos": {
+                "i.mv1": {
+                    "id": "i.mv1",
+                    "type": "library-music-videos",
+                    "attributes": { "name": "My Library MV", "artistName": "Artist 1" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let body_bytes = serde_json::to_vec(&search_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+    let page = fetch_library_search(&client, "en-us", "mv").await.unwrap();
+
+    assert!(
+        page.shelves
+            .iter()
+            .any(|s| s.id == "library-search-library-music-videos" && s.items.len() == 1),
+        "expected library-search-library-music-videos shelf, got {:?}",
+        page.shelves.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn fetch_song_credits_requests_credits_and_hydrates_relationship() {
+    let credits_body = serde_json::json!({
+        "data": [{ "id": "1001", "type": "songs" }],
+        "resources": {
+            "songs": {
+                "1001": {
+                    "id": "1001",
+                    "type": "songs",
+                    "attributes": { "name": "Blinding Lights", "artistName": "The Weeknd" },
+                    "relationships": {
+                        "credits": { "data": [{ "id": "cr-1", "type": "credits" }] }
+                    }
+                }
+            },
+            "credits": {
+                "cr-1": {
+                    "id": "cr-1",
+                    "type": "credits",
+                    "attributes": {
+                        "name": "Max Martin",
+                        "roleNames": ["Producer"]
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let req_c = req_line.clone();
+    let body_bytes = serde_json::to_vec(&credits_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_song_credits(&client, "us", "en-us", "1001")
+        .await
+        .unwrap();
+
+    let line = req_line.lock().unwrap().clone();
+    assert!(
+        line.contains("credits"),
+        "expected credits in include=: {line}"
+    );
+    assert!(
+        line.contains("lyrics"),
+        "expected lyrics in include=: {line}"
+    );
+    assert!(
+        line.contains("music-videos"),
+        "expected music-videos in include=: {line}"
+    );
+    assert!(
+        page.editorial_notes.contains("Max Martin")
+            && page.editorial_notes.contains("Producer"),
+        "expected hydrated credits in editorial_notes, got {:?}",
+        page.editorial_notes
+    );
+}
+
+#[tokio::test]
+async fn fetch_song_credits_hydrates_credit_artists_categories() {
+    let credits_body = serde_json::json!({
+        "data": [{ "id": "1001", "type": "songs" }],
+        "resources": {
+            "songs": {
+                "1001": {
+                    "id": "1001",
+                    "type": "songs",
+                    "attributes": { "name": "Blinding Lights", "artistName": "The Weeknd" },
+                    "relationships": {
+                        "credits": { "data": [{ "id": "cat-prod", "type": "credits" }] }
+                    }
+                }
+            },
+            "credits": {
+                "cat-prod": {
+                    "id": "cat-prod",
+                    "type": "credits",
+                    "attributes": { "kind": "production", "title": "PRODUCTION & ENGINEERING" },
+                    "relationships": {
+                        "credit-artists": { "data": [{ "id": "ca-1", "type": "credit-artists" }] }
+                    }
+                }
+            },
+            "credit-artists": {
+                "ca-1": {
+                    "id": "ca-1",
+                    "type": "credit-artists",
+                    "attributes": {
+                        "name": "Max Martin",
+                        "roleNames": ["Producer", "Programming"]
+                    },
+                    "relationships": {
+                        "artists": { "data": [{ "id": "art-42", "type": "artists" }] }
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let body_bytes = serde_json::to_vec(&credits_body).unwrap();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_song_credits(&client, "us", "en-us", "1001")
+        .await
+        .unwrap();
+    let cat = page
+        .shelves
+        .iter()
+        .find(|s| s.kind == "credit_category")
+        .expect("expected credit_category shelf");
+    assert_eq!(cat.title, "Production & Engineering");
+    assert_eq!(cat.items[0].title, "Max Martin");
+    assert_eq!(cat.items[0].subtitle, "Producer, Programming");
+    assert_eq!(cat.items[0].route_path, "/artist/art-42");
+}
+
+#[tokio::test]
+async fn fetch_song_songwriters_extracts_credits_and_falls_back_to_composer_name() {
+    let credits_body = serde_json::json!({
+        "data": [{ "id": "1001", "type": "songs" }],
+        "resources": {
+            "songs": {
+                "1001": {
+                    "id": "1001",
+                    "type": "songs",
+                    "attributes": { "name": "Blinding Lights", "composerName": "Fallback Writer" },
+                    "relationships": {
+                        "credits": { "data": [{ "id": "cat-comp", "type": "credits" }, { "id": "cat-prod", "type": "credits" }] }
+                    }
+                }
+            },
+            "credits": {
+                "cat-comp": {
+                    "id": "cat-comp",
+                    "type": "credits",
+                    "attributes": { "kind": "composition-and-lyrics", "title": "COMPOSITION & LYRICS" },
+                    "relationships": {
+                        "credit-artists": { "data": [{ "id": "ca-1", "type": "credit-artists" }, { "id": "ca-2", "type": "credit-artists" }] }
+                    }
+                },
+                "cat-prod": {
+                    "id": "cat-prod",
+                    "type": "credits",
+                    "attributes": { "kind": "production", "title": "PRODUCTION & ENGINEERING" },
+                    "relationships": {
+                        "credit-artists": { "data": [{ "id": "ca-3", "type": "credit-artists" }] }
+                    }
+                }
+            },
+            "credit-artists": {
+                "ca-1": { "id": "ca-1", "type": "credit-artists", "attributes": { "name": "Abel Tesfaye", "roleNames": ["Composer", "Lyricist"] } },
+                "ca-2": { "id": "ca-2", "type": "credit-artists", "attributes": { "name": "Max Martin", "roleNames": ["Songwriter"] } },
+                "ca-3": { "id": "ca-3", "type": "credit-artists", "attributes": { "name": "Oscar Holter", "roleNames": ["Producer"] } }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let body_bytes = serde_json::to_vec(&credits_body).unwrap();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let writers = fetch_song_songwriters(&client, "us", "en-us", "1001")
+        .await
+        .unwrap();
+    assert_eq!(writers, vec!["Abel Tesfaye", "Max Martin"]);
+}
+
+#[test]
+fn parse_artist_prefers_video_preview_over_identity_hero_and_parses_key_color() {
+    let sal_json = serde_json::json!({
+        "data": [{
+            "id": "1323414491",
+            "type": "artists",
+            "attributes": {
+                "name": "Sal Priadi",
+                "keyColor": "f4d8c5",
+                "artwork": { "url": "https://example.com/avatar/{w}x{h}bb.jpg", "bgColor": "111c20" },
+                "hero": [{ "content": [{ "artwork": {
+                    "recommendedCropCodes": ["va", "vb", "vn"],
+                    "url": "https://example.com/identity/{w}x{h}bb.jpg"
+                }}]}],
+                "editorialArtwork": {
+                    "musicContentColorLogoTrimmed": {
+                        "url": "https://example.com/logo/{w}x{h}bb.jpg",
+                        "width": 3307,
+                        "height": 696
+                    }
+                },
+                "editorialVideo": {
+                    "motionArtistFullscreen16x9": {
+                        "previewFrame": { "url": "https://example.com/preview/{w}x{h}bb.jpg" },
+                        "video": "https://mvod.itunes.apple.com/test.m3u8"
+                    }
+                }
+            }
+        }]
+    });
+    let sal = parse_artist_response(&sal_json, "1323414491").unwrap();
+    assert!(sal.hero_artwork_url.contains("preview/"));
+    assert!(sal.hero_artwork_url.contains("sr.webp"));
+    assert_eq!(sal.key_color, "#f4d8c5");
+    assert!(sal.logo_artwork_url.ends_with("bb.webp"));
+
+    let feast_json = serde_json::json!({
+        "data": [{
+            "id": "1241185143",
+            "type": "artists",
+            "attributes": {
+                "name": ".Feast",
+                "keyColor": "f02626",
+                "artwork": { "url": "https://example.com/avatar/{w}x{h}bb.jpg", "bgColor": "001e34" },
+                "hero": [{ "content": [{ "artwork": {
+                    "recommendedCropCodes": ["va", "vb", "vf"],
+                    "url": "https://example.com/feast-identity/{w}x{h}bb.jpg"
+                }}]}]
+            }
+        }]
+    });
+    let feast = parse_artist_response(&feast_json, "1241185143").unwrap();
+    assert!(feast.hero_artwork_url.contains("feast-identity/"));
+    assert!(feast.hero_artwork_url.contains("vf.webp"));
+    assert_eq!(feast.key_color, "#f02626");
+}
+
+#[tokio::test]
+async fn fetch_curator_matches_rfe_params_and_kind_subtitle() {
+    let curator_body = serde_json::json!({
+        "data": [{ "id": "cur-1", "type": "apple-curators" }],
+        "resources": {
+            "apple-curators": {
+                "cur-1": {
+                    "id": "cur-1",
+                    "type": "apple-curators",
+                    "attributes": {
+                        "name": "The Zane Lowe Show",
+                        "kind": "Show",
+                        "url": "https://music.apple.com/us/curator/the-zane-lowe-show/cur-1"
+                    }
+                }
+            }
+        }
+    });
+    let body_bytes = serde_json::to_vec(&curator_body).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let req_c = req_line.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_curator(&client, "us", "en-us", "cur-1")
+        .await
+        .unwrap();
+
+    let line = req_line.lock().unwrap().clone();
+    assert!(
+        line.contains("fields%5Balbums%5D=artistName%2CartistUrl%2Cartwork%2CcontentRating%2CeditorialArtwork%2Cname%2CplayParams%2CreleaseDate%2Curl"),
+        "expected fields[albums] in request: {line}"
+    );
+    assert!(
+        !line.contains("include%5Beditorial-elements%5D")
+            && !line.contains("include%5Bsongs%5D")
+            && !line.contains("omit%5Bresource%5D")
+            && !line.contains("plainEditorialNotes"),
+        "unexpected extra params in fetch_curator request: {line}"
+    );
+    assert!(
+        line.contains("extend%5Bapple-curators%5D=playlistCount")
+            && line.contains("extend%5Bcurators%5D=playlistCount"),
+        "expected extend[*]=playlistCount in request: {line}"
+    );
+    assert_eq!(
+        page.subtitle, "Show",
+        "subtitle should reflect curator kind"
+    );
+}
+
+#[tokio::test]
+async fn fetch_playlist_requests_and_hydrates_more_by_curator_and_featured_artists() {
+    let playlist_body = serde_json::json!({
+        "data": [{ "id": "pl.1", "type": "playlists" }],
+        "resources": {
+            "playlists": {
+                "pl.1": {
+                    "id": "pl.1",
+                    "type": "playlists",
+                    "attributes": { "name": "Today's Hits", "curatorName": "Apple Music" },
+                    "views": {
+                        "featured-artists": {
+                            "data": [{ "id": "art.1", "type": "artists" }]
+                        },
+                        "more-by-curator": {
+                            "data": [{ "id": "pl.2", "type": "playlists" }]
+                        }
+                    }
+                },
+                "pl.2": {
+                    "id": "pl.2",
+                    "type": "playlists",
+                    "attributes": { "name": "A-List Pop", "curatorName": "Apple Music" }
+                }
+            },
+            "artists": {
+                "art.1": {
+                    "id": "art.1",
+                    "type": "artists",
+                    "attributes": { "name": "Artist One" }
+                }
+            }
+        }
+    });
+    let body_bytes = serde_json::to_vec(&playlist_body).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let req_c = req_line.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_playlist(&client, "us", "en-us", "pl.1")
+        .await
+        .unwrap();
+
+    let line = req_line.lock().unwrap().clone();
+    assert!(
+        line.contains("views=featured-artists%2Cmore-by-curator"),
+        "expected views=featured-artists,more-by-curator in request: {line}"
+    );
+    assert!(
+        line.contains("limit%5Bview.more-by-curator%5D=15")
+            && line.contains("limit%5Bview.featured-artists%5D=15"),
+        "expected limit[view.*]=15 in request: {line}"
+    );
+    assert!(
+        page.shelves
+            .iter()
+            .any(|s| s.id == "playlist-more-by-curator" && s.items.len() == 1),
+        "expected hydrated more-by-curator shelf, got {:?}",
+        page.shelves.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn fetch_grouping_and_by_id_send_fields_and_extend_without_editorial_video() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let reqs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let reqs_c = reqs.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let reqs_c = reqs_c.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                reqs_c
+                    .lock()
+                    .unwrap()
+                    .push(req.lines().next().unwrap_or("").to_owned());
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                    .await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let _ = fetch_grouping_by_id(&client, "us", "en-us", "123")
+        .await
+        .unwrap();
+    let _ = fetch_grouping(&client, "us", "en-us", "music")
+        .await
+        .unwrap();
+
+    let captured = reqs.lock().unwrap().clone();
+    assert_eq!(captured.len(), 2);
+    let by_id = &captured[0];
+    assert!(
+        by_id.contains("fields%5Bartists%5D=name%2Curl%2Cartwork%2CeditorialArtwork%2CgenreNames%2CplainEditorialNotes"),
+        "expected fields[artists] in fetch_grouping_by_id: {by_id}"
+    );
+    assert!(
+        by_id.contains("fields%5Balbums%5D=name%2Curl%2Cartwork%2CeditorialArtwork%2CgenreNames%2CartistName%2CtrackCount%2CcontentRating%2CplainEditorialNotes"),
+        "expected fields[albums] in fetch_grouping_by_id: {by_id}"
+    );
+    assert!(
+        by_id.contains("extend=artistUrl%2CeditorialArtwork%2CplainEditorialNotes")
+            && !by_id.contains("editorialVideo"),
+        "expected extend=artistUrl,editorialArtwork,plainEditorialNotes without editorialVideo in fetch_grouping_by_id: {by_id}"
+    );
+
+    let by_name = &captured[1];
+    assert!(
+        by_name.contains("extend=artistUrl%2CeditorialArtwork%2CplainEditorialNotes&")
+            && by_name.contains("extend%5Bstation-events%5D=editorialVideo"),
+        "expected extend=artistUrl,editorialArtwork,plainEditorialNotes (and extend[station-events]=editorialVideo) in fetch_grouping: {by_name}"
+    );
+}
+
+#[tokio::test]
+async fn fetch_station_next_tracks_omits_include_songs_and_body() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let captured_c = captured.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            *captured_c.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+    let _ = fetch_station_next_tracks(&client, "en-us", "ra.1")
+        .await
+        .unwrap();
+
+    let raw = captured.lock().unwrap().clone();
+    let first_line = raw.lines().next().unwrap_or("");
+    assert!(
+        !first_line.contains("include%5Bsongs%5D"),
+        "unexpected include[songs] in request: {first_line}"
+    );
+    let body = raw.split("\r\n\r\n").nth(1).unwrap_or("");
+    assert!(body.is_empty(), "expected empty POST body, got {body:?}");
+}
+
+#[tokio::test]
+async fn fetch_container_tracks_non_live_station_uses_next_tracks_without_live_fallback() {
+    let station_meta = serde_json::json!({
+        "data": [{
+            "id": "ra.q-MNDEBw",
+            "type": "stations",
+            "attributes": { "name": "Heartbreak", "isLive": false }
+        }]
+    });
+    let next_tracks_body = serde_json::json!({
+        "data": [{ "id": "1001", "type": "songs" }],
+        "resources": {
+            "songs": {
+                "1001": {
+                    "id": "1001",
+                    "type": "songs",
+                    "attributes": { "name": "Song 1", "artistName": "Artist 1", "albumName": "Album 1" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let next_req = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let next_req_c = next_req.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let next_req_c = next_req_c.clone();
+            let sm = serde_json::to_vec(&station_meta).unwrap();
+            let nt = serde_json::to_vec(&next_tracks_body).unwrap();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/stations/next-tracks/") {
+                    *next_req_c.lock().unwrap() = req.into_owned();
+                    nt
+                } else {
+                    sm
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+    let tracks = fetch_container_tracks(&client, "id", "en-gb", "stations", "ra.q-MNDEBw")
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].kind, "songs");
+    assert_ne!(tracks[0].album_name, "Live Radio");
+    let req_str = next_req.lock().unwrap().clone();
+    assert!(!req_str.contains("include%5Bsongs%5D"));
+}

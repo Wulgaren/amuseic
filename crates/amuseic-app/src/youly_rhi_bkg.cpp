@@ -2,13 +2,20 @@
 #include "cast_tv_encoder.h"
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
+#include <QQmlNetworkAccessManagerFactory>
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
 #include <QHash>
 #include <QImageReader>
+#include <QNetworkDiskCache>
 #include <QNetworkRequest>
 #include <QQuickWindow>
 #include <QRandomGenerator>
@@ -18,6 +25,7 @@
 #include <QSGTexture>
 #include <QSGTextureMaterial>
 #include <QSGTextureProvider>
+#include <QStandardPaths>
 #include <QThread>
 #include <QThreadPool>
 #include <rhi/qrhi.h>
@@ -29,6 +37,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -932,6 +942,448 @@ QThreadPool *artworkDecodePool() {
     return pool;
 }
 
+QString amuseicCacheRootDir() {
+    QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (base.isEmpty()) {
+        base = QDir::tempPath();
+    }
+    if (!base.endsWith(QLatin1String("amuseic"), Qt::CaseInsensitive)) {
+        base = QDir(base).filePath(QStringLiteral("amuseic"));
+    }
+    return base;
+}
+
+QString artworkMemKey(const QUrl &url, const QSize &targetSize) {
+    return url.toString()
+        + QLatin1Char('|')
+        + QString::number(targetSize.width())
+        + QLatin1Char('x')
+        + QString::number(targetSize.height());
+}
+
+class ArtworkImageMemoryCache {
+public:
+    static constexpr size_t kMaxBytes = 24ull * 1024ull * 1024ull;
+
+    bool get(const QString &key, QImage &out) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_index.find(key);
+        if (it == m_index.end()) {
+            return false;
+        }
+        m_lru.splice(m_lru.begin(), m_lru, it.value());
+        out = it.value()->second;
+        return true;
+    }
+
+    void insert(const QString &key, const QImage &img) {
+        if (img.isNull()) {
+            return;
+        }
+        const size_t bytes = static_cast<size_t>(std::max<qsizetype>(1, img.sizeInBytes()));
+        if (bytes > kMaxBytes / 2) {
+            return;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_index.find(key);
+        if (it != m_index.end()) {
+            const size_t oldBytes = static_cast<size_t>(std::max<qsizetype>(1, it.value()->second.sizeInBytes()));
+            m_totalBytes = (m_totalBytes > oldBytes) ? (m_totalBytes - oldBytes) : 0;
+            m_lru.erase(it.value());
+            m_index.erase(it);
+        }
+        while (m_totalBytes + bytes > kMaxBytes && !m_lru.empty()) {
+            const auto &tail = m_lru.back();
+            const size_t tailBytes = static_cast<size_t>(std::max<qsizetype>(1, tail.second.sizeInBytes()));
+            m_totalBytes = (m_totalBytes > tailBytes) ? (m_totalBytes - tailBytes) : 0;
+            m_index.remove(tail.first);
+            m_lru.pop_back();
+        }
+        m_lru.emplace_front(key, img);
+        m_index.insert(key, m_lru.begin());
+        m_totalBytes += bytes;
+    }
+
+    void clear() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_lru.clear();
+        m_index.clear();
+        m_totalBytes = 0;
+    }
+
+private:
+    std::mutex m_mutex;
+    std::list<std::pair<QString, QImage>> m_lru;
+    QHash<QString, std::list<std::pair<QString, QImage>>::iterator> m_index;
+    size_t m_totalBytes = 0;
+};
+
+ArtworkImageMemoryCache &artworkMemoryCache() {
+    static ArtworkImageMemoryCache cache;
+    return cache;
+}
+
+class ArtworkEncodedMemoryCache {
+public:
+    static constexpr size_t kMaxBytes = 16ull * 1024ull * 1024ull;
+    static constexpr size_t kMaxEntryBytes = 2ull * 1024ull * 1024ull;
+
+    bool get(const QString &key, QByteArray &out) {
+        if (key.isEmpty()) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_index.find(key);
+        if (it == m_index.end()) {
+            return false;
+        }
+        m_lru.splice(m_lru.begin(), m_lru, it.value());
+        out = it.value()->second;
+        return true;
+    }
+
+    void insert(const QString &key, const QByteArray &bytes) {
+        if (key.isEmpty() || bytes.isEmpty()) {
+            return;
+        }
+        const size_t sz = static_cast<size_t>(bytes.size());
+        if (sz > kMaxEntryBytes) {
+            return;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_index.find(key);
+        if (it != m_index.end()) {
+            const size_t oldSz = static_cast<size_t>(it.value()->second.size());
+            m_totalBytes = (m_totalBytes > oldSz) ? (m_totalBytes - oldSz) : 0;
+            m_lru.erase(it.value());
+            m_index.erase(it);
+        }
+        while (m_totalBytes + sz > kMaxBytes && !m_lru.empty()) {
+            const auto &tail = m_lru.back();
+            const size_t tailSz = static_cast<size_t>(tail.second.size());
+            m_totalBytes = (m_totalBytes > tailSz) ? (m_totalBytes - tailSz) : 0;
+            m_index.remove(tail.first);
+            m_lru.pop_back();
+        }
+        m_lru.emplace_front(key, bytes);
+        m_index.insert(key, m_lru.begin());
+        m_totalBytes += sz;
+    }
+
+    void clear() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_lru.clear();
+        m_index.clear();
+        m_totalBytes = 0;
+    }
+
+private:
+    std::mutex m_mutex;
+    std::list<std::pair<QString, QByteArray>> m_lru;
+    QHash<QString, std::list<std::pair<QString, QByteArray>>::iterator> m_index;
+    size_t m_totalBytes = 0;
+};
+
+ArtworkEncodedMemoryCache &artworkEncodedCache() {
+    static ArtworkEncodedMemoryCache cache;
+    return cache;
+}
+
+class ArtworkDiskCache {
+public:
+    static constexpr qint64 kMaxDiskBytes = 256ll * 1024ll * 1024ll;
+    static constexpr qint64 kPruneHeadroomBytes = 32ll * 1024ll * 1024ll;
+    static constexpr qint64 kMaxEntryBytes = 16ll * 1024ll * 1024ll;
+    static constexpr qint64 kTtlSecs = 14ll * 24ll * 60ll * 60ll;
+
+    ArtworkDiskCache()
+        : m_dirPath(QDir(amuseicCacheRootDir()).filePath(QStringLiteral("artwork_images"))) {
+        QDir().mkpath(m_dirPath);
+    }
+
+    QByteArray read(const QString &urlStr) const {
+        if (urlStr.isEmpty()) {
+            return {};
+        }
+        const QString path = filePathForUrl(urlStr);
+        QFileInfo fi(path);
+        if (!fi.exists() || !fi.isFile()) {
+            return {};
+        }
+        const qint64 ageSecs = fi.lastModified().secsTo(QDateTime::currentDateTime());
+        if (ageSecs > kTtlSecs) {
+            QFile::remove(path);
+            return {};
+        }
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            return {};
+        }
+        return f.readAll();
+    }
+
+    void write(const QString &urlStr, const QByteArray &bytes) {
+        if (urlStr.isEmpty() || bytes.isEmpty() || bytes.size() > kMaxEntryBytes) {
+            return;
+        }
+        QDir().mkpath(m_dirPath);
+        const QString finalPath = filePathForUrl(urlStr);
+        const quint64 seq = m_tmpSeq.fetch_add(1, std::memory_order_relaxed);
+        const QString tmpPath = finalPath
+            + QStringLiteral(".tmp.")
+            + QString::number(QCoreApplication::applicationPid())
+            + QLatin1Char('.')
+            + QString::number(seq);
+        {
+            QFile f(tmpPath);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                return;
+            }
+            if (f.write(bytes) != bytes.size()) {
+                f.close();
+                QFile::remove(tmpPath);
+                return;
+            }
+            f.flush();
+        }
+        if (QFile::exists(finalPath)) {
+            QFile::remove(finalPath);
+        }
+        if (!QFile::rename(tmpPath, finalPath)) {
+            QFile::remove(tmpPath);
+            return;
+        }
+        const qint64 approx = m_approxBytes.fetch_add(bytes.size(), std::memory_order_relaxed) + bytes.size();
+        if (approx > kMaxDiskBytes + kPruneHeadroomBytes) {
+            schedulePrune();
+        }
+    }
+
+    void schedulePrune() {
+        bool expected = false;
+        if (!m_pruneRunning.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            return;
+        }
+        artworkDecodePool()->start([this]() {
+            pruneSync();
+            m_pruneRunning.store(false, std::memory_order_release);
+        }, -2);
+    }
+
+    void pruneSync() {
+        QDir dir(m_dirPath);
+        if (!dir.exists()) {
+            m_approxBytes.store(0, std::memory_order_relaxed);
+            return;
+        }
+        const QDateTime now = QDateTime::currentDateTime();
+        const QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+        struct DiskEntry {
+            QString path;
+            qint64 size;
+            qint64 mtimeMs;
+        };
+        std::vector<DiskEntry> kept;
+        kept.reserve(static_cast<size_t>(entries.size()));
+        qint64 total = 0;
+        for (const QFileInfo &fi : entries) {
+            const QString name = fi.fileName();
+            if (name.contains(QLatin1String(".tmp."))) {
+                if (fi.lastModified().secsTo(now) > 60) {
+                    QFile::remove(fi.absoluteFilePath());
+                }
+                continue;
+            }
+            if (fi.lastModified().secsTo(now) > kTtlSecs) {
+                QFile::remove(fi.absoluteFilePath());
+                continue;
+            }
+            total += fi.size();
+            kept.push_back({fi.absoluteFilePath(), fi.size(), fi.lastModified().toMSecsSinceEpoch()});
+        }
+        if (total > kMaxDiskBytes) {
+            std::sort(kept.begin(), kept.end(), [](const DiskEntry &a, const DiskEntry &b) {
+                return a.mtimeMs < b.mtimeMs;
+            });
+            for (const DiskEntry &e : kept) {
+                if (total <= kMaxDiskBytes) {
+                    break;
+                }
+                if (QFile::remove(e.path)) {
+                    total = std::max<qint64>(0, total - e.size);
+                }
+            }
+        }
+        m_approxBytes.store(total, std::memory_order_relaxed);
+    }
+
+    void clear() {
+        QDir dir(m_dirPath);
+        if (dir.exists()) {
+            const QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+            for (const QFileInfo &fi : entries) {
+                QFile::remove(fi.absoluteFilePath());
+            }
+        }
+        m_approxBytes.store(0, std::memory_order_relaxed);
+    }
+
+private:
+    QString filePathForUrl(const QString &urlStr) const {
+        const QByteArray hex = QCryptographicHash::hash(urlStr.toUtf8(), QCryptographicHash::Sha256).toHex();
+        return QDir(m_dirPath).filePath(QString::fromLatin1(hex) + QStringLiteral(".img"));
+    }
+
+    QString m_dirPath;
+    std::atomic<qint64> m_approxBytes{0};
+    std::atomic<bool> m_pruneRunning{false};
+    std::atomic<quint64> m_tmpSeq{0};
+};
+
+ArtworkDiskCache &artworkDiskCache() {
+    static ArtworkDiskCache cache;
+    return cache;
+}
+
+class ArtworkInFlightCoordinator {
+public:
+    using Callback = std::function<void(const QByteArray &, bool)>;
+
+    void fetch(QNetworkAccessManager *nam, const QUrl &fetchUrl, Callback cb) {
+        if (!nam || !fetchUrl.isValid()) {
+            cb({}, false);
+            return;
+        }
+        const QString urlKey = fetchUrl.toString();
+        auto it = m_waiters.find(urlKey);
+        if (it != m_waiters.end()) {
+            it.value().push_back(std::move(cb));
+            return;
+        }
+        std::vector<Callback> list;
+        list.push_back(std::move(cb));
+        m_waiters.insert(urlKey, std::move(list));
+
+        QNetworkRequest req(fetchUrl);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
+        req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
+        req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, true);
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Mozilla/5.0"));
+
+        QNetworkReply *reply = nam->get(req);
+        QPointer<QNetworkReply> safeReply(reply);
+        QObject::connect(reply, &QNetworkReply::finished, nam, [this, safeReply, urlKey]() {
+            QByteArray bytes;
+            bool ok = false;
+            if (safeReply) {
+                if (safeReply->error() == QNetworkReply::NoError) {
+                    bytes = safeReply->readAll();
+                    ok = !bytes.isEmpty();
+                }
+                safeReply->deleteLater();
+            }
+            if (ok) {
+                artworkEncodedCache().insert(urlKey, bytes);
+                artworkDecodePool()->start([urlKey, bytes]() {
+                    artworkDiskCache().write(urlKey, bytes);
+                }, -2);
+            }
+            auto waiters = m_waiters.take(urlKey);
+            for (auto &fn : waiters) {
+                fn(bytes, ok);
+            }
+        });
+    }
+
+private:
+    QHash<QString, std::vector<Callback>> m_waiters;
+};
+
+ArtworkInFlightCoordinator &artworkInFlight() {
+    static ArtworkInFlightCoordinator coord;
+    return coord;
+}
+
+struct RegisteredDiskCaches {
+    std::mutex mutex;
+    std::vector<QPointer<QNetworkDiskCache>> caches;
+    std::atomic<quint64> workerSeq{0};
+
+    void track(QNetworkDiskCache *c) {
+        std::lock_guard<std::mutex> lock(mutex);
+        caches.erase(std::remove_if(caches.begin(), caches.end(),
+                                    [](const QPointer<QNetworkDiskCache> &p) { return p.isNull(); }),
+                     caches.end());
+        caches.emplace_back(c);
+    }
+
+    void clearAll() {
+        std::vector<QPointer<QNetworkDiskCache>> snapshot;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            snapshot = caches;
+        }
+        for (const QPointer<QNetworkDiskCache> &p : snapshot) {
+            if (QNetworkDiskCache *dc = p.data()) {
+                QMetaObject::invokeMethod(dc, [p]() {
+                    if (QNetworkDiskCache *c = p.data()) {
+                        c->clear();
+                    }
+                }, Qt::QueuedConnection);
+            }
+        }
+    }
+};
+
+RegisteredDiskCaches &registeredDiskCaches() {
+    static RegisteredDiskCaches s;
+    return s;
+}
+
+class AmuseicNetworkAccessManager : public QNetworkAccessManager {
+public:
+    explicit AmuseicNetworkAccessManager(QObject *parent = nullptr)
+        : QNetworkAccessManager(parent) {}
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *outgoingData = nullptr) override {
+        if (op == GetOperation) {
+            const QString scheme = request.url().scheme();
+            if (scheme == QLatin1String("https") || scheme == QLatin1String("http")) {
+                QNetworkRequest cachedReq(request);
+                const QVariant loadCtrl = cachedReq.attribute(QNetworkRequest::CacheLoadControlAttribute);
+                if (!loadCtrl.isValid() || loadCtrl.toInt() == QNetworkRequest::PreferNetwork) {
+                    cachedReq.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
+                }
+                cachedReq.setAttribute(QNetworkRequest::CacheSaveControlAttribute, true);
+                return QNetworkAccessManager::createRequest(op, cachedReq, outgoingData);
+            }
+        }
+        return QNetworkAccessManager::createRequest(op, request, outgoingData);
+    }
+};
+
+class AmuseicNetworkAccessManagerFactory : public QQmlNetworkAccessManagerFactory {
+public:
+    QNetworkAccessManager *create(QObject *parent) override {
+        auto *nam = new AmuseicNetworkAccessManager(parent);
+        auto *diskCache = new QNetworkDiskCache(nam);
+        const bool isGuiThread = QCoreApplication::instance()
+            && QThread::currentThread() == QCoreApplication::instance()->thread();
+        const QString subDir = isGuiThread
+            ? QStringLiteral("main")
+            : QStringLiteral("worker_") + QString::number(registeredDiskCaches().workerSeq.fetch_add(1, std::memory_order_relaxed));
+        const QString cacheDir = QDir(amuseicCacheRootDir()).filePath(QStringLiteral("qml_http_cache/") + subDir);
+        QDir().mkpath(cacheDir);
+        diskCache->setCacheDirectory(cacheDir);
+        diskCache->setMaximumCacheSize(128ll * 1024ll * 1024ll);
+        nam->setCache(diskCache);
+        registeredDiskCaches().track(diskCache);
+        return nam;
+    }
+};
+
 bool amuseicWebpSupported() {
     static const bool supported = []() {
         for (const QByteArray &f : QImageReader::supportedImageFormats()) {
@@ -1076,13 +1528,23 @@ void RoundedArtworkItem::startLoad() {
         ? m_sourceSize
         : QSize(486, 486);
     const quint64 gen = m_loadGen;
+    const QString memKey = artworkMemKey(m_source, targetSize);
+
+    QImage cachedImg;
+    if (artworkMemoryCache().get(memKey, cachedImg)) {
+        m_image = cachedImg;
+        m_textureDirty = true;
+        setReady(true);
+        update();
+        return;
+    }
 
     if (m_source.isLocalFile() || m_source.scheme() == QLatin1String("qrc")) {
         const QString path = m_source.isLocalFile()
             ? m_source.toLocalFile()
             : QStringLiteral(":") + m_source.path();
         QPointer<RoundedArtworkItem> self(this);
-        artworkDecodePool()->start([self, path, targetSize, gen]() {
+        artworkDecodePool()->start([self, path, targetSize, memKey, gen]() {
             QImageReader reader(path);
             reader.setAutoTransform(true);
             const QSize orig = reader.size();
@@ -1095,6 +1557,9 @@ void RoundedArtworkItem::startLoad() {
             QImage img = reader.read();
             if (!img.isNull() && img.format() != QImage::Format_RGBA8888_Premultiplied) {
                 img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+            }
+            if (!img.isNull()) {
+                artworkMemoryCache().insert(memKey, img);
             }
             if (QCoreApplication *app = QCoreApplication::instance()) {
                 QMetaObject::invokeMethod(app, [self, img, gen]() {
@@ -1109,7 +1574,49 @@ void RoundedArtworkItem::startLoad() {
         return;
     }
 
-    fetchNetwork(m_source, false, gen);
+    const QUrl srcUrl = m_source;
+    const QUrl fbUrl = fallbackJpegUrl(srcUrl);
+    const bool isMzstatic = srcUrl.toString().contains(QLatin1String("mzstatic.com"), Qt::CaseInsensitive);
+    QPointer<RoundedArtworkItem> self(this);
+    artworkDecodePool()->start([self, srcUrl, fbUrl, targetSize, isMzstatic, memKey, gen]() {
+        const QString srcKey = srcUrl.toString();
+        const QString fbKey = fbUrl.isValid() ? fbUrl.toString() : QString();
+        QByteArray bytes;
+        if (!artworkEncodedCache().get(srcKey, bytes) && !fbKey.isEmpty()) {
+            artworkEncodedCache().get(fbKey, bytes);
+        }
+        if (bytes.isEmpty()) {
+            bytes = artworkDiskCache().read(srcKey);
+            if (!bytes.isEmpty()) {
+                artworkEncodedCache().insert(srcKey, bytes);
+            } else if (!fbKey.isEmpty()) {
+                bytes = artworkDiskCache().read(fbKey);
+                if (!bytes.isEmpty()) {
+                    artworkEncodedCache().insert(fbKey, bytes);
+                }
+            }
+        }
+        QImage img;
+        if (!bytes.isEmpty()) {
+            img = decodeImageBytes(bytes, targetSize, isMzstatic);
+            if (!img.isNull()) {
+                artworkMemoryCache().insert(memKey, img);
+            }
+        }
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, img, srcUrl, gen]() {
+                if (!self || self->m_loadGen != gen) return;
+                if (!img.isNull()) {
+                    self->m_image = img;
+                    self->m_textureDirty = true;
+                    self->setReady(true);
+                    self->update();
+                    return;
+                }
+                self->fetchNetwork(srcUrl, false, gen);
+            }, Qt::QueuedConnection);
+        }
+    }, -1);
 }
 
 void RoundedArtworkItem::fetchNetwork(const QUrl &fetchUrl, bool isFallback, quint64 gen) {
@@ -1118,28 +1625,10 @@ void RoundedArtworkItem::fetchNetwork(const QUrl &fetchUrl, bool isFallback, qui
     QNetworkAccessManager *nam = eng ? eng->networkAccessManager() : nullptr;
     if (!nam) return;
 
-    QNetworkRequest req(fetchUrl);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Mozilla/5.0"));
-
-    QNetworkReply *reply = nam->get(req);
-    m_reply = reply;
     QPointer<RoundedArtworkItem> self(this);
-    QPointer<QNetworkReply> safeReply(reply);
-    connect(reply, &QNetworkReply::finished, this, [self, safeReply, fetchUrl, isFallback, gen]() {
-        if (safeReply) safeReply->deleteLater();
-        if (!self || self->m_loadGen != gen || !safeReply) return;
-        self->m_reply = nullptr;
-        if (safeReply->error() != QNetworkReply::NoError) {
-            if (!isFallback) {
-                const QUrl fb = fallbackJpegUrl(fetchUrl);
-                if (fb.isValid()) self->fetchNetwork(fb, true, gen);
-            }
-            return;
-        }
-        const QByteArray bytes = safeReply->readAll();
-        if (bytes.isEmpty()) {
+    artworkInFlight().fetch(nam, fetchUrl, [self, fetchUrl, isFallback, gen](const QByteArray &bytes, bool ok) {
+        if (!self || self->m_loadGen != gen) return;
+        if (!ok || bytes.isEmpty()) {
             if (!isFallback) {
                 const QUrl fb = fallbackJpegUrl(fetchUrl);
                 if (fb.isValid()) self->fetchNetwork(fb, true, gen);
@@ -1154,10 +1643,14 @@ void RoundedArtworkItem::decodeAsync(const QByteArray &bytes, const QUrl &fetchU
     const QSize targetSize = (m_sourceSize.isValid() && !m_sourceSize.isEmpty())
         ? m_sourceSize
         : QSize(486, 486);
+    const QString memKey = artworkMemKey(m_source, targetSize);
     const bool isMzstatic = fetchUrl.toString().contains(QLatin1String("mzstatic.com"), Qt::CaseInsensitive);
     QPointer<RoundedArtworkItem> self(this);
-    artworkDecodePool()->start([self, bytes, targetSize, isMzstatic, fetchUrl, isFallback, gen]() {
+    artworkDecodePool()->start([self, bytes, targetSize, isMzstatic, fetchUrl, memKey, isFallback, gen]() {
         QImage img = decodeImageBytes(bytes, targetSize, isMzstatic);
+        if (!img.isNull()) {
+            artworkMemoryCache().insert(memKey, img);
+        }
         if (QCoreApplication *app = QCoreApplication::instance()) {
             QMetaObject::invokeMethod(app, [self, img, fetchUrl, isFallback, gen]() {
                 if (!self || self->m_loadGen != gen) return;
@@ -2654,8 +3147,26 @@ extern "C" void youly_register_rhi_qml_types() {
 }
 
 extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
-    (void)qml_engine;
+    if (auto *engine = static_cast<QQmlApplicationEngine *>(qml_engine)) {
+        engine->setNetworkAccessManagerFactory(new AmuseicNetworkAccessManagerFactory());
+    }
+    static std::atomic<bool> stateHookInstalled{false};
+    if (auto *guiApp = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        bool expected = false;
+        if (stateHookInstalled.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            QObject::connect(guiApp, &QGuiApplication::applicationStateChanged, guiApp, [](Qt::ApplicationState state) {
+                if (state == Qt::ApplicationHidden || state == Qt::ApplicationSuspended) {
+                    artworkMemoryCache().clear();
+                }
+            });
+        }
+    }
+    artworkDiskCache().schedulePrune();
 }
 
 extern "C" void amuseic_clear_image_cache() {
+    artworkMemoryCache().clear();
+    artworkEncodedCache().clear();
+    artworkDiskCache().clear();
+    registeredDiskCaches().clearAll();
 }

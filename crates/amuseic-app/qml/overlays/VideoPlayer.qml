@@ -15,8 +15,17 @@ Window {
     readonly property alias mediaErrorStr: videoMedia.errorString
 
     readonly property bool activeVideo: playerBridge ? (playerBridge.is_video && playerBridge.video_url.length > 0 && !playerBridge.cast_connected) : false
+    readonly property string windowChromeMode: appBridge ? appBridge.window_chrome_mode() : (Qt.platform.os === "osx" ? "macos" : "native")
     readonly property bool isMac: Qt.platform.os === "osx"
-    readonly property bool hasNativeTrafficLights: isMac && !miniMode && !isWindowFullscreen
+    readonly property bool isMacChrome: windowChromeMode === "macos"
+    readonly property bool isWindowsExpandedChrome: windowChromeMode === "windows-expanded"
+    readonly property bool isLinuxCsdChrome: windowChromeMode === "linux-csd"
+    readonly property bool isNativeChrome: windowChromeMode === "native"
+    readonly property bool hasNativeTrafficLights: isMacChrome && !miniMode && !isWindowFullscreen
+    readonly property bool hasRightWindowControls: (isWindowsExpandedChrome || isLinuxCsdChrome) && !miniMode && !isWindowFullscreen
+    readonly property bool hasSystemCloseControl: (isMacChrome || isWindowsExpandedChrome || isLinuxCsdChrome || isNativeChrome) && !miniMode && !isWindowFullscreen
+    readonly property int topRightWindowInset: isWindowsExpandedChrome ? 142 : (isLinuxCsdChrome ? 116 : 0)
+    readonly property bool amuseicForceDarkChrome: true
 
     property bool hudVisible: true
     property bool ccMenuOpen: false
@@ -64,7 +73,9 @@ Window {
     minimumHeight: miniMode ? 169 : 270
     flags: miniMode
         ? (Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        : Qt.Window
+        : (isWindowsExpandedChrome
+            ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
+            : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window))
     title: {
         if (!playerBridge) return "AMuseic Video"
         const t = playerBridge.track_title || ""
@@ -251,6 +262,12 @@ Window {
             root.pendingSeekMs = -1
             videoMedia.position = clamped
             root.revealHud()
+        }
+    }
+
+    onVisibleChanged: {
+        if (visible && root.activeVideo) {
+            root.syncWindowChrome()
         }
     }
 
@@ -595,12 +612,21 @@ Window {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
+            anchors.rightMargin: root.hasRightWindowControls ? root.topRightWindowInset : 0
             height: 44
 
             DragHandler {
                 enabled: topDragStrip.visible
                 target: null
                 onActiveChanged: if (active) root.startSystemMove()
+            }
+
+            TapHandler {
+                enabled: topDragStrip.visible && root.isLinuxCsdChrome
+                onDoubleTapped: {
+                    if (root.visibility === Window.Maximized) root.showNormal()
+                    else root.showMaximized()
+                }
             }
         }
 
@@ -650,13 +676,13 @@ Window {
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.topMargin: root.miniMode ? 10 : (root.hasNativeTrafficLights ? 10 : 16)
+                anchors.topMargin: root.miniMode ? 10 : ((root.hasNativeTrafficLights || root.hasRightWindowControls) ? 10 : 16)
                 anchors.leftMargin: root.miniMode ? 10 : (root.hasNativeTrafficLights ? 78 : 18)
-                anchors.rightMargin: root.miniMode ? 10 : 18
+                anchors.rightMargin: root.miniMode ? 10 : (root.hasRightWindowControls ? (root.topRightWindowInset + 8) : 18)
                 spacing: 8
 
                 Item {
-                    visible: !root.hasNativeTrafficLights
+                    visible: !root.hasSystemCloseControl
                     Layout.preferredWidth: root.miniMode ? 26 : 32
                     Layout.preferredHeight: root.miniMode ? 26 : 32
 
@@ -1578,6 +1604,134 @@ Window {
             preventStealing: true
             cursorShape: Qt.SizeFDiagCursor
             onPressed: root.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
+        }
+
+        Row {
+            id: linuxVideoWindowControls
+            visible: root.isLinuxCsdChrome && !root.miniMode && !root.isWindowFullscreen && opacity > 0.01
+            opacity: root.hudVisible ? 1.0 : 0.0
+            enabled: root.hudVisible
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 10
+            anchors.rightMargin: 10
+            spacing: 6
+            z: 30
+            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: vidMinArea.containsMouse ? "#33ffffff" : "#4d000000"
+                border.width: 1
+                border.color: "#26ffffff"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 10
+                    height: 1.5
+                    radius: 1
+                    color: "#f2ffffff"
+                }
+
+                MouseArea {
+                    id: vidMinArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.showMinimized()
+                }
+            }
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: vidMaxArea.containsMouse ? "#33ffffff" : "#4d000000"
+                border.width: 1
+                border.color: "#26ffffff"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 9
+                    height: 9
+                    radius: 1.5
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: "#f2ffffff"
+                }
+
+                MouseArea {
+                    id: vidMaxArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (root.visibility === Window.Maximized) root.showNormal()
+                        else root.showMaximized()
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 28
+                height: 28
+                radius: 14
+                color: vidCloseArea.containsMouse ? "#e8fa233b" : "#4d000000"
+                border.width: 1
+                border.color: vidCloseArea.containsMouse ? "#e8fa233b" : "#26ffffff"
+
+                Item {
+                    anchors.centerIn: parent
+                    width: 10
+                    height: 10
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 11
+                        height: 1.5
+                        radius: 1
+                        rotation: 45
+                        color: "#ffffff"
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 11
+                        height: 1.5
+                        radius: 1
+                        rotation: -45
+                        color: "#ffffff"
+                    }
+                }
+
+                MouseArea {
+                    id: vidCloseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.close()
+                }
+            }
+        }
+
+        Item {
+            visible: root.isLinuxCsdChrome && !root.miniMode && root.visibility === Window.Windowed
+            anchors.fill: parent
+            z: 35
+            readonly property int edgeSize: 5
+            readonly property int cornerSize: 10
+
+            MouseArea { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: parent.cornerSize; anchors.rightMargin: parent.cornerSize; height: parent.edgeSize; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.TopEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: parent.cornerSize; anchors.rightMargin: parent.cornerSize; height: parent.edgeSize; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.BottomEdge) }
+            MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: parent.cornerSize; anchors.bottomMargin: parent.cornerSize; width: parent.edgeSize; cursorShape: Qt.SizeHorCursor; onPressed: root.startSystemResize(Qt.LeftEdge) }
+            MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: parent.cornerSize; anchors.bottomMargin: parent.cornerSize; width: parent.edgeSize; cursorShape: Qt.SizeHorCursor; onPressed: root.startSystemResize(Qt.RightEdge) }
+            MouseArea { anchors.top: parent.top; anchors.left: parent.left; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+            MouseArea { anchors.top: parent.top; anchors.right: parent.right; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.left: parent.left; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+            MouseArea { anchors.bottom: parent.bottom; anchors.right: parent.right; width: parent.cornerSize; height: parent.cornerSize; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
         }
 
         Rectangle {

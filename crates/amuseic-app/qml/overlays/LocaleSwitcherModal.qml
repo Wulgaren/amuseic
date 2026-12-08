@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "../singletons"
 import "../components"
@@ -232,9 +233,9 @@ Item {
                     contentHeight: regionsCol.implicitHeight + 42
                     clip: true
 
-                    ScrollBar.vertical: ScrollBar {
+                    ScrollBar.vertical: Basic.ScrollBar {
                         id: localeVScrollBar
-                        policy: ScrollBar.AsNeeded
+                        policy: Basic.ScrollBar.AsNeeded
                         hoverEnabled: true
                         topPadding: 8
                         bottomPadding: 12

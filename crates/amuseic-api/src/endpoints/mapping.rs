@@ -1,0 +1,830 @@
+use crate::client::AmpClient;
+use crate::query::AmpQuery;
+use amuseic_core::artwork::{ArtworkFormat, format_artwork_url, format_artwork_url_js};
+use amuseic_core::models::{ArtistCredit, LockupItem, PageData, TrackItem};
+use amuseic_core::resource_map::ResourceMapper;
+use serde_json::Value;
+use std::collections::HashMap;
+
+pub(super) fn view_values<'a>(
+    mapper: &'a ResourceMapper,
+    resource: &'a Value,
+    view_name: &str,
+) -> Vec<&'a Value> {
+    let Some(arr) = resource
+        .pointer(&format!("/views/{view_name}/data"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    arr.iter().map(|v| resolve_or_inline(mapper, v)).collect()
+}
+
+pub(super) fn view_lockups(mapper: &ResourceMapper, resource: &Value, view_name: &str) -> Vec<LockupItem> {
+    view_values(mapper, resource, view_name)
+        .into_iter()
+        .map(lockup_from_value)
+        .collect()
+}
+
+fn parse_bg_hex(raw: &str) -> Option<(String, bool)> {
+    let hex = raw.trim().trim_start_matches('#');
+    if hex.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    let lum = 0.2126 * f64::from(r) + 0.7152 * f64::from(g) + 0.0722 * f64::from(b);
+    Some((format!("#{hex}"), lum < 128.0))
+}
+
+pub(super) fn bg_color_and_dark(v: &Value) -> (String, bool) {
+    v.pointer("/attributes/artwork/bgColor")
+        .and_then(Value::as_str)
+        .and_then(parse_bg_hex)
+        .unwrap_or_else(|| (String::new(), false))
+}
+
+pub(super) fn artist_hero_bg_color_and_dark(v: &Value) -> (String, bool) {
+    const HERO_BG_POINTERS: &[&str] = &[
+        "/attributes/editorialVideo/motionArtistFullscreen16x9/previewFrame/bgColor",
+        "/attributes/editorialVideo/motionArtistWide16x9/previewFrame/bgColor",
+        "/attributes/editorialVideo/motionArtistSingular16x9/previewFrame/bgColor",
+        "/attributes/editorialArtwork/centeredFullscreenBackground/bgColor",
+        "/attributes/editorialArtwork/vipSquare/bgColor",
+        "/attributes/hero/0/content/0/artwork/bgColor",
+        "/attributes/artwork/bgColor",
+    ];
+    for ptr in HERO_BG_POINTERS {
+        if let Some(parsed) = v
+            .pointer(ptr)
+            .and_then(Value::as_str)
+            .and_then(parse_bg_hex)
+        {
+            return parsed;
+        }
+    }
+    (String::new(), false)
+}
+
+pub(super) fn resolve_or_inline<'a>(mapper: &'a ResourceMapper, item: &'a Value) -> &'a Value {
+    if let (Some(id), Some(kind)) = (
+        item.get("id").and_then(Value::as_str),
+        item.get("type").and_then(Value::as_str),
+    ) {
+        if let Some(resolved) = mapper.resource(id, kind) {
+            return resolved;
+        }
+    }
+    item
+}
+
+pub(super) fn attr_str(v: &Value, field: &str) -> String {
+    v.get("attributes")
+        .and_then(|a| a.get(field))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+pub(super) fn artwork_from_value(v: &Value, size: u32) -> String {
+    let raw = v
+        .pointer("/attributes/artwork/url")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    format_artwork_url_js(raw, size, size, Some("bb"), None, ArtworkFormat::Webp, 2.0)
+}
+
+pub(super) fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
+    let raw = v
+        .pointer("/attributes/artwork/url")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let crop = match kind {
+        "playlists"
+        | "library-playlists"
+        | "artists"
+        | "library-artists"
+        | "stations"
+        | "curators"
+        | "apple-curators"
+        | "record-labels" => "cc",
+        "editorial-items" => "sr",
+        _ => "bf",
+    };
+    format_artwork_url_js(raw, 632, 632, Some(crop), None, ArtworkFormat::Webp, 1.0)
+}
+
+pub(super) fn detail_static_artwork(v: &Value, size: u32) -> String {
+    let raw = v
+        .pointer("/attributes/editorialArtwork/staticDetailSquare/url")
+        .or_else(|| v.pointer("/attributes/artwork/url"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
+    let crop = match kind {
+        "playlists"
+        | "library-playlists"
+        | "stations"
+        | "curators"
+        | "apple-curators" => "cc",
+        _ => "bb",
+    };
+    format_artwork_url_js(raw, size, size, Some(crop), None, ArtworkFormat::Webp, 2.0)
+}
+
+pub(super) fn editorial_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<String> {
+    for key in [
+        "superHeroWide",
+        "storeFlowcase",
+        "subscriptionHero",
+        "superHeroTall",
+    ] {
+        if let Some(raw) = v
+            .pointer(&format!("/attributes/editorialArtwork/{key}/url"))
+            .and_then(Value::as_str)
+        {
+            return Some(format_artwork_url_js(
+                raw,
+                w,
+                h,
+                Some("sr"),
+                None,
+                ArtworkFormat::Webp,
+                2.0,
+            ));
+        }
+    }
+    None
+}
+
+pub(super) fn hero_card_artwork_from_value(v: &Value, w: u32, h: u32) -> Option<(String, bool)> {
+    for (key, is_22_9) in [
+        ("subscriptionHero", false),
+        ("editorialCard", false),
+        ("hero", false),
+        ("superHeroWide", true),
+        ("storeFlowcase", true),
+    ] {
+        if let Some(raw) = v
+            .pointer(&format!("/attributes/editorialArtwork/{key}/url"))
+            .and_then(Value::as_str)
+        {
+            if !raw.is_empty() {
+                return Some((
+                    format_artwork_url_js(raw, w, h, Some("sr"), None, ArtworkFormat::Webp, 2.0),
+                    is_22_9,
+                ));
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn editorial_video_from_value(v: &Value, keys: &[&str]) -> Option<String> {
+    for key in keys {
+        if let Some(url) = v
+            .pointer(&format!("/attributes/editorialVideo/{key}/video"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            return Some(url.to_owned());
+        }
+    }
+    None
+}
+
+pub(super) fn editorial_video_with_preview(v: &Value, keys: &[&str], w: u32, h: u32) -> (String, String) {
+    for key in keys {
+        let Some(entry) = v.pointer(&format!("/attributes/editorialVideo/{key}")) else {
+            continue;
+        };
+        let Some(video_url) = entry
+            .get("video")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let preview = entry
+            .pointer("/previewFrame/url")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|raw| format_artwork_url(raw, w, h, Some("bb"), None, ArtworkFormat::Jpeg, 2.0))
+            .unwrap_or_default();
+        return (video_url.to_owned(), preview);
+    }
+    (String::new(), String::new())
+}
+
+pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    let kind = v
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let title = attr_str(v, "name");
+    let subtitle = match kind.as_str() {
+        "albums" | "library-albums" => attr_str(v, "artistName"),
+        "playlists" | "library-playlists" => {
+            let c = attr_str(v, "curatorName");
+            if c.is_empty() {
+                attr_str(v, "artistName")
+            } else {
+                c
+            }
+        }
+        "library-playlist-folders" => "Playlist Folder".to_owned(),
+        "stations" => v
+            .pointer("/attributes/editorialNotes/tagline")
+            .or_else(|| v.pointer("/attributes/editorialNotes/short"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "artists" | "library-artists" => v
+            .pointer("/attributes/genreNames/0")
+            .and_then(Value::as_str)
+            .unwrap_or("Artist")
+            .to_owned(),
+        "social-profiles" | "personal-social-profiles" => {
+            let h = attr_str(v, "handle");
+            if !h.is_empty() {
+                format!("@{h}")
+            } else {
+                String::new()
+            }
+        }
+        _ => attr_str(v, "artistName"),
+    };
+    let description = v
+        .pointer("/attributes/editorialNotes/short")
+        .or_else(|| v.pointer("/attributes/plainEditorialNotes/short"))
+        .or_else(|| v.pointer("/attributes/description/standard"))
+        .or_else(|| v.pointer("/attributes/description/short"))
+        .or_else(|| v.pointer("/attributes/editorialNotes/standard"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let route_path = match kind.as_str() {
+        "albums" => format!("/album/{id}"),
+        "playlists" => format!("/playlist/{id}"),
+        "artists" => format!("/artist/{id}"),
+        "stations" => format!("/radio/{id}"),
+        "songs" => v
+            .pointer("/relationships/albums/data/0/id")
+            .and_then(Value::as_str)
+            .map(|alb_id| format!("/album/{alb_id}"))
+            .unwrap_or_else(|| format!("/songs/{id}")),
+        "library-albums" => format!("/library/albums/{id}"),
+        "library-playlists" => format!("/library/playlist/{id}"),
+        "library-artists" => format!("/library/artist/{id}"),
+        "library-playlist-folders" => format!("/library/playlist-folder/{id}"),
+        "music-videos" | "library-music-videos" | "uploaded-videos" => {
+            format!("/music-video/{id}")
+        }
+        "social-profiles" => {
+            let handle = attr_str(v, "handle");
+            if !handle.is_empty() {
+                format!("/profile/{handle}")
+            } else {
+                format!("/profile/{id}")
+            }
+        }
+        _ => format!("/{kind}/{id}"),
+    };
+    let is_wide =
+        kind == "music-videos" || kind == "uploaded-videos" || kind == "library-music-videos";
+    let is_folder = kind == "library-playlist-folders";
+    let share_url = attr_str(v, "url");
+    let catalog_id = v
+        .pointer("/relationships/catalog/data/0/id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let artwork_url = lockup_artwork_from_value(v, &kind);
+    LockupItem {
+        id,
+        kind: kind.clone(),
+        title,
+        subtitle,
+        eyebrow: String::new(),
+        description,
+        artwork_url,
+        hero_artwork_url: String::new(),
+        video_url: String::new(),
+        video_url_mobile: String::new(),
+        route_path,
+        is_explicit: v
+            .pointer("/attributes/contentRating")
+            .and_then(Value::as_str)
+            == Some("explicit"),
+        aspect_ratio: if is_wide {
+            "wide".into()
+        } else {
+            "square".into()
+        },
+        bg_color: format_bg_hex(v),
+        hide_title: false,
+        gradient_color: String::new(),
+        text_color: String::new(),
+        show_legibility_gradient: true,
+        share_url,
+        catalog_id,
+        in_library: kind.starts_with("library-"),
+        is_favorited: false,
+        is_folder,
+        can_edit: v
+            .pointer("/attributes/canEdit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_public: v
+            .pointer("/attributes/isPublic")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    }
+}
+
+pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    let kind = v
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("songs")
+        .to_owned();
+    let track_number = v
+        .pointer("/attributes/trackNumber")
+        .and_then(Value::as_u64)
+        .map(|n| n as u32)
+        .unwrap_or(fallback_num);
+    let disc_number = v
+        .pointer("/attributes/discNumber")
+        .and_then(Value::as_u64)
+        .map(|n| n as u32)
+        .unwrap_or(1);
+    let duration_ms = v
+        .pointer("/attributes/durationInMillis")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let preview_url = v
+        .pointer("/attributes/previews/0/url")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let catalog_id = v
+        .pointer("/attributes/playParams/catalogId")
+        .or_else(|| v.pointer("/relationships/catalog/data/0/id"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let artist_id = v
+        .pointer("/relationships/artists/data/0/id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let album_id = v
+        .pointer("/relationships/albums/data/0/id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let rating = v
+        .pointer("/attributes/personalRating")
+        .and_then(Value::as_i64)
+        .map(|r| r.clamp(-1, 1) as i8)
+        .unwrap_or(0);
+    let in_library = v
+        .pointer("/attributes/inLibrary")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| kind.starts_with("library-"));
+    TrackItem {
+        id,
+        track_number,
+        disc_number,
+        title: attr_str(v, "name"),
+        artist_name: attr_str(v, "artistName"),
+        album_name: attr_str(v, "albumName"),
+        duration_ms,
+        artwork_url: artwork_from_value(v, 300),
+        is_explicit: v
+            .pointer("/attributes/contentRating")
+            .and_then(Value::as_str)
+            == Some("explicit"),
+        preview_url,
+        in_library,
+        kind,
+        catalog_id,
+        artist_id,
+        artists: extract_artist_credits(v, None),
+        album_id,
+        share_url: attr_str(v, "url"),
+        is_favorited: rating == 1,
+        rating,
+    }
+}
+
+fn extract_artist_credits(v: &Value, mapper: Option<&ResourceMapper>) -> Vec<ArtistCredit> {
+    let mut out = Vec::new();
+    let Some(arr) = v.pointer("/relationships/artists/data").and_then(Value::as_array) else {
+        return out;
+    };
+    for item in arr {
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if id.is_empty() {
+            continue;
+        }
+        let typ = item
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("artists");
+        let inline_name = item
+            .pointer("/attributes/name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        let name = if !inline_name.is_empty() {
+            inline_name
+        } else if let Some(m) = mapper {
+            m.resource(&id, typ)
+                .and_then(|res| res.pointer("/attributes/name").and_then(Value::as_str))
+                .unwrap_or("")
+                .trim()
+                .to_owned()
+        } else {
+            String::new()
+        };
+        if !out.iter().any(|existing: &ArtistCredit| existing.id == id) {
+            out.push(ArtistCredit { id, name });
+        }
+    }
+    out
+}
+
+pub(super) fn track_with_catalog_fallback(mapper: &ResourceMapper, v: &Value, fallback_num: u32) -> TrackItem {
+    let mut t = track_from_value(v, fallback_num);
+    let direct_artists = extract_artist_credits(v, Some(mapper));
+    if !direct_artists.is_empty() {
+        t.artists = direct_artists;
+    }
+    if let Some(cat) = mapper.related(v, "catalog").into_iter().next() {
+        if t.catalog_id.is_empty() {
+            t.catalog_id = cat
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+        }
+        if t.artwork_url.is_empty() {
+            t.artwork_url = artwork_from_value(cat, 300);
+        }
+        if t.share_url.is_empty() {
+            t.share_url = attr_str(cat, "url");
+        }
+        if t.preview_url.is_empty() {
+            t.preview_url = cat
+                .pointer("/attributes/previews/0/url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+        }
+        if t.artist_id.is_empty() {
+            t.artist_id = cat
+                .pointer("/relationships/artists/data/0/id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+        }
+        let cat_artists = extract_artist_credits(cat, Some(mapper));
+        if !cat_artists.is_empty()
+            && (cat_artists.iter().any(|a| !a.name.is_empty())
+                || cat_artists.len() > t.artists.len()
+                || t.artists.is_empty())
+        {
+            t.artists = cat_artists;
+        }
+        if t.album_id.is_empty() {
+            t.album_id = cat
+                .pointer("/relationships/albums/data/0/id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+        }
+        if t.duration_ms == 0 {
+            t.duration_ms = cat
+                .pointer("/attributes/durationInMillis")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+        }
+    }
+    t
+}
+
+async fn fetch_catalog_user_states(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    resource_type: &str,
+    ids: &[&str],
+) -> HashMap<String, (bool, i8)> {
+    if !client.has_user_token().await || ids.is_empty() {
+        return HashMap::new();
+    }
+    let mut out = HashMap::new();
+    for chunk in ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param(format!("ids[{resource_type}]"), &joined)
+            .param(
+                format!("fields[{resource_type}]"),
+                "inLibrary,personalRating",
+            )
+            .param("relate", "library")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client.get_json(&format!("/v1/catalog/{sf}"), &q).await else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type(resource_type) {
+            let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let in_lib = res
+                .pointer("/attributes/inLibrary")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| !mapper.related(res, "library").is_empty());
+            let rating = res
+                .pointer("/attributes/personalRating")
+                .and_then(Value::as_i64)
+                .map(|r| r.clamp(-1, 1) as i8)
+                .unwrap_or(0);
+            out.insert(rid.to_owned(), (in_lib, rating));
+        }
+    }
+    out
+}
+
+pub(super) async fn fetch_library_user_states(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    ids: &[&str],
+) -> HashMap<String, i8> {
+    if !client.has_user_token().await || ids.is_empty() {
+        return HashMap::new();
+    }
+    let mut out = HashMap::new();
+    for chunk in ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param(format!("ids[{resource_type}]"), &joined)
+            .param(format!("fields[{resource_type}]"), "personalRating")
+            .param("relate", "library")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client.get_json("/v1/me/library", &q).await else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type(resource_type) {
+            let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let rating = res
+                .pointer("/attributes/personalRating")
+                .and_then(Value::as_i64)
+                .map(|r| r.clamp(-1, 1) as i8)
+                .unwrap_or(0);
+            out.insert(rid.to_owned(), rating);
+        }
+    }
+    out
+}
+
+async fn fetch_me_rating(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+) -> Option<i8> {
+    if !client.has_user_token().await || id.is_empty() {
+        return None;
+    }
+    let q = AmpQuery::new(lang).without_format_map();
+    let body = client
+        .get_json(&format!("/v1/me/ratings/{resource_type}/{id}"), &q)
+        .await
+        .ok()?;
+    body.pointer("/data/0/attributes/value")
+        .and_then(Value::as_i64)
+        .map(|v| v.clamp(-1, 1) as i8)
+}
+
+pub(super) async fn hydrate_catalog_detail_user_states(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+    page: &mut PageData,
+) {
+    if !client.has_user_token().await {
+        return;
+    }
+    let mut track_id_strings: Vec<String> = page
+        .tracks
+        .iter()
+        .filter(|t| !t.id.is_empty())
+        .map(|t| t.id.clone())
+        .collect();
+    for shelf in &page.shelves {
+        for tr in &shelf.tracks {
+            if !tr.id.is_empty() && !track_id_strings.contains(&tr.id) {
+                track_id_strings.push(tr.id.clone());
+            }
+        }
+    }
+    let id_slice = [id];
+    let track_id_refs: Vec<&str> = track_id_strings.iter().map(String::as_str).collect();
+    let (item_states, track_states, direct_rating) = tokio::join!(
+        fetch_catalog_user_states(client, sf, lang, resource_type, &id_slice),
+        fetch_catalog_user_states(client, sf, lang, "songs", &track_id_refs),
+        fetch_me_rating(client, lang, resource_type, id),
+    );
+    if let Some(&(in_lib, rating)) = item_states.get(id) {
+        page.in_library = in_lib;
+        page.is_favorited = rating == 1;
+    }
+    if !page.is_favorited && direct_rating == Some(1) {
+        page.is_favorited = true;
+    }
+    for tr in &mut page.tracks {
+        if let Some(&(in_lib, rating)) = track_states.get(&tr.id) {
+            tr.in_library = in_lib;
+            tr.rating = rating;
+            tr.is_favorited = rating == 1;
+        }
+    }
+    for shelf in &mut page.shelves {
+        for tr in &mut shelf.tracks {
+            if let Some(&(in_lib, rating)) = track_states.get(&tr.id) {
+                tr.in_library = in_lib;
+                tr.rating = rating;
+                tr.is_favorited = rating == 1;
+            }
+        }
+    }
+}
+
+pub(super) async fn hydrate_library_detail_user_states(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    lib_kind: &str,
+    lib_id: &str,
+    cat_kind: &str,
+    cat_id: Option<&str>,
+    page: &mut PageData,
+) {
+    if !client.has_user_token().await {
+        return;
+    }
+    let track_lib_ids: Vec<String> = page
+        .tracks
+        .iter()
+        .filter(|t| t.id.starts_with("i."))
+        .map(|t| t.id.clone())
+        .collect();
+    let track_cat_ids: Vec<String> = page
+        .tracks
+        .iter()
+        .filter(|t| !t.catalog_id.is_empty())
+        .map(|t| t.catalog_id.clone())
+        .collect();
+    let lib_id_slice = [lib_id];
+    let track_lib_refs: Vec<&str> = track_lib_ids.iter().map(String::as_str).collect();
+    let track_cat_refs: Vec<&str> = track_cat_ids.iter().map(String::as_str).collect();
+    let (lib_item_states, lib_rating, cat_rating, lib_track_states, cat_track_states) = tokio::join!(
+        fetch_library_user_states(client, lang, lib_kind, &lib_id_slice),
+        fetch_me_rating(client, lang, lib_kind, lib_id),
+        async {
+            match cat_id.filter(|s| !s.is_empty()) {
+                Some(cid) => fetch_me_rating(client, lang, cat_kind, cid).await,
+                None => None,
+            }
+        },
+        fetch_library_user_states(client, lang, "library-songs", &track_lib_refs),
+        fetch_catalog_user_states(client, sf, lang, "songs", &track_cat_refs),
+    );
+    if lib_item_states.get(lib_id) == Some(&1) || lib_rating == Some(1) || cat_rating == Some(1) {
+        page.is_favorited = true;
+    }
+    for tr in &mut page.tracks {
+        if let Some(&rating) = lib_track_states.get(&tr.id) {
+            tr.rating = rating;
+            tr.is_favorited = rating == 1;
+        }
+        if !tr.is_favorited {
+            if let Some(&(_, rating)) = cat_track_states.get(&tr.catalog_id) {
+                tr.rating = rating;
+                tr.is_favorited = rating == 1;
+            }
+        }
+    }
+}
+
+pub async fn fetch_track_favorite_state(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    kind: &str,
+    id: &str,
+) -> bool {
+    if !client.has_user_token().await || id.is_empty() {
+        return false;
+    }
+    let eff_kind = if kind.is_empty() {
+        if id.starts_with("i.") {
+            "library-songs"
+        } else {
+            "songs"
+        }
+    } else if id.starts_with("i.") && kind == "songs" {
+        "library-songs"
+    } else {
+        kind
+    };
+    if eff_kind.starts_with("library-") {
+        let lib_states = fetch_library_user_states(client, lang, eff_kind, &[id]).await;
+        if let Some(&rating) = lib_states.get(id) {
+            return rating == 1;
+        }
+        return fetch_me_rating(client, lang, eff_kind, id).await == Some(1);
+    }
+    let states = fetch_catalog_user_states(client, sf, lang, eff_kind, &[id]).await;
+    if let Some(&(_, rating)) = states.get(id) {
+        return rating == 1;
+    }
+    fetch_me_rating(client, lang, eff_kind, id).await == Some(1)
+}
+
+pub fn local_timezone_offset() -> String {
+    #[cfg(unix)]
+    {
+        #[repr(C)]
+        struct Tm {
+            tm_sec: i32,
+            tm_min: i32,
+            tm_hour: i32,
+            tm_mday: i32,
+            tm_mon: i32,
+            tm_year: i32,
+            tm_wday: i32,
+            tm_yday: i32,
+            tm_isdst: i32,
+            tm_gmtoff: isize,
+            tm_zone: *const i8,
+        }
+        unsafe extern "C" {
+            fn time(tloc: *mut isize) -> isize;
+            fn localtime_r(timep: *const isize, result: *mut Tm) -> *mut Tm;
+        }
+        unsafe {
+            let now = time(std::ptr::null_mut());
+            let mut tm = std::mem::zeroed::<Tm>();
+            if !localtime_r(&now, &mut tm).is_null() {
+                let total_mins = (tm.tm_gmtoff / 60) as i32;
+                let sign = if total_mins >= 0 { '+' } else { '-' };
+                let abs = total_mins.abs();
+                return format!("{sign}{:02}:{:02}", abs / 60, abs % 60);
+            }
+        }
+    }
+    "+00:00".into()
+}
+
+
+
+pub(super) fn format_bg_hex(v: &Value) -> String {
+    let raw = v
+        .pointer("/attributes/artwork/bgColor")
+        .or_else(|| v.pointer("/attributes/editorialArtwork/superHeroTall/bgColor"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if raw.is_empty() {
+        return String::new();
+    }
+    if raw.starts_with('#') {
+        raw.to_owned()
+    } else {
+        format!("#{raw}")
+    }
+}
+

@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::external_lyrics::{
-    LyricsConfig, TrackLyricsQuery, external_lyrics_cache_dir, fnv1a_hex, now_epoch_secs,
+    LyricsConfig, TrackLyricsQuery, atomic_write, external_lyrics_cache_dir, fnv1a_hex,
+    now_epoch_secs,
 };
 use crate::lyrics_prompts::{create_romanization_prompt, create_translation_prompt};
 
@@ -85,15 +86,13 @@ fn put_cached_translation(key: &str, parsed: &ParsedLyrics, ttl_secs: Option<u64
     if ttl_secs.is_none() {
         return;
     }
-    let dir = translation_cache_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("{}.json", fnv1a_hex(key)));
+    let path = translation_cache_dir().join(format!("{}.json", fnv1a_hex(key)));
     let entry = DiskTranslationCacheEntry {
         cached_at_epoch_secs: now_epoch_secs(),
         parsed: parsed.clone(),
     };
     if let Ok(json) = serde_json::to_string(&entry) {
-        let _ = std::fs::write(path, json);
+        let _ = atomic_write(&path, json.as_bytes());
     }
 }
 

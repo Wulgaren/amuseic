@@ -366,10 +366,34 @@ pub fn put_cached_external_disk(key: &str, entry: &CachedLyricsEntry, ttl_secs: 
     put_cached_external_disk_at(&path, entry, now_epoch_secs());
 }
 
-fn put_cached_external_disk_at(path: &std::path::Path, entry: &CachedLyricsEntry, now_secs: u64) {
+pub(crate) fn atomic_write(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent)?;
     }
+    let seq = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp_name = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("file"));
+    tmp_name.push(format!(".tmp.{}.{seq}", std::process::id()));
+    let tmp_path = path.with_file_name(tmp_name);
+    std::fs::write(&tmp_path, data)?;
+    if let Err(rename_err) = std::fs::rename(&tmp_path, path) {
+        #[cfg(windows)]
+        {
+            let _ = std::fs::remove_file(path);
+            if std::fs::rename(&tmp_path, path).is_ok() {
+                return Ok(());
+            }
+        }
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(rename_err);
+    }
+    Ok(())
+}
+
+fn put_cached_external_disk_at(path: &std::path::Path, entry: &CachedLyricsEntry, now_secs: u64) {
     let disk_entry = DiskExternalCacheEntry {
         cached_at_epoch_secs: now_secs,
         song_id: entry.song_id.clone(),
@@ -377,7 +401,7 @@ fn put_cached_external_disk_at(path: &std::path::Path, entry: &CachedLyricsEntry
         parsed: entry.parsed.clone(),
     };
     if let Ok(json) = serde_json::to_string(&disk_entry) {
-        let _ = std::fs::write(path, json);
+        let _ = atomic_write(path, json.as_bytes());
     }
 }
 

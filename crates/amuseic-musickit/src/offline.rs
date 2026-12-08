@@ -495,7 +495,7 @@ impl OfflineStorageManager {
         let clamped = max_bytes.max(MIN_CACHE_MAX_BYTES);
         let mut to_remove = Vec::new();
         {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             g.cache_enabled = enabled;
             g.cache_max_bytes = clamped;
             if enabled {
@@ -511,7 +511,7 @@ impl OfflineStorageManager {
     }
 
     pub fn is_cache_enabled(&self) -> bool {
-        self.state.lock().unwrap().cache_enabled
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).cache_enabled
     }
 
     pub fn record_online_checkin(&self) {
@@ -519,7 +519,7 @@ impl OfflineStorageManager {
     }
 
     pub fn record_online_checkin_at(&self, now: u64) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let prev = g.offline_index.last_online_verified_at;
         if now == 0 {
             return;
@@ -547,7 +547,7 @@ impl OfflineStorageManager {
         let mut purged_offline = 0usize;
 
         {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let lease_secs = g
                 .offline_index
                 .lease_days
@@ -619,7 +619,7 @@ impl OfflineStorageManager {
     }
 
     pub fn begin_download_task(&self, canonical_id: &str, track: &TrackItem) -> bool {
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if g.active_downloads.contains_key(canonical_id) {
             return false;
         }
@@ -638,7 +638,7 @@ impl OfflineStorageManager {
     }
 
     pub fn update_download_progress(&self, canonical_id: &str, progress: f32, stage: &str) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(task) = g.active_downloads.get_mut(canonical_id) {
             task.progress = progress.clamp(0.0, 1.0);
             task.stage = stage.to_owned();
@@ -646,13 +646,13 @@ impl OfflineStorageManager {
     }
 
     pub fn finish_download_task(&self, canonical_id: &str) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         g.active_downloads.remove(canonical_id);
     }
 
     pub fn try_begin_temp_cache(&self, track_id: &str, quality: AudioQuality) -> bool {
         let key = temp_cache_key(track_id, quality);
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if !g.cache_enabled || g.temp_index.entries.contains_key(&key) {
             return false;
         }
@@ -661,7 +661,7 @@ impl OfflineStorageManager {
 
     pub fn finish_temp_cache(&self, track_id: &str, quality: AudioQuality) {
         let key = temp_cache_key(track_id, quality);
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         g.caching_keys.remove(&key);
     }
 
@@ -702,7 +702,7 @@ impl OfflineStorageManager {
             last_verified_at: now,
         };
 
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         g.offline_index.last_online_verified_at = now;
         g.offline_index.lease_days = OFFLINE_LEASE_DAYS;
         g.offline_index
@@ -727,7 +727,7 @@ impl OfflineStorageManager {
             return Ok(());
         }
         let max_bytes = {
-            let g = self.state.lock().unwrap();
+            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if !g.cache_enabled {
                 return Ok(());
             }
@@ -764,7 +764,7 @@ impl OfflineStorageManager {
         };
 
         let to_remove = {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             g.temp_index.entries.insert(key, entry);
             let limit = g.cache_max_bytes;
             let evicted = evict_temp_cache_lru(&mut g.temp_index, limit);
@@ -789,7 +789,7 @@ impl OfflineStorageManager {
 
         // 1. Check permanent offline downloads (works at any downloaded quality)
         let offline_match: Option<(String, String, AudioFormat)> = {
-            let g = self.state.lock().unwrap();
+            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             find_offline_record(&g.offline_index.tracks, track_id, catalog_id)
                 .map(|(k, rec)| (k.clone(), rec.file_name.clone(), rec.audio_format))
         };
@@ -819,7 +819,7 @@ impl OfflineStorageManager {
 
         // 2. Check temporary encrypted song cache (matching quality)
         let cache_match: Option<(String, String, AudioFormat)> = {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if !g.cache_enabled {
                 None
             } else {
@@ -861,7 +861,7 @@ impl OfflineStorageManager {
                     }
                     Err(err) => {
                         tracing::warn!("failed to decrypt temp cached track {cache_key}: {err}");
-                        let mut g = self.state.lock().unwrap();
+                        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
                         g.temp_index.entries.remove(&cache_key);
                         let _ = self.save_temp_index_locked(&g.temp_index);
                         let _ = std::fs::remove_file(&path);
@@ -875,13 +875,13 @@ impl OfflineStorageManager {
     }
 
     pub fn is_track_downloaded(&self, track_id: &str, catalog_id: &str) -> bool {
-        let g = self.state.lock().unwrap();
+        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         find_offline_record(&g.offline_index.tracks, track_id, catalog_id).is_some()
     }
 
     pub fn remove_offline_download(&self, track_id: &str) -> bool {
         let removed_files = {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let key = find_offline_record(&g.offline_index.tracks, track_id, track_id)
                 .map(|(k, _)| k.clone());
             if let Some(k) = key {
@@ -905,7 +905,7 @@ impl OfflineStorageManager {
 
     pub fn clear_temp_cache(&self) {
         let files: Vec<String> = {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let f = g
                 .temp_index
                 .entries
@@ -923,7 +923,7 @@ impl OfflineStorageManager {
 
     pub fn clear_all_offline_downloads(&self) {
         let files: Vec<String> = {
-            let mut g = self.state.lock().unwrap();
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let mut f = Vec::with_capacity(g.offline_index.tracks.len() * 2);
             for r in g.offline_index.tracks.values() {
                 f.push(r.file_name.clone());
@@ -952,7 +952,7 @@ impl OfflineStorageManager {
             return Ok(());
         }
         let key = {
-            let g = self.state.lock().unwrap();
+            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             find_offline_record(&g.offline_index.tracks, track_id, catalog_id)
                 .map(|(k, _)| k.clone())
         };
@@ -975,7 +975,7 @@ impl OfflineStorageManager {
         let dest = self.offline_dir.join(&file_name);
         atomic_write(&dest, &encrypted)?;
 
-        let mut g = self.state.lock().unwrap();
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(rec) = g.offline_index.tracks.get_mut(&canonical_key) {
             rec.lyrics_file_name = file_name;
             let _ = self.save_offline_index_locked(&g.offline_index);
@@ -990,7 +990,7 @@ impl OfflineStorageManager {
     ) -> Option<OfflineLyricsPayload> {
         let _ = self.enforce_offline_lease();
         let found: Option<(String, String)> = {
-            let g = self.state.lock().unwrap();
+            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
             find_offline_record(&g.offline_index.tracks, track_id, catalog_id).and_then(|(k, r)| {
                 if r.lyrics_file_name.is_empty() {
                     None
@@ -1013,7 +1013,7 @@ impl OfflineStorageManager {
 
     pub fn list_downloaded_tracks(&self) -> Vec<TrackItem> {
         let _ = self.enforce_offline_lease();
-        let g = self.state.lock().unwrap();
+        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut records: Vec<&OfflineTrackRecord> = g.offline_index.tracks.values().collect();
         records.sort_by(|a, b| b.downloaded_at.cmp(&a.downloaded_at));
         records.into_iter().map(|r| r.track.clone()).collect()
@@ -1021,7 +1021,7 @@ impl OfflineStorageManager {
 
     pub fn stats(&self) -> OfflineStorageStats {
         let now = unix_now_secs();
-        let g = self.state.lock().unwrap();
+        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let cache_used_bytes: u64 = g.temp_index.entries.values().map(|e| e.size_bytes).sum();
         let offline_used_bytes: u64 = g.offline_index.tracks.values().map(|r| r.size_bytes).sum();
         let lease_days = g.offline_index.lease_days.max(1);

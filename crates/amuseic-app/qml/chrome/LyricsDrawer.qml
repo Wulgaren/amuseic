@@ -14,6 +14,7 @@ Item {
     property var lyricsBridge: null
     property Item backdropSource: null
     property bool docked: false
+    property int topWindowInset: 0
     property string ambientBgColor: ""
     property bool ambientIsDark: false
     property bool langMenuOpen: false
@@ -98,6 +99,7 @@ Item {
     Rectangle {
         id: lyricsEdgeMask
         anchors.fill: parent
+        anchors.topMargin: root.docked ? root.topWindowInset : 0
         visible: false
         layer.enabled: root.visible
         layer.smooth: true
@@ -116,7 +118,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 16
         anchors.rightMargin: 16
-        anchors.topMargin: 0
+        anchors.topMargin: root.docked ? root.topWindowInset : 0
         anchors.bottomMargin: 0
         playerBridge: root.playerBridge
         lyricsBridge: root.lyricsBridge
@@ -153,7 +155,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 32
+        height: root.topWindowInset > 0 ? root.topWindowInset : 32
         visible: root.docked
         z: 5
 

@@ -189,6 +189,28 @@ fn main() {
             ));
         }
     }
+    let app_icon_png = workspace_dir
+        .join("bundle")
+        .join("linux")
+        .join("com.amuseic.app.png");
+    if app_icon_png.exists() {
+        println!("cargo::rerun-if-changed={}", app_icon_png.display());
+        qrc.push_str(&format!(
+            "        <file alias=\"app-icon.png\">{}</file>\n",
+            app_icon_png.display()
+        ));
+    }
+    let app_icon_ico = workspace_dir
+        .join("bundle")
+        .join("windows")
+        .join("Amuseic.ico");
+    if app_icon_ico.exists() {
+        println!("cargo::rerun-if-changed={}", app_icon_ico.display());
+        qrc.push_str(&format!(
+            "        <file alias=\"app-icon.ico\">{}</file>\n",
+            app_icon_ico.display()
+        ));
+    }
     qrc.push_str("    </qresource>\n</RCC>\n");
     std::fs::write(&qrc_path, qrc).expect("write generated qrc");
 
@@ -217,6 +239,8 @@ fn main() {
         "qml/components/GlassBackdrop.qml",
         "qml/components/RectShadow.qml",
         "qml/components/YouLyDynamicBkg.qml",
+        "qml/components/ArtistViewportBackdrop.qml",
+        "qml/components/SeeAllShelfView.qml",
         "qml/pages/HomePage.qml",
         "qml/pages/LibraryPage.qml",
         "qml/pages/CatalogPage.qml",
@@ -225,12 +249,34 @@ fn main() {
         "qml/overlays/AuthOAuthModal.qml",
         "qml/overlays/LocaleSwitcherModal.qml",
         "qml/overlays/SettingsModal.qml",
+        "qml/overlays/settings/SettingsInsetGroup.qml",
+        "qml/overlays/settings/SettingsRowSep.qml",
+        "qml/overlays/settings/SettingsSectionTitle.qml",
+        "qml/overlays/settings/SettingsExpandRow.qml",
+        "qml/overlays/settings/SettingsSortableListRow.qml",
+        "qml/overlays/settings/SettingsPopupSelectRow.qml",
+        "qml/overlays/settings/SettingsSwitchRow.qml",
+        "qml/overlays/settings/SettingsInlineSliderRow.qml",
+        "qml/overlays/settings/SettingsButtonRow.qml",
+        "qml/overlays/settings/SettingsGeneralSection.qml",
+        "qml/overlays/settings/SettingsAudioSection.qml",
+        "qml/overlays/settings/SettingsEqSection.qml",
+        "qml/overlays/settings/SettingsLyricsSection.qml",
+        "qml/overlays/settings/SettingsAppearanceSection.qml",
+        "qml/overlays/settings/SettingsIntegrationsSection.qml",
+        "qml/overlays/settings/SettingsAdvancedSection.qml",
         "qml/overlays/FullscreenPlayer.qml",
         "qml/overlays/MiniPlayerWindow.qml",
         "qml/overlays/VideoPlayer.qml",
         "qml/overlays/CastPickerModal.qml",
         "qml/overlays/CastTvView.qml",
         "qml/overlays/CastLocalWindow.qml",
+        "qml/overlays/SocialProfileEditorModal.qml",
+        "qml/overlays/ArtistBioModal.qml",
+        "qml/overlays/MaxPinsModal.qml",
+        "qml/overlays/NewPlaylistModal.qml",
+        "qml/overlays/EditPlaylistModal.qml",
+        "qml/overlays/NewFolderModal.qml",
         "qml/chrome/NavigationSidebar.qml",
         "qml/chrome/TopMobileHeader.qml",
         "qml/chrome/LcdDisplay.qml",
@@ -240,6 +286,7 @@ fn main() {
         "qml/chrome/SearchBarOverlay.qml",
         "qml/chrome/UpNextDrawer.qml",
         "qml/chrome/LyricsDrawer.qml",
+        "qml/chrome/LinuxWindowControls.qml",
     ];
     let mut qml_module = QmlModule::new("com.amuseic.app")
         .version(1, 0)
@@ -374,11 +421,7 @@ fn find_windows_rc() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    if Command::new("rc.exe")
-        .arg("/?")
-        .output()
-        .is_ok()
-    {
+    if Command::new("rc.exe").arg("/?").output().is_ok() {
         return Some(PathBuf::from("rc.exe"));
     }
     let kits_root = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
@@ -398,6 +441,11 @@ fn find_windows_rc() -> Option<PathBuf> {
             }
         }
     }
+    for tool in ["llvm-rc.exe", "llvm-rc"] {
+        if Command::new(tool).arg("/h").output().is_ok() {
+            return Some(PathBuf::from(tool));
+        }
+    }
     None
 }
 
@@ -406,9 +454,16 @@ fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
     if target_env == "msvc" {
         let res_out = out_dir.join("amuseic.res");
         if let Some(rc_exe) = find_windows_rc() {
-            let status = Command::new(&rc_exe)
-                .current_dir(rc_dir)
-                .arg("/nologo")
+            let is_llvm_rc = rc_exe
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.to_ascii_lowercase().starts_with("llvm-rc"));
+            let mut cmd = Command::new(&rc_exe);
+            cmd.current_dir(rc_dir);
+            if !is_llvm_rc {
+                cmd.arg("/nologo");
+            }
+            let status = cmd
                 .arg("/fo")
                 .arg(&res_out)
                 .arg("/I")

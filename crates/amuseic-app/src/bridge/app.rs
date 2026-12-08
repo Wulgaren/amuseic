@@ -1,0 +1,325 @@
+use super::qobject;
+use super::state::{
+    current_locale, detect_system_locale, resolve_startup_locale, search_history_file_path,
+    set_shared_locale, settings_file_path, shared_client, shared_controller, shared_runtime,
+};
+use amuseic_core::i18n::I18nCatalog;
+use amuseic_core::router::Route;
+use cxx_qt::CxxQtType;
+use cxx_qt_lib::QString;
+use std::collections::HashMap;
+use std::pin::Pin;
+use std::sync::Arc;
+
+pub struct AppBridgeRust {
+    pub(super) app_title: QString,
+    pub(super) is_playing: bool,
+    pub(super) is_shuffled: bool,
+    pub(super) repeat_mode: i32,
+    pub(super) volume: f64,
+    pub(super) is_muted: bool,
+    pub(super) lyrics_open: bool,
+    pub(super) queue_open: bool,
+    pub(super) i18n_revision: i32,
+    pub(super) active_locale: QString,
+    pub(super) i18n: I18nCatalog,
+}
+
+impl Default for AppBridgeRust {
+    fn default() -> Self {
+        let initial = resolve_startup_locale();
+        let i18n = I18nCatalog::for_locale(&initial)
+            .unwrap_or_else(|_| I18nCatalog::en_gb().expect("bundled en-GB.json must load"));
+        let active_locale = i18n.locale().to_owned();
+        Self {
+            app_title: QString::from("AMuseic"),
+            is_playing: false,
+            is_shuffled: false,
+            repeat_mode: 0,
+            volume: 0.8,
+            is_muted: false,
+            lyrics_open: false,
+            queue_open: false,
+            i18n_revision: 0,
+            active_locale: QString::from(&active_locale),
+            i18n,
+        }
+    }
+}
+
+impl qobject::AppBridge {
+    pub fn set_app_language(mut self: Pin<&mut Self>, locale_code: &QString) {
+        let raw = locale_code.to_string();
+        let trimmed = raw.trim();
+        let target = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+            detect_system_locale()
+        } else {
+            trimmed.to_owned()
+        };
+        if let Ok(catalog) = I18nCatalog::for_locale(&target) {
+            let resolved = catalog.locale().to_owned();
+            let (sf, _) = current_locale();
+            set_shared_locale(&sf, &resolved);
+            let (eff_sf, eff_lang) = current_locale();
+            let client = Arc::clone(shared_client());
+            let ctrl = Arc::clone(shared_controller());
+            shared_runtime().spawn(async move {
+                client.clear_cache().await;
+                ctrl.set_locale(&eff_sf, &eff_lang).await;
+            });
+            self.as_mut().rust_mut().i18n = catalog;
+            self.as_mut().set_active_locale(QString::from(&resolved));
+            let next_rev = *self.i18n_revision() + 1;
+            self.as_mut().set_i18n_revision(next_rev);
+        }
+    }
+
+    pub fn available_languages_json(&self) -> QString {
+        let items: Vec<serde_json::Value> = I18nCatalog::available_locales()
+            .iter()
+            .map(|(code, label)| serde_json::json!({ "value": code, "label": label }))
+            .collect();
+        QString::from(&serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_owned()))
+    }
+    pub fn translate(&self, key: &QString, vars_json: &QString) -> QString {
+        let key_str = key.to_string();
+        if vars_json.is_empty() {
+            return QString::from(&self.i18n.t(&key_str, &[]));
+        }
+        let vars_str = vars_json.to_string();
+        if vars_str.trim().is_empty() {
+            return QString::from(&self.i18n.t(&key_str, &[]));
+        }
+        let parsed: HashMap<String, String> = serde_json::from_str(&vars_str).unwrap_or_default();
+        let pairs: Vec<(&str, &str)> = parsed
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        QString::from(&self.i18n.t(&key_str, &pairs))
+    }
+
+    pub fn plural(&self, base_key: &QString, count: i32, vars_json: &QString) -> QString {
+        let key_str = base_key.to_string();
+        let n = count.max(0) as usize;
+        if vars_json.is_empty() {
+            return QString::from(&self.i18n.plural(&key_str, n, &[]));
+        }
+        let vars_str = vars_json.to_string();
+        if vars_str.trim().is_empty() {
+            return QString::from(&self.i18n.plural(&key_str, n, &[]));
+        }
+        let parsed: HashMap<String, String> = serde_json::from_str(&vars_str).unwrap_or_default();
+        let pairs: Vec<(&str, &str)> = parsed
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        QString::from(&self.i18n.plural(&key_str, n, &pairs))
+    }
+
+    pub fn resolve_route(&self, path: &QString) -> QString {
+        let route = Route::parse(&path.to_string());
+        QString::from(&route.canonical_path())
+    }
+
+    pub fn window_chrome_mode(&self) -> QString {
+        #[cfg(target_os = "macos")]
+        {
+            return QString::from("macos");
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            if std::env::var("AMUSEIC_NATIVE_WINDOW")
+                .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+                .unwrap_or(false)
+            {
+                return QString::from("native");
+            }
+            #[cfg(target_os = "windows")]
+            {
+                return QString::from("windows-expanded");
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let has_tiling_sock = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+                    || std::env::var_os("SWAYSOCK").is_some()
+                    || std::env::var_os("I3SOCK").is_some();
+                let desktop = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]
+                    .iter()
+                    .filter_map(|k| std::env::var(k).ok())
+                    .collect::<Vec<_>>()
+                    .join(":")
+                    .to_ascii_lowercase();
+                let is_tiling_wm = has_tiling_sock
+                    || [
+                        "hyprland",
+                        "sway",
+                        "i3",
+                        "bspwm",
+                        "dwm",
+                        "river",
+                        "niri",
+                        "awesome",
+                        "qtile",
+                        "xmonad",
+                        "herbstluftwm",
+                        "leftwm",
+                    ]
+                    .iter()
+                    .any(|wm| desktop.split(':').any(|part| part.trim() == *wm));
+                if is_tiling_wm {
+                    return QString::from("linux-tiling");
+                }
+                return QString::from("linux-csd");
+            }
+        }
+    }
+
+    pub fn configure_window(&self) {
+        use cxx_qt::Threading;
+        static MENU_THREAD: std::sync::OnceLock<cxx_qt::CxxQtThread<qobject::AppBridge>> =
+            std::sync::OnceLock::new();
+        static MENU_CB_REGISTERED: std::sync::Once = std::sync::Once::new();
+
+        unsafe extern "C" {
+            fn amuseic_set_menu_action_callback(cb: extern "C" fn(*const std::ffi::c_char));
+        }
+
+        extern "C" fn on_macos_menu_action(action_id: *const std::ffi::c_char) {
+            if action_id.is_null() {
+                return;
+            }
+            let Ok(action) = unsafe { std::ffi::CStr::from_ptr(action_id) }.to_str() else {
+                return;
+            };
+            let action = action.to_owned();
+            if let Some(qt_thread) = MENU_THREAD.get() {
+                let _ = qt_thread.queue(move |mut qobj| {
+                    qobj.as_mut().menu_action(QString::from(&action));
+                });
+            }
+        }
+
+        let _ = MENU_THREAD.set(self.qt_thread());
+        MENU_CB_REGISTERED.call_once(|| unsafe {
+            amuseic_set_menu_action_callback(on_macos_menu_action);
+        });
+        qobject::amuseic_configure_macos_windows();
+    }
+
+    pub fn set_keep_awake(&self, enabled: bool) {
+        qobject::amuseic_set_keep_awake(enabled);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_macos_menu_state(
+        &self,
+        has_track: bool,
+        is_playing: bool,
+        is_shuffled: bool,
+        repeat_mode: i32,
+        autoplay_enabled: bool,
+        is_muted: bool,
+        lyrics_open: bool,
+        queue_open: bool,
+        miniplayer_open: bool,
+        track_is_favorited: bool,
+        has_album: bool,
+        has_artist: bool,
+        can_go_back: bool,
+        can_go_forward: bool,
+        is_authenticated: bool,
+        user_display_name: &QString,
+    ) {
+        qobject::amuseic_update_macos_menu_state(
+            has_track,
+            is_playing,
+            is_shuffled,
+            repeat_mode,
+            autoplay_enabled,
+            is_muted,
+            lyrics_open,
+            queue_open,
+            miniplayer_open,
+            track_is_favorited,
+            has_album,
+            has_artist,
+            can_go_back,
+            can_go_forward,
+            is_authenticated,
+            user_display_name,
+        );
+    }
+
+    pub fn load_settings_json(&self) -> QString {
+        let Some(path) = settings_file_path() else {
+            return QString::from("");
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(content) => QString::from(&content),
+            Err(_) => QString::from(""),
+        }
+    }
+
+    pub fn save_settings_json(&self, json: &QString) {
+        let Some(path) = settings_file_path() else {
+            return;
+        };
+        let _ = crate::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
+    }
+
+    pub fn load_search_history_json(&self) -> QString {
+        let Some(path) = search_history_file_path() else {
+            return QString::from("[]");
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(content) => QString::from(&content),
+            Err(_) => QString::from("[]"),
+        }
+    }
+
+    pub fn save_search_history_json(&self, json: &QString) {
+        let Some(path) = search_history_file_path() else {
+            return;
+        };
+        let _ = crate::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
+    }
+
+    pub fn clear_cache(&self) {
+        unsafe extern "C" {
+            fn amuseic_clear_image_cache();
+        }
+        unsafe {
+            amuseic_clear_image_cache();
+        }
+        crate::animated_artwork_cache::clear_cache();
+    }
+
+    pub fn cached_video_url(&self, url: &QString) -> QString {
+        let raw = url.to_string();
+        QString::from(&crate::animated_artwork_cache::cached_url(
+            &raw,
+            shared_runtime().handle(),
+        ))
+    }
+
+    pub fn toggle_play(self: Pin<&mut Self>) {
+        let next = !*self.is_playing();
+        self.set_is_playing(next);
+    }
+
+    pub fn toggle_shuffle(self: Pin<&mut Self>) {
+        let next = !*self.is_shuffled();
+        self.set_is_shuffled(next);
+    }
+
+    pub fn cycle_repeat(self: Pin<&mut Self>) {
+        let next = (*self.repeat_mode() + 1) % 3;
+        self.set_repeat_mode(next);
+    }
+
+    pub fn toggle_mute(self: Pin<&mut Self>) {
+        let next = !*self.is_muted();
+        self.set_is_muted(next);
+    }
+}
+

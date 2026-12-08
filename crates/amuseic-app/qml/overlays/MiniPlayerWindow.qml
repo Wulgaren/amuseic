@@ -630,7 +630,7 @@ Window {
             ListView {
                 visible: miniWin.paneMode === "queue"
                 reuseItems: false
-                cacheBuffer: 100000
+                cacheBuffer: Math.max(600, Math.round(height * 0.75))
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

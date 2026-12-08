@@ -1,0 +1,1169 @@
+use super::mapping::{
+    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, bg_color_and_dark,
+    detail_static_artwork, editorial_artwork_from_value, editorial_video_from_value,
+    fetch_library_user_states, hydrate_library_detail_user_states, lockup_from_value,
+    resolve_or_inline, track_with_catalog_fallback,
+};
+use crate::client::{AmpClient, ApiError};
+use crate::query::AmpQuery;
+use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
+use serde_json::Value;
+
+const LIBRARY_ALBUM_FIELDS: &str =
+    "artistName,artistUrl,artwork,contentRating,editorialArtwork,name,playParams,releaseDate,url";
+
+pub async fn fetch_library_recently_added(
+    client: &AmpClient,
+    lang: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("limit", "25")
+        .param("includeOnly", "catalog,artists")
+        .param("include[library-albums]", "catalog,artists")
+        .param("include[library-artists]", "catalog")
+        .param("fields[artists]", "name,url")
+        .param("fields[albums]", LIBRARY_ALBUM_FIELDS)
+        .param("omit[resource]", "autos");
+
+    let body = client.get_json("/v1/me/library/recently-added", &q).await?;
+    let items = map_library_items(&body);
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-recently-added".into(),
+            title: "Recently Added".into(),
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Recently Added".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_artists(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", "0")
+        .param("limit", "100")
+        .param("include", "catalog")
+        .param("meta", "sorts");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+
+    let body = client.get_json("/v1/me/library/artists", &q).await?;
+    let items = map_library_items(&body);
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-artists".into(),
+            title: "Artists".into(),
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Artists".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_artist_detail(
+    client: &AmpClient,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    let encoded_id = url::form_urlencoded::byte_serialize(id.as_bytes()).collect::<String>();
+    let q = AmpQuery::new(lang)
+        .param("omit[resource]", "autos")
+        .param("include[library-artists]", "albums,catalog")
+        .param("include[library-albums]", "catalog")
+        .param("fields[library-artists]", "classicalUrl,name,url")
+        .param("fields[albums]", LIBRARY_ALBUM_FIELDS);
+
+    let body = client
+        .get_json(&format!("/v1/me/library/artists/{encoded_id}"), &q)
+        .await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let ids = extract_data_identifiers(&body);
+    let artist = ids
+        .first()
+        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+        .or_else(|| {
+            mapper
+                .resources_for_type("library-artists")
+                .into_iter()
+                .next()
+        })
+        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/artists/{id}")))?;
+
+    let albums: Vec<LockupItem> = mapper
+        .related(artist, "albums")
+        .into_iter()
+        .map(|alb| {
+            let mut l = lockup_from_value(alb);
+            let cat = mapper.related(alb, "catalog").into_iter().next();
+            if l.artwork_url.is_empty() {
+                if let Some(c) = cat {
+                    l.artwork_url = artwork_from_value(c, 300);
+                }
+            }
+            if l.catalog_id.is_empty() {
+                if let Some(c) = cat {
+                    l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                }
+            }
+            let rel = attr_str(alb, "releaseDate");
+            let rel = if rel.is_empty() {
+                cat.map(|c| attr_str(c, "releaseDate")).unwrap_or_default()
+            } else {
+                rel
+            };
+            if rel.len() >= 4 {
+                l.subtitle = rel[..4].to_owned();
+            }
+            l
+        })
+        .collect();
+    let shelves = if albums.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-artist-albums".into(),
+            title: "Albums".into(),
+            kind: "lockup".into(),
+            items: albums,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+
+    let cat_artist = mapper.related(artist, "catalog").into_iter().next();
+    let (bg_color, is_dark_ambient) = cat_artist
+        .map(artist_hero_bg_color_and_dark)
+        .unwrap_or_else(|| artist_hero_bg_color_and_dark(artist));
+    let art = cat_artist
+        .map(|c| artwork_from_value(c, 300))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| artwork_from_value(artist, 300));
+    let hero_art = cat_artist
+        .and_then(|c| editorial_artwork_from_value(c, 1200, 480))
+        .unwrap_or_else(|| art.clone());
+
+    Ok(PageData {
+        title: attr_str(artist, "name"),
+        artwork_url: art,
+        hero_artwork_url: hero_art,
+        bg_color,
+        is_dark_ambient,
+        resource_id: id.to_owned(),
+        resource_kind: "library-artists".into(),
+        catalog_id: cat_artist
+            .and_then(|c| c.get("id"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        share_url: cat_artist
+            .map(|c| attr_str(c, "url"))
+            .unwrap_or_else(|| attr_str(artist, "url")),
+        in_library: true,
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_albums(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", "0")
+        .param("limit", "100")
+        .param("includeOnly", "catalog,artists")
+        .param("include[library-albums]", "catalog,artists")
+        .param("include[albums]", "artists")
+        .param("fields[artists]", "name,url")
+        .param("fields[albums]", LIBRARY_ALBUM_FIELDS)
+        .param("meta", "sorts");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+
+    let body = client.get_json("/v1/me/library/albums", &q).await?;
+    let items = map_library_items(&body);
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-albums".into(),
+            title: "Albums".into(),
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Albums".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_album_detail(
+    client: &AmpClient,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    fetch_library_album_detail_for_storefront(client, "us", lang, id).await
+}
+
+pub async fn fetch_library_album_detail_for_storefront(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("includeOnly", "catalog,artists,tracks")
+        .param("include[library-albums]", "artists,tracks,catalog")
+        .param("include[library-songs]", "catalog,artists")
+        .param("include[albums]", "artists,tracks")
+        .param("fields[artists]", "name,url")
+        .add_to_set(
+            "extend[albums]",
+            &["editorialArtwork", "editorialVideo", "extendedAssetUrls"],
+        );
+
+    let body = client
+        .get_json(&format!("/v1/me/library/albums/{id}"), &q)
+        .await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let ids = extract_data_identifiers(&body);
+    let album = ids
+        .first()
+        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+        .or_else(|| body.pointer("/data/0"))
+        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/albums/{id}")))?;
+
+    let cat_album = mapper.related(album, "catalog").into_iter().next();
+    let lib_artist_id = cat_album
+        .and_then(|c| {
+            c.pointer("/relationships/artists/data/0/id")
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            album
+                .pointer("/relationships/artists/data/0/id")
+                .and_then(Value::as_str)
+        })
+        .map(ToOwned::to_owned)
+        .unwrap_or_default();
+    let cat_album_id = cat_album
+        .and_then(|c| c.get("id").and_then(Value::as_str))
+        .unwrap_or(id);
+    let tracks: Vec<TrackItem> = mapper
+        .related(album, "tracks")
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let mut t = track_with_catalog_fallback(&mapper, v, (i + 1) as u32);
+            if t.album_id.is_empty() {
+                t.album_id = cat_album_id.to_owned();
+            }
+            if t.artist_id.is_empty() && !lib_artist_id.is_empty() {
+                t.artist_id = lib_artist_id.clone();
+            }
+            t
+        })
+        .collect();
+    let (bg_color, is_dark_ambient) = cat_album
+        .map(bg_color_and_dark)
+        .unwrap_or_else(|| bg_color_and_dark(album));
+    let art = cat_album
+        .map(|c| artwork_from_value(c, 300))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| artwork_from_value(album, 300));
+
+    let video_url = cat_album
+        .and_then(|c| editorial_video_from_value(c, &["motionDetailSquare"]))
+        .or_else(|| editorial_video_from_value(album, &["motionDetailSquare"]))
+        .unwrap_or_default();
+    let video_url_mobile = cat_album
+        .and_then(|c| editorial_video_from_value(c, &["motionDetailTall", "motionDetailSquare"]))
+        .or_else(|| editorial_video_from_value(album, &["motionDetailTall", "motionDetailSquare"]))
+        .unwrap_or_default();
+    let hi_art = cat_album
+        .map(|c| detail_static_artwork(c, 600))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            let a = detail_static_artwork(album, 600);
+            if a.is_empty() { art } else { a }
+        });
+
+    let mut page = PageData {
+        title: attr_str(album, "name"),
+        subtitle: attr_str(album, "artistName"),
+        artist_id: lib_artist_id,
+        artwork_url: hi_art,
+        video_url,
+        video_url_mobile,
+        bg_color,
+        is_dark_ambient,
+        genre: album
+            .pointer("/attributes/genreNames/0")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        release_date: attr_str(album, "releaseDate"),
+        copyright: cat_album
+            .map(|c| attr_str(c, "copyright"))
+            .unwrap_or_default(),
+        resource_id: id.to_owned(),
+        resource_kind: "library-albums".into(),
+        catalog_id: cat_album
+            .and_then(|c| c.get("id"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        share_url: cat_album
+            .map(|c| attr_str(c, "url"))
+            .unwrap_or_else(|| attr_str(album, "url")),
+        in_library: true,
+        tracks,
+        ..Default::default()
+    };
+    let cat_id = cat_album.and_then(|c| c.get("id")).and_then(Value::as_str);
+    hydrate_library_detail_user_states(
+        client,
+        sf,
+        lang,
+        "library-albums",
+        id,
+        "albums",
+        cat_id,
+        &mut page,
+    )
+    .await;
+    Ok(page)
+}
+
+pub async fn fetch_library_songs(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", "0")
+        .param("limit", "100")
+        .param("meta", "sorts")
+        .param("include[library-songs]", "albums,artists,catalog");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+
+    let body = client.get_json("/v1/me/library/songs", &q).await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let mut tracks: Vec<TrackItem> = extract_data_identifiers(&body)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, ident)| {
+            let res = mapper.resource(&ident.id, &ident.resource_type)?;
+            Some(track_with_catalog_fallback(&mapper, res, (i + 1) as u32))
+        })
+        .collect();
+
+    let lib_ids: Vec<String> = tracks
+        .iter()
+        .filter(|t| t.id.starts_with("i."))
+        .map(|t| t.id.clone())
+        .collect();
+    let lib_refs: Vec<&str> = lib_ids.iter().map(String::as_str).collect();
+    let ratings = fetch_library_user_states(client, lang, "library-songs", &lib_refs).await;
+    for tr in &mut tracks {
+        if let Some(&r) = ratings.get(&tr.id) {
+            tr.rating = r;
+            tr.is_favorited = r == 1;
+        }
+    }
+
+    Ok(PageData {
+        title: "Songs".into(),
+        tracks,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_made_for_you(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("filter[featured]", "made-for-you")
+        .param("include", "catalog");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+
+    let body = client.get_json("/v1/me/library/playlists", &q).await?;
+    let items = map_library_items(&body);
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-made-for-you".into(),
+            title: "Made for You".into(),
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Made for You".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_all_playlists(
+    client: &AmpClient,
+    lang: &str,
+) -> Result<PageData, ApiError> {
+    fetch_library_playlist_folder(client, lang, "p.playlistsroot").await
+}
+
+pub async fn fetch_library_playlist_folder(
+    client: &AmpClient,
+    lang: &str,
+    folder_id: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("include", "catalog")
+        .param("offset", "0")
+        .param("extend", "hasCollaboration")
+        .param("fields[playlists]", "curatorName")
+        .param("omit[resource]", "autos")
+        .param("extend[library-playlists]", "tags");
+
+    let body = client
+        .get_json(
+            &format!("/v1/me/library/playlist-folders/{folder_id}/children"),
+            &q,
+        )
+        .await?;
+    let items = map_library_items(&body);
+    let title = if folder_id == "p.playlistsroot" {
+        "All Playlists".to_owned()
+    } else {
+        "Playlist Folder".to_owned()
+    };
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: format!("library-folder-{folder_id}"),
+            title: title.clone(),
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title,
+        shelves,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_playlist_detail(
+    client: &AmpClient,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    fetch_library_playlist_detail_for_storefront(client, "us", lang, id).await
+}
+
+pub async fn fetch_library_playlist_detail_for_storefront(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("include", "catalog,artists,tracks")
+        .param("extend", "hasCollaboration,isCollaborativeHost")
+        .param("extend[library-playlists]", "tags")
+        .param(
+            "extend[playlists]",
+            "editorialArtwork,editorialVideo,extendedAssetUrls",
+        )
+        .param("include[library-playlists]", "catalog,tracks,playlists")
+        .param("include[library-songs]", "catalog,artists")
+        .param("include[playlists]", "curator")
+        .param("include[songs]", "artists")
+        .param(
+            "fields[songs]",
+            "artistUrl,artwork,contentRating,durationInMillis,url",
+        )
+        .param(
+            "fields[music-videos]",
+            "artistUrl,artwork,durationInMillis,url",
+        )
+        .param("art[library-music-videos:url]", "c,f")
+        .param("omit[resource]", "autos")
+        .param("relate", "catalog");
+
+    let body = client
+        .get_json(&format!("/v1/me/library/playlists/{id}"), &q)
+        .await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let ids = extract_data_identifiers(&body);
+    let playlist = ids
+        .first()
+        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+        .or_else(|| body.pointer("/data/0"))
+        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/playlists/{id}")))?;
+
+    let mut tracks: Vec<TrackItem> = mapper
+        .related(playlist, "tracks")
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
+        .collect();
+
+    let mut next_tracks_href = playlist
+        .pointer("/relationships/tracks/next")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned);
+    for _ in 0..30 {
+        let Some(href) = next_tracks_href.take() else {
+            break;
+        };
+        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
+            client,
+            crate::client::AmpHost::Default,
+            &href,
+            lang,
+        )
+        .await
+        else {
+            break;
+        };
+        let next_mapper = ResourceMapper::from_response(&next_body);
+        if let Some(arr) = next_body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&next_mapper, item);
+                let num = (tracks.len() + 1) as u32;
+                tracks.push(track_with_catalog_fallback(&next_mapper, resolved, num));
+            }
+        }
+        next_tracks_href = next_body
+            .get("next")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned);
+    }
+    let cat = mapper.related(playlist, "catalog").into_iter().next();
+    let (bg_color, is_dark_ambient) = cat
+        .map(bg_color_and_dark)
+        .unwrap_or_else(|| bg_color_and_dark(playlist));
+    let art = cat
+        .map(|c| artwork_from_value(c, 300))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| artwork_from_value(playlist, 300));
+
+    let video_url = cat
+        .and_then(|c| editorial_video_from_value(c, &["motionDetailSquare"]))
+        .or_else(|| editorial_video_from_value(playlist, &["motionDetailSquare"]))
+        .unwrap_or_default();
+    let video_url_mobile = cat
+        .and_then(|c| editorial_video_from_value(c, &["motionDetailTall", "motionDetailSquare"]))
+        .or_else(|| {
+            editorial_video_from_value(playlist, &["motionDetailTall", "motionDetailSquare"])
+        })
+        .unwrap_or_default();
+    let hi_art = cat
+        .map(|c| detail_static_artwork(c, 600))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            let a = detail_static_artwork(playlist, 600);
+            if a.is_empty() { art } else { a }
+        });
+
+    let mut page = PageData {
+        title: attr_str(playlist, "name"),
+        subtitle: cat
+            .map(|c| attr_str(c, "curatorName"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Playlist".into()),
+        artwork_url: hi_art,
+        video_url,
+        video_url_mobile,
+        bg_color,
+        is_dark_ambient,
+        editorial_notes: playlist
+            .pointer("/attributes/description/standard")
+            .or_else(|| playlist.pointer("/attributes/description/short"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        release_date: attr_str(playlist, "lastModifiedDate"),
+        resource_id: id.to_owned(),
+        resource_kind: "library-playlists".into(),
+        share_url: cat
+            .map(|c| attr_str(c, "url"))
+            .unwrap_or_else(|| attr_str(playlist, "url")),
+        in_library: true,
+        can_edit: playlist
+            .pointer("/attributes/canEdit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_public: playlist
+            .pointer("/attributes/isPublic")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        tracks,
+        ..Default::default()
+    };
+    let cat_id = cat.and_then(|c| c.get("id")).and_then(Value::as_str);
+    hydrate_library_detail_user_states(
+        client,
+        sf,
+        lang,
+        "library-playlists",
+        id,
+        "playlists",
+        cat_id,
+        &mut page,
+    )
+    .await;
+    if page.can_edit {
+        if let Ok(sug_shelf) = fetch_playlist_suggested_songs_shelf(client, lang, id, &page.tracks).await {
+            if !sug_shelf.tracks.is_empty() {
+                page.shelves.push(sug_shelf);
+            }
+        }
+    }
+    Ok(page)
+}
+
+pub async fn fetch_playlist_suggested_songs_shelf(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    existing_tracks: &[TrackItem],
+) -> Result<ShelfSection, ApiError> {
+    let body = crate::extended_endpoints::fetch_playlist_suggested_songs(
+        client,
+        lang,
+        playlist_id,
+        false,
+    )
+    .await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let existing_ids: std::collections::HashSet<&str> = existing_tracks
+        .iter()
+        .flat_map(|t| [t.id.as_str(), t.catalog_id.as_str()])
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut suggested_tracks = Vec::new();
+    if let Some(arr) = body.pointer("/results/suggested").and_then(Value::as_array) {
+        for item in arr {
+            let sid = item.get("id").and_then(Value::as_str).unwrap_or("");
+            if !sid.is_empty() && existing_ids.contains(sid) {
+                continue;
+            }
+            let resolved = resolve_or_inline(&mapper, item);
+            let tr = track_with_catalog_fallback(&mapper, resolved, (suggested_tracks.len() + 1) as u32);
+            if !tr.id.is_empty() && !existing_ids.contains(tr.id.as_str()) {
+                suggested_tracks.push(tr);
+            }
+        }
+    }
+    Ok(ShelfSection {
+        id: "playlist-suggested-songs".into(),
+        title: "Suggested Songs".into(),
+        kind: "suggested_songs".into(),
+        items: Vec::new(),
+        tracks: suggested_tracks,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_favorite_songs_mix(
+    client: &AmpClient,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    fetch_library_favorite_songs_mix_for_storefront(client, "us", lang, id).await
+}
+
+pub async fn fetch_library_favorite_songs_mix_for_storefront(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang).param("filter[library-mix]", id);
+    let body = client.get_json("/v1/me/library/playlists", &q).await?;
+    let idents = extract_data_identifiers(&body);
+    if let Some(first) = idents.first() {
+        let mut page =
+            fetch_library_playlist_detail_for_storefront(client, sf, lang, &first.id).await?;
+        for tr in &mut page.tracks {
+            tr.is_favorited = true;
+            if tr.rating == 0 {
+                tr.rating = 1;
+            }
+        }
+        return Ok(page);
+    }
+    Ok(PageData {
+        title: "Favourite Songs".into(),
+        subtitle: "You need to favourite songs to get the Favourite Songs playlist".into(),
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_music_videos(
+    client: &AmpClient,
+    lang: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("offset", "0")
+        .param("limit", "100")
+        .param("meta", "sorts")
+        .param("include[library-music-videos]", "catalog");
+    let body = client.get_json("/v1/me/library/music-videos", &q).await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let idents = extract_data_identifiers(&body);
+    let mut items = Vec::new();
+    let mut tracks = Vec::new();
+    for (idx, d) in idents.iter().enumerate() {
+        if let Some(v) = mapper.resource(&d.id, &d.resource_type) {
+            let mut item = lockup_from_value(v);
+            item.aspect_ratio = "wide".into();
+            items.push(item);
+            tracks.push(track_with_catalog_fallback(&mapper, v, (idx + 1) as u32));
+        }
+    }
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "lib-music-videos".into(),
+            title: "Music Videos".into(),
+            kind: "lockup".into(),
+            items,
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Music Videos".into(),
+        subtitle: if tracks.is_empty() {
+            "Music videos you add to your library will appear here.".into()
+        } else {
+            format!("{} videos", tracks.len())
+        },
+        shelves,
+        tracks,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_search(
+    client: &AmpClient,
+    lang: &str,
+    term: &str,
+) -> Result<PageData, ApiError> {
+    let q = AmpQuery::new(lang)
+        .param("term", term)
+        .param("limit", "21")
+        .add_to_set(
+            "types",
+            &[
+                "library-albums",
+                "library-artists",
+                "library-music-videos",
+                "library-playlists",
+                "library-songs",
+            ],
+        )
+        .param("include[library-artists]", "catalog")
+        .param("fields[library-artists]", "url,name,artwork")
+        .param("include[library-songs]", "catalog,artists")
+        .param("include[songs]", "artists");
+
+    let body = client.get_json("/v1/me/library/search", &q).await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let mut shelves = Vec::new();
+
+    if let Some(results) = body.get("results").and_then(Value::as_object) {
+        if let Some(songs_data) = results
+            .get("library-songs")
+            .and_then(|s| s.get("data"))
+            .and_then(Value::as_array)
+        {
+            let song_tracks: Vec<TrackItem> = songs_data
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| {
+                    track_with_catalog_fallback(&mapper, resolve_or_inline(&mapper, item), (idx + 1) as u32)
+                })
+                .collect();
+            if !song_tracks.is_empty() {
+                shelves.push(ShelfSection {
+                    id: "library-search-songs".into(),
+                    title: "Songs".into(),
+                    kind: "song_grid".into(),
+                    items: Vec::new(),
+                    tracks: song_tracks,
+                    ..Default::default()
+                });
+            }
+        }
+
+        for (key, label) in [
+            ("library-albums", "Albums"),
+            ("library-artists", "Artists"),
+            ("library-music-videos", "Music Videos"),
+            ("library-playlists", "Playlists"),
+        ] {
+            let Some(data) = results
+                .get(key)
+                .and_then(|s| s.get("data"))
+                .and_then(Value::as_array)
+            else {
+                continue;
+            };
+            let items: Vec<LockupItem> = data
+                .iter()
+                .map(|item| {
+                    let mut l = lockup_from_value(resolve_or_inline(&mapper, item));
+                    if key == "library-music-videos" {
+                        l.aspect_ratio = "wide".into();
+                    }
+                    l
+                })
+                .collect();
+            if !items.is_empty() {
+                shelves.push(ShelfSection {
+                    id: format!("library-search-{key}"),
+                    title: label.into(),
+                    kind: "lockup".into(),
+                    items,
+                    tracks: Vec::new(),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    Ok(PageData {
+        title: format!("Results for “{term}”"),
+        subtitle: "Your Library".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+
+fn map_library_items(body: &Value) -> Vec<LockupItem> {
+    let mapper = ResourceMapper::from_response(body);
+    extract_data_identifiers(body)
+        .into_iter()
+        .filter_map(|ident| {
+            let res = mapper.resource(&ident.id, &ident.resource_type)?;
+            let mut lockup = lockup_from_value(res);
+            if let Some(cat) = mapper.related(res, "catalog").into_iter().next() {
+                if lockup.artwork_url.is_empty() {
+                    lockup.artwork_url = artwork_from_value(cat, 300);
+                }
+                if lockup.catalog_id.is_empty() {
+                    lockup.catalog_id = cat
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                }
+            }
+            Some(lockup)
+        })
+        .collect()
+}
+
+fn normalize_resource_type<'a>(resource_type: &'a str, id: &str) -> &'a str {
+    match resource_type.trim() {
+        "song" | "songs" => {
+            if id.starts_with("i.") {
+                "library-songs"
+            } else {
+                "songs"
+            }
+        }
+        "library-song" => "library-songs",
+        "album" | "albums" => {
+            if id.starts_with("l.") {
+                "library-albums"
+            } else {
+                "albums"
+            }
+        }
+        "library-album" => "library-albums",
+        "playlist" | "playlists" => {
+            if id.starts_with("p.") {
+                "library-playlists"
+            } else {
+                "playlists"
+            }
+        }
+        "library-playlist" => "library-playlists",
+        "artist" | "artists" => {
+            if id.starts_with("r.") {
+                "library-artists"
+            } else {
+                "artists"
+            }
+        }
+        "library-artist" => "library-artists",
+        "music-video" | "musicVideo" | "music-videos" => {
+            if id.starts_with("i.") {
+                "library-music-videos"
+            } else {
+                "music-videos"
+            }
+        }
+        "library-music-video" => "library-music-videos",
+        "" => {
+            if id.starts_with("i.") {
+                "library-songs"
+            } else if id.starts_with("l.") {
+                "library-albums"
+            } else if id.starts_with("p.") {
+                "library-playlists"
+            } else if id.starts_with("r.") {
+                "library-artists"
+            } else {
+                "songs"
+            }
+        }
+        other => other,
+    }
+}
+
+pub async fn add_to_library(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+) -> Result<(), ApiError> {
+    let norm_type = normalize_resource_type(resource_type, id);
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .param(format!("ids[{norm_type}]"), id)
+        .param("representation", "ids");
+    client.post_json("/v1/me/library", &q, None).await?;
+    Ok(())
+}
+
+pub async fn delete_from_library(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+) -> Result<(), ApiError> {
+    let norm_type = normalize_resource_type(resource_type, id);
+    let q = AmpQuery::new(lang).without_format_map();
+    client
+        .delete_json(&format!("/v1/me/library/{norm_type}/{id}"), &q)
+        .await?;
+    Ok(())
+}
+
+pub async fn set_favorite(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+    favorited: bool,
+) -> Result<(), ApiError> {
+    let norm_type = normalize_resource_type(resource_type, id);
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .param(format!("ids[{norm_type}]"), id);
+    if favorited {
+        client.post_json("/v1/me/favorites", &q, None).await?;
+    } else {
+        client.delete_json("/v1/me/favorites", &q).await?;
+    }
+    Ok(())
+}
+
+pub async fn set_rating(
+    client: &AmpClient,
+    lang: &str,
+    resource_type: &str,
+    id: &str,
+    value: Option<i8>,
+) -> Result<(), ApiError> {
+    let norm_type = normalize_resource_type(resource_type, id);
+    let q = AmpQuery::new(lang).without_format_map();
+    let path = format!("/v1/me/ratings/{norm_type}/{id}");
+    match value {
+        Some(v) => {
+            let body = serde_json::json!({
+                "type": "rating",
+                "attributes": { "value": v }
+            });
+            client.put_json(&path, &q, Some(body)).await?;
+        }
+        None => {
+            client.delete_json(&path, &q).await?;
+        }
+    }
+    Ok(())
+}
+
+pub async fn add_to_playlist(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    track_id: &str,
+    track_type: &str,
+) -> Result<(), ApiError> {
+    let norm_type = normalize_resource_type(track_type, track_id);
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .param("representation", "resources");
+    let body = serde_json::json!({
+        "data": [{ "id": track_id, "type": norm_type }]
+    });
+    client
+        .post_json(
+            &format!("/v1/me/library/playlists/{playlist_id}/tracks"),
+            &q,
+            Some(body),
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn create_playlist(
+    client: &AmpClient,
+    lang: &str,
+    name: &str,
+    description: &str,
+    is_public: bool,
+) -> Result<Value, ApiError> {
+    let mut q = AmpQuery::new(lang).without_format_map();
+    if is_public {
+        q = q.param("with", "shared");
+    }
+    let mut attrs = serde_json::Map::new();
+    attrs.insert("name".into(), Value::String(name.to_owned()));
+    if !description.trim().is_empty() {
+        attrs.insert("description".into(), Value::String(description.to_owned()));
+    }
+    attrs.insert("isPublic".into(), Value::Bool(is_public));
+    let body = serde_json::json!({ "attributes": attrs });
+    client
+        .post_json("/v1/me/library/playlists", &q, Some(body))
+        .await
+}
+
+
+pub async fn fetch_library_songs_page(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", offset.to_string())
+        .param("limit", limit.max(1).to_string())
+        .param("meta", "sorts")
+        .param("include[library-songs]", "albums,artists,catalog");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+    let body = client.get_json("/v1/me/library/songs", &q).await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let tracks: Vec<TrackItem> = extract_data_identifiers(&body)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, ident)| {
+            let res = mapper.resource(&ident.id, &ident.resource_type)?;
+            Some(track_with_catalog_fallback(
+                &mapper,
+                res,
+                (offset + i + 1) as u32,
+            ))
+        })
+        .collect();
+    Ok(PageData {
+        title: "Songs".into(),
+        tracks,
+        ..Default::default()
+    })
+}
+
+pub async fn fetch_library_albums_page(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<PageData, ApiError> {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", offset.to_string())
+        .param("limit", limit.max(1).to_string())
+        .param("includeOnly", "catalog,artists")
+        .param("include[library-albums]", "catalog,artists")
+        .param("include[albums]", "artists")
+        .param("fields[artists]", "name,url")
+        .param("fields[albums]", LIBRARY_ALBUM_FIELDS)
+        .param("meta", "sorts");
+    if let Some(s) = sort.filter(|s| !s.is_empty()) {
+        q = q.param("sort", s);
+    }
+    let body = client.get_json("/v1/me/library/albums", &q).await?;
+    let items = map_library_items(&body);
+    let shelves = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![ShelfSection {
+            id: "library-albums".into(),
+            title: "Albums".into(),
+            kind: "lockup".into(),
+            items,
+            ..Default::default()
+        }]
+    };
+    Ok(PageData {
+        title: "Albums".into(),
+        shelves,
+        ..Default::default()
+    })
+}
+

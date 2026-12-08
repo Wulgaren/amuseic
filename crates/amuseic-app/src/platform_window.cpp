@@ -9,6 +9,7 @@
 #include <QtCore/QTimer>
 #include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QIcon>
 #include <QtGui/QStyleHints>
 #include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
@@ -32,6 +33,16 @@ extern "C" void amuseic_set_menu_action_callback(AmuseicMenuActionCallback cb) {
     (void)cb;
 }
 
+static QIcon amuseic_app_icon() {
+#ifdef _WIN32
+    QIcon ico(QStringLiteral(":/icons/app-icon.ico"));
+    if (!ico.isNull()) {
+        return ico;
+    }
+#endif
+    return QIcon(QStringLiteral(":/icons/app-icon.png"));
+}
+
 static void amuseic_apply_app_metadata() {
     static bool applied = false;
     if (applied) {
@@ -45,6 +56,11 @@ static void amuseic_apply_app_metadata() {
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("AMuseic"));
     QGuiApplication::setDesktopFileName(QStringLiteral("com.amuseic.app"));
+
+    const QIcon icon = amuseic_app_icon();
+    if (!icon.isNull()) {
+        QGuiApplication::setWindowIcon(icon);
+    }
 }
 
 #ifdef _WIN32
@@ -54,18 +70,31 @@ static void amuseic_apply_windows_dwm() {
         QLibrary dwm(QStringLiteral("dwmapi"));
         return reinterpret_cast<DwmSetWindowAttributeFn>(dwm.resolve("DwmSetWindowAttribute"));
     }();
-    if (!setAttr) {
-        return;
-    }
+
+    struct AmuseicWtaOptions {
+        DWORD dwFlags;
+        DWORD dwMask;
+    };
+    using SetWindowThemeAttributeFn = HRESULT(WINAPI *)(HWND, int, PVOID, DWORD);
+    static SetWindowThemeAttributeFn setThemeAttr = []() -> SetWindowThemeAttributeFn {
+        QLibrary uxtheme(QStringLiteral("uxtheme"));
+        return reinterpret_cast<SetWindowThemeAttributeFn>(uxtheme.resolve("SetWindowThemeAttribute"));
+    }();
 
     const BOOL darkMode = (QGuiApplication::styleHints()
         && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark)
         ? TRUE
         : FALSE;
 
-    // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 20H1+ / Win11), 19 = pre-20H1 fallback
     constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
     constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    constexpr int kWtaNonClient = 1;
+    constexpr DWORD kWtncaNoDrawCaption = 0x00000001u;
+    constexpr DWORD kWtncaNoDrawIcon = 0x00000002u;
+    AmuseicWtaOptions wtaOpts {
+        kWtncaNoDrawCaption | kWtncaNoDrawIcon,
+        kWtncaNoDrawCaption | kWtncaNoDrawIcon
+    };
 
     HINSTANCE hInst = GetModuleHandleW(nullptr);
     static HICON bigIcon = hInst
@@ -86,18 +115,28 @@ static void amuseic_apply_windows_dwm() {
               GetSystemMetrics(SM_CYSMICON),
               LR_DEFAULTCOLOR))
         : nullptr;
+    const QIcon appIcon = amuseic_app_icon();
 
     for (QWindow *win : QGuiApplication::topLevelWindows()) {
         if (!win) {
             continue;
+        }
+        if (!appIcon.isNull() && win->icon().isNull()) {
+            win->setIcon(appIcon);
         }
         const WId wid = win->winId();
         if (!wid) {
             continue;
         }
         HWND hwnd = reinterpret_cast<HWND>(wid);
-        if (FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &darkMode, sizeof(darkMode)))) {
-            setAttr(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &darkMode, sizeof(darkMode));
+        const BOOL winDarkMode = (darkMode || win->property("amuseicForceDarkChrome").toBool())
+            ? TRUE
+            : FALSE;
+        if (setAttr && FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &winDarkMode, sizeof(winDarkMode)))) {
+            setAttr(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &winDarkMode, sizeof(winDarkMode));
+        }
+        if (setThemeAttr && !(win->flags() & Qt::FramelessWindowHint)) {
+            setThemeAttr(hwnd, kWtaNonClient, &wtaOpts, sizeof(wtaOpts));
         }
         if (bigIcon) {
             SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(bigIcon));
