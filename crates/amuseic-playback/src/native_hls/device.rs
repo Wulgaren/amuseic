@@ -327,7 +327,9 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                             && cur_dur_ms > cf_ms
                             && cur_pos_ms >= cur_dur_ms.saturating_sub(cf_ms);
                         if trigger_by_plan || trigger_by_eof || trigger_by_dur || trigger_by_quiet_tail {
-                            let curve = if trigger_by_quiet_tail && cf_total_target == 0 {
+                            let curve = if trigger_by_quiet_tail
+                                && (cf_total_target == 0 || !trigger_by_plan)
+                            {
                                 CrossfadeCurve::NaturalOverlap
                             } else if cf_mode == 1 {
                                 CrossfadeCurve::from_u8(
@@ -357,7 +359,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                                     && cb_shared.next_intro_quiet.load(Ordering::Relaxed)
                                     && curve != CrossfadeCurve::SmoothDip
                                 {
-                                    0.0f32.to_bits()
+                                    planned.min(0.60).to_bits()
                                 } else {
                                     planned.to_bits()
                                 }
@@ -367,7 +369,7 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                             let b_swap = if cf_mode == 1 {
                                 cb_shared.next_cf_bass_swap.load(Ordering::Relaxed)
                             } else {
-                                0.75f32.to_bits()
+                                0.0f32.to_bits()
                             };
                             let r_gain = if cf_mode == 1 {
                                 cb_shared.next_cf_rel_gain.load(Ordering::Relaxed)

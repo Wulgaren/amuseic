@@ -258,7 +258,7 @@ impl CrossfadePlan {
             out_curve_exp: 1.0,
             in_curve_exp: 1.0,
             in_fade_ratio: 0.0,
-            bass_swap: 0.75,
+            bass_swap: 0.0,
             next_rel_gain: 1.0,
             allow_tail_overlap: false,
         }
@@ -273,7 +273,7 @@ impl CrossfadePlan {
             out_curve_exp: 1.0,
             in_curve_exp: 1.0,
             in_fade_ratio: 1.0,
-            bass_swap: 0.75,
+            bass_swap: 0.0,
             next_rel_gain: 1.0,
             allow_tail_overlap: false,
         }

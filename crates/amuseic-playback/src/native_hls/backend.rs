@@ -110,12 +110,12 @@ impl NativeHlsBackend {
             next_cf_out_exp: AtomicU32::new(1.0f32.to_bits()),
             next_cf_in_exp: AtomicU32::new(1.0f32.to_bits()),
             next_cf_in_fade_ratio: AtomicU32::new(1.0f32.to_bits()),
-            next_cf_bass_swap: AtomicU32::new(0.75f32.to_bits()),
+            next_cf_bass_swap: AtomicU32::new(0.0f32.to_bits()),
             next_cf_rel_gain: AtomicU32::new(1.0f32.to_bits()),
             active_cf_out_exp: AtomicU32::new(1.0f32.to_bits()),
             active_cf_in_exp: AtomicU32::new(1.0f32.to_bits()),
             active_cf_in_fade_ratio: AtomicU32::new(1.0f32.to_bits()),
-            active_cf_bass_swap: AtomicU32::new(0.75f32.to_bits()),
+            active_cf_bass_swap: AtomicU32::new(0.0f32.to_bits()),
             active_cf_rel_gain: AtomicU32::new(1.0f32.to_bits()),
             next_allow_tail_overlap: AtomicBool::new(false),
             next_duration_ms: AtomicU64::new(0),
@@ -1188,17 +1188,20 @@ impl PlaybackBackend for NativeHlsBackend {
                     .max(44_100) as usize;
                 let mut adjusted_cf = plan.duration_ms;
                 let has_analysis_plan = plan.start_at_ms.is_some();
+                let should_trim_silence = plan.duration_ms > 0 || plan.allow_tail_overlap;
                 {
                     let nr = self.shared.inactive_ring();
-                    let max_trim_frames = (out_sr * 5 / 2).min(nr.len());
-                    let trimmed = nr.trim_leading_silence_staged(max_trim_frames, 0.002);
-                    if trimmed > 0 {
-                        self.shared
-                            .next_ring_frames
-                            .store(nr.len(), Ordering::Release);
-                        self.shared
-                            .next_trimmed_frames
-                            .store(trimmed as u64, Ordering::SeqCst);
+                    if should_trim_silence {
+                        let max_trim_frames = (out_sr * 5 / 2).min(nr.len());
+                        let trimmed = nr.trim_leading_silence_staged(max_trim_frames, 0.002);
+                        if trimmed > 0 {
+                            self.shared
+                                .next_ring_frames
+                                .store(nr.len(), Ordering::Release);
+                            self.shared
+                                .next_trimmed_frames
+                                .store(trimmed as u64, Ordering::SeqCst);
+                        }
                     }
 
                     let intro_frames = ((out_sr * 3) / 2).min(nr.len());

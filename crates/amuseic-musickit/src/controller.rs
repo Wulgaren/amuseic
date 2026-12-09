@@ -984,78 +984,118 @@ impl MusicKitController {
         Some(payload)
     }
 
+    fn is_consecutive_album_transition(
+        cur: &MediaItem,
+        next: &MediaItem,
+        is_shuffled: bool,
+    ) -> bool {
+        if is_shuffled || cur.id == next.id {
+            return false;
+        }
+        let same_album = if !cur.album_id.is_empty() && !next.album_id.is_empty() {
+            cur.album_id == next.album_id
+        } else if !cur.album_name.is_empty() && !next.album_name.is_empty() {
+            cur.album_name.eq_ignore_ascii_case(&next.album_name)
+                && ((!cur.artist_id.is_empty() && cur.artist_id == next.artist_id)
+                    || (!cur.artist_name.is_empty()
+                        && cur.artist_name.eq_ignore_ascii_case(&next.artist_name)))
+        } else {
+            false
+        };
+        if !same_album {
+            return false;
+        }
+        if cur.track_number > 0 && next.track_number > 0 {
+            if cur.disc_number == next.disc_number {
+                next.track_number == cur.track_number + 1
+            } else {
+                cur.disc_number > 0
+                    && next.disc_number == cur.disc_number + 1
+                    && next.track_number == 1
+            }
+        } else {
+            cur.container_id.is_some() && cur.container_id == next.container_id
+        }
+    }
+
     async fn build_crossfade_plan(
         &self,
         cf_cfg: CrossfadeConfig,
         current_dur_ms: u64,
-        cur_id: &str,
-        cur_catalog_id: Option<&str>,
+        cur_item: Option<&MediaItem>,
         next_item: &MediaItem,
+        is_shuffled: bool,
         sf: &str,
         lang: &str,
     ) -> (CrossfadePlan, Option<f64>) {
         let next_cid = next_item.play_params.catalog_id.as_deref();
         let mut next_loudness_db: Option<f64> = None;
+        let is_album_sequential = cur_item
+            .is_some_and(|cur| Self::is_consecutive_album_transition(cur, next_item, is_shuffled));
 
-        let plan = match cf_cfg.mode {
-            CrossfadeMode::Off => CrossfadePlan::none(),
-            CrossfadeMode::Manual => {
-                CrossfadePlan::from_duration_ms(cf_cfg.manual_duration_ms.clamp(1000, 12000))
-            }
-            CrossfadeMode::Automatic => {
-                if !cur_id.is_empty() || cur_catalog_id.is_some() {
-                    let (cur_opt, next_opt) = tokio::join!(
-                        self.fetch_audio_analysis_cached(sf, lang, cur_id, cur_catalog_id),
-                        self.fetch_audio_analysis_cached(sf, lang, &next_item.id, next_cid),
-                    );
-                    if let Some(ref na) = next_opt {
-                        next_loudness_db = na.loudness_db;
-                    }
-                    match cur_opt {
-                        Some(cur_analysis) => {
-                            let auto = cur_analysis.compute_automatic_crossfade_plan(
-                                current_dur_ms,
-                                next_opt.as_ref(),
-                            );
-                            let curve = match auto.curve {
-                                endpoints::CrossfadeCurveHint::EqualPower => {
-                                    CrossfadeCurve::EqualPower
-                                }
-                                endpoints::CrossfadeCurveHint::SmoothDip => {
-                                    CrossfadeCurve::SmoothDip
-                                }
-                                endpoints::CrossfadeCurveHint::SoftIntro => {
-                                    CrossfadeCurve::SoftIntro
-                                }
-                                endpoints::CrossfadeCurveHint::NaturalOutro => {
-                                    CrossfadeCurve::NaturalOutro
-                                }
-                                endpoints::CrossfadeCurveHint::NaturalOverlap => {
-                                    CrossfadeCurve::NaturalOverlap
-                                }
-                            };
-                            CrossfadePlan {
-                                duration_ms: auto.duration_ms,
-                                start_at_ms: auto.start_at_ms,
-                                next_entry_offset_ms: auto.next_entry_offset_ms,
-                                curve,
-                                out_curve_exp: auto.out_curve_exp,
-                                in_curve_exp: auto.in_curve_exp,
-                                in_fade_ratio: auto.in_fade_ratio,
-                                bass_swap: auto.bass_swap,
-                                next_rel_gain: auto.next_rel_gain,
-                                allow_tail_overlap: true,
-                            }
-                        }
-                        None => CrossfadePlan {
-                            allow_tail_overlap: true,
-                            ..CrossfadePlan::from_duration_ms(3000)
-                        },
-                    }
-                } else {
-                    CrossfadePlan {
+        let plan = if is_album_sequential {
+            CrossfadePlan::none()
+        } else {
+            match cf_cfg.mode {
+                CrossfadeMode::Off => CrossfadePlan::none(),
+                CrossfadeMode::Manual => {
+                    CrossfadePlan::from_duration_ms(cf_cfg.manual_duration_ms.clamp(1000, 12000))
+                }
+                CrossfadeMode::Automatic => {
+                    let cur_id = cur_item.map(|m| m.id.as_str()).unwrap_or("");
+                    let cur_catalog_id = cur_item.and_then(|m| m.play_params.catalog_id.as_deref());
+                    let fallback_auto = || CrossfadePlan {
                         allow_tail_overlap: true,
-                        ..CrossfadePlan::from_duration_ms(3000)
+                        ..CrossfadePlan::none()
+                    };
+                    if !cur_id.is_empty() || cur_catalog_id.is_some() {
+                        let (cur_opt, next_opt) = tokio::join!(
+                            self.fetch_audio_analysis_cached(sf, lang, cur_id, cur_catalog_id),
+                            self.fetch_audio_analysis_cached(sf, lang, &next_item.id, next_cid),
+                        );
+                        if let Some(ref na) = next_opt {
+                            next_loudness_db = na.loudness_db;
+                        }
+                        match cur_opt {
+                            Some(cur_analysis) => {
+                                let auto = cur_analysis.compute_automatic_crossfade_plan(
+                                    current_dur_ms,
+                                    next_opt.as_ref(),
+                                );
+                                let curve = match auto.curve {
+                                    endpoints::CrossfadeCurveHint::EqualPower => {
+                                        CrossfadeCurve::EqualPower
+                                    }
+                                    endpoints::CrossfadeCurveHint::SmoothDip => {
+                                        CrossfadeCurve::SmoothDip
+                                    }
+                                    endpoints::CrossfadeCurveHint::SoftIntro => {
+                                        CrossfadeCurve::SoftIntro
+                                    }
+                                    endpoints::CrossfadeCurveHint::NaturalOutro => {
+                                        CrossfadeCurve::NaturalOutro
+                                    }
+                                    endpoints::CrossfadeCurveHint::NaturalOverlap => {
+                                        CrossfadeCurve::NaturalOverlap
+                                    }
+                                };
+                                CrossfadePlan {
+                                    duration_ms: auto.duration_ms,
+                                    start_at_ms: auto.start_at_ms,
+                                    next_entry_offset_ms: auto.next_entry_offset_ms,
+                                    curve,
+                                    out_curve_exp: auto.out_curve_exp,
+                                    in_curve_exp: auto.in_curve_exp,
+                                    in_fade_ratio: auto.in_fade_ratio,
+                                    bass_swap: auto.bass_swap,
+                                    next_rel_gain: auto.next_rel_gain,
+                                    allow_tail_overlap: true,
+                                }
+                            }
+                            None => fallback_auto(),
+                        }
+                    } else {
+                        fallback_auto()
                     }
                 }
             }
@@ -1080,8 +1120,8 @@ impl MusicKitController {
         let cur_seq = self.play_seq.load(Ordering::SeqCst);
         let (
             next_item_opt,
-            cur_id,
-            cur_catalog_id,
+            cur_item_opt,
+            is_shuffled,
             sf,
             lang,
             audio_quality,
@@ -1096,16 +1136,13 @@ impl MusicKitController {
                 return;
             }
             let next_item = g.queue.peek_next_item().cloned();
-            let (cur_id, cur_cid) = g
-                .queue
-                .current_item()
-                .map(|m| (m.id.clone(), m.play_params.catalog_id.clone()))
-                .unwrap_or_default();
+            let cur_item = g.queue.current_item().cloned();
+            let is_shuffled = g.queue.shuffle_mode == PlayerShuffleMode::On;
             g.prefetched_for_seq = Some(cur_seq);
             (
                 next_item,
-                cur_id,
-                cur_cid,
+                cur_item,
+                is_shuffled,
                 g.locale_sf.clone(),
                 g.locale_lang.clone(),
                 g.audio_quality,
@@ -1141,9 +1178,9 @@ impl MusicKitController {
                         .build_crossfade_plan(
                             cf_cfg,
                             current_dur_ms,
-                            &cur_id,
-                            cur_catalog_id.as_deref(),
+                            cur_item_opt.as_ref(),
                             &next_item,
+                            is_shuffled,
                             &sf,
                             &lang,
                         )
@@ -1219,9 +1256,9 @@ impl MusicKitController {
                 .build_crossfade_plan(
                     cf_cfg,
                     current_dur_ms,
-                    &cur_id,
-                    cur_catalog_id.as_deref(),
+                    cur_item_opt.as_ref(),
                     &next_item,
+                    is_shuffled,
                     &sf,
                     &lang,
                 )

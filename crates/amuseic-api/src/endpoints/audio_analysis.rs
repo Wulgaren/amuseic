@@ -163,7 +163,7 @@ impl Default for AutomaticCrossfadePlan {
             out_curve_exp: 1.0,
             in_curve_exp: 1.0,
             in_fade_ratio: 0.0,
-            bass_swap: 0.75,
+            bass_swap: 0.0,
             next_rel_gain: 1.0,
         }
     }
@@ -256,13 +256,12 @@ impl AudioAnalysisPayload {
         track_duration_ms: u64,
         next: Option<&AudioAnalysisPayload>,
     ) -> AutomaticCrossfadePlan {
-        let bar_ms = self.ending_bar_ms();
         let last_bar_end = self
             .beats
             .bars_ms
             .last()
             .copied()
-            .map(|b| b.saturating_add(bar_ms))
+            .map(|b| b.saturating_add(self.ending_bar_ms()))
             .unwrap_or(0);
         let effective_end_ms = if track_duration_ms > 0 {
             track_duration_ms
@@ -270,7 +269,7 @@ impl AudioAnalysisPayload {
             last_bar_end
         };
 
-        if effective_end_ms < 20_000 {
+        if effective_end_ms < 15_000 {
             return AutomaticCrossfadePlan::default();
         }
 
@@ -279,12 +278,9 @@ impl AudioAnalysisPayload {
             .map(|ve| effective_end_ms.saturating_sub(ve))
             .unwrap_or(effective_end_ms.min(8_000));
 
-        if outro_instrumental_ms < 1800 {
+        if outro_instrumental_ms < 1500 {
             return AutomaticCrossfadePlan::default();
         }
-
-        let next_vocal_start_ms = next.and_then(|n| n.first_prominent_vocal_start_ms());
-        let next_immediate_vocals = next_vocal_start_ms.is_some_and(|s| s < 2000);
 
         let main_db_a = self.loudness.main.value.or(self.loudness_db);
         let end_db_a = self.loudness.ending.value.or(main_db_a);
@@ -294,121 +290,82 @@ impl AudioAnalysisPayload {
             (Some(m), Some(e)) => m - e,
             _ => 0.0,
         };
-        let outro_fades_naturally =
-            (outro_db_drop >= 1.8 || end_range_a >= 5.5) && energy_a <= 0.65;
-        let outro_is_cold_ending = !outro_fades_naturally
-            && outro_db_drop <= 1.5
-            && energy_a >= 0.55
-            && end_range_a < 5.0
-            && outro_instrumental_ms < 2800;
+        let outro_peak_ratio = match (self.loudness.main.peak, self.loudness.ending.peak) {
+            (Some(m), Some(e)) if m > 1e-6 => Some(e / m),
+            _ => None,
+        };
+        let outro_fades_naturally = outro_db_drop >= 1.8
+            || outro_peak_ratio.is_some_and(|r| r <= 0.45)
+            || (end_range_a >= 5.5 && energy_a <= 0.65);
+        let outro_is_gentle = outro_fades_naturally || energy_a < 0.48;
+        let outro_is_abrupt = !outro_fades_naturally
+            && end_range_a < 4.5
+            && ((outro_db_drop < 1.2 && energy_a >= 0.58)
+                || (main_db_a.is_some()
+                    && end_db_a.is_some()
+                    && outro_db_drop <= 0.5
+                    && end_range_a < 3.5));
 
-        if outro_is_cold_ending {
+        if outro_is_abrupt {
             return AutomaticCrossfadePlan::default();
         }
 
-        let (intro_is_soft, loudness_jump_db, energy_b, acoustic_b, dance_b) =
-            if let Some(n) = next {
-                let main_db_b = n.loudness.main.value.or(n.loudness_db);
-                let beg_db_b = n.loudness.beginning.value.or(main_db_b);
-                let beg_energy_b = n.energy.beginning.or(n.energy.main).unwrap_or(0.5);
-                let db_drop_b = match (main_db_b, beg_db_b) {
-                    (Some(m), Some(b)) => m - b,
-                    _ => 0.0,
-                };
-                let soft = !next_immediate_vocals
-                    && (db_drop_b >= 3.0 || beg_energy_b < 0.42);
-                let jump = match (end_db_a, beg_db_b) {
-                    (Some(ea), Some(bb)) => (ea - bb).abs(),
-                    _ => 0.0,
-                };
-                (
-                    soft,
-                    jump,
-                    beg_energy_b,
-                    n.acousticness.beginning.or(n.acousticness.main).unwrap_or(0.0),
-                    n.danceability.beginning.or(n.danceability.main).unwrap_or(0.5),
-                )
-            } else {
-                (false, 0.0, 0.5, 0.0, 0.5)
+        let next_vocal_start_ms = next.and_then(|n| n.first_prominent_vocal_start_ms());
+        let next_immediate_vocals = next_vocal_start_ms.is_some_and(|s| s < 1800);
+
+        let (intro_is_soft, intro_is_hard) = if let Some(n) = next {
+            let main_db_b = n.loudness.main.value.or(n.loudness_db);
+            let beg_db_b = n.loudness.beginning.value.or(main_db_b);
+            let beg_energy_b = n.energy.beginning.or(n.energy.main).unwrap_or(0.5);
+            let intro_db_drop = match (main_db_b, beg_db_b) {
+                (Some(m), Some(b)) => m - b,
+                _ => 0.0,
             };
-
-        let acoustic_a = self.acousticness.ending.or(self.acousticness.main).unwrap_or(0.0);
-        let dance_a = self.danceability.ending.or(self.danceability.main).unwrap_or(0.5);
-        let energy_diff = (energy_a - energy_b).abs();
-
-        let bpm_a = self.bpm.ending.or(self.bpm.main);
-        let bpm_b = next.and_then(|n| n.bpm.beginning.or(n.bpm.main));
-        let mut bpm_tight = false;
-        let mut bpm_compatible = false;
-        let mut tempo_clash = false;
-        if let (Some(t1), Some(t2)) = (bpm_a, bpm_b) {
-            if t1 > 30.0 && t2 > 30.0 {
-                let ratio = (t1 / t2).max(t2 / t1);
-                let half_or_double = (ratio - 2.0).abs() <= 0.10;
-                if ratio <= 1.06 || (ratio - 2.0).abs() <= 0.06 {
-                    bpm_tight = true;
-                    bpm_compatible = true;
-                } else if ratio <= 1.12 || half_or_double {
-                    bpm_compatible = true;
-                } else if ratio > 1.28 {
-                    tempo_clash = true;
-                }
-            }
-        }
-        let steady_tempo = self.bpm.percent_deviation.unwrap_or(0.0) <= 4.0
-            && next.and_then(|n| n.bpm.percent_deviation).unwrap_or(0.0) <= 4.0;
-
-        let key_a = self.key.ending.as_ref().or(self.key.main.as_ref());
-        let key_b = next.and_then(|n| n.key.beginning.as_ref().or(n.key.main.as_ref()));
-        let mut harmonic_match = false;
-        let mut harmonic_clash = false;
-        if let (Some(ka), Some(kb)) = (
-            key_a.and_then(MusicalKey::camelot),
-            key_b.and_then(MusicalKey::camelot),
-        ) {
-            let diff = ka.0.abs_diff(kb.0);
-            let dist = diff.min(12 - diff);
-            if (dist == 0) || (dist == 1 && ka.1 == kb.1) {
-                harmonic_match = true;
-            } else if dist >= 5 {
-                harmonic_clash = true;
-            }
-        }
-
-        if !outro_fades_naturally {
-            if tempo_clash || harmonic_clash || energy_diff > 0.38 || loudness_jump_db > 7.0 {
-                return AutomaticCrossfadePlan::default();
-            }
-            if (acoustic_a >= 0.85 || acoustic_b >= 0.85) && energy_diff > 0.28 {
-                return AutomaticCrossfadePlan::default();
-            }
-        }
-
-        let dj_blend_ready = !outro_fades_naturally
-            && bpm_tight
-            && harmonic_match
-            && steady_tempo
-            && !next_immediate_vocals
-            && outro_instrumental_ms >= 5000
-            && next_vocal_start_ms.map_or(true, |s| s >= 5000)
-            && dance_a >= 0.55
-            && dance_b >= 0.55;
-
-        let use_natural_overlap = outro_fades_naturally
-            || (energy_a < 0.50 && outro_instrumental_ms >= 2200 && !dj_blend_ready);
-
-        let mut target_ms = if dj_blend_ready {
-            (bar_ms * 3).clamp(4500, 8000)
-        } else if use_natural_overlap {
-            if next_immediate_vocals {
-                bar_ms.clamp(1800, 2800)
-            } else {
-                (bar_ms * 2).clamp(2400, 4200)
-            }
-        } else if bpm_compatible && !next_immediate_vocals {
-            (bar_ms * 2).clamp(2400, 4500)
+            let intro_peak_ratio = match (n.loudness.main.peak, n.loudness.beginning.peak) {
+                (Some(m), Some(b)) if m > 1e-6 => Some(b / m),
+                _ => None,
+            };
+            let soft = !next_immediate_vocals
+                && (intro_db_drop >= 2.5
+                    || intro_peak_ratio.is_some_and(|r| r <= 0.45)
+                    || beg_energy_b < 0.45);
+            let hard = next_immediate_vocals || (beg_energy_b >= 0.68 && intro_db_drop < 1.5);
+            (soft, hard)
         } else {
-            bar_ms.clamp(1800, 3000)
+            (false, false)
+        };
+
+        if !outro_is_gentle && (outro_instrumental_ms < 2500 || (intro_is_hard && energy_a >= 0.55)) {
+            return AutomaticCrossfadePlan::default();
+        }
+
+        let use_sweet_fade = outro_is_gentle;
+
+        let mut target_ms: u64 = if outro_fades_naturally {
+            let base = if intro_is_soft {
+                5500
+            } else if intro_is_hard {
+                2400
+            } else {
+                4200
+            };
+            if outro_db_drop >= 4.0 && !intro_is_hard {
+                base + if intro_is_soft { 1500 } else { 1000 }
+            } else {
+                base
+            }
+        } else if outro_is_gentle {
+            if intro_is_soft {
+                4000
+            } else if intro_is_hard {
+                2000
+            } else {
+                3000
+            }
+        } else if intro_is_soft {
+            3500
+        } else {
+            2800
         };
 
         if let Some(intro_voc_ms) = next_vocal_start_ms {
@@ -416,88 +373,33 @@ impl AudioAnalysisPayload {
                 target_ms = target_ms.min(intro_voc_ms.saturating_add(400).max(1800));
             }
         }
-        target_ms = target_ms.min(outro_instrumental_ms).clamp(1500, 8500);
+        target_ms = target_ms.min(outro_instrumental_ms).clamp(1500, 7500);
 
-        let safe_end_ms = effective_end_ms.saturating_sub(250);
+        let safe_end_ms = effective_end_ms.saturating_sub(200);
         let vocal_safe_floor = outro_vocal_end_ms.unwrap_or(0);
-        let end_aligned_start = safe_end_ms.saturating_sub(target_ms).max(vocal_safe_floor);
-
-        let mut start_at_ms = if !self.beats.bars_ms.is_empty() && !use_natural_overlap {
-            let max_snap = bar_ms / 2;
-            self.beats
-                .bars_ms
-                .iter()
-                .copied()
-                .filter(|&b| b >= vocal_safe_floor && b.saturating_add(1500) <= safe_end_ms)
-                .min_by_key(|&b| b.abs_diff(end_aligned_start))
-                .filter(|&b| b.abs_diff(end_aligned_start) <= max_snap)
-                .unwrap_or(end_aligned_start)
-        } else {
-            end_aligned_start
-        };
-
-        if dj_blend_ready {
-            if let Some(n) = next {
-                if let Some(&b0) = n.beats.bars_ms.first().or_else(|| n.beats.beats_ms.first()) {
-                    if b0 > 60 && b0 <= 2200 {
-                        let aligned = start_at_ms.saturating_sub(b0);
-                        if aligned >= vocal_safe_floor {
-                            start_at_ms = aligned;
-                        }
-                    }
-                }
-            }
+        let start_at_ms = safe_end_ms.saturating_sub(target_ms).max(vocal_safe_floor);
+        let final_duration_ms = safe_end_ms.saturating_sub(start_at_ms);
+        if final_duration_ms < 1200 {
+            return AutomaticCrossfadePlan::default();
         }
 
-        let final_duration_ms = safe_end_ms.saturating_sub(start_at_ms).clamp(1200, 8500);
-
-        let curve = if use_natural_overlap {
-            CrossfadeCurveHint::NaturalOverlap
+        let (curve, out_curve_exp, in_curve_exp, in_fade_ratio) = if use_sweet_fade {
+            (CrossfadeCurveHint::NaturalOverlap, 1.0, 1.0, 0.0)
         } else if intro_is_soft {
-            CrossfadeCurveHint::SoftIntro
+            (CrossfadeCurveHint::SoftIntro, 0.95, 0.95, 0.30)
         } else {
-            CrossfadeCurveHint::EqualPower
-        };
-
-        let out_curve_exp: f32 = if use_natural_overlap {
-            1.0
-        } else if next_immediate_vocals || energy_a >= 0.65 {
-            1.25
-        } else {
-            1.0
-        };
-
-        let in_fade_ratio: f32 = if use_natural_overlap || next_immediate_vocals || intro_is_soft {
-            0.0
-        } else if dj_blend_ready {
-            0.55
-        } else if energy_a >= 0.62 && energy_b >= 0.62 {
-            0.40
-        } else if bpm_compatible && harmonic_match {
-            0.35
-        } else {
-            0.0
-        };
-
-        let bass_swap: f32 = if use_natural_overlap {
-            0.0
-        } else if dj_blend_ready {
-            0.85
-        } else if in_fade_ratio > 0.01 {
-            0.60
-        } else {
-            0.0
+            (CrossfadeCurveHint::EqualPower, 1.0, 1.0, 0.50)
         };
 
         AutomaticCrossfadePlan {
-            duration_ms: final_duration_ms,
+            duration_ms: final_duration_ms.min(7500),
             start_at_ms: Some(start_at_ms),
             next_entry_offset_ms: 0,
             curve,
             out_curve_exp,
-            in_curve_exp: 1.0,
+            in_curve_exp,
             in_fade_ratio,
-            bass_swap,
+            bass_swap: 0.0,
             next_rel_gain: 1.0,
         }
     }
@@ -712,7 +614,9 @@ pub async fn fetch_song_audio_analysis(
     song_id: &str,
 ) -> Result<AudioAnalysisPayload, ApiError> {
     let mut catalog_id = song_id.trim().to_owned();
-    if catalog_id.starts_with("i.") {
+    if let Some(stripped) = catalog_id.strip_prefix("a.") {
+        catalog_id = stripped.to_owned();
+    } else if catalog_id.starts_with("i.") {
         let q = AmpQuery::new(lang).param("include", "catalog");
         if let Ok(lib_body) = client
             .get_json(&format!("/v1/me/library/songs/{catalog_id}"), &q)
@@ -735,10 +639,14 @@ pub async fn fetch_song_audio_analysis(
         }
     }
 
-    let q = AmpQuery::new(lang).without_format_map().without_art_url();
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .without_art_url()
+        .without_platform()
+        .without_language();
     let body = client
         .get_json(
-            &format!("/v1/catalog/{sf}/audio-analysis/{catalog_id}"),
+            &format!("/v1/catalog/{sf}/songs/{catalog_id}/audio-analysis"),
             &q,
         )
         .await?;
@@ -809,7 +717,7 @@ mod audio_analysis_tests {
     }
 
     #[test]
-    fn bar_aligned_compatible_transition_avoids_vocals() {
+    fn automatic_crossfade_avoids_outgoing_vocals_without_bass_swap() {
         let cur = parse_audio_analysis_response(&sample_apple_analysis_json(), "1868294171");
         let next = AudioAnalysisPayload {
             song_id: "next_ok".into(),
@@ -854,21 +762,19 @@ mod audio_analysis_tests {
         };
 
         let plan = cur.compute_automatic_crossfade_plan(252_000, Some(&next));
-        assert!(plan.duration_ms >= 2000 && plan.duration_ms <= 8500);
+        assert!(plan.duration_ms >= 2000 && plan.duration_ms <= 8000);
         let start = plan.start_at_ms.expect("should compute start_at_ms");
         assert!(start >= 241_800, "must not clash with outgoing vocals (got {start})");
         assert_eq!(plan.curve, CrossfadeCurveHint::EqualPower);
-        assert!(plan.out_curve_exp >= 0.65 && plan.out_curve_exp <= 1.75);
-        assert!(plan.in_curve_exp >= 0.62 && plan.in_curve_exp <= 1.70);
-        assert!(plan.in_fade_ratio > 0.0 && plan.in_fade_ratio <= 1.0);
-        assert!(plan.bass_swap > 0.0 && plan.bass_swap <= 1.0);
+        assert!(plan.in_fade_ratio >= 0.25 && plan.in_fade_ratio <= 1.0);
+        assert_eq!(plan.bass_swap, 0.0);
     }
 
     #[test]
-    fn clashing_key_tempo_and_immediate_vocals_uses_short_smooth_dip() {
+    fn loud_outro_into_immediate_vocals_skips_forced_fade() {
         let cur = parse_audio_analysis_response(&sample_apple_analysis_json(), "1868294171");
         let next = AudioAnalysisPayload {
-            song_id: "next_clash".into(),
+            song_id: "next_hard".into(),
             bpm: AudioBpm {
                 beginning: Some(148.0),
                 ending: Some(148.0),
@@ -911,5 +817,157 @@ mod audio_analysis_tests {
 
         let plan = cur.compute_automatic_crossfade_plan(252_000, Some(&next));
         assert_eq!(plan.duration_ms, 0);
+    }
+
+    #[test]
+    fn cold_ending_skips_forced_fade() {
+        let cur = AudioAnalysisPayload {
+            song_id: "cold_end".into(),
+            energy: SectionMetric {
+                beginning: Some(0.75),
+                ending: Some(0.78),
+                main: Some(0.75),
+            },
+            loudness: AudioLoudness {
+                beginning: LoudnessSection::default(),
+                ending: LoudnessSection {
+                    value: Some(-6.2),
+                    peak: Some(0.09),
+                    range: Some(2.2),
+                },
+                main: LoudnessSection {
+                    value: Some(-6.0),
+                    peak: Some(0.09),
+                    range: Some(2.5),
+                },
+            },
+            vocal_activity: vec![VocalActivitySpan {
+                start_ms: 10_000,
+                end_ms: 194_000,
+                strength: VocalStrength::High,
+            }],
+            ..Default::default()
+        };
+
+        let plan = cur.compute_automatic_crossfade_plan(200_000, None);
+        assert_eq!(plan.duration_ms, 0);
+    }
+
+    #[test]
+    fn fading_outro_into_soft_intro_uses_nondestructive_sweet_fade() {
+        let cur = AudioAnalysisPayload {
+            song_id: "fade_out".into(),
+            energy: SectionMetric {
+                beginning: Some(0.6),
+                ending: Some(0.32),
+                main: Some(0.6),
+            },
+            loudness: AudioLoudness {
+                beginning: LoudnessSection::default(),
+                ending: LoudnessSection {
+                    value: Some(-12.5),
+                    peak: Some(0.04),
+                    range: Some(6.5),
+                },
+                main: LoudnessSection {
+                    value: Some(-7.5),
+                    peak: Some(0.09),
+                    range: Some(3.0),
+                },
+            },
+            vocal_activity: vec![VocalActivitySpan {
+                start_ms: 10_000,
+                end_ms: 190_000,
+                strength: VocalStrength::High,
+            }],
+            ..Default::default()
+        };
+        let next = AudioAnalysisPayload {
+            song_id: "soft_in".into(),
+            energy: SectionMetric {
+                beginning: Some(0.30),
+                ending: Some(0.5),
+                main: Some(0.6),
+            },
+            loudness: AudioLoudness {
+                beginning: LoudnessSection {
+                    value: Some(-11.5),
+                    peak: Some(0.04),
+                    range: Some(4.0),
+                },
+                ending: LoudnessSection::default(),
+                main: LoudnessSection {
+                    value: Some(-7.5),
+                    peak: Some(0.09),
+                    range: Some(3.0),
+                },
+            },
+            vocal_activity: vec![VocalActivitySpan {
+                start_ms: 12_000,
+                end_ms: 40_000,
+                strength: VocalStrength::High,
+            }],
+            ..Default::default()
+        };
+
+        let plan = cur.compute_automatic_crossfade_plan(200_000, Some(&next));
+        assert!(plan.duration_ms >= 6000 && plan.duration_ms <= 7500);
+        assert_eq!(plan.curve, CrossfadeCurveHint::NaturalOverlap);
+        assert_eq!(plan.in_fade_ratio, 0.0);
+        assert_eq!(plan.bass_swap, 0.0);
+    }
+
+    #[test]
+    fn loudness_and_vocal_only_payload_handles_abrupt_outro_and_soft_intro() {
+        let body = json!({
+            "data": [{
+                "id": "1878341127",
+                "type": "audio-analysis",
+                "href": "/v1/catalog/id/audio-analysis/1878341127",
+                "attributes": {
+                    "loudness": {
+                        "beginning": { "peak": 0.08879525, "range": 3.4014323, "value": -12.769797 },
+                        "ending": { "peak": 0.1553767, "range": 2.4696393, "value": -10.581293 },
+                        "main": { "peak": 0.30697334, "range": 3.6404693, "value": -11.609829 }
+                    },
+                    "vocalActivity": [
+                        { "startInMilliseconds": 9500, "endInMilliseconds": 14600, "kind": "singing", "strength": "very-low" },
+                        { "startInMilliseconds": 27300, "endInMilliseconds": 30500, "kind": "singing", "strength": "high" },
+                        { "startInMilliseconds": 286400, "endInMilliseconds": 288800, "kind": "singing", "strength": "high" },
+                        { "startInMilliseconds": 290600, "endInMilliseconds": 293900, "kind": "singing", "strength": "low" }
+                    ]
+                }
+            }]
+        });
+        let track = parse_audio_analysis_response(&body, "1878341127");
+        assert_eq!(track.first_prominent_vocal_start_ms(), Some(27_300));
+        assert_eq!(track.compute_automatic_crossfade_plan(300_000, None).duration_ms, 0);
+
+        let fading_prev = AudioAnalysisPayload {
+            song_id: "fading_prev".into(),
+            loudness: AudioLoudness {
+                beginning: LoudnessSection::default(),
+                ending: LoudnessSection {
+                    value: Some(-14.0),
+                    peak: Some(0.05),
+                    range: Some(6.0),
+                },
+                main: LoudnessSection {
+                    value: Some(-9.0),
+                    peak: Some(0.25),
+                    range: Some(3.5),
+                },
+            },
+            vocal_activity: vec![VocalActivitySpan {
+                start_ms: 10_000,
+                end_ms: 190_000,
+                strength: VocalStrength::High,
+            }],
+            ..Default::default()
+        };
+        let into_track = fading_prev.compute_automatic_crossfade_plan(200_000, Some(&track));
+        assert!(into_track.duration_ms >= 6000 && into_track.duration_ms <= 7500);
+        assert_eq!(into_track.curve, CrossfadeCurveHint::NaturalOverlap);
+        assert_eq!(into_track.in_fade_ratio, 0.0);
     }
 }

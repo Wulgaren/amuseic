@@ -51,6 +51,10 @@ pub struct MediaItem {
     #[serde(default)]
     pub share_url: String,
     pub duration_ms: u64,
+    #[serde(default)]
+    pub track_number: u32,
+    #[serde(default)]
+    pub disc_number: u32,
     pub is_explicit: bool,
     pub is_playable: bool,
     pub is_live: bool,
@@ -91,6 +95,8 @@ impl MediaItem {
             preview_url: t.preview_url.clone(),
             share_url: t.share_url.clone(),
             duration_ms: t.duration_ms,
+            track_number: t.track_number,
+            disc_number: t.disc_number,
             is_explicit: t.is_explicit,
             is_playable: !t.id.is_empty() || !t.preview_url.is_empty(),
             is_live: kind == "stations",

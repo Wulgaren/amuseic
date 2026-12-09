@@ -485,7 +485,8 @@ impl AmpClient {
                 let is_expected_404 = status == StatusCode::NOT_FOUND
                     && (url.contains("/v1/me/ratings/")
                         || url.contains("/syllable-lyrics")
-                        || url.contains("/lyrics?"));
+                        || url.contains("/lyrics?")
+                        || url.contains("/audio-analysis"));
                 if !is_expected_404 {
                     let preview: String = body_text.chars().take(300).collect();
                     eprintln!(
