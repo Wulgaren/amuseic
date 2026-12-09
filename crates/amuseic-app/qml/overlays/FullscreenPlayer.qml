@@ -111,6 +111,7 @@ Item {
     readonly property int posMs: playerBridge ? playerBridge.position_ms : 0
     readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
     readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
+    readonly property bool isRadioEpisode: playerBridge ? ((playerBridge.track_kind === "stations" && durMs > 0) || playerBridge.track_kind === "uploaded-audios" || playerBridge.track_kind === "station-events") : false
     readonly property real progressFrac: isScrubbing ? scrubFraction : Math.max(0.0, Math.min(1.0, playerBridge ? playerBridge.progress : 0.0))
     readonly property int displayedPosMs: isScrubbing ? Math.round(durMs * scrubFraction) : posMs
     readonly property real volLevel: playerBridge ? Math.max(0.0, Math.min(1.0, playerBridge.is_muted ? 0.0 : playerBridge.volume)) : 0.7
@@ -149,12 +150,15 @@ Item {
     Shortcut {
         sequence: "Left"
         enabled: root.isOpen && root.playerBridge && root.playerBridge.has_track && !root.isLiveStream
-        onActivated: root.playerBridge.seek_ms(Math.max(0, root.posMs - 10000))
+        onActivated: root.playerBridge.seek_ms(Math.max(0, root.posMs - (root.isRadioEpisode ? 30000 : 10000)))
     }
     Shortcut {
         sequence: "Right"
         enabled: root.isOpen && root.playerBridge && root.playerBridge.has_track && !root.isLiveStream
-        onActivated: root.playerBridge.seek_ms(root.posMs + 10000)
+        onActivated: {
+            const step = root.isRadioEpisode ? 30000 : 10000
+            root.playerBridge.seek_ms(root.durMs > 0 ? Math.min(root.durMs, root.posMs + step) : (root.posMs + step))
+        }
     }
     Shortcut {
         sequence: "Up"
@@ -1665,18 +1669,29 @@ Item {
                         iconSource: "qrc:/icons/shuffle.svg"
                         iconSize: 19
                         buttonSize: 38
-                        active: root.playerBridge ? root.playerBridge.is_shuffled : false
+                        enabled: !root.isRadioEpisode && !root.isLiveStream
+                        opacity: enabled ? 1.0 : 0.28
+                        active: enabled && (root.playerBridge ? root.playerBridge.is_shuffled : false)
                         onClicked: if (root.playerBridge) root.playerBridge.toggle_shuffle()
                     }
 
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: "qrc:/icons/previous.svg"
-                        iconSize: 28
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                        iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
+                        enabled: !root.isLiveStream
+                        opacity: enabled ? 1.0 : 0.28
                         iconColorOverride: "#f2ffffff"
-                        onClicked: if (root.playerBridge) root.playerBridge.previous_track()
+                        onClicked: {
+                            if (!root.playerBridge) return
+                            if (root.isRadioEpisode) {
+                                root.playerBridge.seek_ms(Math.max(0, root.posMs - 30000))
+                            } else {
+                                root.playerBridge.previous_track()
+                            }
+                        }
                     }
 
                     Item { Layout.fillWidth: true }
@@ -1692,11 +1707,20 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: "qrc:/icons/next.svg"
-                        iconSize: 28
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                        iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
+                        enabled: !root.isLiveStream
+                        opacity: enabled ? 1.0 : 0.28
                         iconColorOverride: "#f2ffffff"
-                        onClicked: if (root.playerBridge) root.playerBridge.next_track()
+                        onClicked: {
+                            if (!root.playerBridge) return
+                            if (root.isRadioEpisode) {
+                                root.playerBridge.seek_ms(root.durMs > 0 ? Math.min(root.durMs, root.posMs + 30000) : (root.posMs + 30000))
+                            } else {
+                                root.playerBridge.next_track()
+                            }
+                        }
                     }
 
                     Item { Layout.fillWidth: true }
@@ -1705,7 +1729,9 @@ Item {
                         iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
                         iconSize: 19
                         buttonSize: 38
-                        active: root.playerBridge ? root.playerBridge.repeat_mode > 0 : false
+                        enabled: !root.isRadioEpisode && !root.isLiveStream
+                        opacity: enabled ? 1.0 : 0.28
+                        active: enabled && (root.playerBridge ? root.playerBridge.repeat_mode > 0 : false)
                         onClicked: if (root.playerBridge) root.playerBridge.cycle_repeat()
                     }
                 }
@@ -1922,7 +1948,7 @@ Item {
 
         width: buttonSize
         height: buttonSize
-        scale: fsBtnMouse.pressed ? 0.90 : 1.0
+        scale: (fsBtnRoot.enabled && fsBtnMouse.pressed) ? 0.90 : 1.0
         Behavior on scale {
             enabled: !Theme.reducedMotion
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
@@ -1931,9 +1957,11 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: fsBtnRoot.active
-                ? (fsBtnMouse.pressed ? "#ffffff" : "#e6ffffff")
-                : (fsBtnMouse.pressed ? "#33ffffff" : (fsBtnMouse.containsMouse ? "#1fffffff" : "transparent"))
+            color: !fsBtnRoot.enabled
+                ? "transparent"
+                : (fsBtnRoot.active
+                    ? (fsBtnMouse.pressed ? "#ffffff" : "#e6ffffff")
+                    : (fsBtnMouse.pressed ? "#33ffffff" : (fsBtnMouse.containsMouse ? "#1fffffff" : "transparent")))
             Behavior on color { ColorAnimation { duration: 110 } }
         }
 
@@ -1950,9 +1978,10 @@ Item {
         MouseArea {
             id: fsBtnMouse
             anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: parent.clicked()
+            enabled: fsBtnRoot.enabled
+            hoverEnabled: fsBtnRoot.enabled
+            cursorShape: fsBtnRoot.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (fsBtnRoot.enabled) parent.clicked()
         }
     }
 }

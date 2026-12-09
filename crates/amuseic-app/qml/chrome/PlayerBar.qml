@@ -30,6 +30,10 @@ Item {
     signal albumClicked(string albumId, string albumName)
 
     readonly property bool activeTrack: playerBridge ? playerBridge.has_track : false
+    readonly property int posMs: playerBridge ? playerBridge.position_ms : 0
+    readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
+    readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
+    readonly property bool isRadioEpisode: playerBridge ? ((playerBridge.track_kind === "stations" && durMs > 0) || playerBridge.track_kind === "uploaded-audios" || playerBridge.track_kind === "station-events") : false
     readonly property bool barIsDark: root.darkAmbient || Theme.isDark
     readonly property color barFgPrimary: barIsDark ? "#f2ffffff" : "#e8141417"
     readonly property color barFgSecondary: barIsDark ? "#b3ffffff" : "#8f141417"
@@ -232,17 +236,26 @@ Item {
                     PlayerIconButton {
                         iconSource: "qrc:/icons/shuffle.svg"
                         iconSize: 17
-                        enabled: root.activeTrack
-                        active: root.playerBridge ? root.playerBridge.is_shuffled : false
+                        enabled: root.activeTrack && !root.isRadioEpisode && !root.isLiveStream
+                        opacity: (root.isRadioEpisode || root.isLiveStream) ? 0.3 : 1.0
+                        active: enabled && (root.playerBridge ? root.playerBridge.is_shuffled : false)
                         visible: bar.width >= 520
                         onClicked: if (root.playerBridge) root.playerBridge.toggle_shuffle()
                     }
 
                     PlayerIconButton {
-                        iconSource: "qrc:/icons/previous.svg"
-                        iconSize: 20
-                        enabled: root.activeTrack
-                        onClicked: if (root.playerBridge) root.playerBridge.previous_track()
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                        iconSize: root.isRadioEpisode ? 21 : 20
+                        enabled: root.activeTrack && !root.isLiveStream
+                        opacity: root.isLiveStream ? 0.3 : 1.0
+                        onClicked: {
+                            if (!root.playerBridge) return
+                            if (root.isRadioEpisode) {
+                                root.playerBridge.seek_ms(Math.max(0, root.posMs - 30000))
+                            } else {
+                                root.playerBridge.previous_track()
+                            }
+                        }
                     }
 
                     PlayerIconButton {
@@ -255,17 +268,26 @@ Item {
                     }
 
                     PlayerIconButton {
-                        iconSource: "qrc:/icons/next.svg"
-                        iconSize: 20
-                        enabled: root.activeTrack
-                        onClicked: if (root.playerBridge) root.playerBridge.next_track()
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                        iconSize: root.isRadioEpisode ? 21 : 20
+                        enabled: root.activeTrack && !root.isLiveStream
+                        opacity: root.isLiveStream ? 0.3 : 1.0
+                        onClicked: {
+                            if (!root.playerBridge) return
+                            if (root.isRadioEpisode) {
+                                root.playerBridge.seek_ms(root.durMs > 0 ? Math.min(root.durMs, root.posMs + 30000) : (root.posMs + 30000))
+                            } else {
+                                root.playerBridge.next_track()
+                            }
+                        }
                     }
 
                     PlayerIconButton {
                         iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
                         iconSize: 17
-                        enabled: root.activeTrack
-                        active: root.playerBridge ? root.playerBridge.repeat_mode > 0 : false
+                        enabled: root.activeTrack && !root.isRadioEpisode && !root.isLiveStream
+                        opacity: (root.isRadioEpisode || root.isLiveStream) ? 0.3 : 1.0
+                        active: enabled && (root.playerBridge ? root.playerBridge.repeat_mode > 0 : false)
                         visible: bar.width >= 520
                         onClicked: if (root.playerBridge) root.playerBridge.cycle_repeat()
                     }

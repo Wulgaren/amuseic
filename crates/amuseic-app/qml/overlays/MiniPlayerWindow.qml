@@ -74,6 +74,8 @@ Window {
     readonly property string artworkUrl: playerBridge ? (playerBridge.track_artwork_url || "") : ""
     readonly property int posMs: playerBridge ? playerBridge.position_ms : 0
     readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
+    readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
+    readonly property bool isRadioEpisode: playerBridge ? ((playerBridge.track_kind === "stations" && durMs > 0) || playerBridge.track_kind === "uploaded-audios" || playerBridge.track_kind === "station-events") : false
     readonly property bool isPlaying: playerBridge ? playerBridge.is_playing : false
     readonly property bool isShuffled: playerBridge ? playerBridge.is_shuffled : false
     readonly property int repeatMode: playerBridge ? playerBridge.repeat_mode : 0
@@ -524,17 +526,28 @@ Window {
                 MiniTransportBtn {
                     iconSource: "qrc:/icons/shuffle.svg"
                     iconSize: 17
-                    iconColor: miniWin.isShuffled ? Theme.accentColor : card.fgSecondary
+                    enabled: !miniWin.isRadioEpisode && !miniWin.isLiveStream
+                    opacity: enabled ? 1.0 : 0.3
+                    iconColor: (enabled && miniWin.isShuffled) ? Theme.accentColor : card.fgSecondary
                     onClicked: if (miniWin.playerBridge) miniWin.playerBridge.toggle_shuffle()
                 }
 
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: "qrc:/icons/previous.svg"
-                    iconSize: 22
+                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                    iconSize: miniWin.isRadioEpisode ? 24 : 22
+                    enabled: !miniWin.isLiveStream
+                    opacity: enabled ? 1.0 : 0.3
                     iconColor: card.fgPrimary
-                    onClicked: if (miniWin.playerBridge) miniWin.playerBridge.previous_track()
+                    onClicked: {
+                        if (!miniWin.playerBridge) return
+                        if (miniWin.isRadioEpisode) {
+                            miniWin.playerBridge.seek_ms(Math.max(0, miniWin.posMs - 30000))
+                        } else {
+                            miniWin.playerBridge.previous_track()
+                        }
+                    }
                 }
 
                 Item { Layout.fillWidth: true }
@@ -550,10 +563,19 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: "qrc:/icons/next.svg"
-                    iconSize: 22
+                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                    iconSize: miniWin.isRadioEpisode ? 24 : 22
+                    enabled: !miniWin.isLiveStream
+                    opacity: enabled ? 1.0 : 0.3
                     iconColor: card.fgPrimary
-                    onClicked: if (miniWin.playerBridge) miniWin.playerBridge.next_track()
+                    onClicked: {
+                        if (!miniWin.playerBridge) return
+                        if (miniWin.isRadioEpisode) {
+                            miniWin.playerBridge.seek_ms(miniWin.durMs > 0 ? Math.min(miniWin.durMs, miniWin.posMs + 30000) : (miniWin.posMs + 30000))
+                        } else {
+                            miniWin.playerBridge.next_track()
+                        }
+                    }
                 }
 
                 Item { Layout.fillWidth: true }
@@ -561,7 +583,9 @@ Window {
                 MiniTransportBtn {
                     iconSource: miniWin.repeatMode === 1 ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
                     iconSize: 17
-                    iconColor: miniWin.repeatMode > 0 ? Theme.accentColor : card.fgSecondary
+                    enabled: !miniWin.isRadioEpisode && !miniWin.isLiveStream
+                    opacity: enabled ? 1.0 : 0.3
+                    iconColor: (enabled && miniWin.repeatMode > 0) ? Theme.accentColor : card.fgSecondary
                     onClicked: if (miniWin.playerBridge) miniWin.playerBridge.cycle_repeat()
                 }
             }
@@ -734,7 +758,7 @@ Window {
 
         Layout.preferredWidth: btnSize
         Layout.preferredHeight: btnSize
-        scale: mBtnMouse.pressed ? 0.88 : 1.0
+        scale: (mBtn.enabled && mBtnMouse.pressed) ? 0.88 : 1.0
         Behavior on scale {
             enabled: !Theme.reducedMotion
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
@@ -753,9 +777,10 @@ Window {
         MouseArea {
             id: mBtnMouse
             anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: mBtn.clicked()
+            enabled: mBtn.enabled
+            hoverEnabled: mBtn.enabled
+            cursorShape: mBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (mBtn.enabled) mBtn.clicked()
         }
     }
 }

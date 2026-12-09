@@ -194,6 +194,8 @@ public:
         const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
+        const bool targetInvertedY = ((ndcY0 - ndcY1) * ySign) < 0.0f;
+        const float finalFlipY = targetInvertedY ? -flipY : flipY;
         const int radius = (physSigma > 0.05f)
             ? std::clamp(static_cast<int>(std::ceil(physSigma * 3.0f)), 1, 64)
             : 0;
@@ -252,7 +254,7 @@ public:
         uboV.uDir[1] = 1.0f;
         uboV.uSigma = physSigma;
         uboV.uRadius = radius;
-        uboV.uFlipY = flipY;
+        uboV.uFlipY = finalFlipY;
         uboV.uFlipUvY = flipUvY;
         uboV.uOpacity = op;
         u->updateDynamicBuffer(m_uboV.get(), 0, sizeof(uboV), &uboV);

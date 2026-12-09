@@ -2644,6 +2644,8 @@ public:
         const bool useShared = isSubRect && m_sharedPyramid && m_sharedPyramid.use_count() >= 2;
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
+        const bool targetInvertedY = ((ndcY0 - ndcY1) * ySign) < 0.0f;
+        const float finalFlipY = targetInvertedY ? -flipY : flipY;
         const float offset = 1.0f + std::clamp(static_cast<float>(m_blurStrength), 0.1f, 1.5f) * 1.35f;
         const float scaledRadius = static_cast<float>(m_cornerRadius) * dpr;
 
@@ -2702,7 +2704,7 @@ public:
                 ubo.uHalfPixel[1] = (0.5f / static_cast<float>(std::max(1, outSize.height()))) * m_uvVh;
                 ubo.uOffset = offset;
                 ubo.uSaturation = static_cast<float>(m_saturation);
-                ubo.uFlipY = flipY;
+                ubo.uFlipY = finalFlipY;
                 ubo.uFlipUvY = flipUvY;
                 ubo.uRadius = (scaledRadius > 0.0f) ? scaledRadius : 0.0f;
                 ubo.uOpacity = op;
@@ -2826,7 +2828,7 @@ public:
             ubo.uHalfPixel[1] = 0.5f / static_cast<float>(std::max(1, outSize.height()));
             ubo.uOffset = offset;
             ubo.uSaturation = static_cast<float>(m_saturation);
-            ubo.uFlipY = flipY;
+            ubo.uFlipY = finalFlipY;
             ubo.uFlipUvY = flipUvY;
             ubo.uRadius = (scaledRadius > 0.0f) ? scaledRadius : 0.0f;
             ubo.uOpacity = op;
