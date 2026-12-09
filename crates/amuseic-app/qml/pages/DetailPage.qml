@@ -305,6 +305,8 @@ ColumnLayout {
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            layer.enabled: visible
+            layer.smooth: true
         }
         Item {
             id: detailAmbientBlurWrap
@@ -317,6 +319,22 @@ ColumnLayout {
                 id: detailAmbientBlurPass
                 anchors.fill: parent
                 textureSource: noArtAmbientSource
+                sourceRect: {
+                    if (width <= 0 || height <= 0 || noArtAmbientSource.width <= 0 || noArtAmbientSource.height <= 0) {
+                        return Qt.rect(0, 0, 0, 0)
+                    }
+                    const srcW = noArtAmbientSource.width
+                    const srcH = noArtAmbientSource.height
+                    const targetAspect = width / height
+                    const srcAspect = srcW / srcH
+                    if (targetAspect > srcAspect) {
+                        const cropH = srcW / targetAspect
+                        return Qt.rect(0, (srcH - cropH) * 0.5, srcW, cropH)
+                    } else {
+                        const cropW = srcH * targetAspect
+                        return Qt.rect((srcW - cropW) * 0.5, 0, cropW, srcH)
+                    }
+                }
                 blurStrength: 0.95
                 saturation: 1.15
                 iterations: 4

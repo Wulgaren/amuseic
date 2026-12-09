@@ -45,8 +45,10 @@ ColumnLayout {
         }
     }
 
+    readonly property var rawPrimaryItems: (Array.isArray(shelves) && shelves.length > 0 && Array.isArray(shelves[0].items)) ? shelves[0].items : []
+
     readonly property var sortedArtistsList: {
-        const copy = rawPrimaryItems.slice()
+        const copy = Array.isArray(rawPrimaryItems) ? rawPrimaryItems.slice() : []
         const dir = artistsSortAsc ? 1 : -1
         copy.sort((a, b) => {
             const va = String(a.title || "").toLowerCase()
@@ -77,8 +79,9 @@ ColumnLayout {
     }
 
     function ensureInitialArtistSelected() {
-        if (isArtistsSplitView && rawPrimaryItems.length > 0) {
-            const stillExists = rawPrimaryItems.some(a => (a.id || "") === selectedArtistId)
+        const items = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
+        if (isArtistsSplitView && items.length > 0) {
+            const stillExists = items.some(a => (a.id || "") === selectedArtistId)
             if (!stillExists && sortedArtistsList.length > 0) {
                 selectArtist(sortedArtistsList[0])
             }
@@ -99,9 +102,8 @@ ColumnLayout {
         ensureInitialArtistSelected()
     }
 
-    readonly property var rawPrimaryItems: (shelves.length > 0 && shelves[0].items) ? shelves[0].items : []
     readonly property var primaryItems: {
-        let base = rawPrimaryItems
+        let base = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
         if (isAllPlaylistsPage && playlistTypeFilter === "yours") {
             base = base.filter(it => !!it.can_edit || !!it.is_folder)
         } else if (isAllPlaylistsPage && playlistTypeFilter === "apple") {
@@ -120,8 +122,9 @@ ColumnLayout {
         return copy
     }
     readonly property var sortedTracks: {
-        if (sortKey === "default" || tracks.length <= 1) return tracks
-        const copy = tracks.slice()
+        const list = Array.isArray(tracks) ? tracks : []
+        if (sortKey === "default" || list.length <= 1) return list
+        const copy = list.slice()
         const dir = sortAsc ? 1 : -1
         copy.sort((a, b) => {
             if (sortKey === "time") {

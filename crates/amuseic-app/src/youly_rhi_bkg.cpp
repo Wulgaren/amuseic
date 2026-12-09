@@ -2529,7 +2529,6 @@ public:
     void prepare() override {
         m_canRender = false;
         m_finalSrb = nullptr;
-        m_standaloneAtlasTex.reset();
 
         QRhi *r = m_window ? m_window->rhi() : nullptr;
         QRhiCommandBuffer *cb = commandBuffer();
@@ -2557,8 +2556,7 @@ public:
                 if (sgTex->isAtlasTexture()) {
                     QRhiResourceUpdateBatch *atlasBatch = m_rhi->nextResourceUpdateBatch();
                     if (QSGTexture *standalone = sgTex->removedFromAtlas(atlasBatch)) {
-                        m_standaloneAtlasTex.reset(standalone);
-                        sgTex = m_standaloneAtlasTex.get();
+                        sgTex = standalone;
                     }
                     cb->resourceUpdate(atlasBatch);
                 }
@@ -2939,7 +2937,6 @@ private:
     }
 
     void releaseRhiResources() {
-        m_standaloneAtlasTex.reset();
         m_boundSrcTex = nullptr;
         m_srcRhiTex = nullptr;
         m_sharedPyramid.reset();
@@ -3189,7 +3186,6 @@ private:
 
     QPointer<QQuickWindow> m_window;
     QRhi *m_rhi = nullptr;
-    std::unique_ptr<QSGTexture> m_standaloneAtlasTex;
     std::unique_ptr<QRhiSampler> m_sampler;
     QShader m_vertShader;
     QShader m_downFrag;

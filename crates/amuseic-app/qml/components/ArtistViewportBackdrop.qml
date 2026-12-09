@@ -379,6 +379,8 @@ Item {
         sourceSize: Qt.size(256, 256)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
+        layer.enabled: visible
+        layer.smooth: true
     }
 
     Item {
@@ -395,6 +397,22 @@ Item {
             id: artistNoHeroBlurPass
             anchors.fill: parent
             textureSource: artistNoHeroSource
+            sourceRect: {
+                if (width <= 0 || height <= 0 || artistNoHeroSource.width <= 0 || artistNoHeroSource.height <= 0) {
+                    return Qt.rect(0, 0, 0, 0)
+                }
+                const srcW = artistNoHeroSource.width
+                const srcH = artistNoHeroSource.height
+                const targetAspect = width / height
+                const srcAspect = srcW / srcH
+                if (targetAspect > srcAspect) {
+                    const cropH = srcW / targetAspect
+                    return Qt.rect(0, (srcH - cropH) * 0.5, srcW, cropH)
+                } else {
+                    const cropW = srcH * targetAspect
+                    return Qt.rect((srcW - cropW) * 0.5, 0, cropW, srcH)
+                }
+            }
             blurStrength: 0.95
             saturation: 1.2
             iterations: 4
