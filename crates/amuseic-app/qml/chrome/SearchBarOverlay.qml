@@ -509,13 +509,24 @@ Item {
                                     pageSearchInput.focus = false
                                     if (!root.searchPage) return
                                     if (!isTerm && itemRoute.length > 0) {
-                                        root.searchPage.addRecentItem({
-                                            kind: modelData.kind || "",
+                                        const sugKind = modelData.kind || ""
+                                        const sugId = modelData.id || ""
+                                        const songPayload = ((sugKind === "songs" || sugKind === "library-songs") && sugId.length > 0) ? {
+                                            id: sugId,
+                                            kind: sugKind,
                                             title: itemTitle,
                                             subtitle: itemSubtitle,
                                             artwork_url: itemArtwork,
                                             route_path: itemRoute,
-                                            play_payload: null,
+                                            is_explicit: !!modelData.is_explicit
+                                        } : null
+                                        root.searchPage.addRecentItem({
+                                            kind: sugKind,
+                                            title: itemTitle,
+                                            subtitle: itemSubtitle,
+                                            artwork_url: itemArtwork,
+                                            route_path: itemRoute,
+                                            play_payload: songPayload,
                                             is_explicit: !!modelData.is_explicit,
                                             from_library: false
                                         })

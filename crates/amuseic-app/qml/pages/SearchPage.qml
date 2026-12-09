@@ -422,18 +422,40 @@ ColumnLayout {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const entry = modelData
-                                    const payload = entry ? entry.play_payload : null
-                                    const routePath = (entry && entry.route_path) ? String(entry.route_path) : ""
-                                    const title = (entry && entry.title) ? String(entry.title) : ""
-                                    root.addRecentItem(entry)
-                                    if (payload && typeof payload === "object") {
-                                        root.playRequested(payload)
+                                    if (!entry) return
+                                    const payload = (entry.play_payload && typeof entry.play_payload === "object")
+                                        ? JSON.parse(JSON.stringify(entry.play_payload))
+                                        : null
+                                    const routePath = entry.route_path ? String(entry.route_path) : ""
+                                    const title = entry.title ? String(entry.title) : ""
+                                    const kind = String(entry.kind || "").toLowerCase()
+                                    const isSong = kind === "songs" || kind === "song" || kind === "library-songs"
+                                    let resolvedPayload = payload
+                                    if (!resolvedPayload && isSong && routePath.length > 0) {
+                                        const m = routePath.match(/^\/(?:library\/)?songs?\/([^/?#]+)/)
+                                        if (m && m[1]) {
+                                            resolvedPayload = {
+                                                id: m[1],
+                                                kind: kind === "library-songs" ? "library-songs" : "songs",
+                                                title: title,
+                                                subtitle: String(entry.subtitle || ""),
+                                                artwork_url: String(entry.artwork_url || ""),
+                                                route_path: routePath,
+                                                is_explicit: !!entry.is_explicit
+                                            }
+                                        }
+                                    }
+                                    const entryCopy = JSON.parse(JSON.stringify(entry))
+                                    if (resolvedPayload) {
+                                        entryCopy.play_payload = resolvedPayload
+                                        root.playRequested(resolvedPayload)
                                     } else if (routePath.length > 0) {
                                         root.itemActivated(routePath)
                                     } else if (title.length > 0) {
                                         root.setQuery(title)
                                         root.suggestionClicked(title)
                                     }
+                                    root.addRecentItem(entryCopy)
                                 }
                             }
                         }
