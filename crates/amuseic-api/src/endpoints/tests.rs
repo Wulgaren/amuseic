@@ -949,6 +949,102 @@ async fn fetch_library_songs_follows_next_past_one_thousand_tracks() {
     assert_eq!(page.tracks[TOTAL - 1].title, format!("Track {}", TOTAL - 1));
 }
 
+/// Apple's `next` cursor omits `limit`, and the server then falls back to 25
+/// per page; following it verbatim turns a 4k-song library into 160 requests.
+#[tokio::test]
+async fn fetch_library_songs_requests_full_pages_when_cursor_omits_limit() {
+    const TOTAL: usize = 250;
+    const PAGE: usize = 100;
+    const DEFAULT_PAGE: usize = 25;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+
+    let seen = requests.clone();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                seen.lock().unwrap().push(first.clone());
+                let offset = first
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let limit = if first.contains("limit=100") {
+                    PAGE
+                } else {
+                    DEFAULT_PAGE
+                };
+                let end = (offset + limit).min(TOTAL);
+                let mut data = Vec::new();
+                let mut resources = serde_json::Map::new();
+                for i in offset..end {
+                    let id = format!("i.{i}");
+                    data.push(serde_json::json!({ "id": id, "type": "library-songs" }));
+                    resources.insert(
+                        id.clone(),
+                        serde_json::json!({
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": { "name": format!("Track {i}"), "artistName": "Artist", "albumName": "Album" }
+                        }),
+                    );
+                }
+                let mut body = serde_json::json!({
+                    "data": data,
+                    "resources": { "library-songs": resources }
+                });
+                if end < TOTAL {
+                    body["next"] = serde_json::json!(format!(
+                        "/v1/me/library/songs?l=en-us&offset={end}"
+                    ));
+                }
+                let body_bytes = serde_json::to_vec(&body).unwrap();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body_bytes.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body_bytes).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        fetch_library_songs(&client, "en-us", None),
+    )
+    .await
+    .expect("fetch_library_songs timed out")
+    .unwrap();
+
+    assert_eq!(page.tracks.len(), TOTAL);
+    let requests = requests.lock().unwrap();
+    assert!(
+        requests.len() >= TOTAL.div_ceil(PAGE) && requests.len() <= TOTAL.div_ceil(PAGE) + 7,
+        "each page must be fetched at the full limit, got {:?}",
+        *requests
+    );
+    for req in requests.iter() {
+        assert!(
+            req.contains("limit=100"),
+            "page request dropped the limit: {req}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn fetch_library_songs_propagates_next_page_failure() {
     let first_page = serde_json::json!({
