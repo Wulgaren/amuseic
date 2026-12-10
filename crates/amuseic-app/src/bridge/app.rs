@@ -302,6 +302,10 @@ impl qobject::AppBridge {
         ))
     }
 
+    pub fn library_sync_state(&self) -> QString {
+        QString::from(super::state::library_sync_state())
+    }
+
     pub fn toggle_play(self: Pin<&mut Self>) {
         let next = !*self.is_playing();
         self.set_is_playing(next);

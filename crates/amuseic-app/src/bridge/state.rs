@@ -1,6 +1,7 @@
 use super::qobject;
 use amuseic_api::activity::PlayActivityClient;
 use amuseic_api::client::AmpClient;
+use amuseic_api::endpoints;
 use amuseic_core::i18n::I18nCatalog;
 use amuseic_core::models::PinItem;
 use amuseic_musickit::controller::{MusicKitController, PersistedPlaybackState};
@@ -431,7 +432,10 @@ pub(super) fn mock_pins_state() -> &'static StdRwLock<Vec<PinItem>> {
     })
 }
 
-pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {
+/// Directory holding the app's user data files: Application Support on macOS,
+/// APPDATA on Windows, and `~/.config` elsewhere. The crate root's caches read
+/// it too, so it is visible outside this module.
+pub(crate) fn app_support_dir() -> Option<std::path::PathBuf> {
     #[cfg(target_os = "macos")]
     {
         if let Ok(home) = std::env::var("HOME") {
@@ -439,8 +443,7 @@ pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {
                 std::path::PathBuf::from(home)
                     .join("Library")
                     .join("Application Support")
-                    .join("amuseic")
-                    .join("settings.json"),
+                    .join("amuseic"),
             );
         }
     }
@@ -448,11 +451,7 @@ pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {
     {
         if let Ok(appdata) = std::env::var("APPDATA") {
             if !appdata.trim().is_empty() {
-                return Some(
-                    std::path::PathBuf::from(appdata)
-                        .join("amuseic")
-                        .join("settings.json"),
-                );
+                return Some(std::path::PathBuf::from(appdata).join("amuseic"));
             }
         }
         if let Ok(profile) = std::env::var("USERPROFILE") {
@@ -460,27 +459,109 @@ pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {
                 return Some(
                     std::path::PathBuf::from(profile)
                         .join(".config")
-                        .join("amuseic")
-                        .join("settings.json"),
+                        .join("amuseic"),
                 );
             }
         }
     }
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
         if !xdg.trim().is_empty() {
-            return Some(
-                std::path::PathBuf::from(xdg)
-                    .join("amuseic")
-                    .join("settings.json"),
-            );
+            return Some(std::path::PathBuf::from(xdg).join("amuseic"));
         }
     }
-    std::env::var("HOME").ok().map(|h| {
-        std::path::PathBuf::from(h)
-            .join(".config")
-            .join("amuseic")
-            .join("settings.json")
-    })
+    std::env::var("HOME")
+        .ok()
+        .map(|h| std::path::PathBuf::from(h).join(".config").join("amuseic"))
+}
+
+pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {
+    app_support_dir().map(|dir| dir.join("settings.json"))
+}
+
+/// Loads the persisted library songs snapshot and refreshes it in the
+/// background once per process, so the first Songs view has data to show while
+/// the full traversal runs.
+static LIBRARY_SYNC_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Progress of the background library sync: 0 idle, 1 building, 2 ready.
+pub(crate) static LIBRARY_SYNC_STATE: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(0);
+
+pub(crate) fn library_sync_state() -> &'static str {
+    match LIBRARY_SYNC_STATE.load(std::sync::atomic::Ordering::Acquire) {
+        1 => "building",
+        2 => "ready",
+        _ => "idle",
+    }
+}
+
+/// Allows the next sign-in to start its own library sync.
+pub(super) fn reset_library_sync() {
+    LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
+    LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+}
+
+pub(super) fn spawn_library_sync() {
+    if LIBRARY_SYNC_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    LIBRARY_SYNC_STATE.store(1, std::sync::atomic::Ordering::Release);
+    shared_runtime().spawn(async move {
+        wait_for_session_boot().await;
+        let client = shared_client();
+        if !client.has_user_token().await {
+            LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+            return;
+        }
+        let (_, lang) = current_locale();
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or_default();
+        let mut installed = false;
+        // A same-size library can still have swapped songs, so the unchanged
+        // count only short-circuits a snapshot saved within the last day.
+        let mut fresh = false;
+        if let Some((tracks, saved_at_unix)) = crate::library_cache::load_library_snapshot(&lang, None)
+        {
+            fresh = now_unix.saturating_sub(saved_at_unix) < 24 * 3600;
+            log_info("library-sync", "loaded cached songs");
+            client
+                .install_library_song_snapshot(
+                    &lang,
+                    None,
+                    tracks,
+                    std::time::Instant::now() + std::time::Duration::from_secs(7 * 24 * 3600),
+                )
+                .await;
+            installed = true;
+        }
+        if installed && fresh {
+            match endpoints::library_song_snapshot_total_matches(&client, &lang, None).await {
+                Ok(true) => {
+                    log_info("library-sync", "library unchanged");
+                    LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
+                    return;
+                }
+                Ok(false) => {}
+                Err(err) => log_error("library-sync", &err.to_string()),
+            }
+        }
+        match endpoints::warm_library_song_snapshot(&client, &lang, None).await {
+            Ok(tracks) => {
+                if crate::library_cache::save_library_snapshot(&tracks, &lang, None) {
+                    log_info("library-sync", "saved cached songs");
+                }
+                LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
+            }
+            Err(err) => {
+                log_error("library-sync", &err.to_string());
+                LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+                LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
+            }
+        }
+    });
 }
 
 

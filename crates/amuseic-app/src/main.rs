@@ -3,6 +3,7 @@
 mod animated_artwork_cache;
 mod bridge;
 mod external_lyrics;
+mod library_cache;
 mod lyrics_prompts;
 mod lyrics_translation;
 mod integrations;
