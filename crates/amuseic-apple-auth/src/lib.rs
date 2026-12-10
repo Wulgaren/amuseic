@@ -1,5 +1,6 @@
 pub mod client;
 pub mod ffi;
+mod state_storage;
 pub mod store_playback;
 pub mod transport;
 

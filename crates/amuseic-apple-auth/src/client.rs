@@ -8,6 +8,7 @@ use crate::ffi::{
     aauth_store_session_headers, aauth_store_session_info, aauth_store_session_plist,
     last_error_message,
 };
+use crate::state_storage::{read_state, remove_state_files, write_state};
 use crate::store_playback::{StorePlayback, TRACK_SYNC};
 use crate::transport::{StoreTransport, transport_callback};
 use base64::Engine as _;
@@ -163,11 +164,10 @@ impl AppleMusicStore {
     }
 
     pub fn load_saved(&self) -> Result<bool, AppleStoreError> {
-        let initial_state = match fs::read(&self.state_path) {
-            Ok(bytes) if !bytes.is_empty() => Some(bytes),
-            Ok(_) => None,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-            Err(e) => return Err(AppleStoreError::Store(format!("read state: {e}"))),
+        let initial_state = match read_state(&self.state_path) {
+            Ok(Some(bytes)) => Some(bytes),
+            Ok(None) => return Ok(false),
+            Err(e) => return Err(AppleStoreError::Store(e)),
         };
         let mut guard = self
             .inner
@@ -209,7 +209,7 @@ impl AppleMusicStore {
     where
         F: FnMut() -> Option<String> + Send + 'static,
     {
-        let initial_state = fs::read(&self.state_path).ok().filter(|b| !b.is_empty());
+        let initial_state = read_state(&self.state_path).ok().flatten();
         let mut state = create_client(initial_state.as_deref())?;
         let email_c = CString::new(email.trim())
             .map_err(|_| AppleStoreError::Authentication("invalid email".into()))?;
@@ -263,7 +263,7 @@ impl AppleMusicStore {
                 )
             };
             let _ = checkpoint_state(state.client, std::ptr::null_mut(), &self.state_path);
-        } else if let Ok(bytes) = fs::read(&self.state_path) {
+        } else if let Ok(Some(bytes)) = read_state(&self.state_path) {
             if !bytes.is_empty() {
                 if let Ok(state) = create_client(Some(&bytes)) {
                     let _ = unsafe {
@@ -317,10 +317,7 @@ impl AppleMusicStore {
                 }
             }
         }
-        if self.state_path.exists() {
-            fs::remove_file(&self.state_path)
-                .map_err(|e| AppleStoreError::Store(format!("remove state: {e}")))?;
-        }
+        remove_state_files(&self.state_path).map_err(AppleStoreError::Store)?;
         self.device_limit_hit.store(false, Ordering::Relaxed);
         Ok(server_deauth_ok)
     }
@@ -665,13 +662,7 @@ fn checkpoint_state(
     if st != AAUTH_OK {
         return Err(map_sdk_error(st));
     }
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, owned.as_slice())
-        .map_err(|e| AppleStoreError::Store(format!("write state: {e}")))?;
-    fs::rename(&tmp, path).map_err(|e| AppleStoreError::Store(format!("rename state: {e}")))?;
+    write_state(path, owned.as_slice()).map_err(AppleStoreError::Store)?;
     Ok(())
 }
 
