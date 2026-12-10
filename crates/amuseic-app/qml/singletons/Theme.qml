@@ -117,7 +117,7 @@ QtObject {
     property bool discordRpcEnabled: false
     property string discordClientId: ""
     property string discordDetailsFormat: "{title}"
-    property string discordStateFormat: "{artist} — {album}"
+    property string discordStateFormat: "{artist}"
     property string discordLargeTextFormat: "{album}"
     property bool discordShowTimestamps: true
     property bool discordShowArtwork: true
@@ -349,7 +349,8 @@ QtObject {
             if (typeof s.discordRpcEnabled === "boolean") discordRpcEnabled = s.discordRpcEnabled
             if (typeof s.discordClientId === "string") discordClientId = s.discordClientId
             if (typeof s.discordDetailsFormat === "string") discordDetailsFormat = s.discordDetailsFormat
-            if (typeof s.discordStateFormat === "string") discordStateFormat = s.discordStateFormat
+            if (typeof s.discordStateFormat === "string")
+                discordStateFormat = s.discordStateFormat === "{artist} — {album}" ? "{artist}" : s.discordStateFormat
             if (typeof s.discordLargeTextFormat === "string") discordLargeTextFormat = s.discordLargeTextFormat
             if (typeof s.discordShowTimestamps === "boolean") discordShowTimestamps = s.discordShowTimestamps
             if (typeof s.discordShowArtwork === "boolean") discordShowArtwork = s.discordShowArtwork
