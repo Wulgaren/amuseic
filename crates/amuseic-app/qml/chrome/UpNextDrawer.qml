@@ -29,23 +29,25 @@ Item {
     signal contextMenuRequested(var payload, real gx, real gy)
 
     RectShadow {
-        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
-        radius: Theme.radiusLg
-        offsetY: 10
-        blur: 40
-        color: Theme.glassMaterialShadowColor
+        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0 && Theme.styleBool("UpNextDrawer", "shadow", true)
+        radius: Theme.styleInt("UpNextDrawer", "borderRadius", Theme.radiusLg)
+        offsetX: Theme.styleNum("UpNextDrawer", "shadowX", 0)
+        offsetY: Theme.styleNum("UpNextDrawer", "shadowY", 10)
+        blur: Theme.styleNum("UpNextDrawer", "shadowBlur", 40)
+        spread: Theme.styleNum("UpNextDrawer", "shadowSpread", 0)
+        color: Theme.styleColor("UpNextDrawer", "shadowColor", Theme.glassMaterialShadowColor)
         hollow: true
     }
 
     GlassBackdrop {
         anchors.fill: parent
-        visible: !Theme.increasedContrast && root.backdropSource !== null
+        visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("UpNextDrawer", "backdropBlur", 1.0) > 0.001
         sourceItem: root.backdropSource
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.glassBlurStrength
-        saturation: Theme.glassSaturation
+        blurStrength: Theme.styleNum("UpNextDrawer", "backdropBlur", Theme.effectiveGlassBlurStrength)
+        saturation: Theme.styleNum("UpNextDrawer", "backdropSaturation", Theme.effectiveGlassSaturation)
         downscale: 2.0
-        cornerRadius: root.docked ? 0 : Theme.radiusLg
+        cornerRadius: root.docked ? 0 : Theme.styleInt("UpNextDrawer", "borderRadius", Theme.radiusLg)
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -60,14 +62,24 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: root.docked ? 0 : Theme.radiusLg
-        color: root.docked
-            ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-            : (Theme.increasedContrast
-                ? Theme.glassMaterialBackground
-                : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
-        border.width: root.docked ? 0 : 1
-        border.color: Theme.glassMaterialInnerStroke
+        radius: root.docked ? 0 : Theme.styleInt("UpNextDrawer", "borderRadius", Theme.radiusLg)
+        color: Theme.styleObj("UpNextDrawer", "backgroundGradient")
+            ? "transparent"
+            : (Theme.hasStyle("UpNextDrawer", "background")
+                ? Theme.styleColor("UpNextDrawer", "background", Theme.glassMaterialBackground)
+                : (root.docked
+                    ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+                    : (Theme.increasedContrast
+                        ? Theme.glassMaterialBackground
+                        : (Theme.isDark ? "#eb202024" : "#f0ffffff"))))
+        border.width: Theme.styleInt("UpNextDrawer", "borderWidth", root.docked ? 0 : 1)
+        border.color: Theme.styleColor("UpNextDrawer", "borderColor", Theme.glassMaterialInnerStroke)
+
+        CssGradientLayer {
+            anchors.fill: parent
+            gradientSpec: Theme.styleObj("UpNextDrawer", "backgroundGradient")
+            cornerRadius: root.docked ? 0 : Theme.styleInt("UpNextDrawer", "borderRadius", Theme.radiusLg)
+        }
 
         Rectangle {
             visible: root.docked
@@ -75,7 +87,7 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: 1
-            color: root.borderCol
+            color: Theme.styleColor("UpNextDrawer", "borderColor", root.borderCol)
         }
     }
 

@@ -238,6 +238,7 @@ fn main() {
         "qml/components/FrostedPillBackdrop.qml",
         "qml/components/GlassBackdrop.qml",
         "qml/components/RectShadow.qml",
+        "qml/components/CssGradientLayer.qml",
         "qml/components/YouLyDynamicBkg.qml",
         "qml/components/ArtistViewportBackdrop.qml",
         "qml/components/SeeAllShelfView.qml",

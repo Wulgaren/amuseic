@@ -27,6 +27,7 @@ that matches what you want to do:
 - [Audio quality and effects](features/audio-quality-and-effects.md)
 - [Music videos](features/music-videos.md)
 - [Integrations](features/integrations.md)
+- [Custom themes](features/theming.md)
 - [Appearance and settings](features/appearance-and-settings.md)
 - [Account and region](features/account-and-regions.md)
 

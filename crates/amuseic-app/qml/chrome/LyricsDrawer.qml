@@ -34,23 +34,25 @@ Item {
     onVisibleChanged: if (!visible) { langMenuOpen = false; optionsMenuOpen = false }
 
     RectShadow {
-        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
-        radius: Theme.radiusLg
-        offsetY: 10
-        blur: 40
-        color: Theme.glassMaterialShadowColor
+        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0 && Theme.styleBool("LyricsDrawer", "shadow", true)
+        radius: Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
+        offsetX: Theme.styleNum("LyricsDrawer", "shadowX", 0)
+        offsetY: Theme.styleNum("LyricsDrawer", "shadowY", 10)
+        blur: Theme.styleNum("LyricsDrawer", "shadowBlur", 40)
+        spread: Theme.styleNum("LyricsDrawer", "shadowSpread", 0)
+        color: Theme.styleColor("LyricsDrawer", "shadowColor", Theme.glassMaterialShadowColor)
         hollow: true
     }
 
     GlassBackdrop {
         anchors.fill: parent
-        visible: !Theme.increasedContrast && root.backdropSource !== null
+        visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("LyricsDrawer", "backdropBlur", 1.0) > 0.001
         sourceItem: root.backdropSource
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.glassBlurStrength
-        saturation: Theme.glassSaturation
+        blurStrength: Theme.styleNum("LyricsDrawer", "backdropBlur", Theme.effectiveGlassBlurStrength)
+        saturation: Theme.styleNum("LyricsDrawer", "backdropSaturation", Theme.effectiveGlassSaturation)
         downscale: 2.0
-        cornerRadius: root.docked ? 0 : Theme.radiusLg
+        cornerRadius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -65,14 +67,24 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: root.docked ? 0 : Theme.radiusLg
-        color: root.docked
-            ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-            : (Theme.increasedContrast
-                ? Theme.glassMaterialBackground
-                : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
-        border.width: root.docked ? 0 : 1
-        border.color: Theme.glassMaterialInnerStroke
+        radius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
+        color: Theme.styleObj("LyricsDrawer", "backgroundGradient")
+            ? "transparent"
+            : (Theme.hasStyle("LyricsDrawer", "background")
+                ? Theme.styleColor("LyricsDrawer", "background", Theme.glassMaterialBackground)
+                : (root.docked
+                    ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+                    : (Theme.increasedContrast
+                        ? Theme.glassMaterialBackground
+                        : (Theme.isDark ? "#eb202024" : "#f0ffffff"))))
+        border.width: Theme.styleInt("LyricsDrawer", "borderWidth", root.docked ? 0 : 1)
+        border.color: Theme.styleColor("LyricsDrawer", "borderColor", Theme.glassMaterialInnerStroke)
+
+        CssGradientLayer {
+            anchors.fill: parent
+            gradientSpec: Theme.styleObj("LyricsDrawer", "backgroundGradient")
+            cornerRadius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
+        }
 
         Rectangle {
             visible: root.docked
@@ -80,7 +92,7 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: 1
-            color: Theme.navigationBorderColor
+            color: Theme.styleColor("LyricsDrawer", "borderColor", Theme.navigationBorderColor)
         }
     }
 

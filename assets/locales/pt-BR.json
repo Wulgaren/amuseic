@@ -847,6 +847,14 @@
     "description": "Section heading in Appearance settings grouping contrast and motion accessibility toggles.",
     "value": "Acessibilidade"
   },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlots": {
+    "description": "Toggle title in Appearance settings to allow custom QML layout slots from installed themes.",
+    "value": "Permitir slots QML personalizados"
+  },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlotsDesc": {
+    "description": "Helper description warning users to enable custom QML slots only for themes they trust.",
+    "value": "Permite que temas instalados substituam componentes nativos da interface por arquivos QML personalizados. Ative apenas para temas confiáveis."
+  },
   "Amuseic.Settings.Appearance.AmbientTint": {
     "description": "Toggle title in Appearance settings to tint artist and album pages with colors from their artwork.",
     "value": "Coloração ambiente da página"
@@ -859,9 +867,25 @@
     "description": "Segmented button option in Appearance settings to follow the operating system's light/dark theme.",
     "value": "Automático"
   },
+  "Amuseic.Settings.Appearance.CommunityThemesSection": {
+    "description": "Section heading in Appearance settings for installing community themes from GitHub.",
+    "value": "Temas da comunidade (GitHub)"
+  },
+  "Amuseic.Settings.Appearance.CustomThemesSection": {
+    "description": "Section heading in Appearance settings for selecting and managing custom themes.",
+    "value": "Temas personalizados"
+  },
   "Amuseic.Settings.Appearance.Dark": {
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "Escura"
+  },
+  "Amuseic.Settings.Appearance.GitHubInstallDesc": {
+    "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
+    "value": "Instale um tema da comunidade a partir de um repositório do GitHub (owner/repo, owner/repo@branch ou URL completa do GitHub)."
+  },
+  "Amuseic.Settings.Appearance.GitHubPlaceholder": {
+    "description": "Placeholder text inside the GitHub repository input field for installing a theme.",
+    "value": "owner/repo ou https://github.com/owner/repo"
   },
   "Amuseic.Settings.Appearance.IncreaseContrast": {
     "description": "Toggle title in Appearance settings to reduce translucency and increase text contrast.",
@@ -871,9 +895,21 @@
     "description": "Helper description for the Increase Contrast accessibility toggle.",
     "value": "Reduzir translucidez e reforçar o contraste do texto"
   },
+  "Amuseic.Settings.Appearance.InstallTheme": {
+    "description": "Button label in Appearance settings to install a community theme from GitHub.",
+    "value": "Instalar"
+  },
+  "Amuseic.Settings.Appearance.InstallingTheme": {
+    "description": "Status button label shown while a GitHub community theme is being downloaded and installed.",
+    "value": "Instalando..."
+  },
   "Amuseic.Settings.Appearance.Light": {
     "description": "Segmented button option in Appearance settings to always use Light Mode.",
     "value": "Clara"
+  },
+  "Amuseic.Settings.Appearance.OpenThemesFolder": {
+    "description": "Button label in Appearance settings to open the local themes directory in the file manager.",
+    "value": "Abrir pasta de temas"
   },
   "Amuseic.Settings.Appearance.ReduceMotion": {
     "description": "Toggle title in Appearance settings to minimize animations and transitions.",
@@ -883,9 +919,21 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "Reduzir animações e transições de tela"
   },
+  "Amuseic.Settings.Appearance.ReloadThemes": {
+    "description": "Button label in Appearance settings to reload themes from disk.",
+    "value": "Recarregar"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptions": {
+    "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
+    "value": "Redefinir opções do tema"
+  },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
     "value": "Aparência"
+  },
+  "Amuseic.Settings.Appearance.ThemeOptionsSection": {
+    "description": "Section heading in Appearance settings for configuring options defined by the active theme.",
+    "value": "Opções do tema"
   },
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
@@ -1784,12 +1832,12 @@
     "value": "Usar atualizações de rolagem mais suaves para letras sincronizadas"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Renderizador de letras",
-    "description": "Lyrics renderer engine selector label"
+    "description": "Lyrics renderer engine selector label",
+    "value": "Renderizador de letras"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Escolha entre YouLyPlus (estilo Android) e yourLyrics (estilo dispositivos Apple / iOS).",
-    "description": "Lyrics renderer engine selector description"
+    "description": "Lyrics renderer engine selector description",
+    "value": "Escolha entre YouLyPlus (estilo Android) e yourLyrics (estilo dispositivos Apple / iOS)."
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

@@ -339,7 +339,7 @@ ApplicationWindow {
     readonly property bool isMobileLayout: Theme.isXSmall(width)
     readonly property int sidebarWidth: Theme.sidebarWidthFor(width)
     readonly property bool dockedSidePanel: !isMobileLayout && width >= 760
-    readonly property int rightPanelWidth: Theme.rightPanelWidth
+    readonly property int rightPanelWidth: Theme.layoutSidePanelWidth
     readonly property bool anySidePanelOpen: playerBridge.queue_open || playerBridge.lyrics_open
     readonly property int dockedRightInsetTarget: (dockedSidePanel && anySidePanelOpen) ? rightPanelWidth : 0
     property real dockedRightInset: dockedRightInsetTarget
@@ -347,6 +347,19 @@ ApplicationWindow {
         enabled: !Theme.reducedMotion
         SpringAnimation { spring: Theme.springSnappy; damping: Theme.dampingSnappy }
     }
+    readonly property string sidebarDock: isMobileLayout ? "hidden" : Theme.layoutSidebarDock
+    readonly property string playerBarDock: isMobileLayout ? "bottom-floating" : Theme.layoutPlayerBarDock
+    readonly property string sidePanelDock: isMobileLayout ? "right" : Theme.layoutSidePanelDock
+    readonly property bool topPlayerBarDocked: !isMobileLayout && playerBarDock === "top-docked"
+    readonly property bool bottomPlayerBarDocked: !isMobileLayout && playerBarDock === "bottom-docked"
+    readonly property int contentTopInset: topPlayerBarDocked ? Theme.chromePlayerHeight : 0
+    readonly property int contentBottomInset: bottomPlayerBarDocked ? Theme.chromePlayerHeight : 0
+    readonly property real contentLeftInset: (isMobileLayout ? 0 : (sidebarDock === "left" ? sidebarWidth : 0)) + ((dockedSidePanel && sidePanelDock === "left") ? dockedRightInset : 0)
+    readonly property real contentRightInset: (isMobileLayout ? 0 : (sidebarDock === "right" ? sidebarWidth : 0)) + ((dockedSidePanel && sidePanelDock !== "left") ? dockedRightInset : 0)
+    readonly property bool useCustomPlayerBarSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar) && customPlayerBarLoader.status === Loader.Ready
+    readonly property bool useCustomSidebarSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar) && customSidebarLoader.status === Loader.Ready
+    readonly property bool useCustomUpNextSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer) && customUpNextLoader.status === Loader.Ready
+    readonly property bool useCustomLyricsSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer) && customLyricsLoader.status === Loader.Ready
     property bool mobileDrawerOpen: false
 
     readonly property var parsedShelves: activeEntry ? activeEntry.parsedShelves : []
@@ -447,6 +460,13 @@ ApplicationWindow {
             Qt.callLater(root.syncMacMenuState)
         }
         onMenu_action: (actionId) => root.handleMacMenuAction(actionId)
+        onThemes_revisionChanged: Theme.refreshThemes()
+        onLast_installed_theme_idChanged: {
+            if (last_installed_theme_id && last_installed_theme_id.length > 0) {
+                Theme.refreshThemes()
+                Theme.selectTheme(last_installed_theme_id)
+            }
+        }
     }
 
     property bool _macMenuSyncPending: false
@@ -1155,12 +1175,12 @@ ApplicationWindow {
     Binding {
         target: Theme
         property: "dockedLeftInset"
-        value: root.isMobileLayout ? 0 : root.sidebarWidth
+        value: root.contentLeftInset
     }
     Binding {
         target: Theme
         property: "dockedRightInset"
-        value: root.dockedRightInset
+        value: root.contentRightInset
     }
 
     Item {
@@ -1214,8 +1234,8 @@ ApplicationWindow {
             property bool swipeActive: false
             property bool swipeAnimating: false
 
-            readonly property real swipeContentLeft: root.isMobileLayout ? 0 : root.sidebarWidth
-            readonly property real swipeContentWidth: Math.max(240, width - swipeContentLeft)
+            readonly property real swipeContentLeft: root.contentLeftInset
+            readonly property real swipeContentWidth: Math.max(240, width - root.contentLeftInset - root.contentRightInset)
             readonly property real swipeProgress: Math.max(0, Math.min(1, swipeOffset / Math.max(1, swipeContentWidth)))
             readonly property real swipeThreshold: Math.min(160, Math.max(96, swipeContentWidth * 0.16))
 
@@ -1480,6 +1500,16 @@ ApplicationWindow {
                         height: scrollViewportContainer.height
                         color: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveBgHex : Theme.pageBg
 
+            Image {
+                anchors.fill: parent
+                visible: Theme.layoutWindowBgImage.length > 0
+                source: Theme.layoutWindowBgImage
+                fillMode: Image.PreserveAspectCrop
+                opacity: Theme.layoutWindowBgOpacity
+                asynchronous: true
+                cache: true
+            }
+
             ArtistViewportBackdrop {
                 id: artistViewportBackdrop
                 anchors.fill: parent
@@ -1493,16 +1523,18 @@ ApplicationWindow {
                 heroH: root.artistHeroHeight
                 contentY: pageFlickable.contentY
                 fullscreenCoversMain: root.fullscreenCoversMain
-                sidebarWidth: root.sidebarWidth
-                dockedRightInset: root.dockedRightInset
+                sidebarWidth: root.contentLeftInset
+                dockedRightInset: root.contentRightInset
                 entryVisible: entryHost.isActive || entryHost.isPeeking
             }
 
             Flickable {
                 id: pageFlickable
                 anchors.fill: parent
+                anchors.topMargin: root.contentTopInset
+                anchors.bottomMargin: root.contentBottomInset
                 contentWidth: width
-                contentHeight: pageContent.isArtistsSplitRoute ? height : Math.max(pageContent.implicitHeight + 112, height)
+                contentHeight: pageContent.isArtistsSplitRoute ? height : Math.max(pageContent.implicitHeight + (root.bottomPlayerBarDocked ? 32 : 112), height)
                 onContentHeightChanged: {
                     if (entryHost.pendingRestoreScrollY >= 0 && !pageModel.loading && contentHeight > height) {
                         const maxY = Math.max(0, contentHeight - height)
@@ -1519,19 +1551,22 @@ ApplicationWindow {
                     id: mainVScrollBar
                     policy: pageContent.isArtistsSplitRoute ? Basic.ScrollBar.AlwaysOff : Basic.ScrollBar.AsNeeded
                     topPadding: 6
-                    bottomPadding: 88
-                    rightPadding: root.dockedRightInset + 3
+                    bottomPadding: root.bottomPlayerBarDocked ? 12 : 88
+                    rightPadding: root.contentRightInset + 3
                     readonly property bool sbDark: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveDarkAmbient : Theme.isDark
                     hoverEnabled: true
                     padding: 2
                     background: Item {}
                     contentItem: Rectangle {
-                        implicitWidth: (mainVScrollBar.hovered || mainVScrollBar.pressed) ? 8 : 6
+                        readonly property int baseW: Theme.styleInt("ScrollBar", "width", 6)
+                        implicitWidth: (mainVScrollBar.hovered || mainVScrollBar.pressed) ? (baseW + 2) : baseW
                         implicitHeight: 40
-                        radius: width * 0.5
-                        color: mainVScrollBar.sbDark
-                            ? (mainVScrollBar.pressed ? "#a6ffffff" : (mainVScrollBar.hovered ? "#7affffff" : "#52ffffff"))
-                            : (mainVScrollBar.pressed ? "#8c000000" : (mainVScrollBar.hovered ? "#66000000" : "#40000000"))
+                        radius: Theme.styleInt("ScrollBar", "borderRadius", Math.round(width * 0.5))
+                        color: Theme.hasStyle("ScrollBar", "color")
+                            ? ((mainVScrollBar.hovered || mainVScrollBar.pressed) ? Theme.styleColor("ScrollBar", "hoverColor", Theme.styleColor("ScrollBar", "color", "#52ffffff")) : Theme.styleColor("ScrollBar", "color", "#52ffffff"))
+                            : (mainVScrollBar.sbDark
+                                ? (mainVScrollBar.pressed ? "#a6ffffff" : (mainVScrollBar.hovered ? "#7affffff" : "#52ffffff"))
+                                : (mainVScrollBar.pressed ? "#8c000000" : (mainVScrollBar.hovered ? "#66000000" : "#40000000")))
                         opacity: (mainVScrollBar.active || mainVScrollBar.hovered || mainVScrollBar.pressed) ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                         Behavior on implicitWidth { NumberAnimation { duration: 120 } }
@@ -1542,9 +1577,9 @@ ApplicationWindow {
                     id: pageContent
                     readonly property bool isArtistsSplitRoute: entryHost.routePath === "/library/artist/all" || entryHost.routePath === "/library/artists" || entryHost.routePath === "/library/artists/"
                     onIsArtistsSplitRouteChanged: if (isArtistsSplitRoute) pageFlickable.contentY = 0
-                    x: root.isMobileLayout ? 0 : root.sidebarWidth
+                    x: root.contentLeftInset
                     y: 0
-                    width: Math.max(240, pageFlickable.width - x - root.dockedRightInset)
+                    width: Math.max(240, pageFlickable.width - root.contentLeftInset - root.contentRightInset)
                     spacing: isArtistsSplitRoute ? 0 : 20
 
                     property real routeSlideOffset: 0
@@ -2248,10 +2283,11 @@ ApplicationWindow {
                      && root.searchPage !== null
                      && scrollViewportContainer.swipeOffset <= 0.5
             anchors.top: root.isMobileLayout ? mobileHeader.bottom : parent.top
-            anchors.topMargin: root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 62 : 14
-            anchors.left: root.isMobileLayout ? parent.left : sidebar.right
+            anchors.topMargin: (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 62 : 14) + root.contentTopInset
+            anchors.left: parent.left
+            anchors.leftMargin: root.contentLeftInset
             anchors.right: parent.right
-            anchors.rightMargin: root.dockedRightInset
+            anchors.rightMargin: root.contentRightInset
             z: Theme.zPlayerBar
             gutter: Theme.bodyGutterFor(root.width)
             backdropSource: scrollViewportContainer
@@ -2265,18 +2301,23 @@ ApplicationWindow {
 
         PlayerBar {
             id: playerBar
-            visible: !root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen
+            visible: (!root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen) && !root.useCustomPlayerBarSlot && Theme.styleBool("PlayerBar", "visible", true)
             fullscreen: root.fullscreenCoversMain
+            dockMode: root.playerBarDock
+            hasLeftTrafficLights: root.showMacTrafficLights
             playerBridge: playerBridge
             lyricsAvailable: lyricsBridge.has_lyrics
             darkAmbient: root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient
             backdropSource: scrollViewportContainer
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: root.isMobileLayout ? 8 : 20
-            anchors.left: root.isMobileLayout ? parent.left : sidebar.right
-            anchors.right: parent.right
-            anchors.rightMargin: root.dockedRightInset
-            z: root.fullscreenCoversMain && playerBar.sleepTimerMenuOpen ? Theme.zContextualMenus + 1 : Theme.zPlayerBar
+            x: root.topPlayerBarDocked ? 0 : root.contentLeftInset
+            y: root.topPlayerBarDocked
+                ? 0
+                : (parent.height - height - (root.bottomPlayerBarDocked ? 0 : (root.isMobileLayout ? 8 : Theme.layoutPlayerBarMargin)))
+            width: Math.max(0, parent.width - (root.topPlayerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
+            height: Theme.chromePlayerHeight
+            z: root.fullscreenCoversMain && playerBar.sleepTimerMenuOpen
+                ? Theme.zContextualMenus + 1
+                : (root.topPlayerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar)
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy, true)
             onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : Theme.fullscreenRightPaneMode)
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
@@ -2293,14 +2334,38 @@ ApplicationWindow {
             }
         }
 
+        Loader {
+            id: customPlayerBarLoader
+            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar)
+            source: active ? (Theme.activeThemeSlots.PlayerBar + "?r=" + Theme.activeThemeRevision) : ""
+            visible: status === Loader.Ready && !root.fullscreenCoversMain
+            x: root.topPlayerBarDocked ? 0 : root.contentLeftInset
+            y: root.topPlayerBarDocked
+                ? 0
+                : (parent.height - height - (root.bottomPlayerBarDocked ? 0 : (root.isMobileLayout ? 8 : Theme.layoutPlayerBarMargin)))
+            width: Math.max(0, parent.width - (root.topPlayerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
+            height: Theme.chromePlayerHeight
+            z: root.topPlayerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar
+            onLoaded: {
+                if (!item) return
+                if (item.hasOwnProperty("playerBridge")) item.playerBridge = playerBridge
+                if (item.hasOwnProperty("backdropSource")) item.backdropSource = scrollViewportContainer
+                if (item.hasOwnProperty("darkAmbient")) item.darkAmbient = Qt.binding(() => root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient)
+                if (item.hasOwnProperty("dockMode")) item.dockMode = Qt.binding(() => root.playerBarDock)
+            }
+            onStatusChanged: {
+                if (status === Loader.Error) Theme.customSlotError = "PlayerBar.qml failed to load"
+            }
+        }
+
         UpNextDrawer {
             id: upNextDrawer
             readonly property bool isOpen: playerBridge.queue_open
             opacity: isOpen ? 1.0 : 0.0
-            visible: opacity > 0.01 && !root.fullscreenCoversMain
+            visible: opacity > 0.01 && !root.fullscreenCoversMain && !root.useCustomUpNextSlot
             enabled: isOpen
             transform: Translate {
-                x: upNextDrawer.isOpen ? 0 : 40
+                x: (root.dockedSidePanel && root.sidePanelDock === "left") ? (upNextDrawer.isOpen ? 0 : -40) : (upNextDrawer.isOpen ? 0 : 40)
                 Behavior on x {
                     enabled: !Theme.reducedMotion
                     NumberAnimation {
@@ -2318,29 +2383,55 @@ ApplicationWindow {
                 }
             }
             docked: root.dockedSidePanel
-            topWindowInset: root.topWindowControlsHeight
+            topWindowInset: root.topPlayerBarDocked ? 0 : root.topWindowControlsHeight
             playerBridge: playerBridge
             backdropSource: scrollViewportContainer
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(340, parent.width - 24)
-            anchors.right: parent.right
-            anchors.rightMargin: root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)
-            anchors.top: parent.top
-            anchors.topMargin: root.dockedSidePanel ? 0 : (root.isMobileLayout ? 60 : 20)
-            anchors.bottom: root.dockedSidePanel ? parent.bottom : playerBar.top
-            anchors.bottomMargin: root.dockedSidePanel ? 0 : 12
+            x: (root.dockedSidePanel && root.sidePanelDock === "left")
+                ? 0
+                : (parent.width - width - (root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)))
+            y: root.dockedSidePanel ? root.contentTopInset : (root.isMobileLayout ? 60 : (20 + root.contentTopInset))
+            height: Math.max(0, (root.dockedSidePanel
+                ? (parent.height - root.contentBottomInset)
+                : (root.topPlayerBarDocked ? (parent.height - 12) : (playerBar.y - 12))) - y)
             z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
 
+        Loader {
+            id: customUpNextLoader
+            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer)
+            source: active ? (Theme.activeThemeSlots.UpNextDrawer + "?r=" + Theme.activeThemeRevision) : ""
+            visible: status === Loader.Ready && playerBridge.queue_open && !root.fullscreenCoversMain
+            width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(340, parent.width - 24)
+            x: (root.dockedSidePanel && root.sidePanelDock === "left")
+                ? 0
+                : (parent.width - width - (root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)))
+            y: root.contentTopInset
+            height: Math.max(0, parent.height - root.contentTopInset - root.contentBottomInset)
+            z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
+            onLoaded: {
+                if (item && item.hasOwnProperty("playerBridge")) item.playerBridge = playerBridge
+            }
+            onStatusChanged: {
+                if (status === Loader.Error) Theme.customSlotError = "UpNextDrawer.qml failed to load"
+            }
+        }
+
         NavigationSidebar {
             id: sidebar
-            visible: !root.isMobileLayout && !root.fullscreenCoversMain
-            width: root.sidebarWidth
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
+            visible: !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden" && !root.useCustomSidebarSlot && Theme.styleBool("NavigationSidebar", "visible", true)
+            dockSide: root.sidebarDock
+            floatingCard: Theme.layoutSidebarFloating
+            cardRadius: Theme.layoutSidebarRadius
+            width: Math.max(0, root.sidebarWidth - (Theme.layoutSidebarFloating ? 16 : 0))
+            x: root.sidebarDock === "right"
+                ? (parent.width - width - (Theme.layoutSidebarFloating ? 10 : 0))
+                : (Theme.layoutSidebarFloating ? 10 : 0)
+            y: root.contentTopInset + (Theme.layoutSidebarFloating ? 10 : 0)
+            height: Math.max(0, parent.height - root.contentTopInset - root.contentBottomInset - (Theme.layoutSidebarFloating ? 20 : 0))
             z: Theme.zWebChrome
             currentScrollY: pageFlickable.contentY
             isAuthenticated: authBridge.is_authenticated
@@ -2354,7 +2445,7 @@ ApplicationWindow {
             ambientIsDark: root.effectiveDarkAmbient
             canGoBack: Router.canGoBack
             canGoForward: Router.canGoForward
-            hasLeftTrafficLights: root.showMacTrafficLights
+            hasLeftTrafficLights: root.showMacTrafficLights && !root.topPlayerBarDocked
             backdropSource: scrollViewportContainer
             onGoBackRequested: Router.goBack(pageFlickable.contentY)
             onGoForwardRequested: Router.goForward(pageFlickable.contentY)
@@ -2373,14 +2464,35 @@ ApplicationWindow {
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
         }
 
+        Loader {
+            id: customSidebarLoader
+            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar)
+            source: active ? (Theme.activeThemeSlots.NavigationSidebar + "?r=" + Theme.activeThemeRevision) : ""
+            visible: status === Loader.Ready && !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden"
+            width: root.sidebarWidth
+            x: root.sidebarDock === "right" ? (parent.width - width) : 0
+            y: root.contentTopInset
+            height: Math.max(0, parent.height - root.contentTopInset - root.contentBottomInset)
+            z: Theme.zWebChrome
+            onLoaded: {
+                if (!item) return
+                if (item.hasOwnProperty("isAuthenticated")) item.isAuthenticated = Qt.binding(() => authBridge.is_authenticated)
+                if (item.hasOwnProperty("playlistsList")) item.playlistsList = Qt.binding(() => root.parsedPlaylists)
+                if (item.hasOwnProperty("pinsList")) item.pinsList = Qt.binding(() => root.parsedPins)
+            }
+            onStatusChanged: {
+                if (status === Loader.Error) Theme.customSlotError = "NavigationSidebar.qml failed to load"
+            }
+        }
+
         LyricsDrawer {
             id: lyricsDrawer
             readonly property bool isOpen: playerBridge.lyrics_open
             opacity: isOpen ? 1.0 : 0.0
-            visible: opacity > 0.01 && !root.fullscreenCoversMain
+            visible: opacity > 0.01 && !root.fullscreenCoversMain && !root.useCustomLyricsSlot
             enabled: isOpen
             transform: Translate {
-                x: lyricsDrawer.isOpen ? 0 : 40
+                x: (root.dockedSidePanel && root.sidePanelDock === "left") ? (lyricsDrawer.isOpen ? 0 : -40) : (lyricsDrawer.isOpen ? 0 : 40)
                 Behavior on x {
                     enabled: !Theme.reducedMotion
                     NumberAnimation {
@@ -2398,21 +2510,84 @@ ApplicationWindow {
                 }
             }
             docked: root.dockedSidePanel
-            topWindowInset: root.topWindowControlsHeight
+            topWindowInset: root.topPlayerBarDocked ? 0 : root.topWindowControlsHeight
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
             backdropSource: scrollViewportContainer
             ambientBgColor: root.effectiveBgHex
             ambientIsDark: root.effectiveDarkAmbient
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(390, parent.width - 24)
-            anchors.right: parent.right
-            anchors.rightMargin: root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)
-            anchors.top: parent.top
-            anchors.topMargin: root.dockedSidePanel ? 0 : (root.isMobileLayout ? 60 : 20)
-            anchors.bottom: root.dockedSidePanel ? parent.bottom : playerBar.top
-            anchors.bottomMargin: root.dockedSidePanel ? 0 : 12
+            x: (root.dockedSidePanel && root.sidePanelDock === "left")
+                ? 0
+                : (parent.width - width - (root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)))
+            y: root.dockedSidePanel ? root.contentTopInset : (root.isMobileLayout ? 60 : (20 + root.contentTopInset))
+            height: Math.max(0, (root.dockedSidePanel
+                ? (parent.height - root.contentBottomInset)
+                : (root.topPlayerBarDocked ? (parent.height - 12) : (playerBar.y - 12))) - y)
             z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
             onCloseRequested: root.closeLyricsDrawer()
+        }
+
+        Loader {
+            id: customLyricsLoader
+            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer)
+            source: active ? (Theme.activeThemeSlots.LyricsDrawer + "?r=" + Theme.activeThemeRevision) : ""
+            visible: status === Loader.Ready && playerBridge.lyrics_open && !root.fullscreenCoversMain
+            width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(390, parent.width - 24)
+            x: (root.dockedSidePanel && root.sidePanelDock === "left")
+                ? 0
+                : (parent.width - width - (root.dockedSidePanel ? 0 : (root.isMobileLayout ? 12 : 24)))
+            y: root.contentTopInset
+            height: Math.max(0, parent.height - root.contentTopInset - root.contentBottomInset)
+            z: root.dockedSidePanel ? Theme.zWebChrome : Theme.zWebChrome + 1
+            onLoaded: {
+                if (!item) return
+                if (item.hasOwnProperty("playerBridge")) item.playerBridge = playerBridge
+                if (item.hasOwnProperty("lyricsBridge")) item.lyricsBridge = lyricsBridge
+            }
+            onStatusChanged: {
+                if (status === Loader.Error) Theme.customSlotError = "LyricsDrawer.qml failed to load"
+            }
+        }
+
+        Rectangle {
+            visible: Theme.customSlotError.length > 0 && !root.fullscreenCoversMain
+            anchors.top: parent.top
+            anchors.topMargin: root.contentTopInset + 12
+            anchors.horizontalCenter: parent.horizontalCenter
+            z: Theme.zModal - 1
+            radius: 8
+            color: Theme.isDark ? "#ee3a1d1f" : "#f5fde8e8"
+            border.width: 1
+            border.color: Theme.destructiveColor
+            width: Math.min(parent.width - 32, slotErrRow.implicitWidth + 24)
+            height: 34
+
+            RowLayout {
+                id: slotErrRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                Text {
+                    text: Theme.customSlotError
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    color: Theme.isDark ? "#ffd6d6" : "#8c1d18"
+                }
+
+                Text {
+                    text: "×"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
+                    color: Theme.destructiveColor
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Theme.customSlotError = ""
+                    }
+                }
+            }
         }
 
         Component {
@@ -2524,6 +2699,7 @@ ApplicationWindow {
 
         SettingsModal {
             id: settingsModal
+            appBridge: bridge
             onNotificationSettingsChanged: (artistsAndShows, friends) => authBridge.update_notification_settings(artistsAndShows, friends)
             backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
             currentStorefront: authBridge.storefront

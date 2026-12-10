@@ -11,12 +11,29 @@ AMuseic saves interface and playback preferences as JSON:
 | Linux (with `XDG_CONFIG_HOME` set) | `$XDG_CONFIG_HOME/amuseic/settings.json` |
 | Linux (default) | `~/.config/amuseic/settings.json` |
 
-Settings include appearance, lyrics (renderer, external sources, translation and
+Settings include appearance (active theme, per-theme `@config` options, and
+custom QML slot opt-in), lyrics (renderer, external sources, translation and
 romanization providers), audio quality, Dolby passthrough, Sing Mode model and
 backend, equalizer, transitions, language, accessibility preferences, cache
 limits and integration settings (Discord, Last.fm, Wrapper). They are updated
 automatically by the app. You normally do not need to edit this file by hand.
 Back it up before manual changes.
+
+## Custom themes directory
+
+User-installed and GitHub-downloaded themes are stored in a `themes` directory
+alongside `settings.json` (accessible directly via **Open Themes Folder** in
+Settings → Appearance):
+
+| Platform | Themes directory |
+|---|---|
+| macOS | `~/Library/Application Support/amuseic/themes` |
+| Windows | `%APPDATA%\amuseic\themes` (fallback: `%USERPROFILE%\.config\amuseic\themes`) |
+| Linux (with `XDG_CONFIG_HOME` set) | `$XDG_CONFIG_HOME/amuseic/themes` |
+| Linux (default) | `~/.config/amuseic/themes` |
+
+See [Custom Themes](features/theming.md) for theme structure and authoring
+details.
 
 ## Credentials
 

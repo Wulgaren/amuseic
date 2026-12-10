@@ -14,6 +14,9 @@ Item {
     property bool lyricsAvailable: false
     property bool darkAmbient: false
     property bool fullscreen: false
+    property bool hasLeftTrafficLights: false
+    property string dockMode: Theme.layoutPlayerBarDock
+    readonly property bool isDocked: dockMode === "top-docked" || dockMode === "bottom-docked"
     property bool sleepTimerMenuOpen: false
     property bool customSleepEntryOpen: false
     property double sleepTimerDeadline: 0
@@ -35,8 +38,8 @@ Item {
     readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
     readonly property bool isRadioEpisode: playerBridge ? ((playerBridge.track_kind === "stations" && durMs > 0) || playerBridge.track_kind === "uploaded-audios" || playerBridge.track_kind === "station-events") : false
     readonly property bool barIsDark: root.darkAmbient || Theme.isDark
-    readonly property color barFgPrimary: barIsDark ? "#f2ffffff" : "#e8141417"
-    readonly property color barFgSecondary: barIsDark ? "#b3ffffff" : "#8f141417"
+    readonly property color barFgPrimary: Theme.styleColor("PlayerBar", "color", barIsDark ? "#f2ffffff" : "#e8141417")
+    readonly property color barFgSecondary: Theme.styleColor("PlayerBar", "secondaryColor", barIsDark ? "#b3ffffff" : "#8f141417")
     readonly property color barFgTertiary: barIsDark ? "#78ffffff" : "#66141417"
     readonly property color barFgQuaternary: barIsDark ? "#24ffffff" : "#1a000000"
     readonly property color barFgQuinary: barIsDark ? "#14ffffff" : "#0e000000"
@@ -154,28 +157,38 @@ Item {
     Item {
         id: bar
         anchors.centerIn: parent
-        width: Math.min(Theme.chromePlayerMaxWidth, parent.width - 24)
+        width: root.isDocked ? parent.width : Math.min(Theme.chromePlayerMaxWidth, parent.width - 24)
         height: Theme.chromePlayerHeight
         visible: !root.fullscreen
 
-        readonly property int barRadius: Theme.radiusLg + 2
+        readonly property int barRadius: root.isDocked ? 0 : (Theme.layoutPlayerBarRadius >= 0 ? Theme.layoutPlayerBarRadius : (Theme.radiusLg + 2))
         readonly property bool wideLayout: width >= 560
+        opacity: Theme.styleNum("PlayerBar", "opacity", 1.0)
+        scale: Theme.styleNum("PlayerBar", "scale", 1.0)
+        rotation: Theme.styleNum("PlayerBar", "rotate", 0.0)
+        transform: Translate {
+            x: Theme.styleNum("PlayerBar", "translateX", 0.0)
+            y: Theme.styleNum("PlayerBar", "translateY", 0.0)
+        }
 
         RectShadow {
+            visible: !root.isDocked && Theme.styleBool("PlayerBar", "shadow", true)
             radius: bar.barRadius
-            offsetY: 10
-            blur: 40
-            color: root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor
+            offsetX: Theme.styleNum("PlayerBar", "shadowX", 0)
+            offsetY: Theme.styleNum("PlayerBar", "shadowY", 10)
+            blur: Theme.styleNum("PlayerBar", "shadowBlur", 40)
+            spread: Theme.styleNum("PlayerBar", "shadowSpread", 0)
+            color: Theme.styleColor("PlayerBar", "shadowColor", root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor)
             hollow: true
         }
 
         GlassBackdrop {
             anchors.fill: parent
-            visible: !Theme.increasedContrast && root.backdropSource !== null
+            visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("PlayerBar", "backdropBlur", 1.0) > 0.001
             sourceItem: root.backdropSource
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-            blurStrength: 0.85
-            saturation: 1.35
+            blurStrength: Theme.styleNum("PlayerBar", "backdropBlur", Theme.hasCustomTheme ? Theme.effectiveGlassBlurStrength : 0.85)
+            saturation: Theme.styleNum("PlayerBar", "backdropSaturation", Theme.hasCustomTheme ? Theme.effectiveGlassSaturation : 1.35)
             downscale: 2.0
             cornerRadius: bar.barRadius
             sourceRect: {
@@ -197,19 +210,52 @@ Item {
             id: glassBg
             anchors.fill: parent
             radius: bar.barRadius
-            color: Theme.increasedContrast
-                ? (root.barIsDark ? "#16161a" : "#f0f0f3")
-                : (root.barIsDark ? "#b81e1e22" : "#ccf7f7f9")
-            border.width: 1
-            border.color: Theme.increasedContrast
+            color: {
+                if (Theme.styleObj("PlayerBar", "backgroundGradient")) return "transparent"
+                if (Theme.hasStyle("PlayerBar", "background")) {
+                    const sc = Theme.styleColor("PlayerBar", "background", Theme.playerBackground)
+                    if (Theme.increasedContrast) return Qt.rgba(sc.r, sc.g, sc.b, 1.0)
+                    return sc
+                }
+                if (Theme.hasCustomTheme) {
+                    const c = Theme.playerBackground
+                    if (Theme.increasedContrast) return Qt.rgba(c.r, c.g, c.b, 1.0)
+                    return c.a >= 0.99 ? Qt.rgba(c.r, c.g, c.b, Theme.effectiveGlassTintOpacity) : c
+                }
+                return Theme.increasedContrast
+                    ? (root.barIsDark ? "#16161a" : "#f0f0f3")
+                    : (root.barIsDark ? "#b81e1e22" : "#ccf7f7f9")
+            }
+            border.width: Theme.styleInt("PlayerBar", "borderWidth", root.isDocked ? 0 : 1)
+            border.color: Theme.styleColor("PlayerBar", "borderColor", Theme.increasedContrast
                 ? Theme.glassMaterialInnerStroke
-                : (root.barIsDark ? "#2bffffff" : "#1f000000")
+                : (Theme.hasCustomTheme ? Theme.glassMaterialInnerStroke : (root.barIsDark ? "#2bffffff" : "#1f000000")))
+
+            CssGradientLayer {
+                anchors.fill: parent
+                gradientSpec: Theme.styleObj("PlayerBar", "backgroundGradient")
+                cornerRadius: bar.barRadius
+            }
+        }
+
+        Rectangle {
+            visible: root.isDocked
+            x: 0
+            y: root.dockMode === "top-docked" ? (parent.height - 1) : 0
+            width: parent.width
+            height: 1
+            color: Theme.navigationBorderColor
         }
 
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             hoverEnabled: true
+        }
+        DragHandler {
+            enabled: root.dockMode === "top-docked"
+            target: null
+            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
         }
         WheelHandler {
             acceptedDevices: PointerDevice.AllDevices
@@ -218,7 +264,7 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 14
+            anchors.leftMargin: (root.dockMode === "top-docked" && root.hasLeftTrafficLights) ? 84 : 14
             anchors.rightMargin: 14
             spacing: 12
 
@@ -388,7 +434,7 @@ Item {
             id: sleepTimerPanel
             parent: root
             x: bar.x + bar.width - width
-            y: bar.y - height - 8
+            y: root.dockMode === "top-docked" ? (bar.y + bar.height + 8) : (bar.y - height - 8)
             z: 20
             width: 208
             height: root.sleepTimerActive ? 264 : 208

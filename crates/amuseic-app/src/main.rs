@@ -6,6 +6,7 @@ mod external_lyrics;
 mod lyrics_prompts;
 mod lyrics_translation;
 mod integrations;
+mod theme_manager;
 mod youly_bkg_ffi;
 
 unsafe extern "C" {

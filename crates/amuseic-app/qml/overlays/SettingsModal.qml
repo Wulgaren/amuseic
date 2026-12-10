@@ -15,6 +15,7 @@ Item {
     opacity: isOpen ? 1.0 : 0.0
 
     property bool isOpen: false
+    property var appBridge: null
     property Item backdropSource: null
     property string currentStorefront: "us"
     property string currentLanguage: "en-GB"
@@ -88,14 +89,14 @@ Item {
         return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
     }
 
-    readonly property color sheetBg: Theme.increasedContrast
+    readonly property color sheetBg: Theme.styleColor("Modal", "background", Theme.increasedContrast
         ? (Theme.isDark ? "#242428" : "#f5f5f7")
-        : (Theme.isDark ? "#e6242428" : "#f2f5f5f7")
-    readonly property color railBg: Theme.increasedContrast
+        : (Theme.isDark ? "#e6242428" : "#f2f5f5f7"))
+    readonly property color railBg: Theme.styleColor("Modal", "sidebarBackground", Theme.increasedContrast
         ? (Theme.isDark ? "#1d1d21" : "#ececf0")
-        : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0")
-    readonly property color groupBg: Theme.isDark ? "#0dffffff" : "#ffffff"
-    readonly property color groupBorder: Theme.isDark ? "#16ffffff" : "#12000000"
+        : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0"))
+    readonly property color groupBg: Theme.styleColor("Modal", "groupBackground", Theme.isDark ? "#0dffffff" : "#ffffff")
+    readonly property color groupBorder: Theme.styleColor("Modal", "borderColor", Theme.isDark ? "#16ffffff" : "#12000000")
     readonly property color rowDivider: Theme.isDark ? "#12ffffff" : "#0e000000"
 
     function open(section) {
@@ -140,31 +141,36 @@ Item {
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
+        readonly property int modalRadius: Theme.styleInt("Modal", "borderRadius", 12)
+
         Rectangle {
             id: sheetMask
             anchors.fill: parent
-            radius: 12
+            radius: sheet.modalRadius
             visible: false
             layer.enabled: root.visible
         }
 
         RectShadow {
-            radius: 12
-            offsetY: 10
-            blur: 40
-            color: "#66000000"
+            visible: Theme.styleBool("Modal", "shadow", true)
+            radius: sheet.modalRadius
+            offsetX: Theme.styleNum("Modal", "shadowX", 0)
+            offsetY: Theme.styleNum("Modal", "shadowY", 10)
+            blur: Theme.styleNum("Modal", "shadowBlur", 40)
+            spread: Theme.styleNum("Modal", "shadowSpread", 0)
+            color: Theme.styleColor("Modal", "shadowColor", "#66000000")
             hollow: true
         }
 
         GlassBackdrop {
             anchors.fill: parent
-            visible: !Theme.increasedContrast && root.backdropSource !== null
+            visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("Modal", "backdropBlur", 1.0) > 0.001
             sourceItem: root.backdropSource
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-            blurStrength: 0.95
-            saturation: 1.15
+            blurStrength: Theme.styleNum("Modal", "backdropBlur", 0.95)
+            saturation: Theme.styleNum("Modal", "backdropSaturation", 1.15)
             downscale: 2.0
-            cornerRadius: 12
+            cornerRadius: sheet.modalRadius
             sourceRect: {
                 if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
                 const bw = root.backdropSource.width

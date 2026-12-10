@@ -12,8 +12,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QHash>
+#include <QSet>
 #include <QImageReader>
 #include <QNetworkDiskCache>
 #include <QNetworkRequest>
@@ -3370,8 +3372,11 @@ extern "C" void youly_register_rhi_qml_types() {
     qmlRegisterType<CastTvEncoder>("com.amuseic.rhi", 1, 0, "CastTvEncoder");
 }
 
+static QPointer<QQmlApplicationEngine> g_amuseicQmlEngine;
+
 extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
     if (auto *engine = static_cast<QQmlApplicationEngine *>(qml_engine)) {
+        g_amuseicQmlEngine = engine;
         engine->setNetworkAccessManagerFactory(new AmuseicNetworkAccessManagerFactory());
     }
     static std::atomic<bool> stateHookInstalled{false};
@@ -3386,6 +3391,34 @@ extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
         }
     }
     artworkDiskCache().schedulePrune();
+}
+
+extern "C" void amuseic_clear_qml_component_cache() {
+    if (g_amuseicQmlEngine) {
+        QMetaObject::invokeMethod(g_amuseicQmlEngine.data(), []() {
+            if (g_amuseicQmlEngine) {
+                g_amuseicQmlEngine->clearComponentCache();
+            }
+        }, Qt::QueuedConnection);
+    }
+}
+
+extern "C" int amuseic_register_font_file(const char *path_utf8) {
+    if (!path_utf8 || !*path_utf8) {
+        return -1;
+    }
+    static std::mutex s_fontMutex;
+    static QSet<QString> s_loadedFonts;
+    const QString path = QString::fromUtf8(path_utf8);
+    std::lock_guard<std::mutex> lock(s_fontMutex);
+    if (s_loadedFonts.contains(path)) {
+        return 0;
+    }
+    const int id = QFontDatabase::addApplicationFont(path);
+    if (id >= 0) {
+        s_loadedFonts.insert(path);
+    }
+    return id;
 }
 
 extern "C" void amuseic_clear_image_cache() {
