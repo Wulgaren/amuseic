@@ -23,6 +23,10 @@
     "description": "Context menu action to start an Apple Music radio station based on the selected item.",
     "value": "스테이션 생성"
   },
+  "ASE.Web.Music.ContextualMenu.Edit": {
+    "description": "Context menu and header button label to edit a playlist.",
+    "value": "편집"
+  },
   "ASE.Web.Music.ContextualMenu.NewPlaylist": {
     "description": "Context menu or modal action to create a new playlist.",
     "value": "새로운 플레이리스트"
@@ -107,17 +111,49 @@
     "description": "Confirm button label in the New Playlist modal to create the playlist.",
     "value": "생성"
   },
+  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
+    "description": "Label for the playlist description field.",
+    "value": "설명"
+  },
   "ASE.Web.Music.Library.PlaylistCreation.DescriptionPlaceholder": {
     "description": "Placeholder text inside the optional description input field when creating a playlist.",
     "value": "설명(선택 사항)"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
+    "description": "Checkbox label to show the playlist on the user's profile and in search.",
+    "value": "내 프로필 및 검색에 표시"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
+    "description": "Label for the playlist title field.",
+    "value": "플레이리스트 제목"
   },
   "ASE.Web.Music.Library.PlaylistCreation.TitlePlaceholder": {
     "description": "Placeholder text inside the title input field when creating a new playlist.",
     "value": "플레이리스트 제목"
   },
+  "ASE.Web.Music.Library.PlaylistEdition.Header": {
+    "description": "Header title in the Edit Playlist modal.",
+    "value": "플레이리스트 편집"
+  },
+  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
+    "description": "Confirm button label in the Edit Playlist modal.",
+    "value": "완료"
+  },
   "ASE.Web.Music.Library.Playlists": {
     "description": "Sidebar section heading grouping the user's playlists.",
     "value": "플레이리스트"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "추천 노래"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "새로 고침"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "미리 듣고 플레이리스트에 추가"
   },
   "ASE.Web.Music.MadeForYou": {
     "description": "Sidebar navigation item and page title for personalized Apple Music mixes.",
@@ -315,6 +351,14 @@
     "description": "Column header for track duration in the Songs table view.",
     "value": "시간"
   },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "최근 추가된 항목"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "제목"
+  },
   "ASE.Web.Music.UpNext.Autoplay.Description": {
     "description": "Subtitle under the Autoplay toggle in the Up Next queue explaining that similar songs continue playing automatically.",
     "value": "비슷한 음악을 계속 재생합니다."
@@ -359,6 +403,10 @@
     "description": "Dialog title for choosing the Apple Music storefront country or region.",
     "value": "국가 또는 지역 선택"
   },
+  "Amuseic.Auth.AppleAccountDescription": {
+    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
+    "value": "보관함 동기화 및 무손실 재생을 위해 Apple 계정으로 로그인하세요."
+  },
   "Amuseic.Auth.Continue": {
     "description": "Primary button in the sign-in dialog to start Apple Account browser authorization.",
     "value": "Apple 계정으로 계속하기"
@@ -366,6 +414,10 @@
   "Amuseic.Auth.Description": {
     "description": "Introductory text in the sign-in dialog explaining why signing in with an Apple Account is needed.",
     "value": "보안 Apple 인증 창을 통해 Apple 계정으로 로그인하여 보관함, 고정 항목 및 맞춤형 믹스에 액세스하세요."
+  },
+  "Amuseic.Auth.EmailPlaceholder": {
+    "description": "Placeholder text inside the Apple Account email input field.",
+    "value": "Apple 계정 이메일"
   },
   "Amuseic.Auth.HideManual": {
     "description": "Toggle link in the sign-in dialog to collapse the manual Media User Token input form.",
@@ -379,17 +431,33 @@
     "description": "Button in the sign-in dialog to browse and load a local Widevine .wvd playback key file.",
     "value": ".wvd 불러오기"
   },
+  "Amuseic.Auth.PasswordPlaceholder": {
+    "description": "Placeholder text inside the Apple Account password input field.",
+    "value": "Apple 계정 암호"
+  },
   "Amuseic.Auth.ShowManual": {
     "description": "Toggle link in the sign-in dialog to reveal the manual Media User Token import form.",
     "value": "Media User Token 수동으로 가져오기"
   },
+  "Amuseic.Auth.SignInWithWeb": {
+    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
+    "value": "또는 Apple Music 웹으로 로그인"
+  },
   "Amuseic.Auth.TokenLabel": {
     "description": "Field label above the text input for pasting an Apple Music media-user-token.",
-    "value": "Media User Token (media-user-token)"
+    "value": "미디어 사용자 토큰 (media-user-token)"
   },
   "Amuseic.Auth.TokenPlaceholder": {
     "description": "Placeholder text inside the manual Media User Token input box.",
     "value": "media-user-token 붙여넣기..."
+  },
+  "Amuseic.Auth.TwoFactorDescription": {
+    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
+    "value": "신뢰할 수 있는 Apple 기기로 전송된 6자리 확인 코드를 입력하세요."
+  },
+  "Amuseic.Auth.VerifyCode": {
+    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
+    "value": "코드 확인"
   },
   "Amuseic.Auth.Waiting": {
     "description": "Status message shown while waiting for the user to finish signing in via the Apple authorization window.",
@@ -527,6 +595,14 @@
     "description": "Toast or status indicator confirming that the lyrics timing offset was reset to 0 ms.",
     "value": "가사 타이밍 초기화됨 (0 ms)"
   },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "번역 중..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "음역 중..."
+  },
   "Amuseic.Lyrics.WrittenBy": {
     "description": "Attribution prefix displayed at the bottom of the lyrics view before the songwriter credits.",
     "value": "작사/작곡:"
@@ -575,9 +651,73 @@
     "description": "Progress stage label while resolving the stream before downloading.",
     "value": "준비 중…"
   },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "기본값: 재생"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "기본값: 임의 재생"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "오디오 음질 설정"
+  },
+  "Amuseic.Player.CastToDevice": {
+    "description": "Player context menu item that opens the device casting picker.",
+    "value": "기기로 전송"
+  },
+  "Amuseic.Player.SleepTimer": {
+    "description": "Label for the player context menu item and sleep timer panel heading.",
+    "value": "취침 타이머"
+  },
+  "Amuseic.Player.SleepTimerClose": {
+    "description": "Accessible name for the button that closes the sleep timer panel.",
+    "value": "취침 타이머 닫기"
+  },
+  "Amuseic.Player.SleepTimerCustom": {
+    "description": "Placeholder for the custom sleep timer duration input; the input accepts 1 to 1440 minutes.",
+    "value": "분(최대 24시간)"
+  },
+  "Amuseic.Player.SleepTimerCustomAction": {
+    "description": "Button label that switches the sleep timer to custom duration entry.",
+    "value": "사용자 지정 시간"
+  },
+  "Amuseic.Player.SleepTimerMinutes": {
+    "description": "Sleep timer duration preset; keep @@minutes@@ untranslated.",
+    "value": "@@minutes@@분"
+  },
+  "Amuseic.Player.SleepTimerOff": {
+    "description": "Button label to cancel the active sleep timer.",
+    "value": "타이머 취소"
+  },
+  "Amuseic.Player.SleepTimerRemaining": {
+    "description": "Countdown status in the sleep timer menu; keep @@time@@ untranslated.",
+    "value": "@@time@@ 후 중지"
+  },
+  "Amuseic.Player.SleepTimerStart": {
+    "description": "Button label to start a sleep timer with the custom minute value.",
+    "value": "시작"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "폴더 이름"
+  },
+  "Amuseic.Playlist.MoveDown": {
+    "description": "Context menu action to move a track down in an editable playlist.",
+    "value": "아래로 이동"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "폴더로 이동"
+  },
+  "Amuseic.Playlist.MoveUp": {
+    "description": "Context menu action to move a track up in an editable playlist.",
+    "value": "위로 이동"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "새로운 폴더"
   },
   "Amuseic.Routes.Concerts": {
     "description": "Navigation title for the Concerts page.",
@@ -773,7 +913,7 @@
   },
   "Amuseic.Settings.Audio.ComputeBackendHint": {
     "description": "Helper text advising users to prefer GPU and switch to CPU if audio stutters.",
-    "value": "Graphics is usually faster. Switch to Processor if audio stutters."
+    "value": "보통 그래픽이 더 빠릅니다. 오디오가 끊기면 프로세서로 전환하세요."
   },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Setting title in Playback settings for blending the end of one song into the next.",
@@ -859,6 +999,10 @@
     "description": "Dropdown option for standard Lossless streaming quality (ALAC up to 24-bit/48 kHz).",
     "value": "Lossless (ALAC 24-bit/48 kHz)"
   },
+  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
+    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
+    "value": "Apple 계정(Android 기기)으로 로그인하거나 Wrapper를 활성화해야 합니다."
+  },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Destructive action row inside Sing Mode settings to delete downloaded model files.",
     "value": "다운로드된 데이터 제거"
@@ -881,23 +1025,23 @@
   },
   "Amuseic.Settings.Audio.SingStyle": {
     "description": "Label above the Sing Mode vocal-removal model selector.",
-    "value": "Vocal Removal Model"
+    "value": "보컬 제거 모델"
   },
   "Amuseic.Settings.Audio.SingStyleFast": {
     "description": "Model selector button for the lighter UVR vocal-removal model.",
-    "value": "UVR (Lighter)"
+    "value": "UVR (가벼움)"
   },
   "Amuseic.Settings.Audio.SingStyleFastHint": {
     "description": "Helper text describing the quality and performance trade-off of the UVR-MDX-NET model.",
-    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run."
+    "value": "UVR-MDX-NET을 사용합니다. 디테일은 약간 덜하지만 충분히 우수하고 가볍게 실행됩니다."
   },
   "Amuseic.Settings.Audio.SingStyleStudio": {
     "description": "Model selector button for the higher-quality HTDemucs vocal-removal model.",
-    "value": "HTDemucs (Better results)"
+    "value": "HTDemucs (더 나은 결과)"
   },
   "Amuseic.Settings.Audio.SingStyleStudioHint": {
     "description": "Helper text describing the quality and performance trade-off of the HTDemucs model.",
-    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device."
+    "value": "HTDemucs를 사용합니다. 보컬 분리 품질이 더 높지만 기기 부하가 더 큽니다."
   },
   "Amuseic.Settings.Audio.SingTechnicalOptions": {
     "description": "Expandable row header in Sing Mode settings revealing processing backend and cached data options.",
@@ -927,13 +1071,57 @@
     "description": "Default fallback button label for action rows in Settings.",
     "value": "열기"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "자동 헤드룸 -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "자동 프리앰프 (헤드룸 보정)"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "클리핑을 방지하기 위해 EQ 피크 부스트만큼 프리앰프를 자동으로 낮춥니다"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "중앙"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "좌 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "우 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "밴드 Q (대역폭)"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "좁음"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "넓음"
+  },
   "Amuseic.Settings.Eq.BassBoost": {
     "description": "Slider label in Equalizer settings for boosting low-frequency bass.",
     "value": "베이스 부스트"
   },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "저음 셸프 컷오프"
+  },
   "Amuseic.Settings.Eq.Clarity": {
     "description": "Slider label in Equalizer settings for enhancing vocal and treble clarity.",
     "value": "보컬 및 고음 선명도"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "선명도 셸프 컷오프"
   },
   "Amuseic.Settings.Eq.Custom": {
     "description": "Badge label in Equalizer settings shown when the user manually edits the 10-band sliders.",
@@ -955,105 +1143,13 @@
     "description": "Section heading in Equalizer settings above the 10-band frequency sliders.",
     "value": "10밴드 그래픽 이퀄라이저"
   },
-  "Amuseic.Settings.Eq.Preamp": {
-    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
-    "value": "프리앰프"
-  },
-  "Amuseic.Settings.Eq.Presets": {
-    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
-    "value": "프리셋"
-  },
-  "Amuseic.Settings.Eq.ResetFlat": {
-    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
-    "value": "MuseicEQ 플랫으로 초기화"
-  },
-  "Amuseic.Settings.Eq.Spatializer": {
-    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
-    "value": "스페이셜라이저 (스테레오 와이드너)"
-  },
-  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
-    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
-    "value": "자동 헤드룸 -@@db@@ dB"
-  },
-  "Amuseic.Settings.Eq.ProtectionSection": {
-    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
-    "value": "클리핑 방지 및 보호"
-  },
-  "Amuseic.Settings.Eq.AutoPreamp": {
-    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
-    "value": "자동 프리앰프 (헤드룸 보정)"
-  },
-  "Amuseic.Settings.Eq.AutoPreampDesc": {
-    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
-    "value": "클리핑을 방지하기 위해 EQ 피크 부스트만큼 프리앰프를 자동으로 낮춥니다"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiter": {
-    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
-    "value": "트루 피크 리미터"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
-    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
-    "value": "왜곡 없이 트랜지언트를 깔끔하게 보호하는 스테레오 연동 리미터"
-  },
-  "Amuseic.Settings.Eq.LimiterCeiling": {
-    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
-    "value": "리미터 상한"
-  },
-  "Amuseic.Settings.Eq.ToneFilterSection": {
-    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
-    "value": "톤 및 필터 셰이핑"
-  },
-  "Amuseic.Settings.Eq.BandQ": {
-    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
-    "value": "밴드 Q (대역폭)"
-  },
-  "Amuseic.Settings.Eq.BandQWide": {
-    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
-    "value": "넓음"
-  },
-  "Amuseic.Settings.Eq.BandQNarrow": {
-    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
-    "value": "좁음"
-  },
-  "Amuseic.Settings.Eq.BassShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
-    "value": "저음 셸프 컷오프"
-  },
-  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
-    "value": "선명도 셸프 컷오프"
-  },
-  "Amuseic.Settings.Eq.SubsonicHpf": {
-    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
-    "value": "서브베이스 하이패스 필터"
-  },
-  "Amuseic.Settings.Eq.Off": {
-    "description": "Label shown when an EQ filter or effect slider is set to Off.",
-    "value": "끔"
-  },
-  "Amuseic.Settings.Eq.StereoStageSection": {
-    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
-    "value": "스테레오 및 헤드폰 스테이지"
-  },
   "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
     "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
     "value": "헤드폰 크로스피드"
   },
-  "Amuseic.Settings.Eq.StereoBalance": {
-    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
-    "value": "스테레오 밸런스"
-  },
-  "Amuseic.Settings.Eq.BalanceCenter": {
-    "description": "Value label shown when Stereo Balance is centered.",
-    "value": "중앙"
-  },
-  "Amuseic.Settings.Eq.BalanceLeft": {
-    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
-    "value": "좌 @@pct@@%"
-  },
-  "Amuseic.Settings.Eq.BalanceRight": {
-    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
-    "value": "우 @@pct@@%"
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "리미터 상한"
   },
   "Amuseic.Settings.Eq.MonoDownmix": {
     "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
@@ -1063,6 +1159,22 @@
     "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
     "value": "한쪽 이어버드 청취를 위해 좌우 채널을 균등하게 합칩니다"
   },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "끔"
+  },
+  "Amuseic.Settings.Eq.Preamp": {
+    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
+    "value": "프리앰프"
+  },
+  "Amuseic.Settings.Eq.Presets": {
+    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
+    "value": "프리셋"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "클리핑 방지 및 보호"
+  },
   "Amuseic.Settings.Eq.ResetEffects": {
     "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
     "value": "오디오 효과 재설정"
@@ -1070,6 +1182,38 @@
   "Amuseic.Settings.Eq.ResetEffectsDesc": {
     "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
     "value": "10밴드 EQ는 유지하면서 보호, 톤 셰이핑 및 스테레오 효과를 기본값으로 복원합니다"
+  },
+  "Amuseic.Settings.Eq.ResetFlat": {
+    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
+    "value": "MuseicEQ 플랫으로 초기화"
+  },
+  "Amuseic.Settings.Eq.Spatializer": {
+    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
+    "value": "스페이셜라이저 (스테레오 와이드너)"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "스테레오 밸런스"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "스테레오 및 헤드폰 스테이지"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "서브베이스 하이패스 필터"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "톤 및 필터 셰이핑"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "트루 피크 리미터"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "왜곡 없이 트랜지언트를 깔끔하게 보호하는 스테레오 연동 리미터"
   },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
@@ -1095,9 +1239,37 @@
     "description": "Helper text explaining how to use the local second-screen TV display.",
     "value": "이 기기의 독립 창에서 Cast TV 모드를 시뮬레이션합니다 (두 번째 모니터로 드래그하거나 더블 클릭 / F11을 눌러 전체 화면으로 전환)."
   },
-  "Amuseic.Settings.General.CastingAndTv": {
-    "description": "Section heading in General settings for casting and TV display options.",
-    "value": "캐스팅 및 TV"
+  "Amuseic.Settings.General.CastTvBitrate": {
+    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
+    "value": "캐스트 비디오 비트레이트"
+  },
+  "Amuseic.Settings.General.CastTvBitrateValue": {
+    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
+    "value": "@@mbps@@ Mbps"
+  },
+  "Amuseic.Settings.General.CastTvQuality": {
+    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
+    "value": "캐스트 비디오 화질"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p30": {
+    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
+    "value": "1080p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p60": {
+    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
+    "value": "1080p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p30": {
+    "description": "Option label for 720p at 30 frames per second Cast TV output.",
+    "value": "720p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p60": {
+    "description": "Option label for 720p at 60 frames per second Cast TV output.",
+    "value": "720p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQualityDesc": {
+    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
+    "value": "TV 비주얼 해상도 및 프레임률 (다음 캐스트 세션부터 적용)"
   },
   "Amuseic.Settings.General.CastTvVisuals": {
     "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
@@ -1111,41 +1283,61 @@
     "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
     "value": "시스템에 FFmpeg를 설치해야 합니다 (예: brew install ffmpeg, winget install Gyan.FFmpeg 또는 패키지 관리자 사용)."
   },
-  "Amuseic.Settings.General.CastTvQuality": {
-    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
-    "value": "캐스트 비디오 화질"
-  },
-  "Amuseic.Settings.General.CastTvQualityDesc": {
-    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
-    "value": "TV 비주얼 해상도 및 프레임률 (다음 캐스트 세션부터 적용)"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p60": {
-    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
-    "value": "1080p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p30": {
-    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
-    "value": "1080p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p60": {
-    "description": "Option label for 720p at 60 frames per second Cast TV output.",
-    "value": "720p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p30": {
-    "description": "Option label for 720p at 30 frames per second Cast TV output.",
-    "value": "720p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvBitrate": {
-    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
-    "value": "캐스트 비디오 비트레이트"
-  },
-  "Amuseic.Settings.General.CastTvBitrateValue": {
-    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
-    "value": "@@mbps@@ Mbps"
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "캐스팅 및 TV"
   },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "변경…"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
+    "description": "Confirm button label to deauthorize and reset this device.",
+    "value": "예, 인증 해제 및 재설정"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
+    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
+    "value": "이 기기의 인증을 해제하고 재설정하시겠습니까? 로그아웃되며 다음 로그인 시 새 기기 프로필이 생성됩니다."
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
+    "description": "Confirm button label to open Apple Account device management.",
+    "value": "기기 관리 열기"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
+    "description": "Confirmation prompt shown before opening Apple Account device management.",
+    "value": "Apple 계정 기기 관리를 여시겠습니까? 인증된 기기를 관리하기 위해 Apple Music 또는 브라우저가 열립니다."
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
+    "description": "Confirm button label to sign out of this device.",
+    "value": "예, 로그아웃"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
+    "description": "Confirmation prompt shown before signing out of this device.",
+    "value": "이 기기에서 로그아웃하시겠습니까? 다시 로그인할 때까지 무손실 재생을 사용할 수 없습니다."
+  },
+  "Amuseic.Settings.General.DeauthorizeResetDevice": {
+    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
+    "value": "인증 해제 및 기기 재설정"
+  },
+  "Amuseic.Settings.General.DeviceAuthorization": {
+    "description": "Row title in General settings for Apple Account device authorization controls.",
+    "value": "기기 인증"
+  },
+  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
+    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
+    "value": "Android 기기로 인증됨 · 무손실 및 Dolby Atmos 활성화"
+  },
+  "Amuseic.Settings.General.DeviceLimitBanner": {
+    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
+    "value": "Apple Music 기기 한도에 도달했습니다. 기기 관리에서 오래된 기기를 제거한 후 다시 시도하세요."
+  },
+  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
+    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
+    "value": "로그아웃됨 · 다음 로그인을 위해 기기 프로필이 저장됨"
+  },
+  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
+    "description": "Status subtitle when signed in only via Web without device authorization.",
+    "value": "웹으로 로그인됨 · 무손실 재생을 위해 Apple 계정으로 로그인하세요"
   },
   "Amuseic.Settings.General.KeyboardShortcuts": {
     "description": "Section heading in General settings listing available keyboard shortcuts.",
@@ -1163,9 +1355,21 @@
     "description": "Section heading in General settings for library and listening history preferences.",
     "value": "보관함 및 기록"
   },
+  "Amuseic.Settings.General.LoggedInAndroid": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
+    "value": "Android 기기로 로그인됨"
+  },
+  "Amuseic.Settings.General.LoggedInWeb": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
+    "value": "웹으로 로그인됨"
+  },
   "Amuseic.Settings.General.Manage": {
     "description": "Button label in General settings to open the Apple Account management dialog.",
     "value": "관리…"
+  },
+  "Amuseic.Settings.General.ManageDevices": {
+    "description": "Button label in General settings to open Apple Account device management.",
+    "value": "기기 관리"
   },
   "Amuseic.Settings.General.MiniPlayerOnTop": {
     "description": "Toggle title in General settings to keep the MiniPlayer window above all other windows.",
@@ -1190,6 +1394,10 @@
   "Amuseic.Settings.General.ShortcutQueue": {
     "description": "Keyboard shortcut row description for toggling the Up Next Queue drawer (Q).",
     "value": "다음 재생 대기열"
+  },
+  "Amuseic.Settings.General.SignOutDevice": {
+    "description": "Button label in General settings to sign out of this authorized device.",
+    "value": "기기 로그아웃"
   },
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
@@ -1217,19 +1425,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordActivityType": {
     "description": "Selector label in Discord Rich Presence settings for choosing Listening vs. Playing status.",
-    "value": "Activity Type"
+    "value": "활동 유형"
   },
   "Amuseic.Settings.Integrations.DiscordArtworkTooltip": {
     "description": "Text field label for the tooltip text shown when hovering over album artwork in Discord.",
-    "value": "Artwork Hover Tooltip"
+    "value": "아트워크 마우스오버 툴팁"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppId": {
     "description": "Optional text field label for entering a custom Discord Application ID.",
-    "value": "Custom Discord Application ID (optional)"
+    "value": "사용자 지정 Discord 애플리케이션 ID(선택 사항)"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder": {
     "description": "Placeholder text inside the custom Discord Application ID input field.",
-    "value": "Leave blank to use default AMuseic App ID"
+    "value": "비워 두면 기본 AMuseic 앱 ID 사용"
   },
   "Amuseic.Settings.Integrations.DiscordCustomizeSection": {
     "description": "Expandable row header in Discord settings revealing custom text templates and App ID fields.",
@@ -1237,19 +1445,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordDetailsLine": {
     "description": "Text field label for the first (Details) status line displayed in Discord Rich Presence.",
-    "value": "Details Line"
+    "value": "세부 정보 줄"
   },
   "Amuseic.Settings.Integrations.DiscordEnable": {
     "description": "Master toggle title in Integrations settings to enable Discord Rich Presence.",
-    "value": "Enable Discord Rich Presence"
+    "value": "Discord Rich Presence 활성화"
   },
   "Amuseic.Settings.Integrations.DiscordListening": {
     "description": "Activity type button option displaying 'Listening to AMuseic' in Discord.",
-    "value": "Listening"
+    "value": "듣는 중"
   },
   "Amuseic.Settings.Integrations.DiscordPlaying": {
     "description": "Activity type button option displaying 'Playing AMuseic' in Discord.",
-    "value": "Playing"
+    "value": "플레이 중"
   },
   "Amuseic.Settings.Integrations.DiscordSection": {
     "description": "Section heading in Integrations settings for Discord Rich Presence.",
@@ -1257,71 +1465,71 @@
   },
   "Amuseic.Settings.Integrations.DiscordShowArtwork": {
     "description": "Toggle title in Discord settings to include album cover artwork in the Rich Presence card.",
-    "value": "Show Album Artwork"
+    "value": "앨범 아트워크 표시"
   },
   "Amuseic.Settings.Integrations.DiscordShowButton": {
     "description": "Toggle title in Discord settings to show a 'Listen on Apple Music' link button.",
-    "value": "Show \"Listen on Apple Music\" Button"
+    "value": "\"Apple Music에서 듣기\" 버튼 표시"
   },
   "Amuseic.Settings.Integrations.DiscordShowTimestamps": {
     "description": "Toggle title in Discord settings to show elapsed/remaining playback time.",
-    "value": "Show Playback Timestamps"
+    "value": "재생 타임스탬프 표시"
   },
   "Amuseic.Settings.Integrations.DiscordShowWhenPaused": {
     "description": "Toggle title in Discord settings to keep Rich Presence visible while playback is paused.",
-    "value": "Keep Visible When Paused"
+    "value": "일시 정지 시에도 표시 유지"
   },
   "Amuseic.Settings.Integrations.DiscordStateLine": {
     "description": "Text field label for the second (State) status line displayed in Discord Rich Presence.",
-    "value": "State Line"
+    "value": "상태 줄"
   },
   "Amuseic.Settings.Integrations.DiscordVariablesHint": {
     "description": "Helper hint listing the template variables ({title}, {artist}, {album}) supported in Discord status fields.",
-    "value": "Variables: {title}, {artist}, {album}"
+    "value": "변수: {title}, {artist}, {album}"
   },
   "Amuseic.Settings.Integrations.LastfmApiKey": {
     "description": "Text field label for entering the user's Last.fm API key.",
-    "value": "Last.fm API Key"
+    "value": "Last.fm API 키"
   },
   "Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder": {
     "description": "Placeholder text inside the Last.fm API key input field.",
-    "value": "Paste your Last.fm API key"
+    "value": "Last.fm API 키 붙여넣기"
   },
   "Amuseic.Settings.Integrations.LastfmCompleteAuth": {
     "description": "Button label to finalize Last.fm authorization after approving in the browser.",
-    "value": "Complete Authorization"
+    "value": "인증 완료"
   },
   "Amuseic.Settings.Integrations.LastfmConnect": {
     "description": "Button label to start connecting a Last.fm account.",
-    "value": "Connect Last.fm"
+    "value": "Last.fm 연결"
   },
   "Amuseic.Settings.Integrations.LastfmDisconnect": {
     "description": "Button label to unlink the connected Last.fm account.",
-    "value": "Disconnect"
+    "value": "연결 해제"
   },
   "Amuseic.Settings.Integrations.LastfmEnable": {
     "description": "Master toggle title in Integrations settings to enable Last.fm scrobbling.",
-    "value": "Enable Last.fm Scrobbling"
+    "value": "Last.fm 스크로블링 활성화"
   },
   "Amuseic.Settings.Integrations.LastfmSection": {
     "description": "Section heading in Integrations settings for Last.fm Scrobbling.",
-    "value": "Last.fm Scrobbling"
+    "value": "Last.fm 스크로블링"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecret": {
     "description": "Password field label for entering the user's Last.fm shared secret.",
-    "value": "Last.fm Shared Secret"
+    "value": "Last.fm 공유 시크릿"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder": {
     "description": "Placeholder text inside the Last.fm shared secret input field.",
-    "value": "Paste your Last.fm shared secret"
+    "value": "Last.fm 공유 시크릿 붙여넣기"
   },
   "Amuseic.Settings.Integrations.LastfmThreshold": {
     "description": "Selector label for choosing what percentage of a song must play before scrobbling to Last.fm.",
-    "value": "Scrobble Threshold"
+    "value": "스크로블 기준"
   },
   "Amuseic.Settings.Integrations.StatusLabel": {
     "description": "Subtitle under integration toggles showing the live connection status; keep @@status@@ untranslated.",
-    "value": "Status: @@status@@"
+    "value": "상태: @@status@@"
   },
   "Amuseic.Settings.Integrations.WrapperDescription": {
     "description": "Helper text explaining that the Android Apple Music Wrapper provides playback keys (/key) for audio playback.",
@@ -1351,6 +1559,18 @@
     "description": "Example local address placeholder (http://127.0.0.1:12340) inside the Wrapper URL input.",
     "value": "http://127.0.0.1:12340"
   },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "제공자 추가"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "소스 추가"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "고급 프롬프트 설정 (Gemini / OpenRouter)"
+  },
   "Amuseic.Settings.Lyrics.BlurInactive": {
     "description": "Toggle title in Lyrics settings to softly blur non-active lyric lines.",
     "value": "비활성 가사 흐리게"
@@ -1358,6 +1578,66 @@
   "Amuseic.Settings.Lyrics.BlurInactiveDesc": {
     "description": "Helper description for the Blur Inactive Lines toggle.",
     "value": "재생 중 현재 줄이 아닌 가사를 부드럽게 흐리게 처리합니다"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "공격적 (2시간)"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "가사 캐시가 지워졌습니다."
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "중간 (1시간)"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "안 함 (사용 안 함)"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "캐시 전략"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "로딩 단축을 위해 가사를 로컬에 저장하는 기간을 설정합니다."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "가사 캐시 삭제"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "가사 캐시"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "캐시된 외부 가사, 번역 및 음역을 지웁니다."
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "사용자 지정 KPoe 서버 URL"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "자체 호스팅된 KPoe 서버의 기본 URL을 입력하세요."
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "사용자 지정 번역 프롬프트..."
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "사용자 지정 발음 표기 프롬프트..."
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "DeepL API 키"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "DeepL 설정"
   },
   "Amuseic.Settings.Lyrics.ExternalLyrics": {
     "description": "Toggle title in Lyrics settings to fetch lyrics from external providers when Apple Music has none.",
@@ -1371,6 +1651,42 @@
     "description": "Slider label in Lyrics settings for adjusting text size in the fullscreen lyrics view.",
     "value": "전체 화면 글자 크기"
   },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Gemini AI API 키"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Gemini AI 모델"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "번역에 사용할 Gemini AI 모델을 선택하세요."
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Gemini AI 발음 가이드 모델"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "발음 가이드 생성에 사용할 Gemini AI 모델을 선택하세요."
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Gemini AI 설정"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "숨기기"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Lyrics+ 소스 순서"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "드래그 앤 드롭으로 Lyrics+ 소스 순서를 변경할 수 있습니다."
+  },
   "Amuseic.Settings.Lyrics.LargerText": {
     "description": "Segmented control label in Lyrics settings to choose whether lyrics or pronunciation appears larger.",
     "value": "더 큰 텍스트"
@@ -1381,15 +1697,55 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "Allow external source for romanization and translation"
+    "value": "발음 표기 및 번역에 외부 소스 허용"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
+    "value": "가사에 발음이나 번역이 없는 경우 외부 서비스 사용을 허용합니다."
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "로컬 / 오프라인"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "OpenRouter API 키"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "OpenRouter 모델 (예: google/gemini-2.0-flash-001)"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "OpenRouter 설정"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
     "value": "원문"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "AI 번역 프롬프트 직접 지정"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "Gemini/OpenRouter 번역에 사용자 정의 프롬프트를 사용합니다. {targetLang} 및 {lyrics} 플레이스홀더를 사용하세요."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "AI 발음 가이드 프롬프트 직접 지정"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "Gemini/OpenRouter 발음 가이드 생성에 사용자 정의 프롬프트를 사용합니다."
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "대상 언어 재정의"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "앱 언어 대신 지정한 언어로 가사를 번역합니다."
   },
   "Amuseic.Settings.Lyrics.PreferExternal": {
     "description": "Toggle title in Lyrics settings to prefer word-synced external lyrics over line-synced Apple Music lyrics.",
@@ -1398,6 +1754,22 @@
   "Amuseic.Settings.Lyrics.PreferExternalDesc": {
     "description": "Helper description explaining when external word-synced lyrics replace Apple Music lyrics.",
     "value": "단어별로 싱크된 외부 가사가 있는 경우 줄 단위 또는 일반 Apple Music 가사를 업그레이드합니다"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "동영상에 Unison 우선 사용"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "활성화하면 동영상 콘텐츠에서 Unison 서비스를 우선시하며, Unison이 가사를 제공할 때 SponsorBlock 세그먼트는 무시합니다."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "가사 제공자 순서"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "드래그 앤 드롭으로 우선순위를 설정하세요. 맨 위에 있는 제공자가 가장 먼저 검색됩니다."
   },
   "Amuseic.Settings.Lyrics.ReadingSection": {
     "description": "Section heading in Lyrics settings grouping blur, scroll, and pronunciation display controls.",
@@ -1412,16 +1784,28 @@
     "value": "동기화된 가사에 더 부드러운 스크롤 업데이트를 사용합니다"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Lyrics Renderer",
+    "value": "가사 렌더러",
     "description": "Lyrics renderer engine selector label"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Choose between YouLyPlus (Android style) and yourLyrics (Apple devices / iOS style).",
+    "value": "YouLyPlus(Android 스타일)와 yourLyrics(Apple 기기 / iOS 스타일) 중에서 선택하세요.",
     "description": "Lyrics renderer engine selector description"
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",
     "value": "발음"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "발음 가이드 제공자"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "가능한 경우 Lyrics Provider에서 발음 가이드를 자동으로 가져옵니다. Lyrics Provider에서 제공하지 않는 경우 선택한 서비스를 사용하여 발음 가이드를 생성합니다."
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "표시"
   },
   "Amuseic.Settings.Lyrics.SidebarFontSize": {
     "description": "Slider label in Lyrics settings for adjusting text size in the lyrics sidebar.",
@@ -1431,9 +1815,37 @@
     "description": "Section heading in Lyrics settings grouping external lyrics provider toggles.",
     "value": "외부 가사"
   },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "대상 언어"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "번역된 가사에 사용할 언어를 선택하세요."
+  },
   "Amuseic.Settings.Lyrics.TextSizeSection": {
     "description": "Section heading in Lyrics settings grouping sidebar and fullscreen font size sliders.",
     "value": "텍스트 크기"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "번역 서비스 제공자"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "가사 번역에 사용할 서비스를 선택하세요."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "번역"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "음역 대상 문자"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "발음 가이드를 위해 가사를 이 문자로 변환합니다 (예: 영어를 일본어 가타카나로 변환). 비라틴 문자는 Gemini 또는 OpenRouter가 필요합니다."
   },
   "Amuseic.Settings.Nav.Advanced": {
     "description": "Navigation tab and header title for the Advanced section in Settings.",
@@ -1453,11 +1865,31 @@
   },
   "Amuseic.Settings.Nav.Integrations": {
     "description": "Navigation tab and header title for the Integrations section in Settings.",
-    "value": "Integrations"
+    "value": "연동"
   },
   "Amuseic.Settings.Nav.Playback": {
     "description": "Navigation tab and header title for the Playback section in Settings.",
     "value": "재생"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "아티스트 및 프로그램"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "새로운 발매 및 프로그램 알림 받기"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "친구"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "친구가 팔로우하거나 음악을 공유할 때 알림 받기"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "알림"
   },
   "Amuseic.Settings.ResetToDefaults": {
     "description": "Footer link at the bottom of the Settings sidebar to reset preferences to defaults.",
@@ -1478,6 +1910,10 @@
   "FUSE.Bio.About": {
     "description": "Section heading on an artist page above their biography.",
     "value": "정보"
+  },
+  "FUSE.Disc": {
+    "description": "Section header label separating discs on multi-disc albums.",
+    "value": "디스크 {discNumber}"
   },
   "FUSE.Error.GenericDataError": {
     "description": "Generic error message shown when content fails to load from Apple Music.",
@@ -1614,405 +2050,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "초기화"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Header": {
-    "description": "Header title in the Edit Playlist modal.",
-    "value": "플레이리스트 편집"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
-    "description": "Confirm button label in the Edit Playlist modal.",
-    "value": "완료"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
-    "description": "Label for the playlist title field.",
-    "value": "플레이리스트 제목"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
-    "description": "Label for the playlist description field.",
-    "value": "설명"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
-    "description": "Checkbox label to show the playlist on the user's profile and in search.",
-    "value": "내 프로필 및 검색에 표시"
-  },
-  "ASE.Web.Music.ContextualMenu.Edit": {
-    "description": "Context menu and header button label to edit a playlist.",
-    "value": "편집"
-  },
-  "Amuseic.Playlist.MoveUp": {
-    "description": "Context menu action to move a track up in an editable playlist.",
-    "value": "위로 이동"
-  },
-  "Amuseic.Playlist.MoveDown": {
-    "description": "Context menu action to move a track down in an editable playlist.",
-    "value": "아래로 이동"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested": {
-    "description": "Header title for the suggested songs section on editable playlists.",
-    "value": "추천 노래"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
-    "description": "Subtitle under Suggested Songs on editable playlists.",
-    "value": "미리 듣고 플레이리스트에 추가"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
-    "description": "Button label to refresh suggested songs on a playlist.",
-    "value": "새로 고침"
-  },
-  "ASE.Web.Music.Sorts.Title": {
-    "description": "Sort option label for sorting by title.",
-    "value": "제목"
-  },
-  "ASE.Web.Music.Sorts.RecentlyAdded": {
-    "description": "Sort option label for sorting by recently added or default order.",
-    "value": "최근 추가된 항목"
-  },
-  "Amuseic.Playlist.MoveToFolder": {
-    "description": "Context menu action to move a playlist into a playlist folder.",
-    "value": "폴더로 이동"
-  },
-  "Amuseic.Pins.DefaultPlay": {
-    "description": "Context menu option to set a pin's default action to Play.",
-    "value": "기본값: 재생"
-  },
-  "Amuseic.Pins.DefaultShuffle": {
-    "description": "Context menu option to set a pin's default action to Shuffle.",
-    "value": "기본값: 임의 재생"
-  },
-  "Amuseic.Settings.Notifications.SectionTitle": {
-    "description": "Section header for Apple Music notification preferences in Settings.",
-    "value": "알림"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShows": {
-    "description": "Toggle title for new releases from artists and shows.",
-    "value": "아티스트 및 프로그램"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
-    "description": "Description for artists and shows notifications.",
-    "value": "새로운 발매 및 프로그램 알림 받기"
-  },
-  "Amuseic.Settings.Notifications.Friends": {
-    "description": "Toggle title for friend activity notifications.",
-    "value": "친구"
-  },
-  "Amuseic.Settings.Notifications.FriendsDesc": {
-    "description": "Description for friend activity notifications.",
-    "value": "친구가 팔로우하거나 음악을 공유할 때 알림 받기"
-  },
-  "Amuseic.Playlist.NewFolder": {
-    "description": "Title for the New Playlist Folder modal.",
-    "value": "새로운 폴더"
-  },
-  "Amuseic.Playlist.FolderNamePlaceholder": {
-    "description": "Placeholder for the playlist folder name input.",
-    "value": "폴더 이름"
-  },
-  "FUSE.Disc": {
-    "description": "Section header label separating discs on multi-disc albums.",
-    "value": "디스크 {discNumber}"
-  },
-  "Amuseic.Lyrics.Translating": {
-    "description": "Status label shown while lyrics are being translated.",
-    "value": "Translating..."
-  },
-  "Amuseic.Lyrics.Transliterating": {
-    "description": "Status label shown while lyrics are being transliterated.",
-    "value": "Transliterating..."
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrder": {
-    "description": "Heading for configuring external lyrics provider priority order.",
-    "value": "가사 제공자 순서"
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
-    "description": "Helper description for external lyrics provider priority order.",
-    "value": "드래그 앤 드롭으로 우선순위를 설정하세요. 맨 위에 있는 제공자가 가장 먼저 검색됩니다."
-  },
-  "Amuseic.Settings.Lyrics.AddProvider": {
-    "description": "Button to add a removed external lyrics provider back to the list.",
-    "value": "제공자 추가"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
-    "description": "Label for custom self-hosted KPoe server URL.",
-    "value": "사용자 지정 KPoe 서버 URL"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
-    "description": "Helper description for custom KPoe server URL.",
-    "value": "자체 호스팅된 KPoe 서버의 기본 URL을 입력하세요."
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
-    "description": "Toggle to prioritize Unison lyrics for music videos.",
-    "value": "동영상에 Unison 우선 사용"
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
-    "description": "Helper description for preferring Unison on videos.",
-    "value": "활성화하면 동영상 콘텐츠에서 Unison 서비스를 우선시하며, Unison이 가사를 제공할 때 SponsorBlock 세그먼트는 무시합니다."
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
-    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
-    "value": "Lyrics+ 소스 순서"
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
-    "description": "Helper description for Lyrics+ sub-source order.",
-    "value": "드래그 앤 드롭으로 Lyrics+ 소스 순서를 변경할 수 있습니다."
-  },
-  "Amuseic.Settings.Lyrics.AddSource": {
-    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
-    "value": "소스 추가"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategy": {
-    "description": "Label for external lyrics cache retention strategy.",
-    "value": "캐시 전략"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
-    "description": "Helper description for cache strategy.",
-    "value": "로딩 단축을 위해 가사를 로컬에 저장하는 기간을 설정합니다."
-  },
-  "Amuseic.Settings.Lyrics.CacheAggressive": {
-    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
-    "value": "공격적 (2시간)"
-  },
-  "Amuseic.Settings.Lyrics.CacheModerate": {
-    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
-    "value": "중간 (1시간)"
-  },
-  "Amuseic.Settings.Lyrics.CacheNone": {
-    "description": "Cache strategy option disabling local disk caching.",
-    "value": "안 함 (사용 안 함)"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
-    "description": "Label for clearing cached external lyrics and translations.",
-    "value": "가사 캐시"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
-    "description": "Helper description for clearing lyrics cache.",
-    "value": "Clear cached external lyrics, translations, and transliterations."
-  },
-  "Amuseic.Settings.Lyrics.Clear": {
-    "description": "Button text to clear lyrics cache.",
-    "value": "가사 캐시 삭제"
-  },
-  "Amuseic.Settings.Lyrics.CacheCleared": {
-    "description": "Confirmation message after clearing lyrics cache.",
-    "value": "Lyrics cache cleared."
-  },
-  "Amuseic.Settings.Lyrics.TranslationSection": {
-    "description": "Section heading for lyrics translation and transliteration settings.",
-    "value": "번역"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProvider": {
-    "description": "Label for selecting lyrics translation provider.",
-    "value": "번역 서비스 제공자"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
-    "description": "Helper description for translation provider.",
-    "value": "가사 번역에 사용할 서비스를 선택하세요."
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
-    "description": "Toggle to override the default target language for lyrics translation.",
-    "value": "Override Target Language"
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
-    "description": "Helper description for overriding translation target language.",
-    "value": "Translate lyrics into a specific language instead of your app language."
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguage": {
-    "description": "Label for selecting custom translation target language.",
-    "value": "Target Language"
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
-    "description": "Helper description for target language selector.",
-    "value": "Choose the language used for translated lyrics."
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProvider": {
-    "description": "Label for selecting lyrics transliteration/romanization provider.",
-    "value": "발음 가이드 제공자"
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
-    "description": "Helper description for transliteration provider.",
-    "value": "가능한 경우 Lyrics Provider에서 발음 가이드를 자동으로 가져옵니다. Lyrics Provider에서 제공하지 않는 경우 선택한 서비스를 사용하여 발음 가이드를 생성합니다."
-  },
-  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
-    "description": "Option for built-in offline romanizer.",
-    "value": "로컬 / 오프라인"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
-    "description": "Label for selecting the output script for phonetic transliteration.",
-    "value": "음역 대상 문자"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
-    "description": "Helper description for transliteration target script.",
-    "value": "발음 가이드를 위해 가사를 이 문자로 변환합니다 (예: 영어를 일본어 가타카나로 변환). 비라틴 문자는 Gemini 또는 OpenRouter가 필요합니다."
-  },
-  "Amuseic.Settings.Lyrics.GeminiSection": {
-    "description": "Section heading for Gemini AI configuration.",
-    "value": "Gemini AI 설정"
-  },
-  "Amuseic.Settings.Lyrics.GeminiApiKey": {
-    "description": "Label for Gemini AI API key input.",
-    "value": "Gemini AI API 키"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModel": {
-    "description": "Label for Gemini AI translation model selector.",
-    "value": "Gemini AI 모델"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
-    "description": "Helper description for Gemini translation model.",
-    "value": "번역에 사용할 Gemini AI 모델을 선택하세요."
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
-    "description": "Label for Gemini AI transliteration model selector.",
-    "value": "Gemini AI 발음 가이드 모델"
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
-    "description": "Helper description for Gemini transliteration model.",
-    "value": "발음 가이드 생성에 사용할 Gemini AI 모델을 선택하세요."
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterSection": {
-    "description": "Section heading for OpenRouter configuration.",
-    "value": "OpenRouter 설정"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
-    "description": "Label for OpenRouter API key input.",
-    "value": "OpenRouter API 키"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterModel": {
-    "description": "Label for OpenRouter model ID input.",
-    "value": "OpenRouter 모델 (예: google/gemini-2.0-flash-001)"
-  },
-  "Amuseic.Settings.Lyrics.DeepLSection": {
-    "description": "Section heading for DeepL configuration.",
-    "value": "DeepL 설정"
-  },
-  "Amuseic.Settings.Lyrics.DeepLApiKey": {
-    "description": "Label for DeepL API key input.",
-    "value": "DeepL API 키"
-  },
-  "Amuseic.Settings.Lyrics.Show": {
-    "description": "Button text to reveal a masked API key.",
-    "value": "Show"
-  },
-  "Amuseic.Settings.Lyrics.Hide": {
-    "description": "Button text to mask an API key.",
-    "value": "Hide"
-  },
-  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
-    "description": "Expandable section for custom AI translation and transliteration prompts.",
-    "value": "고급 프롬프트 설정 (Gemini / OpenRouter)"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
-    "description": "Toggle to use a custom AI translation prompt.",
-    "value": "AI 번역 프롬프트 직접 지정"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
-    "description": "Helper description for custom AI translation prompt.",
-    "value": "Gemini/OpenRouter 번역에 사용자 정의 프롬프트를 사용합니다. {targetLang} 및 {lyrics} 플레이스홀더를 사용하세요."
-  },
-  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
-    "description": "Placeholder text for custom AI translation prompt.",
-    "value": "사용자 지정 번역 프롬프트..."
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
-    "description": "Toggle to use a custom AI transliteration prompt.",
-    "value": "AI 발음 가이드 프롬프트 직접 지정"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
-    "description": "Helper description for custom AI transliteration prompt.",
-    "value": "Gemini/OpenRouter 발음 가이드 생성에 사용자 정의 프롬프트를 사용합니다."
-  },
-  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
-    "description": "Placeholder text for custom AI transliteration prompt.",
-    "value": "사용자 지정 발음 표기 프롬프트..."
-  },
-  "Amuseic.Settings.General.LoggedInAndroid": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
-    "value": "Android 기기로 로그인됨"
-  },
-  "Amuseic.Settings.General.LoggedInWeb": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
-    "value": "웹으로 로그인됨"
-  },
-  "Amuseic.Settings.General.DeviceAuthorization": {
-    "description": "Row title in General settings for Apple Account device authorization controls.",
-    "value": "기기 인증"
-  },
-  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
-    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
-    "value": "Android 기기로 인증됨 · 무손실 및 Dolby Atmos 활성화"
-  },
-  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
-    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
-    "value": "로그아웃됨 · 다음 로그인을 위해 기기 프로필이 저장됨"
-  },
-  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
-    "description": "Status subtitle when signed in only via Web without device authorization.",
-    "value": "웹으로 로그인됨 · 무손실 재생을 위해 Apple 계정으로 로그인하세요"
-  },
-  "Amuseic.Settings.General.DeviceLimitBanner": {
-    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
-    "value": "Apple Music 기기 한도에 도달했습니다. 기기 관리에서 오래된 기기를 제거한 후 다시 시도하세요."
-  },
-  "Amuseic.Settings.General.SignOutDevice": {
-    "description": "Button label in General settings to sign out of this authorized device.",
-    "value": "기기 로그아웃"
-  },
-  "Amuseic.Settings.General.DeauthorizeResetDevice": {
-    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
-    "value": "인증 해제 및 기기 재설정"
-  },
-  "Amuseic.Settings.General.ManageDevices": {
-    "description": "Button label in General settings to open Apple Account device management.",
-    "value": "기기 관리"
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
-    "description": "Confirmation prompt shown before signing out of this device.",
-    "value": "이 기기에서 로그아웃하시겠습니까? 다시 로그인할 때까지 무손실 재생을 사용할 수 없습니다."
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
-    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
-    "value": "이 기기의 인증을 해제하고 재설정하시겠습니까? 로그아웃되며 다음 로그인 시 새 기기 프로필이 생성됩니다."
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
-    "description": "Confirmation prompt shown before opening Apple Account device management.",
-    "value": "Apple 계정 기기 관리를 여시겠습니까? 인증된 기기를 관리하기 위해 Apple Music 또는 브라우저가 열립니다."
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
-    "description": "Confirm button label to sign out of this device.",
-    "value": "예, 로그아웃"
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
-    "description": "Confirm button label to deauthorize and reset this device.",
-    "value": "예, 인증 해제 및 재설정"
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
-    "description": "Confirm button label to open Apple Account device management.",
-    "value": "기기 관리 열기"
-  },
-  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
-    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
-    "value": "Apple 계정(Android 기기)으로 로그인하거나 Wrapper를 활성화해야 합니다."
-  },
-  "Amuseic.Auth.TwoFactorDescription": {
-    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
-    "value": "신뢰할 수 있는 Apple 기기로 전송된 6자리 확인 코드를 입력하세요."
-  },
-  "Amuseic.Auth.AppleAccountDescription": {
-    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
-    "value": "보관함 동기화 및 무손실 재생을 위해 Apple 계정으로 로그인하세요."
-  },
-  "Amuseic.Auth.EmailPlaceholder": {
-    "description": "Placeholder text inside the Apple Account email input field.",
-    "value": "Apple 계정 이메일"
-  },
-  "Amuseic.Auth.PasswordPlaceholder": {
-    "description": "Placeholder text inside the Apple Account password input field.",
-    "value": "Apple 계정 암호"
-  },
-  "Amuseic.Auth.VerifyCode": {
-    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
-    "value": "코드 확인"
-  },
-  "Amuseic.Auth.SignInWithWeb": {
-    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
-    "value": "또는 Apple Music 웹으로 로그인"
   }
 }

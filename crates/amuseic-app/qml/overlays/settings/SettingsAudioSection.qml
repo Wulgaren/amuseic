@@ -11,7 +11,7 @@ ColumnLayout {
     readonly property bool wrapperActive: modal.wrapperStatus === "Configured" || modal.wrapperStatus === "Using environment configuration"
     readonly property bool losslessAvailable: modal.appleStoreSignedIn || wrapperActive
 
-    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Audio.SettingsSectionTitle") }
+    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Audio.SectionTitle") }
 
     SettingsInsetGroup {
         SettingsSwitchRow {

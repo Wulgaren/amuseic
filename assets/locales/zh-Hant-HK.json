@@ -23,6 +23,10 @@
     "description": "Context menu action to start an Apple Music radio station based on the selected item.",
     "value": "建立電台"
   },
+  "ASE.Web.Music.ContextualMenu.Edit": {
+    "description": "Context menu and header button label to edit a playlist.",
+    "value": "編輯"
+  },
   "ASE.Web.Music.ContextualMenu.NewPlaylist": {
     "description": "Context menu or modal action to create a new playlist.",
     "value": "新增播放清單"
@@ -107,17 +111,49 @@
     "description": "Confirm button label in the New Playlist modal to create the playlist.",
     "value": "建立"
   },
+  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
+    "description": "Label for the playlist description field.",
+    "value": "簡介"
+  },
   "ASE.Web.Music.Library.PlaylistCreation.DescriptionPlaceholder": {
     "description": "Placeholder text inside the optional description input field when creating a playlist.",
     "value": "描述（可選填）"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
+    "description": "Checkbox label to show the playlist on the user's profile and in search.",
+    "value": "在我的個人檔案和搜尋中顯示"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
+    "description": "Label for the playlist title field.",
+    "value": "播放清單標題"
   },
   "ASE.Web.Music.Library.PlaylistCreation.TitlePlaceholder": {
     "description": "Placeholder text inside the title input field when creating a new playlist.",
     "value": "播放清單標題"
   },
+  "ASE.Web.Music.Library.PlaylistEdition.Header": {
+    "description": "Header title in the Edit Playlist modal.",
+    "value": "編輯播放清單"
+  },
+  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
+    "description": "Confirm button label in the Edit Playlist modal.",
+    "value": "完成"
+  },
   "ASE.Web.Music.Library.Playlists": {
     "description": "Sidebar section heading grouping the user's playlists.",
     "value": "播放清單"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "建議歌曲"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "重新整理"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "試聽並加至播放清單"
   },
   "ASE.Web.Music.MadeForYou": {
     "description": "Sidebar navigation item and page title for personalized Apple Music mixes.",
@@ -315,6 +351,14 @@
     "description": "Column header for track duration in the Songs table view.",
     "value": "時間"
   },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "最近加入"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "標題"
+  },
   "ASE.Web.Music.UpNext.Autoplay.Description": {
     "description": "Subtitle under the Autoplay toggle in the Up Next queue explaining that similar songs continue playing automatically.",
     "value": "將會繼續播放類似的音樂"
@@ -359,6 +403,10 @@
     "description": "Dialog title for choosing the Apple Music storefront country or region.",
     "value": "選擇國家或地區"
   },
+  "Amuseic.Auth.AppleAccountDescription": {
+    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
+    "value": "使用您的 Apple 帳號登入以同步資料庫與保真壓縮播放。"
+  },
   "Amuseic.Auth.Continue": {
     "description": "Primary button in the sign-in dialog to start Apple Account browser authorization.",
     "value": "使用 Apple 帳户繼續"
@@ -366,6 +414,10 @@
   "Amuseic.Auth.Description": {
     "description": "Introductory text in the sign-in dialog explaining why signing in with an Apple Account is needed.",
     "value": "透過安全的 Apple 授權視窗登入你的 Apple 帳户，以取用你的資料庫、釘選項目和個人化合輯。"
+  },
+  "Amuseic.Auth.EmailPlaceholder": {
+    "description": "Placeholder text inside the Apple Account email input field.",
+    "value": "Apple 帳號電子郵件"
   },
   "Amuseic.Auth.HideManual": {
     "description": "Toggle link in the sign-in dialog to collapse the manual Media User Token input form.",
@@ -379,9 +431,17 @@
     "description": "Button in the sign-in dialog to browse and load a local Widevine .wvd playback key file.",
     "value": "載入 .wvd"
   },
+  "Amuseic.Auth.PasswordPlaceholder": {
+    "description": "Placeholder text inside the Apple Account password input field.",
+    "value": "Apple 帳號密碼"
+  },
   "Amuseic.Auth.ShowManual": {
     "description": "Toggle link in the sign-in dialog to reveal the manual Media User Token import form.",
     "value": "手動匯入媒體使用者權杖"
+  },
+  "Amuseic.Auth.SignInWithWeb": {
+    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
+    "value": "或使用 Apple Music 網頁登入"
   },
   "Amuseic.Auth.TokenLabel": {
     "description": "Field label above the text input for pasting an Apple Music media-user-token.",
@@ -390,6 +450,14 @@
   "Amuseic.Auth.TokenPlaceholder": {
     "description": "Placeholder text inside the manual Media User Token input box.",
     "value": "貼上 media-user-token..."
+  },
+  "Amuseic.Auth.TwoFactorDescription": {
+    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
+    "value": "請輸入傳送至受信任 Apple 裝置的 6 位數驗證碼。"
+  },
+  "Amuseic.Auth.VerifyCode": {
+    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
+    "value": "驗證代碼"
   },
   "Amuseic.Auth.Waiting": {
     "description": "Status message shown while waiting for the user to finish signing in via the Apple authorization window.",
@@ -527,6 +595,14 @@
     "description": "Toast or status indicator confirming that the lyrics timing offset was reset to 0 ms.",
     "value": "已重設歌詞時間（0 毫秒）"
   },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "翻譯中..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "音譯中..."
+  },
   "Amuseic.Lyrics.WrittenBy": {
     "description": "Attribution prefix displayed at the bottom of the lyrics view before the songwriter credits.",
     "value": "詞曲創作："
@@ -575,9 +651,73 @@
     "description": "Progress stage label while resolving the stream before downloading.",
     "value": "正在準備…"
   },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "預設：播放"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "預設：隨機播放"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "音質設定"
+  },
+  "Amuseic.Player.CastToDevice": {
+    "description": "Player context menu item that opens the device casting picker.",
+    "value": "投放至裝置"
+  },
+  "Amuseic.Player.SleepTimer": {
+    "description": "Label for the player context menu item and sleep timer panel heading.",
+    "value": "睡眠計時器"
+  },
+  "Amuseic.Player.SleepTimerClose": {
+    "description": "Accessible name for the button that closes the sleep timer panel.",
+    "value": "關閉睡眠計時器"
+  },
+  "Amuseic.Player.SleepTimerCustom": {
+    "description": "Placeholder for the custom sleep timer duration input; the input accepts 1 to 1440 minutes.",
+    "value": "分鐘（最多 24 小時）"
+  },
+  "Amuseic.Player.SleepTimerCustomAction": {
+    "description": "Button label that switches the sleep timer to custom duration entry.",
+    "value": "自訂時間"
+  },
+  "Amuseic.Player.SleepTimerMinutes": {
+    "description": "Sleep timer duration preset; keep @@minutes@@ untranslated.",
+    "value": "@@minutes@@ 分鐘"
+  },
+  "Amuseic.Player.SleepTimerOff": {
+    "description": "Button label to cancel the active sleep timer.",
+    "value": "取消計時器"
+  },
+  "Amuseic.Player.SleepTimerRemaining": {
+    "description": "Countdown status in the sleep timer menu; keep @@time@@ untranslated.",
+    "value": "@@time@@ 後停止"
+  },
+  "Amuseic.Player.SleepTimerStart": {
+    "description": "Button label to start a sleep timer with the custom minute value.",
+    "value": "開始"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "資料夾名稱"
+  },
+  "Amuseic.Playlist.MoveDown": {
+    "description": "Context menu action to move a track down in an editable playlist.",
+    "value": "下移"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "移至資料夾"
+  },
+  "Amuseic.Playlist.MoveUp": {
+    "description": "Context menu action to move a track up in an editable playlist.",
+    "value": "上移"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "新增資料夾"
   },
   "Amuseic.Routes.Concerts": {
     "description": "Navigation title for the Concerts page.",
@@ -773,7 +913,7 @@
   },
   "Amuseic.Settings.Audio.ComputeBackendHint": {
     "description": "Helper text advising users to prefer GPU and switch to CPU if audio stutters.",
-    "value": "Graphics is usually faster. Switch to Processor if audio stutters."
+    "value": "圖形處理器通常較快。如音訊斷續，請切換至處理器。"
   },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Setting title in Playback settings for blending the end of one song into the next.",
@@ -859,6 +999,10 @@
     "description": "Dropdown option for standard Lossless streaming quality (ALAC up to 24-bit/48 kHz).",
     "value": "無損 (ALAC 24-bit/48 kHz)"
   },
+  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
+    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
+    "value": "需要使用 Apple 帳號（Android 裝置）登入或啟用 Wrapper。"
+  },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Destructive action row inside Sing Mode settings to delete downloaded model files.",
     "value": "移除已下載的資料"
@@ -881,23 +1025,23 @@
   },
   "Amuseic.Settings.Audio.SingStyle": {
     "description": "Label above the Sing Mode vocal-removal model selector.",
-    "value": "Vocal Removal Model"
+    "value": "人聲移除模型"
   },
   "Amuseic.Settings.Audio.SingStyleFast": {
     "description": "Model selector button for the lighter UVR vocal-removal model.",
-    "value": "UVR (Lighter)"
+    "value": "UVR（較輕量）"
   },
   "Amuseic.Settings.Audio.SingStyleFastHint": {
     "description": "Helper text describing the quality and performance trade-off of the UVR-MDX-NET model.",
-    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run."
+    "value": "使用 UVR-MDX-NET。細節略少，但效果足夠且執行較輕量。"
   },
   "Amuseic.Settings.Audio.SingStyleStudio": {
     "description": "Model selector button for the higher-quality HTDemucs vocal-removal model.",
-    "value": "HTDemucs (Better results)"
+    "value": "HTDemucs（效果較佳）"
   },
   "Amuseic.Settings.Audio.SingStyleStudioHint": {
     "description": "Helper text describing the quality and performance trade-off of the HTDemucs model.",
-    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device."
+    "value": "使用 HTDemucs。人聲分離質素更高，但對裝置負荷較大。"
   },
   "Amuseic.Settings.Audio.SingTechnicalOptions": {
     "description": "Expandable row header in Sing Mode settings revealing processing backend and cached data options.",
@@ -927,13 +1071,57 @@
     "description": "Default fallback button label for action rows in Settings.",
     "value": "開啟"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "自動餘裕 -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "自動前級（餘裕補償）"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "根據 EQ 峰值增益自動降低前級音量以防止削波失真"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "置中"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "左 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "右 @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "頻段 Q 值（頻寬）"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "窄"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "寬"
+  },
   "Amuseic.Settings.Eq.BassBoost": {
     "description": "Slider label in Equalizer settings for boosting low-frequency bass.",
     "value": "低音增強"
   },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "低音擱架截止頻率"
+  },
   "Amuseic.Settings.Eq.Clarity": {
     "description": "Slider label in Equalizer settings for enhancing vocal and treble clarity.",
     "value": "人聲與高音清晰度"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "清晰度擱架截止頻率"
   },
   "Amuseic.Settings.Eq.Custom": {
     "description": "Badge label in Equalizer settings shown when the user manually edits the 10-band sliders.",
@@ -955,105 +1143,13 @@
     "description": "Section heading in Equalizer settings above the 10-band frequency sliders.",
     "value": "10 段圖形等化器"
   },
-  "Amuseic.Settings.Eq.Preamp": {
-    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
-    "value": "前級放大"
-  },
-  "Amuseic.Settings.Eq.Presets": {
-    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
-    "value": "預設集"
-  },
-  "Amuseic.Settings.Eq.ResetFlat": {
-    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
-    "value": "將 MuseicEQ 重設為平坦"
-  },
-  "Amuseic.Settings.Eq.Spatializer": {
-    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
-    "value": "空間化器（立體聲擴展）"
-  },
-  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
-    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
-    "value": "自動餘裕 -@@db@@ dB"
-  },
-  "Amuseic.Settings.Eq.ProtectionSection": {
-    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
-    "value": "防削波與保護"
-  },
-  "Amuseic.Settings.Eq.AutoPreamp": {
-    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
-    "value": "自動前級（餘裕補償）"
-  },
-  "Amuseic.Settings.Eq.AutoPreampDesc": {
-    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
-    "value": "根據 EQ 峰值增益自動降低前級音量以防止削波失真"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiter": {
-    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
-    "value": "真峰值限制器"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
-    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
-    "value": "立體聲連動包絡限制器，無失真保護瞬態動態"
-  },
-  "Amuseic.Settings.Eq.LimiterCeiling": {
-    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
-    "value": "限制器上限"
-  },
-  "Amuseic.Settings.Eq.ToneFilterSection": {
-    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
-    "value": "音色與濾波塑形"
-  },
-  "Amuseic.Settings.Eq.BandQ": {
-    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
-    "value": "頻段 Q 值（頻寬）"
-  },
-  "Amuseic.Settings.Eq.BandQWide": {
-    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
-    "value": "寬"
-  },
-  "Amuseic.Settings.Eq.BandQNarrow": {
-    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
-    "value": "窄"
-  },
-  "Amuseic.Settings.Eq.BassShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
-    "value": "低音擱架截止頻率"
-  },
-  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
-    "value": "清晰度擱架截止頻率"
-  },
-  "Amuseic.Settings.Eq.SubsonicHpf": {
-    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
-    "value": "超低音高通濾波器"
-  },
-  "Amuseic.Settings.Eq.Off": {
-    "description": "Label shown when an EQ filter or effect slider is set to Off.",
-    "value": "關閉"
-  },
-  "Amuseic.Settings.Eq.StereoStageSection": {
-    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
-    "value": "立體聲與耳機音場"
-  },
   "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
     "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
     "value": "耳機交叉饋送"
   },
-  "Amuseic.Settings.Eq.StereoBalance": {
-    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
-    "value": "立體聲平衡"
-  },
-  "Amuseic.Settings.Eq.BalanceCenter": {
-    "description": "Value label shown when Stereo Balance is centered.",
-    "value": "置中"
-  },
-  "Amuseic.Settings.Eq.BalanceLeft": {
-    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
-    "value": "左 @@pct@@%"
-  },
-  "Amuseic.Settings.Eq.BalanceRight": {
-    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
-    "value": "右 @@pct@@%"
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "限制器上限"
   },
   "Amuseic.Settings.Eq.MonoDownmix": {
     "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
@@ -1063,6 +1159,22 @@
     "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
     "value": "將左右聲道均勻合併，適合單耳佩戴聆聽"
   },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "關閉"
+  },
+  "Amuseic.Settings.Eq.Preamp": {
+    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
+    "value": "前級放大"
+  },
+  "Amuseic.Settings.Eq.Presets": {
+    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
+    "value": "預設集"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "防削波與保護"
+  },
   "Amuseic.Settings.Eq.ResetEffects": {
     "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
     "value": "重設音訊效果"
@@ -1070,6 +1182,38 @@
   "Amuseic.Settings.Eq.ResetEffectsDesc": {
     "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
     "value": "將保護、音色塑形同立體聲效果重設為預設值，同時保留 10 段 EQ"
+  },
+  "Amuseic.Settings.Eq.ResetFlat": {
+    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
+    "value": "將 MuseicEQ 重設為平坦"
+  },
+  "Amuseic.Settings.Eq.Spatializer": {
+    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
+    "value": "空間化器（立體聲擴展）"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "立體聲平衡"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "立體聲與耳機音場"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "超低音高通濾波器"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "音色與濾波塑形"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "真峰值限制器"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "立體聲連動包絡限制器，無失真保護瞬態動態"
   },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
@@ -1095,9 +1239,37 @@
     "description": "Helper text explaining how to use the local second-screen TV display.",
     "value": "在此裝置的獨立視窗中模擬 Cast TV 模式（將視窗拖到第二個螢幕，或按兩下 / 按 F11 進入全螢幕）。"
   },
-  "Amuseic.Settings.General.CastingAndTv": {
-    "description": "Section heading in General settings for casting and TV display options.",
-    "value": "投放與 TV"
+  "Amuseic.Settings.General.CastTvBitrate": {
+    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
+    "value": "投放視訊位元率"
+  },
+  "Amuseic.Settings.General.CastTvBitrateValue": {
+    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
+    "value": "@@mbps@@ Mbps"
+  },
+  "Amuseic.Settings.General.CastTvQuality": {
+    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
+    "value": "投放視訊畫質"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p30": {
+    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
+    "value": "1080p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p60": {
+    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
+    "value": "1080p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p30": {
+    "description": "Option label for 720p at 30 frames per second Cast TV output.",
+    "value": "720p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p60": {
+    "description": "Option label for 720p at 60 frames per second Cast TV output.",
+    "value": "720p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQualityDesc": {
+    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
+    "value": "電視視覺解像度同影格率（下次投放時生效）"
   },
   "Amuseic.Settings.General.CastTvVisuals": {
     "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
@@ -1111,41 +1283,61 @@
     "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
     "value": "系統需要安裝 FFmpeg（例如 brew install ffmpeg、winget install Gyan.FFmpeg，或透過套件管理程式安裝）。"
   },
-  "Amuseic.Settings.General.CastTvQuality": {
-    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
-    "value": "投放視訊畫質"
-  },
-  "Amuseic.Settings.General.CastTvQualityDesc": {
-    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
-    "value": "電視視覺解像度同影格率（下次投放時生效）"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p60": {
-    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
-    "value": "1080p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p30": {
-    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
-    "value": "1080p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p60": {
-    "description": "Option label for 720p at 60 frames per second Cast TV output.",
-    "value": "720p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p30": {
-    "description": "Option label for 720p at 30 frames per second Cast TV output.",
-    "value": "720p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvBitrate": {
-    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
-    "value": "投放視訊位元率"
-  },
-  "Amuseic.Settings.General.CastTvBitrateValue": {
-    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
-    "value": "@@mbps@@ Mbps"
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "投放與 TV"
   },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "更改…"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
+    "description": "Confirm button label to deauthorize and reset this device.",
+    "value": "是，取消授權並重置"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
+    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
+    "value": "確定要取消授權並重置此裝置嗎？您將會登出，且下次登入時將建立新的裝置設定檔。"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
+    "description": "Confirm button label to open Apple Account device management.",
+    "value": "開啟管理裝置"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
+    "description": "Confirmation prompt shown before opening Apple Account device management.",
+    "value": "確定要開啟 Apple 帳號裝置管理嗎？這將會開啟 Apple Music 或瀏覽器以管理已授權裝置。"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
+    "description": "Confirm button label to sign out of this device.",
+    "value": "是，登出"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
+    "description": "Confirmation prompt shown before signing out of this device.",
+    "value": "確定要登出此裝置嗎？重新登入前將無法使用保真壓縮播放。"
+  },
+  "Amuseic.Settings.General.DeauthorizeResetDevice": {
+    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
+    "value": "取消授權並重置裝置"
+  },
+  "Amuseic.Settings.General.DeviceAuthorization": {
+    "description": "Row title in General settings for Apple Account device authorization controls.",
+    "value": "裝置授權"
+  },
+  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
+    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
+    "value": "已授權為 Android 裝置 · 已啟用保真壓縮與杜比全景聲"
+  },
+  "Amuseic.Settings.General.DeviceLimitBanner": {
+    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
+    "value": "已達 Apple Music 裝置上限。請在「管理裝置」中移除舊裝置後再試一次。"
+  },
+  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
+    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
+    "value": "已登出 · 已保留裝置設定檔供下次登入使用"
+  },
+  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
+    "description": "Status subtitle when signed in only via Web without device authorization.",
+    "value": "已透過網頁登入 · 使用 Apple 帳號登入以啟用保真壓縮播放"
   },
   "Amuseic.Settings.General.KeyboardShortcuts": {
     "description": "Section heading in General settings listing available keyboard shortcuts.",
@@ -1163,9 +1355,21 @@
     "description": "Section heading in General settings for library and listening history preferences.",
     "value": "資料庫與記錄"
   },
+  "Amuseic.Settings.General.LoggedInAndroid": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
+    "value": "已以 Android 裝置登入"
+  },
+  "Amuseic.Settings.General.LoggedInWeb": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
+    "value": "已透過網頁登入"
+  },
   "Amuseic.Settings.General.Manage": {
     "description": "Button label in General settings to open the Apple Account management dialog.",
     "value": "管理…"
+  },
+  "Amuseic.Settings.General.ManageDevices": {
+    "description": "Button label in General settings to open Apple Account device management.",
+    "value": "管理裝置"
   },
   "Amuseic.Settings.General.MiniPlayerOnTop": {
     "description": "Toggle title in General settings to keep the MiniPlayer window above all other windows.",
@@ -1190,6 +1394,10 @@
   "Amuseic.Settings.General.ShortcutQueue": {
     "description": "Keyboard shortcut row description for toggling the Up Next Queue drawer (Q).",
     "value": "待播清單"
+  },
+  "Amuseic.Settings.General.SignOutDevice": {
+    "description": "Button label in General settings to sign out of this authorized device.",
+    "value": "登出裝置"
   },
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
@@ -1217,19 +1425,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordActivityType": {
     "description": "Selector label in Discord Rich Presence settings for choosing Listening vs. Playing status.",
-    "value": "Activity Type"
+    "value": "活動類型"
   },
   "Amuseic.Settings.Integrations.DiscordArtworkTooltip": {
     "description": "Text field label for the tooltip text shown when hovering over album artwork in Discord.",
-    "value": "Artwork Hover Tooltip"
+    "value": "封面懸停提示"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppId": {
     "description": "Optional text field label for entering a custom Discord Application ID.",
-    "value": "Custom Discord Application ID (optional)"
+    "value": "自訂 Discord 應用程式 ID（選填）"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder": {
     "description": "Placeholder text inside the custom Discord Application ID input field.",
-    "value": "Leave blank to use default AMuseic App ID"
+    "value": "留空以使用預設 AMuseic 應用程式 ID"
   },
   "Amuseic.Settings.Integrations.DiscordCustomizeSection": {
     "description": "Expandable row header in Discord settings revealing custom text templates and App ID fields.",
@@ -1237,19 +1445,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordDetailsLine": {
     "description": "Text field label for the first (Details) status line displayed in Discord Rich Presence.",
-    "value": "Details Line"
+    "value": "詳細資料行"
   },
   "Amuseic.Settings.Integrations.DiscordEnable": {
     "description": "Master toggle title in Integrations settings to enable Discord Rich Presence.",
-    "value": "Enable Discord Rich Presence"
+    "value": "啟用 Discord Rich Presence"
   },
   "Amuseic.Settings.Integrations.DiscordListening": {
     "description": "Activity type button option displaying 'Listening to AMuseic' in Discord.",
-    "value": "Listening"
+    "value": "正在收聽"
   },
   "Amuseic.Settings.Integrations.DiscordPlaying": {
     "description": "Activity type button option displaying 'Playing AMuseic' in Discord.",
-    "value": "Playing"
+    "value": "正在遊玩"
   },
   "Amuseic.Settings.Integrations.DiscordSection": {
     "description": "Section heading in Integrations settings for Discord Rich Presence.",
@@ -1257,71 +1465,71 @@
   },
   "Amuseic.Settings.Integrations.DiscordShowArtwork": {
     "description": "Toggle title in Discord settings to include album cover artwork in the Rich Presence card.",
-    "value": "Show Album Artwork"
+    "value": "顯示專輯封面"
   },
   "Amuseic.Settings.Integrations.DiscordShowButton": {
     "description": "Toggle title in Discord settings to show a 'Listen on Apple Music' link button.",
-    "value": "Show \"Listen on Apple Music\" Button"
+    "value": "顯示「在 Apple Music 收聽」按鈕"
   },
   "Amuseic.Settings.Integrations.DiscordShowTimestamps": {
     "description": "Toggle title in Discord settings to show elapsed/remaining playback time.",
-    "value": "Show Playback Timestamps"
+    "value": "顯示播放時間戳記"
   },
   "Amuseic.Settings.Integrations.DiscordShowWhenPaused": {
     "description": "Toggle title in Discord settings to keep Rich Presence visible while playback is paused.",
-    "value": "Keep Visible When Paused"
+    "value": "暫停時保持顯示"
   },
   "Amuseic.Settings.Integrations.DiscordStateLine": {
     "description": "Text field label for the second (State) status line displayed in Discord Rich Presence.",
-    "value": "State Line"
+    "value": "狀態行"
   },
   "Amuseic.Settings.Integrations.DiscordVariablesHint": {
     "description": "Helper hint listing the template variables ({title}, {artist}, {album}) supported in Discord status fields.",
-    "value": "Variables: {title}, {artist}, {album}"
+    "value": "變數：{title}、{artist}、{album}"
   },
   "Amuseic.Settings.Integrations.LastfmApiKey": {
     "description": "Text field label for entering the user's Last.fm API key.",
-    "value": "Last.fm API Key"
+    "value": "Last.fm API 金鑰"
   },
   "Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder": {
     "description": "Placeholder text inside the Last.fm API key input field.",
-    "value": "Paste your Last.fm API key"
+    "value": "貼上你的 Last.fm API 金鑰"
   },
   "Amuseic.Settings.Integrations.LastfmCompleteAuth": {
     "description": "Button label to finalize Last.fm authorization after approving in the browser.",
-    "value": "Complete Authorization"
+    "value": "完成授權"
   },
   "Amuseic.Settings.Integrations.LastfmConnect": {
     "description": "Button label to start connecting a Last.fm account.",
-    "value": "Connect Last.fm"
+    "value": "連接 Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmDisconnect": {
     "description": "Button label to unlink the connected Last.fm account.",
-    "value": "Disconnect"
+    "value": "中斷連接"
   },
   "Amuseic.Settings.Integrations.LastfmEnable": {
     "description": "Master toggle title in Integrations settings to enable Last.fm scrobbling.",
-    "value": "Enable Last.fm Scrobbling"
+    "value": "啟用 Last.fm 記錄"
   },
   "Amuseic.Settings.Integrations.LastfmSection": {
     "description": "Section heading in Integrations settings for Last.fm Scrobbling.",
-    "value": "Last.fm Scrobbling"
+    "value": "Last.fm 記錄"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecret": {
     "description": "Password field label for entering the user's Last.fm shared secret.",
-    "value": "Last.fm Shared Secret"
+    "value": "Last.fm 共用密鑰"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder": {
     "description": "Placeholder text inside the Last.fm shared secret input field.",
-    "value": "Paste your Last.fm shared secret"
+    "value": "貼上你的 Last.fm 共用密鑰"
   },
   "Amuseic.Settings.Integrations.LastfmThreshold": {
     "description": "Selector label for choosing what percentage of a song must play before scrobbling to Last.fm.",
-    "value": "Scrobble Threshold"
+    "value": "記錄門檻"
   },
   "Amuseic.Settings.Integrations.StatusLabel": {
     "description": "Subtitle under integration toggles showing the live connection status; keep @@status@@ untranslated.",
-    "value": "Status: @@status@@"
+    "value": "狀態：@@status@@"
   },
   "Amuseic.Settings.Integrations.WrapperDescription": {
     "description": "Helper text explaining that the Android Apple Music Wrapper provides playback keys (/key) for audio playback.",
@@ -1351,6 +1559,18 @@
     "description": "Example local address placeholder (http://127.0.0.1:12340) inside the Wrapper URL input.",
     "value": "http://127.0.0.1:12340"
   },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "新增來源"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "新增來源"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "進階提示詞設定 (Gemini / OpenRouter)"
+  },
   "Amuseic.Settings.Lyrics.BlurInactive": {
     "description": "Toggle title in Lyrics settings to softly blur non-active lyric lines.",
     "value": "模糊非使用中歌詞行"
@@ -1358,6 +1578,66 @@
   "Amuseic.Settings.Lyrics.BlurInactiveDesc": {
     "description": "Helper description for the Blur Inactive Lines toggle.",
     "value": "播放期間柔和虛化非目前演唱的歌詞行"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "積極（2 小時）"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "已清除歌詞快取。"
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "中等（1 小時）"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "無（不快取）"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "快取策略"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "決定歌詞在本地儲存的時間長短，以減少載入時間。"
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "清除歌詞快取"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "歌詞快取"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "清除已快取的外部歌詞、翻譯及音譯。"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "自訂 KPoe 伺服器 URL"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "輸入您自行架設的 KPoe 伺服器基礎 URL。"
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "自訂翻譯提示詞..."
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "自訂羅馬拼音提示詞..."
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "DeepL API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "DeepL 設定"
   },
   "Amuseic.Settings.Lyrics.ExternalLyrics": {
     "description": "Toggle title in Lyrics settings to fetch lyrics from external providers when Apple Music has none.",
@@ -1371,6 +1651,42 @@
     "description": "Slider label in Lyrics settings for adjusting text size in the fullscreen lyrics view.",
     "value": "全螢幕字體大小"
   },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Gemini AI API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Gemini AI 模型"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "選擇用於翻譯的 Gemini AI 模型。"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Gemini AI 注音/拼音模型"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "選擇用於注音/拼音的 Gemini AI 模型。"
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Gemini AI 設定"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "隱藏"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Lyrics+ 來源順序"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "拖放以重新排序 Lyrics+ 的來源。"
+  },
   "Amuseic.Settings.Lyrics.LargerText": {
     "description": "Segmented control label in Lyrics settings to choose whether lyrics or pronunciation appears larger.",
     "value": "大型文字"
@@ -1381,15 +1697,55 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "Allow external source for romanization and translation"
+    "value": "允許使用外部來源進行音譯和翻譯"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
+    "value": "當歌詞未包含發音或翻譯時，允許使用外部服務。"
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "本機 / 離線"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "OpenRouter API 金鑰"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "OpenRouter 模型（例如：google/gemini-2.0-flash-001）"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "OpenRouter 設定"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
     "value": "原文"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "覆蓋 AI 翻譯提示詞"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "針對 Gemini/OpenRouter 翻譯使用自訂提示詞。請使用 {targetLang} 和 {lyrics} 佔位符。"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "覆蓋 AI 拼音/注音提示詞"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "針對 Gemini/OpenRouter 拼音/注音使用自訂提示詞。"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "覆寫目標語言"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "將歌詞翻譯為指定語言，而非應用程式語言。"
   },
   "Amuseic.Settings.Lyrics.PreferExternal": {
     "description": "Toggle title in Lyrics settings to prefer word-synced external lyrics over line-synced Apple Music lyrics.",
@@ -1398,6 +1754,22 @@
   "Amuseic.Settings.Lyrics.PreferExternalDesc": {
     "description": "Helper description explaining when external word-synced lyrics replace Apple Music lyrics.",
     "value": "當有更精細的外部逐字同步歌詞時，升級 Apple Music 的逐行或靜態歌詞"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "影片優先使用 Unison"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "啟用後，影片內容將優先使用 Unison 服務，並在 Unison 提供歌詞時忽略 SponsorBlock 片段。"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "歌詞來源優先順序"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "拖曳以排列優先順序。排在最上方的來源將作為首選。"
   },
   "Amuseic.Settings.Lyrics.ReadingSection": {
     "description": "Section heading in Lyrics settings grouping blur, scroll, and pronunciation display controls.",
@@ -1412,16 +1784,28 @@
     "value": "為同步歌詞使用更平緩的捲動更新"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Lyrics Renderer",
+    "value": "歌詞算繪器",
     "description": "Lyrics renderer engine selector label"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Choose between YouLyPlus (Android style) and yourLyrics (Apple devices / iOS style).",
+    "value": "在 YouLyPlus（Android 風格）與 yourLyrics（Apple 裝置 / iOS 風格）之間選擇。",
     "description": "Lyrics renderer engine selector description"
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",
     "value": "發音"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "注音/拼音提供者"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "如果可用，自動從 Lyrics Provider 獲取拼音/注音。如果 Lyrics Provider 未提供，則使用所選服務生成。"
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "顯示"
   },
   "Amuseic.Settings.Lyrics.SidebarFontSize": {
     "description": "Slider label in Lyrics settings for adjusting text size in the lyrics sidebar.",
@@ -1431,9 +1815,37 @@
     "description": "Section heading in Lyrics settings grouping external lyrics provider toggles.",
     "value": "外部歌詞"
   },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "目標語言"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "選擇翻譯歌詞所用的語言。"
+  },
   "Amuseic.Settings.Lyrics.TextSizeSection": {
     "description": "Section heading in Lyrics settings grouping sidebar and fullscreen font size sliders.",
     "value": "文字大小"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "翻譯提供者"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "選擇用於翻譯歌詞的服務。"
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "翻譯"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "音譯目標文字"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "將歌詞轉換為此文字以提供發音指南（例如：英文轉日文片假名）。非拉丁字符需要 Gemini 或 OpenRouter。"
   },
   "Amuseic.Settings.Nav.Advanced": {
     "description": "Navigation tab and header title for the Advanced section in Settings.",
@@ -1453,11 +1865,31 @@
   },
   "Amuseic.Settings.Nav.Integrations": {
     "description": "Navigation tab and header title for the Integrations section in Settings.",
-    "value": "Integrations"
+    "value": "整合"
   },
   "Amuseic.Settings.Nav.Playback": {
     "description": "Navigation tab and header title for the Playback section in Settings.",
     "value": "播放"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "藝人與節目"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "接收新發行內容與節目的通知"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "朋友"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "當朋友追蹤你或分享音樂時接收通知"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "通知"
   },
   "Amuseic.Settings.ResetToDefaults": {
     "description": "Footer link at the bottom of the Settings sidebar to reset preferences to defaults.",
@@ -1478,6 +1910,10 @@
   "FUSE.Bio.About": {
     "description": "Section heading on an artist page above their biography.",
     "value": "關於"
+  },
+  "FUSE.Disc": {
+    "description": "Section header label separating discs on multi-disc albums.",
+    "value": "光碟 {discNumber}"
   },
   "FUSE.Error.GenericDataError": {
     "description": "Generic error message shown when content fails to load from Apple Music.",
@@ -1614,405 +2050,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "重設"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Header": {
-    "description": "Header title in the Edit Playlist modal.",
-    "value": "編輯播放清單"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
-    "description": "Confirm button label in the Edit Playlist modal.",
-    "value": "完成"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
-    "description": "Label for the playlist title field.",
-    "value": "播放清單標題"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
-    "description": "Label for the playlist description field.",
-    "value": "簡介"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
-    "description": "Checkbox label to show the playlist on the user's profile and in search.",
-    "value": "在我的個人檔案和搜尋中顯示"
-  },
-  "ASE.Web.Music.ContextualMenu.Edit": {
-    "description": "Context menu and header button label to edit a playlist.",
-    "value": "編輯"
-  },
-  "Amuseic.Playlist.MoveUp": {
-    "description": "Context menu action to move a track up in an editable playlist.",
-    "value": "上移"
-  },
-  "Amuseic.Playlist.MoveDown": {
-    "description": "Context menu action to move a track down in an editable playlist.",
-    "value": "下移"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested": {
-    "description": "Header title for the suggested songs section on editable playlists.",
-    "value": "建議歌曲"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
-    "description": "Subtitle under Suggested Songs on editable playlists.",
-    "value": "試聽並加至播放清單"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
-    "description": "Button label to refresh suggested songs on a playlist.",
-    "value": "重新整理"
-  },
-  "ASE.Web.Music.Sorts.Title": {
-    "description": "Sort option label for sorting by title.",
-    "value": "標題"
-  },
-  "ASE.Web.Music.Sorts.RecentlyAdded": {
-    "description": "Sort option label for sorting by recently added or default order.",
-    "value": "最近加入"
-  },
-  "Amuseic.Playlist.MoveToFolder": {
-    "description": "Context menu action to move a playlist into a playlist folder.",
-    "value": "移至資料夾"
-  },
-  "Amuseic.Pins.DefaultPlay": {
-    "description": "Context menu option to set a pin's default action to Play.",
-    "value": "預設：播放"
-  },
-  "Amuseic.Pins.DefaultShuffle": {
-    "description": "Context menu option to set a pin's default action to Shuffle.",
-    "value": "預設：隨機播放"
-  },
-  "Amuseic.Settings.Notifications.SectionTitle": {
-    "description": "Section header for Apple Music notification preferences in Settings.",
-    "value": "通知"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShows": {
-    "description": "Toggle title for new releases from artists and shows.",
-    "value": "藝人與節目"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
-    "description": "Description for artists and shows notifications.",
-    "value": "接收新發行內容與節目的通知"
-  },
-  "Amuseic.Settings.Notifications.Friends": {
-    "description": "Toggle title for friend activity notifications.",
-    "value": "朋友"
-  },
-  "Amuseic.Settings.Notifications.FriendsDesc": {
-    "description": "Description for friend activity notifications.",
-    "value": "當朋友追蹤你或分享音樂時接收通知"
-  },
-  "Amuseic.Playlist.NewFolder": {
-    "description": "Title for the New Playlist Folder modal.",
-    "value": "新增資料夾"
-  },
-  "Amuseic.Playlist.FolderNamePlaceholder": {
-    "description": "Placeholder for the playlist folder name input.",
-    "value": "資料夾名稱"
-  },
-  "FUSE.Disc": {
-    "description": "Section header label separating discs on multi-disc albums.",
-    "value": "光碟 {discNumber}"
-  },
-  "Amuseic.Lyrics.Translating": {
-    "description": "Status label shown while lyrics are being translated.",
-    "value": "Translating..."
-  },
-  "Amuseic.Lyrics.Transliterating": {
-    "description": "Status label shown while lyrics are being transliterated.",
-    "value": "Transliterating..."
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrder": {
-    "description": "Heading for configuring external lyrics provider priority order.",
-    "value": "歌詞來源優先順序"
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
-    "description": "Helper description for external lyrics provider priority order.",
-    "value": "拖曳以排列優先順序。排在最上方的來源將作為首選。"
-  },
-  "Amuseic.Settings.Lyrics.AddProvider": {
-    "description": "Button to add a removed external lyrics provider back to the list.",
-    "value": "新增來源"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
-    "description": "Label for custom self-hosted KPoe server URL.",
-    "value": "自訂 KPoe 伺服器 URL"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
-    "description": "Helper description for custom KPoe server URL.",
-    "value": "輸入您自行架設的 KPoe 伺服器基礎 URL。"
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
-    "description": "Toggle to prioritize Unison lyrics for music videos.",
-    "value": "影片優先使用 Unison"
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
-    "description": "Helper description for preferring Unison on videos.",
-    "value": "啟用後，影片內容將優先使用 Unison 服務，並在 Unison 提供歌詞時忽略 SponsorBlock 片段。"
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
-    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
-    "value": "Lyrics+ 來源順序"
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
-    "description": "Helper description for Lyrics+ sub-source order.",
-    "value": "拖放以重新排序 Lyrics+ 的來源。"
-  },
-  "Amuseic.Settings.Lyrics.AddSource": {
-    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
-    "value": "新增來源"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategy": {
-    "description": "Label for external lyrics cache retention strategy.",
-    "value": "快取策略"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
-    "description": "Helper description for cache strategy.",
-    "value": "決定歌詞在本地儲存的時間長短，以減少載入時間。"
-  },
-  "Amuseic.Settings.Lyrics.CacheAggressive": {
-    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
-    "value": "積極（2 小時）"
-  },
-  "Amuseic.Settings.Lyrics.CacheModerate": {
-    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
-    "value": "中等（1 小時）"
-  },
-  "Amuseic.Settings.Lyrics.CacheNone": {
-    "description": "Cache strategy option disabling local disk caching.",
-    "value": "無（不快取）"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
-    "description": "Label for clearing cached external lyrics and translations.",
-    "value": "歌詞快取"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
-    "description": "Helper description for clearing lyrics cache.",
-    "value": "Clear cached external lyrics, translations, and transliterations."
-  },
-  "Amuseic.Settings.Lyrics.Clear": {
-    "description": "Button text to clear lyrics cache.",
-    "value": "清除歌詞快取"
-  },
-  "Amuseic.Settings.Lyrics.CacheCleared": {
-    "description": "Confirmation message after clearing lyrics cache.",
-    "value": "Lyrics cache cleared."
-  },
-  "Amuseic.Settings.Lyrics.TranslationSection": {
-    "description": "Section heading for lyrics translation and transliteration settings.",
-    "value": "翻譯"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProvider": {
-    "description": "Label for selecting lyrics translation provider.",
-    "value": "翻譯提供者"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
-    "description": "Helper description for translation provider.",
-    "value": "選擇用於翻譯歌詞的服務。"
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
-    "description": "Toggle to override the default target language for lyrics translation.",
-    "value": "Override Target Language"
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
-    "description": "Helper description for overriding translation target language.",
-    "value": "Translate lyrics into a specific language instead of your app language."
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguage": {
-    "description": "Label for selecting custom translation target language.",
-    "value": "Target Language"
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
-    "description": "Helper description for target language selector.",
-    "value": "Choose the language used for translated lyrics."
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProvider": {
-    "description": "Label for selecting lyrics transliteration/romanization provider.",
-    "value": "注音/拼音提供者"
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
-    "description": "Helper description for transliteration provider.",
-    "value": "如果可用，自動從 Lyrics Provider 獲取拼音/注音。如果 Lyrics Provider 未提供，則使用所選服務生成。"
-  },
-  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
-    "description": "Option for built-in offline romanizer.",
-    "value": "本機 / 離線"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
-    "description": "Label for selecting the output script for phonetic transliteration.",
-    "value": "音譯目標文字"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
-    "description": "Helper description for transliteration target script.",
-    "value": "將歌詞轉換為此文字以提供發音指南（例如：英文轉日文片假名）。非拉丁字符需要 Gemini 或 OpenRouter。"
-  },
-  "Amuseic.Settings.Lyrics.GeminiSection": {
-    "description": "Section heading for Gemini AI configuration.",
-    "value": "Gemini AI 設定"
-  },
-  "Amuseic.Settings.Lyrics.GeminiApiKey": {
-    "description": "Label for Gemini AI API key input.",
-    "value": "Gemini AI API 金鑰"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModel": {
-    "description": "Label for Gemini AI translation model selector.",
-    "value": "Gemini AI 模型"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
-    "description": "Helper description for Gemini translation model.",
-    "value": "選擇用於翻譯的 Gemini AI 模型。"
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
-    "description": "Label for Gemini AI transliteration model selector.",
-    "value": "Gemini AI 注音/拼音模型"
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
-    "description": "Helper description for Gemini transliteration model.",
-    "value": "選擇用於注音/拼音的 Gemini AI 模型。"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterSection": {
-    "description": "Section heading for OpenRouter configuration.",
-    "value": "OpenRouter 設定"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
-    "description": "Label for OpenRouter API key input.",
-    "value": "OpenRouter API 金鑰"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterModel": {
-    "description": "Label for OpenRouter model ID input.",
-    "value": "OpenRouter 模型（例如：google/gemini-2.0-flash-001）"
-  },
-  "Amuseic.Settings.Lyrics.DeepLSection": {
-    "description": "Section heading for DeepL configuration.",
-    "value": "DeepL 設定"
-  },
-  "Amuseic.Settings.Lyrics.DeepLApiKey": {
-    "description": "Label for DeepL API key input.",
-    "value": "DeepL API 金鑰"
-  },
-  "Amuseic.Settings.Lyrics.Show": {
-    "description": "Button text to reveal a masked API key.",
-    "value": "Show"
-  },
-  "Amuseic.Settings.Lyrics.Hide": {
-    "description": "Button text to mask an API key.",
-    "value": "Hide"
-  },
-  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
-    "description": "Expandable section for custom AI translation and transliteration prompts.",
-    "value": "進階提示詞設定 (Gemini / OpenRouter)"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
-    "description": "Toggle to use a custom AI translation prompt.",
-    "value": "覆蓋 AI 翻譯提示詞"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
-    "description": "Helper description for custom AI translation prompt.",
-    "value": "針對 Gemini/OpenRouter 翻譯使用自訂提示詞。請使用 {targetLang} 和 {lyrics} 佔位符。"
-  },
-  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
-    "description": "Placeholder text for custom AI translation prompt.",
-    "value": "自訂翻譯提示詞..."
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
-    "description": "Toggle to use a custom AI transliteration prompt.",
-    "value": "覆蓋 AI 拼音/注音提示詞"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
-    "description": "Helper description for custom AI transliteration prompt.",
-    "value": "針對 Gemini/OpenRouter 拼音/注音使用自訂提示詞。"
-  },
-  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
-    "description": "Placeholder text for custom AI transliteration prompt.",
-    "value": "自訂羅馬拼音提示詞..."
-  },
-  "Amuseic.Settings.General.LoggedInAndroid": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
-    "value": "已以 Android 裝置登入"
-  },
-  "Amuseic.Settings.General.LoggedInWeb": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
-    "value": "已透過網頁登入"
-  },
-  "Amuseic.Settings.General.DeviceAuthorization": {
-    "description": "Row title in General settings for Apple Account device authorization controls.",
-    "value": "裝置授權"
-  },
-  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
-    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
-    "value": "已授權為 Android 裝置 · 已啟用保真壓縮與杜比全景聲"
-  },
-  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
-    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
-    "value": "已登出 · 已保留裝置設定檔供下次登入使用"
-  },
-  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
-    "description": "Status subtitle when signed in only via Web without device authorization.",
-    "value": "已透過網頁登入 · 使用 Apple 帳號登入以啟用保真壓縮播放"
-  },
-  "Amuseic.Settings.General.DeviceLimitBanner": {
-    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
-    "value": "已達 Apple Music 裝置上限。請在「管理裝置」中移除舊裝置後再試一次。"
-  },
-  "Amuseic.Settings.General.SignOutDevice": {
-    "description": "Button label in General settings to sign out of this authorized device.",
-    "value": "登出裝置"
-  },
-  "Amuseic.Settings.General.DeauthorizeResetDevice": {
-    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
-    "value": "取消授權並重置裝置"
-  },
-  "Amuseic.Settings.General.ManageDevices": {
-    "description": "Button label in General settings to open Apple Account device management.",
-    "value": "管理裝置"
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
-    "description": "Confirmation prompt shown before signing out of this device.",
-    "value": "確定要登出此裝置嗎？重新登入前將無法使用保真壓縮播放。"
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
-    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
-    "value": "確定要取消授權並重置此裝置嗎？您將會登出，且下次登入時將建立新的裝置設定檔。"
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
-    "description": "Confirmation prompt shown before opening Apple Account device management.",
-    "value": "確定要開啟 Apple 帳號裝置管理嗎？這將會開啟 Apple Music 或瀏覽器以管理已授權裝置。"
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
-    "description": "Confirm button label to sign out of this device.",
-    "value": "是，登出"
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
-    "description": "Confirm button label to deauthorize and reset this device.",
-    "value": "是，取消授權並重置"
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
-    "description": "Confirm button label to open Apple Account device management.",
-    "value": "開啟管理裝置"
-  },
-  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
-    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
-    "value": "需要使用 Apple 帳號（Android 裝置）登入或啟用 Wrapper。"
-  },
-  "Amuseic.Auth.TwoFactorDescription": {
-    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
-    "value": "請輸入傳送至受信任 Apple 裝置的 6 位數驗證碼。"
-  },
-  "Amuseic.Auth.AppleAccountDescription": {
-    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
-    "value": "使用您的 Apple 帳號登入以同步資料庫與保真壓縮播放。"
-  },
-  "Amuseic.Auth.EmailPlaceholder": {
-    "description": "Placeholder text inside the Apple Account email input field.",
-    "value": "Apple 帳號電子郵件"
-  },
-  "Amuseic.Auth.PasswordPlaceholder": {
-    "description": "Placeholder text inside the Apple Account password input field.",
-    "value": "Apple 帳號密碼"
-  },
-  "Amuseic.Auth.VerifyCode": {
-    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
-    "value": "驗證代碼"
-  },
-  "Amuseic.Auth.SignInWithWeb": {
-    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
-    "value": "或使用 Apple Music 網頁登入"
   }
 }

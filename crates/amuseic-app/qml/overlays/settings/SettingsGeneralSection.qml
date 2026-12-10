@@ -224,7 +224,7 @@ ColumnLayout {
 
     SettingsSectionTitle {
         visible: modal.isAuthenticated
-        text: Strings.t("Amuseic.Settings.Notifications.SettingsSectionTitle")
+        text: Strings.t("Amuseic.Settings.Notifications.SectionTitle")
         topGap: 6
     }
 

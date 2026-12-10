@@ -23,6 +23,10 @@
     "description": "Context menu action to start an Apple Music radio station based on the selected item.",
     "value": "Crear emisora"
   },
+  "ASE.Web.Music.ContextualMenu.Edit": {
+    "description": "Context menu and header button label to edit a playlist.",
+    "value": "Editar"
+  },
   "ASE.Web.Music.ContextualMenu.NewPlaylist": {
     "description": "Context menu or modal action to create a new playlist.",
     "value": "Nueva playlist"
@@ -107,17 +111,49 @@
     "description": "Confirm button label in the New Playlist modal to create the playlist.",
     "value": "Crear"
   },
+  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
+    "description": "Label for the playlist description field.",
+    "value": "Descripción"
+  },
   "ASE.Web.Music.Library.PlaylistCreation.DescriptionPlaceholder": {
     "description": "Placeholder text inside the optional description input field when creating a playlist.",
     "value": "Descripción (opcional)"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
+    "description": "Checkbox label to show the playlist on the user's profile and in search.",
+    "value": "Mostrar en mi perfil y en la búsqueda"
+  },
+  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
+    "description": "Label for the playlist title field.",
+    "value": "Título de la playlist"
   },
   "ASE.Web.Music.Library.PlaylistCreation.TitlePlaceholder": {
     "description": "Placeholder text inside the title input field when creating a new playlist.",
     "value": "Título de la playlist"
   },
+  "ASE.Web.Music.Library.PlaylistEdition.Header": {
+    "description": "Header title in the Edit Playlist modal.",
+    "value": "Editar playlist"
+  },
+  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
+    "description": "Confirm button label in the Edit Playlist modal.",
+    "value": "Aceptar"
+  },
   "ASE.Web.Music.Library.Playlists": {
     "description": "Sidebar section heading grouping the user's playlists.",
     "value": "Playlists"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested": {
+    "description": "Header title for the suggested songs section on editable playlists.",
+    "value": "Canciones sugeridas"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
+    "description": "Button label to refresh suggested songs on a playlist.",
+    "value": "Actualizar"
+  },
+  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
+    "description": "Subtitle under Suggested Songs on editable playlists.",
+    "value": "Previsualiza y añade a la playlist"
   },
   "ASE.Web.Music.MadeForYou": {
     "description": "Sidebar navigation item and page title for personalized Apple Music mixes.",
@@ -315,6 +351,14 @@
     "description": "Column header for track duration in the Songs table view.",
     "value": "Duración"
   },
+  "ASE.Web.Music.Sorts.RecentlyAdded": {
+    "description": "Sort option label for sorting by recently added or default order.",
+    "value": "Añadidos recientemente"
+  },
+  "ASE.Web.Music.Sorts.Title": {
+    "description": "Sort option label for sorting by title.",
+    "value": "Título"
+  },
   "ASE.Web.Music.UpNext.Autoplay.Description": {
     "description": "Subtitle under the Autoplay toggle in the Up Next queue explaining that similar songs continue playing automatically.",
     "value": "Se seguirá reproduciendo música similar"
@@ -359,6 +403,10 @@
     "description": "Dialog title for choosing the Apple Music storefront country or region.",
     "value": "Selecciona un país o una región"
   },
+  "Amuseic.Auth.AppleAccountDescription": {
+    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
+    "value": "Inicia sesión con tu cuenta de Apple para sincronizar tu biblioteca y reproducir en Lossless."
+  },
   "Amuseic.Auth.Continue": {
     "description": "Primary button in the sign-in dialog to start Apple Account browser authorization.",
     "value": "Continuar con la Cuenta de Apple"
@@ -366,6 +414,10 @@
   "Amuseic.Auth.Description": {
     "description": "Introductory text in the sign-in dialog explaining why signing in with an Apple Account is needed.",
     "value": "Inicia sesión con tu Cuenta de Apple mediante la ventana segura de autorización de Apple para acceder a tu biblioteca, elementos fijados y mezclas personalizadas."
+  },
+  "Amuseic.Auth.EmailPlaceholder": {
+    "description": "Placeholder text inside the Apple Account email input field.",
+    "value": "Correo de la cuenta de Apple"
   },
   "Amuseic.Auth.HideManual": {
     "description": "Toggle link in the sign-in dialog to collapse the manual Media User Token input form.",
@@ -379,17 +431,33 @@
     "description": "Button in the sign-in dialog to browse and load a local Widevine .wvd playback key file.",
     "value": "Cargar .wvd"
   },
+  "Amuseic.Auth.PasswordPlaceholder": {
+    "description": "Placeholder text inside the Apple Account password input field.",
+    "value": "Contraseña de la cuenta de Apple"
+  },
   "Amuseic.Auth.ShowManual": {
     "description": "Toggle link in the sign-in dialog to reveal the manual Media User Token import form.",
     "value": "Importar Media User Token manualmente"
   },
+  "Amuseic.Auth.SignInWithWeb": {
+    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
+    "value": "O iniciar sesión con Apple Music Web"
+  },
   "Amuseic.Auth.TokenLabel": {
     "description": "Field label above the text input for pasting an Apple Music media-user-token.",
-    "value": "Media User Token (media-user-token)"
+    "value": "Token de usuario de medios (media-user-token)"
   },
   "Amuseic.Auth.TokenPlaceholder": {
     "description": "Placeholder text inside the manual Media User Token input box.",
     "value": "Pega el media-user-token..."
+  },
+  "Amuseic.Auth.TwoFactorDescription": {
+    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
+    "value": "Introduce el código de verificación de 6 dígitos enviado a tu dispositivo Apple de confianza."
+  },
+  "Amuseic.Auth.VerifyCode": {
+    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
+    "value": "Verificar código"
   },
   "Amuseic.Auth.Waiting": {
     "description": "Status message shown while waiting for the user to finish signing in via the Apple authorization window.",
@@ -527,6 +595,14 @@
     "description": "Toast or status indicator confirming that the lyrics timing offset was reset to 0 ms.",
     "value": "Sincronización de letra restablecida (0 ms)"
   },
+  "Amuseic.Lyrics.Translating": {
+    "description": "Status label shown while lyrics are being translated.",
+    "value": "Traduciendo..."
+  },
+  "Amuseic.Lyrics.Transliterating": {
+    "description": "Status label shown while lyrics are being transliterated.",
+    "value": "Transliterando..."
+  },
   "Amuseic.Lyrics.WrittenBy": {
     "description": "Attribution prefix displayed at the bottom of the lyrics view before the songwriter credits.",
     "value": "Escrita por:"
@@ -575,9 +651,73 @@
     "description": "Progress stage label while resolving the stream before downloading.",
     "value": "Preparando…"
   },
+  "Amuseic.Pins.DefaultPlay": {
+    "description": "Context menu option to set a pin's default action to Play.",
+    "value": "Por defecto: Reproducir"
+  },
+  "Amuseic.Pins.DefaultShuffle": {
+    "description": "Context menu option to set a pin's default action to Shuffle.",
+    "value": "Por defecto: Aleatorio"
+  },
   "Amuseic.Player.AudioQualitySettings": {
     "description": "Tooltip on the audio quality badge in the player bar that opens Playback settings.",
     "value": "Ajustes de calidad de audio"
+  },
+  "Amuseic.Player.CastToDevice": {
+    "description": "Player context menu item that opens the device casting picker.",
+    "value": "Enviar a un dispositivo"
+  },
+  "Amuseic.Player.SleepTimer": {
+    "description": "Label for the player context menu item and sleep timer panel heading.",
+    "value": "Temporizador"
+  },
+  "Amuseic.Player.SleepTimerClose": {
+    "description": "Accessible name for the button that closes the sleep timer panel.",
+    "value": "Cerrar temporizador"
+  },
+  "Amuseic.Player.SleepTimerCustom": {
+    "description": "Placeholder for the custom sleep timer duration input; the input accepts 1 to 1440 minutes.",
+    "value": "Minutos (máx. 24 horas)"
+  },
+  "Amuseic.Player.SleepTimerCustomAction": {
+    "description": "Button label that switches the sleep timer to custom duration entry.",
+    "value": "Duración personalizada"
+  },
+  "Amuseic.Player.SleepTimerMinutes": {
+    "description": "Sleep timer duration preset; keep @@minutes@@ untranslated.",
+    "value": "@@minutes@@ min"
+  },
+  "Amuseic.Player.SleepTimerOff": {
+    "description": "Button label to cancel the active sleep timer.",
+    "value": "Cancelar temporizador"
+  },
+  "Amuseic.Player.SleepTimerRemaining": {
+    "description": "Countdown status in the sleep timer menu; keep @@time@@ untranslated.",
+    "value": "Se detiene en @@time@@"
+  },
+  "Amuseic.Player.SleepTimerStart": {
+    "description": "Button label to start a sleep timer with the custom minute value.",
+    "value": "Iniciar"
+  },
+  "Amuseic.Playlist.FolderNamePlaceholder": {
+    "description": "Placeholder for the playlist folder name input.",
+    "value": "Nombre de la carpeta"
+  },
+  "Amuseic.Playlist.MoveDown": {
+    "description": "Context menu action to move a track down in an editable playlist.",
+    "value": "Bajar"
+  },
+  "Amuseic.Playlist.MoveToFolder": {
+    "description": "Context menu action to move a playlist into a playlist folder.",
+    "value": "Mover a carpeta"
+  },
+  "Amuseic.Playlist.MoveUp": {
+    "description": "Context menu action to move a track up in an editable playlist.",
+    "value": "Subir"
+  },
+  "Amuseic.Playlist.NewFolder": {
+    "description": "Title for the New Playlist Folder modal.",
+    "value": "Nueva carpeta"
   },
   "Amuseic.Routes.Concerts": {
     "description": "Navigation title for the Concerts page.",
@@ -773,7 +913,7 @@
   },
   "Amuseic.Settings.Audio.ComputeBackendHint": {
     "description": "Helper text advising users to prefer GPU and switch to CPU if audio stutters.",
-    "value": "Graphics is usually faster. Switch to Processor if audio stutters."
+    "value": "Gráficos suele ser más rápido. Cambia a Procesador si el audio se entrecorta."
   },
   "Amuseic.Settings.Audio.Crossfade": {
     "description": "Setting title in Playback settings for blending the end of one song into the next.",
@@ -859,6 +999,10 @@
     "description": "Dropdown option for standard Lossless streaming quality (ALAC up to 24-bit/48 kHz).",
     "value": "Lossless (ALAC 24 bits/48 kHz)"
   },
+  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
+    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
+    "value": "Requiere iniciar sesión con una cuenta de Apple (dispositivo Android) o activar un Wrapper."
+  },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Destructive action row inside Sing Mode settings to delete downloaded model files.",
     "value": "Eliminar datos descargados"
@@ -881,23 +1025,23 @@
   },
   "Amuseic.Settings.Audio.SingStyle": {
     "description": "Label above the Sing Mode vocal-removal model selector.",
-    "value": "Vocal Removal Model"
+    "value": "Modelo de eliminación vocal"
   },
   "Amuseic.Settings.Audio.SingStyleFast": {
     "description": "Model selector button for the lighter UVR vocal-removal model.",
-    "value": "UVR (Lighter)"
+    "value": "UVR (Más ligero)"
   },
   "Amuseic.Settings.Audio.SingStyleFastHint": {
     "description": "Helper text describing the quality and performance trade-off of the UVR-MDX-NET model.",
-    "value": "Uses UVR-MDX-NET. Slightly less detailed, but good enough and lighter to run."
+    "value": "Usa UVR-MDX-NET. Algo menos detallado, pero suficiente y más ligero de ejecutar."
   },
   "Amuseic.Settings.Audio.SingStyleStudio": {
     "description": "Model selector button for the higher-quality HTDemucs vocal-removal model.",
-    "value": "HTDemucs (Better results)"
+    "value": "HTDemucs (Mejores resultados)"
   },
   "Amuseic.Settings.Audio.SingStyleStudioHint": {
     "description": "Helper text describing the quality and performance trade-off of the HTDemucs model.",
-    "value": "Uses HTDemucs. Better vocal separation quality, but heavier on your device."
+    "value": "Usa HTDemucs. Mejor calidad de separación vocal, pero exige más al dispositivo."
   },
   "Amuseic.Settings.Audio.SingTechnicalOptions": {
     "description": "Expandable row header in Sing Mode settings revealing processing backend and cached data options.",
@@ -927,13 +1071,57 @@
     "description": "Default fallback button label for action rows in Settings.",
     "value": "Abrir"
   },
+  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
+    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
+    "value": "Margen auto -@@db@@ dB"
+  },
+  "Amuseic.Settings.Eq.AutoPreamp": {
+    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
+    "value": "Preamplificador auto (compensación)"
+  },
+  "Amuseic.Settings.Eq.AutoPreampDesc": {
+    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
+    "value": "Reduce automáticamente el preamplificador según el pico del ecualizador para evitar saturación"
+  },
+  "Amuseic.Settings.Eq.BalanceCenter": {
+    "description": "Value label shown when Stereo Balance is centered.",
+    "value": "Centro"
+  },
+  "Amuseic.Settings.Eq.BalanceLeft": {
+    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
+    "value": "I @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BalanceRight": {
+    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
+    "value": "D @@pct@@%"
+  },
+  "Amuseic.Settings.Eq.BandQ": {
+    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
+    "value": "Factor Q (ancho de banda)"
+  },
+  "Amuseic.Settings.Eq.BandQNarrow": {
+    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
+    "value": "Estrecho"
+  },
+  "Amuseic.Settings.Eq.BandQWide": {
+    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
+    "value": "Ancho"
+  },
   "Amuseic.Settings.Eq.BassBoost": {
     "description": "Slider label in Equalizer settings for boosting low-frequency bass.",
     "value": "Amplificador de bajos"
   },
+  "Amuseic.Settings.Eq.BassShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
+    "value": "Corte de graves"
+  },
   "Amuseic.Settings.Eq.Clarity": {
     "description": "Slider label in Equalizer settings for enhancing vocal and treble clarity.",
     "value": "Claridad vocal y de agudos"
+  },
+  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
+    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
+    "value": "Corte de claridad"
   },
   "Amuseic.Settings.Eq.Custom": {
     "description": "Badge label in Equalizer settings shown when the user manually edits the 10-band sliders.",
@@ -955,105 +1143,13 @@
     "description": "Section heading in Equalizer settings above the 10-band frequency sliders.",
     "value": "ECUALIZADOR GRÁFICO DE 10 BANDAS"
   },
-  "Amuseic.Settings.Eq.Preamp": {
-    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
-    "value": "Preamplificador"
-  },
-  "Amuseic.Settings.Eq.Presets": {
-    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
-    "value": "PREAJUSTES"
-  },
-  "Amuseic.Settings.Eq.ResetFlat": {
-    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
-    "value": "Restablecer MuseicEQ a plano"
-  },
-  "Amuseic.Settings.Eq.Spatializer": {
-    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
-    "value": "Spatializer (Ampliador estéreo)"
-  },
-  "Amuseic.Settings.Eq.AutoHeadroomReadout": {
-    "description": "Readout badge above the EQ graph showing automatic preamp attenuation in dB to prevent clipping.",
-    "value": "Margen auto -@@db@@ dB"
-  },
-  "Amuseic.Settings.Eq.ProtectionSection": {
-    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
-    "value": "Antisaturación y protección"
-  },
-  "Amuseic.Settings.Eq.AutoPreamp": {
-    "description": "Toggle label in Equalizer settings for automatic headroom compensation.",
-    "value": "Preamplificador auto (compensación)"
-  },
-  "Amuseic.Settings.Eq.AutoPreampDesc": {
-    "description": "Description explaining that Auto-Preamp lowers gain by the exact EQ peak boost to prevent clipping.",
-    "value": "Reduce automáticamente el preamplificador según el pico del ecualizador para evitar saturación"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiter": {
-    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
-    "value": "Limitador de picos reales"
-  },
-  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
-    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
-    "value": "Limitador envolvente estéreo para proteger transitorios con limpieza y sin distorsión"
-  },
-  "Amuseic.Settings.Eq.LimiterCeiling": {
-    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
-    "value": "Techo del limitador"
-  },
-  "Amuseic.Settings.Eq.ToneFilterSection": {
-    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
-    "value": "Modelado de tono y filtros"
-  },
-  "Amuseic.Settings.Eq.BandQ": {
-    "description": "Slider label in Equalizer settings for adjusting the Q factor (bandwidth) of the 10-band EQ filters.",
-    "value": "Factor Q (ancho de banda)"
-  },
-  "Amuseic.Settings.Eq.BandQWide": {
-    "description": "Short qualifier suffix shown next to Band Q values below 1.0 indicating wide bandwidth.",
-    "value": "Ancho"
-  },
-  "Amuseic.Settings.Eq.BandQNarrow": {
-    "description": "Short qualifier suffix shown next to Band Q values above 2.0 indicating narrow bandwidth.",
-    "value": "Estrecho"
-  },
-  "Amuseic.Settings.Eq.BassShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Bass Boost low-shelf cutoff frequency in Hz.",
-    "value": "Corte de graves"
-  },
-  "Amuseic.Settings.Eq.ClarityShelfCutoff": {
-    "description": "Slider label in Equalizer settings for choosing the Clarity high-shelf cutoff frequency in kHz.",
-    "value": "Corte de claridad"
-  },
-  "Amuseic.Settings.Eq.SubsonicHpf": {
-    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
-    "value": "Filtro paso alto de subgraves"
-  },
-  "Amuseic.Settings.Eq.Off": {
-    "description": "Label shown when an EQ filter or effect slider is set to Off.",
-    "value": "Desactivado"
-  },
-  "Amuseic.Settings.Eq.StereoStageSection": {
-    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
-    "value": "Escena estéreo y auriculares"
-  },
   "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
     "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
     "value": "Crossfeed de auriculares"
   },
-  "Amuseic.Settings.Eq.StereoBalance": {
-    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
-    "value": "Balance estéreo"
-  },
-  "Amuseic.Settings.Eq.BalanceCenter": {
-    "description": "Value label shown when Stereo Balance is centered.",
-    "value": "Centro"
-  },
-  "Amuseic.Settings.Eq.BalanceLeft": {
-    "description": "Value label shown when Stereo Balance is panned left by @@pct@@ percent.",
-    "value": "I @@pct@@%"
-  },
-  "Amuseic.Settings.Eq.BalanceRight": {
-    "description": "Value label shown when Stereo Balance is panned right by @@pct@@ percent.",
-    "value": "D @@pct@@%"
+  "Amuseic.Settings.Eq.LimiterCeiling": {
+    "description": "Slider label in Equalizer settings for the maximum output ceiling of the peak limiter in dBFS.",
+    "value": "Techo del limitador"
   },
   "Amuseic.Settings.Eq.MonoDownmix": {
     "description": "Toggle label in Equalizer settings for summing stereo audio to mono.",
@@ -1063,6 +1159,22 @@
     "description": "Description explaining that Mono Downmix combines left and right channels equally for single-earbud listening.",
     "value": "Combina los canales izquierdo y derecho por igual para escuchar con un solo auricular"
   },
+  "Amuseic.Settings.Eq.Off": {
+    "description": "Label shown when an EQ filter or effect slider is set to Off.",
+    "value": "Desactivado"
+  },
+  "Amuseic.Settings.Eq.Preamp": {
+    "description": "Slider label in Equalizer settings for adjusting overall preamp gain (-12 dB to +6 dB).",
+    "value": "Preamplificador"
+  },
+  "Amuseic.Settings.Eq.Presets": {
+    "description": "Section heading in Equalizer settings above the genre sound preset chips.",
+    "value": "PREAJUSTES"
+  },
+  "Amuseic.Settings.Eq.ProtectionSection": {
+    "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
+    "value": "Antisaturación y protección"
+  },
   "Amuseic.Settings.Eq.ResetEffects": {
     "description": "Action row label in Equalizer settings to reset audio effects without clearing the 10-band EQ curve.",
     "value": "Restablecer efectos de audio"
@@ -1070,6 +1182,38 @@
   "Amuseic.Settings.Eq.ResetEffectsDesc": {
     "description": "Description explaining that Reset Audio Effects restores protection, tone shaping, and stereo effects to defaults while keeping the 10-band EQ.",
     "value": "Restablece la protección, el tono y los efectos estéreo manteniendo tu EQ de 10 bandas"
+  },
+  "Amuseic.Settings.Eq.ResetFlat": {
+    "description": "Action row label in Equalizer settings to reset all EQ bands and enhancements to 0.",
+    "value": "Restablecer MuseicEQ a plano"
+  },
+  "Amuseic.Settings.Eq.Spatializer": {
+    "description": "Slider label in Equalizer settings for widening the stereo soundstage.",
+    "value": "Spatializer (Ampliador estéreo)"
+  },
+  "Amuseic.Settings.Eq.StereoBalance": {
+    "description": "Slider label in Equalizer settings for left/right stereo channel balance.",
+    "value": "Balance estéreo"
+  },
+  "Amuseic.Settings.Eq.StereoStageSection": {
+    "description": "Section heading in Equalizer settings for Spatializer, Crossfeed, Stereo Balance, and Mono Downmix.",
+    "value": "Escena estéreo y auriculares"
+  },
+  "Amuseic.Settings.Eq.SubsonicHpf": {
+    "description": "Slider label in Equalizer settings for the sub-bass high-pass filter cutoff frequency.",
+    "value": "Filtro paso alto de subgraves"
+  },
+  "Amuseic.Settings.Eq.ToneFilterSection": {
+    "description": "Section heading in Equalizer settings for Band Q, Bass Boost, Clarity, and High-Pass Filter controls.",
+    "value": "Modelado de tono y filtros"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiter": {
+    "description": "Toggle label in Equalizer settings for the stereo-linked true peak limiter.",
+    "value": "Limitador de picos reales"
+  },
+  "Amuseic.Settings.Eq.TruePeakLimiterDesc": {
+    "description": "Description explaining that the true peak limiter protects transients cleanly without distortion.",
+    "value": "Limitador envolvente estéreo para proteger transitorios con limpieza y sin distorsión"
   },
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
@@ -1095,9 +1239,37 @@
     "description": "Helper text explaining how to use the local second-screen TV display.",
     "value": "Simula el modo Cast TV en una ventana independiente en este dispositivo (arrástrala a una segunda pantalla o haz doble clic / pulsa F11 para pantalla completa)."
   },
-  "Amuseic.Settings.General.CastingAndTv": {
-    "description": "Section heading in General settings for casting and TV display options.",
-    "value": "Emisión y TV"
+  "Amuseic.Settings.General.CastTvBitrate": {
+    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
+    "value": "Tasa de bits de vídeo Cast"
+  },
+  "Amuseic.Settings.General.CastTvBitrateValue": {
+    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
+    "value": "@@mbps@@ Mbps"
+  },
+  "Amuseic.Settings.General.CastTvQuality": {
+    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
+    "value": "Calidad de vídeo Cast"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p30": {
+    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
+    "value": "1080p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality1080p60": {
+    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
+    "value": "1080p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p30": {
+    "description": "Option label for 720p at 30 frames per second Cast TV output.",
+    "value": "720p 30fps"
+  },
+  "Amuseic.Settings.General.CastTvQuality720p60": {
+    "description": "Option label for 720p at 60 frames per second Cast TV output.",
+    "value": "720p 60fps"
+  },
+  "Amuseic.Settings.General.CastTvQualityDesc": {
+    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
+    "value": "Resolución y fotogramas por segundo para visuales de TV (se aplica en la próxima sesión)"
   },
   "Amuseic.Settings.General.CastTvVisuals": {
     "description": "Toggle title in General settings to cast synced lyrics and visuals to a TV.",
@@ -1111,41 +1283,61 @@
     "description": "Helper text shown when TV visuals casting is unavailable because FFmpeg is not installed.",
     "value": "Requiere tener FFmpeg instalado en el sistema (p. ej., brew install ffmpeg, winget install Gyan.FFmpeg o mediante el gestor de paquetes)."
   },
-  "Amuseic.Settings.General.CastTvQuality": {
-    "description": "Setting label for choosing Cast TV visuals output resolution and frame rate.",
-    "value": "Calidad de vídeo Cast"
-  },
-  "Amuseic.Settings.General.CastTvQualityDesc": {
-    "description": "Description explaining that resolution and frame rate apply to the next Cast TV session.",
-    "value": "Resolución y fotogramas por segundo para visuales de TV (se aplica en la próxima sesión)"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p60": {
-    "description": "Option label for 1080p at 60 frames per second Cast TV output.",
-    "value": "1080p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality1080p30": {
-    "description": "Option label for 1080p at 30 frames per second Cast TV output.",
-    "value": "1080p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p60": {
-    "description": "Option label for 720p at 60 frames per second Cast TV output.",
-    "value": "720p 60fps"
-  },
-  "Amuseic.Settings.General.CastTvQuality720p30": {
-    "description": "Option label for 720p at 30 frames per second Cast TV output.",
-    "value": "720p 30fps"
-  },
-  "Amuseic.Settings.General.CastTvBitrate": {
-    "description": "Slider label for adjusting Cast TV video encoding bitrate in Mbps.",
-    "value": "Tasa de bits de vídeo Cast"
-  },
-  "Amuseic.Settings.General.CastTvBitrateValue": {
-    "description": "Formatted value readout for Cast TV video bitrate in megabits per second.",
-    "value": "@@mbps@@ Mbps"
+  "Amuseic.Settings.General.CastingAndTv": {
+    "description": "Section heading in General settings for casting and TV display options.",
+    "value": "Emisión y TV"
   },
   "Amuseic.Settings.General.Change": {
     "description": "Button label in General settings to open the Country & Region switcher.",
     "value": "Cambiar…"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
+    "description": "Confirm button label to deauthorize and reset this device.",
+    "value": "Sí, desautorizar y restablecer"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
+    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
+    "value": "¿Seguro que quieres desautorizar y restablecer este dispositivo? Se cerrará tu sesión y se creará un nuevo perfil en el próximo inicio de sesión."
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
+    "description": "Confirm button label to open Apple Account device management.",
+    "value": "Abrir gestión de dispositivos"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
+    "description": "Confirmation prompt shown before opening Apple Account device management.",
+    "value": "¿Seguro que quieres abrir la gestión de dispositivos de la cuenta de Apple? Esto abrirá Apple Music o tu navegador."
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
+    "description": "Confirm button label to sign out of this device.",
+    "value": "Sí, cerrar sesión"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
+    "description": "Confirmation prompt shown before signing out of this device.",
+    "value": "¿Seguro que quieres cerrar sesión en este dispositivo? La reproducción Lossless no estará disponible hasta que vuelvas a iniciar sesión."
+  },
+  "Amuseic.Settings.General.DeauthorizeResetDevice": {
+    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
+    "value": "Desautorizar y restablecer"
+  },
+  "Amuseic.Settings.General.DeviceAuthorization": {
+    "description": "Row title in General settings for Apple Account device authorization controls.",
+    "value": "Autorización del dispositivo"
+  },
+  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
+    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
+    "value": "Autorizado como dispositivo Android · Lossless y Dolby Atmos activados"
+  },
+  "Amuseic.Settings.General.DeviceLimitBanner": {
+    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
+    "value": "Se alcanzó el límite de dispositivos de Apple Music. Elimina un dispositivo antiguo en Gestionar dispositivos e inténtalo de nuevo."
+  },
+  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
+    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
+    "value": "Sesión cerrada · Perfil del dispositivo guardado para el próximo inicio de sesión"
+  },
+  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
+    "description": "Status subtitle when signed in only via Web without device authorization.",
+    "value": "Sesión iniciada vía Web · Inicia sesión con tu cuenta de Apple para reproducción Lossless"
   },
   "Amuseic.Settings.General.KeyboardShortcuts": {
     "description": "Section heading in General settings listing available keyboard shortcuts.",
@@ -1163,9 +1355,21 @@
     "description": "Section heading in General settings for library and listening history preferences.",
     "value": "Biblioteca e historial"
   },
+  "Amuseic.Settings.General.LoggedInAndroid": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
+    "value": "Sesión iniciada como dispositivo Android"
+  },
+  "Amuseic.Settings.General.LoggedInWeb": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
+    "value": "Sesión iniciada en la Web"
+  },
   "Amuseic.Settings.General.Manage": {
     "description": "Button label in General settings to open the Apple Account management dialog.",
     "value": "Administrar…"
+  },
+  "Amuseic.Settings.General.ManageDevices": {
+    "description": "Button label in General settings to open Apple Account device management.",
+    "value": "Gestionar dispositivos"
   },
   "Amuseic.Settings.General.MiniPlayerOnTop": {
     "description": "Toggle title in General settings to keep the MiniPlayer window above all other windows.",
@@ -1190,6 +1394,10 @@
   "Amuseic.Settings.General.ShortcutQueue": {
     "description": "Keyboard shortcut row description for toggling the Up Next Queue drawer (Q).",
     "value": "Cola «A continuación»"
+  },
+  "Amuseic.Settings.General.SignOutDevice": {
+    "description": "Button label in General settings to sign out of this authorized device.",
+    "value": "Cerrar sesión del dispositivo"
   },
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
@@ -1217,19 +1425,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordActivityType": {
     "description": "Selector label in Discord Rich Presence settings for choosing Listening vs. Playing status.",
-    "value": "Activity Type"
+    "value": "Tipo de actividad"
   },
   "Amuseic.Settings.Integrations.DiscordArtworkTooltip": {
     "description": "Text field label for the tooltip text shown when hovering over album artwork in Discord.",
-    "value": "Artwork Hover Tooltip"
+    "value": "Información emergente de la portada"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppId": {
     "description": "Optional text field label for entering a custom Discord Application ID.",
-    "value": "Custom Discord Application ID (optional)"
+    "value": "ID de aplicación de Discord personalizado (opcional)"
   },
   "Amuseic.Settings.Integrations.DiscordCustomAppIdPlaceholder": {
     "description": "Placeholder text inside the custom Discord Application ID input field.",
-    "value": "Leave blank to use default AMuseic App ID"
+    "value": "Déjalo vacío para usar el ID predeterminado de AMuseic"
   },
   "Amuseic.Settings.Integrations.DiscordCustomizeSection": {
     "description": "Expandable row header in Discord settings revealing custom text templates and App ID fields.",
@@ -1237,19 +1445,19 @@
   },
   "Amuseic.Settings.Integrations.DiscordDetailsLine": {
     "description": "Text field label for the first (Details) status line displayed in Discord Rich Presence.",
-    "value": "Details Line"
+    "value": "Línea de detalles"
   },
   "Amuseic.Settings.Integrations.DiscordEnable": {
     "description": "Master toggle title in Integrations settings to enable Discord Rich Presence.",
-    "value": "Enable Discord Rich Presence"
+    "value": "Activar Discord Rich Presence"
   },
   "Amuseic.Settings.Integrations.DiscordListening": {
     "description": "Activity type button option displaying 'Listening to AMuseic' in Discord.",
-    "value": "Listening"
+    "value": "Escuchando"
   },
   "Amuseic.Settings.Integrations.DiscordPlaying": {
     "description": "Activity type button option displaying 'Playing AMuseic' in Discord.",
-    "value": "Playing"
+    "value": "Jugando"
   },
   "Amuseic.Settings.Integrations.DiscordSection": {
     "description": "Section heading in Integrations settings for Discord Rich Presence.",
@@ -1257,23 +1465,23 @@
   },
   "Amuseic.Settings.Integrations.DiscordShowArtwork": {
     "description": "Toggle title in Discord settings to include album cover artwork in the Rich Presence card.",
-    "value": "Show Album Artwork"
+    "value": "Mostrar carátula del álbum"
   },
   "Amuseic.Settings.Integrations.DiscordShowButton": {
     "description": "Toggle title in Discord settings to show a 'Listen on Apple Music' link button.",
-    "value": "Show \"Listen on Apple Music\" Button"
+    "value": "Mostrar botón «Escuchar en Apple Music»"
   },
   "Amuseic.Settings.Integrations.DiscordShowTimestamps": {
     "description": "Toggle title in Discord settings to show elapsed/remaining playback time.",
-    "value": "Show Playback Timestamps"
+    "value": "Mostrar marcas de tiempo de reproducción"
   },
   "Amuseic.Settings.Integrations.DiscordShowWhenPaused": {
     "description": "Toggle title in Discord settings to keep Rich Presence visible while playback is paused.",
-    "value": "Keep Visible When Paused"
+    "value": "Mantener visible en pausa"
   },
   "Amuseic.Settings.Integrations.DiscordStateLine": {
     "description": "Text field label for the second (State) status line displayed in Discord Rich Presence.",
-    "value": "State Line"
+    "value": "Línea de estado"
   },
   "Amuseic.Settings.Integrations.DiscordVariablesHint": {
     "description": "Helper hint listing the template variables ({title}, {artist}, {album}) supported in Discord status fields.",
@@ -1281,47 +1489,47 @@
   },
   "Amuseic.Settings.Integrations.LastfmApiKey": {
     "description": "Text field label for entering the user's Last.fm API key.",
-    "value": "Last.fm API Key"
+    "value": "Clave API de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmApiKeyPlaceholder": {
     "description": "Placeholder text inside the Last.fm API key input field.",
-    "value": "Paste your Last.fm API key"
+    "value": "Pega tu clave API de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmCompleteAuth": {
     "description": "Button label to finalize Last.fm authorization after approving in the browser.",
-    "value": "Complete Authorization"
+    "value": "Completar autorización"
   },
   "Amuseic.Settings.Integrations.LastfmConnect": {
     "description": "Button label to start connecting a Last.fm account.",
-    "value": "Connect Last.fm"
+    "value": "Conectar Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmDisconnect": {
     "description": "Button label to unlink the connected Last.fm account.",
-    "value": "Disconnect"
+    "value": "Desconectar"
   },
   "Amuseic.Settings.Integrations.LastfmEnable": {
     "description": "Master toggle title in Integrations settings to enable Last.fm scrobbling.",
-    "value": "Enable Last.fm Scrobbling"
+    "value": "Activar scrobbling de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmSection": {
     "description": "Section heading in Integrations settings for Last.fm Scrobbling.",
-    "value": "Last.fm Scrobbling"
+    "value": "Scrobbling de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecret": {
     "description": "Password field label for entering the user's Last.fm shared secret.",
-    "value": "Last.fm Shared Secret"
+    "value": "Secreto compartido de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmSharedSecretPlaceholder": {
     "description": "Placeholder text inside the Last.fm shared secret input field.",
-    "value": "Paste your Last.fm shared secret"
+    "value": "Pega tu secreto compartido de Last.fm"
   },
   "Amuseic.Settings.Integrations.LastfmThreshold": {
     "description": "Selector label for choosing what percentage of a song must play before scrobbling to Last.fm.",
-    "value": "Scrobble Threshold"
+    "value": "Umbral de scrobble"
   },
   "Amuseic.Settings.Integrations.StatusLabel": {
     "description": "Subtitle under integration toggles showing the live connection status; keep @@status@@ untranslated.",
-    "value": "Status: @@status@@"
+    "value": "Estado: @@status@@"
   },
   "Amuseic.Settings.Integrations.WrapperDescription": {
     "description": "Helper text explaining that the Android Apple Music Wrapper provides playback keys (/key) for audio playback.",
@@ -1351,6 +1559,18 @@
     "description": "Example local address placeholder (http://127.0.0.1:12340) inside the Wrapper URL input.",
     "value": "http://127.0.0.1:12340"
   },
+  "Amuseic.Settings.Lyrics.AddProvider": {
+    "description": "Button to add a removed external lyrics provider back to the list.",
+    "value": "Añadir proveedor"
+  },
+  "Amuseic.Settings.Lyrics.AddSource": {
+    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
+    "value": "Añadir fuente"
+  },
+  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
+    "description": "Expandable section for custom AI translation and transliteration prompts.",
+    "value": "Ajustes de prompt avanzados (Gemini / OpenRouter)"
+  },
   "Amuseic.Settings.Lyrics.BlurInactive": {
     "description": "Toggle title in Lyrics settings to softly blur non-active lyric lines.",
     "value": "Desenfocar líneas inactivas"
@@ -1358,6 +1578,66 @@
   "Amuseic.Settings.Lyrics.BlurInactiveDesc": {
     "description": "Helper description for the Blur Inactive Lines toggle.",
     "value": "Desenfocar suavemente las líneas no activas durante la reproducción"
+  },
+  "Amuseic.Settings.Lyrics.CacheAggressive": {
+    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
+    "value": "Agresivo (2 horas)"
+  },
+  "Amuseic.Settings.Lyrics.CacheCleared": {
+    "description": "Confirmation message after clearing lyrics cache.",
+    "value": "Caché de letras vaciada."
+  },
+  "Amuseic.Settings.Lyrics.CacheModerate": {
+    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
+    "value": "Moderado (1 hora)"
+  },
+  "Amuseic.Settings.Lyrics.CacheNone": {
+    "description": "Cache strategy option disabling local disk caching.",
+    "value": "Ninguno (Sin caché)"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategy": {
+    "description": "Label for external lyrics cache retention strategy.",
+    "value": "Estrategia de caché"
+  },
+  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
+    "description": "Helper description for cache strategy.",
+    "value": "Decide cuánto tiempo se almacenan las letras localmente para reducir los tiempos de carga."
+  },
+  "Amuseic.Settings.Lyrics.Clear": {
+    "description": "Button text to clear lyrics cache.",
+    "value": "Borrar caché de letras"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
+    "description": "Label for clearing cached external lyrics and translations.",
+    "value": "Caché de letras"
+  },
+  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
+    "description": "Helper description for clearing lyrics cache.",
+    "value": "Borra las letras externas, traducciones y transliteraciones en caché."
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
+    "description": "Label for custom self-hosted KPoe server URL.",
+    "value": "URL personalizada del servidor KPoe"
+  },
+  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
+    "description": "Helper description for custom KPoe server URL.",
+    "value": "Ingrese la URL base para su servidor KPoe auto-alojado."
+  },
+  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
+    "description": "Placeholder text for custom AI translation prompt.",
+    "value": "Prompt de traducción personalizado..."
+  },
+  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
+    "description": "Placeholder text for custom AI transliteration prompt.",
+    "value": "Prompt de romanización personalizado..."
+  },
+  "Amuseic.Settings.Lyrics.DeepLApiKey": {
+    "description": "Label for DeepL API key input.",
+    "value": "Clave API de DeepL"
+  },
+  "Amuseic.Settings.Lyrics.DeepLSection": {
+    "description": "Section heading for DeepL configuration.",
+    "value": "Configuración de DeepL"
   },
   "Amuseic.Settings.Lyrics.ExternalLyrics": {
     "description": "Toggle title in Lyrics settings to fetch lyrics from external providers when Apple Music has none.",
@@ -1371,6 +1651,42 @@
     "description": "Slider label in Lyrics settings for adjusting text size in the fullscreen lyrics view.",
     "value": "Tamaño de fuente a pantalla completa"
   },
+  "Amuseic.Settings.Lyrics.GeminiApiKey": {
+    "description": "Label for Gemini AI API key input.",
+    "value": "Clave API de Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModel": {
+    "description": "Label for Gemini AI translation model selector.",
+    "value": "Modelo de Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
+    "description": "Helper description for Gemini translation model.",
+    "value": "Seleccione el modelo de Gemini AI para traducir."
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
+    "description": "Label for Gemini AI transliteration model selector.",
+    "value": "Modelo de romanización de Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
+    "description": "Helper description for Gemini transliteration model.",
+    "value": "Seleccione el modelo de Gemini AI para la romanización."
+  },
+  "Amuseic.Settings.Lyrics.GeminiSection": {
+    "description": "Section heading for Gemini AI configuration.",
+    "value": "Ajustes de Gemini AI"
+  },
+  "Amuseic.Settings.Lyrics.Hide": {
+    "description": "Button text to mask an API key.",
+    "value": "Ocultar"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
+    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
+    "value": "Orden de fuentes de Lyrics+"
+  },
+  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
+    "description": "Helper description for Lyrics+ sub-source order.",
+    "value": "Arrastre y suelte para reordenar las fuentes de Lyrics+."
+  },
   "Amuseic.Settings.Lyrics.LargerText": {
     "description": "Segmented control label in Lyrics settings to choose whether lyrics or pronunciation appears larger.",
     "value": "Texto más grande"
@@ -1381,15 +1697,55 @@
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
     "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "Allow external source for romanization and translation"
+    "value": "Permitir fuentes externas para romanización y traducción"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "Allow using external services for pronunciation and translation when lyrics don’t include them"
+    "value": "Permitir el uso de servicios externos para pronunciación y traducción cuando la letra no las incluya"
+  },
+  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
+    "description": "Option for built-in offline romanizer.",
+    "value": "Local / Sin conexión"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
+    "description": "Label for OpenRouter API key input.",
+    "value": "Clave API de OpenRouter"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterModel": {
+    "description": "Label for OpenRouter model ID input.",
+    "value": "Modelo de OpenRouter (ej: google/gemini-2.0-flash-001)"
+  },
+  "Amuseic.Settings.Lyrics.OpenRouterSection": {
+    "description": "Section heading for OpenRouter configuration.",
+    "value": "Ajustes de OpenRouter"
   },
   "Amuseic.Settings.Lyrics.Original": {
     "description": "Segmented button option in Larger Text settings to display original lyrics larger than pronunciation.",
     "value": "Original"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
+    "description": "Toggle to use a custom AI translation prompt.",
+    "value": "Sobrescribir prompt de traducción de AI"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
+    "description": "Helper description for custom AI translation prompt.",
+    "value": "Use prompts personalizados para la traducción de Gemini/OpenRouter. Use los marcadores {targetLang} y {lyrics}."
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
+    "description": "Toggle to use a custom AI transliteration prompt.",
+    "value": "Sobrescribir prompt de romanización de AI"
+  },
+  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
+    "description": "Helper description for custom AI transliteration prompt.",
+    "value": "Use prompts personalizados para la romanización de Gemini/OpenRouter."
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
+    "description": "Toggle to override the default target language for lyrics translation.",
+    "value": "Anular idioma de destino"
+  },
+  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
+    "description": "Helper description for overriding translation target language.",
+    "value": "Traduce las letras a un idioma específico en lugar del idioma de la aplicación."
   },
   "Amuseic.Settings.Lyrics.PreferExternal": {
     "description": "Toggle title in Lyrics settings to prefer word-synced external lyrics over line-synced Apple Music lyrics.",
@@ -1398,6 +1754,22 @@
   "Amuseic.Settings.Lyrics.PreferExternalDesc": {
     "description": "Helper description explaining when external word-synced lyrics replace Apple Music lyrics.",
     "value": "Sustituir letras estáticas o por línea de Apple Music cuando haya letras externas sincronizadas palabra por palabra"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
+    "description": "Toggle to prioritize Unison lyrics for music videos.",
+    "value": "Preferir Unison para vídeos"
+  },
+  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
+    "description": "Helper description for preferring Unison on videos.",
+    "value": "Cuando esté habilitado, prioriza el servicio Unison para contenido de vídeo e ignora los segmentos de SponsorBlock cuando Unison proporcione la letra."
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrder": {
+    "description": "Heading for configuring external lyrics provider priority order.",
+    "value": "Orden de proveedores de letras"
+  },
+  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
+    "description": "Helper description for external lyrics provider priority order.",
+    "value": "Arrastra y suelta para priorizar qué proveedor se verifica primero. El proveedor superior actúa como la elección de acceso rápido."
   },
   "Amuseic.Settings.Lyrics.ReadingSection": {
     "description": "Section heading in Lyrics settings grouping blur, scroll, and pronunciation display controls.",
@@ -1412,16 +1784,28 @@
     "value": "Usar actualizaciones de desplazamiento más suaves para letras sincronizadas"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Lyrics Renderer",
+    "value": "Renderizador de letras",
     "description": "Lyrics renderer engine selector label"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Choose between YouLyPlus (Android style) and yourLyrics (Apple devices / iOS style).",
+    "value": "Elige entre YouLyPlus (estilo Android) y yourLyrics (estilo dispositivos Apple / iOS).",
     "description": "Lyrics renderer engine selector description"
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",
     "value": "Pronunciación"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProvider": {
+    "description": "Label for selecting lyrics transliteration/romanization provider.",
+    "value": "Proveedor de romanización"
+  },
+  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
+    "description": "Helper description for transliteration provider.",
+    "value": "Obtiene automáticamente la romanización de la API de Lyrics Provider si está disponible. Si Lyrics Provider no la proporciona, el servicio seleccionado generará la romanización."
+  },
+  "Amuseic.Settings.Lyrics.Show": {
+    "description": "Button text to reveal a masked API key.",
+    "value": "Mostrar"
   },
   "Amuseic.Settings.Lyrics.SidebarFontSize": {
     "description": "Slider label in Lyrics settings for adjusting text size in the lyrics sidebar.",
@@ -1431,9 +1815,37 @@
     "description": "Section heading in Lyrics settings grouping external lyrics provider toggles.",
     "value": "Letras externas"
   },
+  "Amuseic.Settings.Lyrics.TargetLanguage": {
+    "description": "Label for selecting custom translation target language.",
+    "value": "Idioma de destino"
+  },
+  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
+    "description": "Helper description for target language selector.",
+    "value": "Elige el idioma utilizado para las letras traducidas."
+  },
   "Amuseic.Settings.Lyrics.TextSizeSection": {
     "description": "Section heading in Lyrics settings grouping sidebar and fullscreen font size sliders.",
     "value": "Tamaño del texto"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProvider": {
+    "description": "Label for selecting lyrics translation provider.",
+    "value": "Proveedor de traducción"
+  },
+  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
+    "description": "Helper description for translation provider.",
+    "value": "Seleccione el servicio utilizado para traducir letras."
+  },
+  "Amuseic.Settings.Lyrics.TranslationSection": {
+    "description": "Section heading for lyrics translation and transliteration settings.",
+    "value": "Traducción"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
+    "description": "Label for selecting the output script for phonetic transliteration.",
+    "value": "Alfabeto de destino para transliteración"
+  },
+  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
+    "description": "Helper description for transliteration target script.",
+    "value": "Convierte la letra a este alfabeto como guía de pronunciación (p. ej., de inglés a katakana japonés). Los alfabetos no latinos requieren Gemini u OpenRouter."
   },
   "Amuseic.Settings.Nav.Advanced": {
     "description": "Navigation tab and header title for the Advanced section in Settings.",
@@ -1453,11 +1865,31 @@
   },
   "Amuseic.Settings.Nav.Integrations": {
     "description": "Navigation tab and header title for the Integrations section in Settings.",
-    "value": "Integrations"
+    "value": "Integraciones"
   },
   "Amuseic.Settings.Nav.Playback": {
     "description": "Navigation tab and header title for the Playback section in Settings.",
     "value": "Reproducción"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShows": {
+    "description": "Toggle title for new releases from artists and shows.",
+    "value": "Artistas y programas"
+  },
+  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
+    "description": "Description for artists and shows notifications.",
+    "value": "Recibe avisos de nuevos lanzamientos y programas"
+  },
+  "Amuseic.Settings.Notifications.Friends": {
+    "description": "Toggle title for friend activity notifications.",
+    "value": "Amigos"
+  },
+  "Amuseic.Settings.Notifications.FriendsDesc": {
+    "description": "Description for friend activity notifications.",
+    "value": "Recibe avisos cuando tus amigos te sigan o compartan música"
+  },
+  "Amuseic.Settings.Notifications.SectionTitle": {
+    "description": "Section header for Apple Music notification preferences in Settings.",
+    "value": "Notificaciones"
   },
   "Amuseic.Settings.ResetToDefaults": {
     "description": "Footer link at the bottom of the Settings sidebar to reset preferences to defaults.",
@@ -1478,6 +1910,10 @@
   "FUSE.Bio.About": {
     "description": "Section heading on an artist page above their biography.",
     "value": "Información"
+  },
+  "FUSE.Disc": {
+    "description": "Section header label separating discs on multi-disc albums.",
+    "value": "Disco {discNumber}"
   },
   "FUSE.Error.GenericDataError": {
     "description": "Generic error message shown when content fails to load from Apple Music.",
@@ -1614,405 +2050,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Restablecer"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Header": {
-    "description": "Header title in the Edit Playlist modal.",
-    "value": "Editar playlist"
-  },
-  "ASE.Web.Music.Library.PlaylistEdition.Submit": {
-    "description": "Confirm button label in the Edit Playlist modal.",
-    "value": "Aceptar"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.TitleLabel": {
-    "description": "Label for the playlist title field.",
-    "value": "Título de la playlist"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.DescriptionLabel": {
-    "description": "Label for the playlist description field.",
-    "value": "Descripción"
-  },
-  "ASE.Web.Music.Library.PlaylistCreation.MakePublic": {
-    "description": "Checkbox label to show the playlist on the user's profile and in search.",
-    "value": "Mostrar en mi perfil y en la búsqueda"
-  },
-  "ASE.Web.Music.ContextualMenu.Edit": {
-    "description": "Context menu and header button label to edit a playlist.",
-    "value": "Editar"
-  },
-  "Amuseic.Playlist.MoveUp": {
-    "description": "Context menu action to move a track up in an editable playlist.",
-    "value": "Subir"
-  },
-  "Amuseic.Playlist.MoveDown": {
-    "description": "Context menu action to move a track down in an editable playlist.",
-    "value": "Bajar"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested": {
-    "description": "Header title for the suggested songs section on editable playlists.",
-    "value": "Canciones sugeridas"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Subtitle": {
-    "description": "Subtitle under Suggested Songs on editable playlists.",
-    "value": "Previsualiza y añade a la playlist"
-  },
-  "ASE.Web.Music.Library.Playlists.Suggested.Refresh": {
-    "description": "Button label to refresh suggested songs on a playlist.",
-    "value": "Actualizar"
-  },
-  "ASE.Web.Music.Sorts.Title": {
-    "description": "Sort option label for sorting by title.",
-    "value": "Título"
-  },
-  "ASE.Web.Music.Sorts.RecentlyAdded": {
-    "description": "Sort option label for sorting by recently added or default order.",
-    "value": "Añadidos recientemente"
-  },
-  "Amuseic.Playlist.MoveToFolder": {
-    "description": "Context menu action to move a playlist into a playlist folder.",
-    "value": "Mover a carpeta"
-  },
-  "Amuseic.Pins.DefaultPlay": {
-    "description": "Context menu option to set a pin's default action to Play.",
-    "value": "Por defecto: Reproducir"
-  },
-  "Amuseic.Pins.DefaultShuffle": {
-    "description": "Context menu option to set a pin's default action to Shuffle.",
-    "value": "Por defecto: Aleatorio"
-  },
-  "Amuseic.Settings.Notifications.SectionTitle": {
-    "description": "Section header for Apple Music notification preferences in Settings.",
-    "value": "Notificaciones"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShows": {
-    "description": "Toggle title for new releases from artists and shows.",
-    "value": "Artistas y programas"
-  },
-  "Amuseic.Settings.Notifications.ArtistsAndShowsDesc": {
-    "description": "Description for artists and shows notifications.",
-    "value": "Recibe avisos de nuevos lanzamientos y programas"
-  },
-  "Amuseic.Settings.Notifications.Friends": {
-    "description": "Toggle title for friend activity notifications.",
-    "value": "Amigos"
-  },
-  "Amuseic.Settings.Notifications.FriendsDesc": {
-    "description": "Description for friend activity notifications.",
-    "value": "Recibe avisos cuando tus amigos te sigan o compartan música"
-  },
-  "Amuseic.Playlist.NewFolder": {
-    "description": "Title for the New Playlist Folder modal.",
-    "value": "Nueva carpeta"
-  },
-  "Amuseic.Playlist.FolderNamePlaceholder": {
-    "description": "Placeholder for the playlist folder name input.",
-    "value": "Nombre de la carpeta"
-  },
-  "FUSE.Disc": {
-    "description": "Section header label separating discs on multi-disc albums.",
-    "value": "Disco {discNumber}"
-  },
-  "Amuseic.Lyrics.Translating": {
-    "description": "Status label shown while lyrics are being translated.",
-    "value": "Translating..."
-  },
-  "Amuseic.Lyrics.Transliterating": {
-    "description": "Status label shown while lyrics are being transliterated.",
-    "value": "Transliterating..."
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrder": {
-    "description": "Heading for configuring external lyrics provider priority order.",
-    "value": "Orden de proveedores de letras"
-  },
-  "Amuseic.Settings.Lyrics.ProviderOrderDesc": {
-    "description": "Helper description for external lyrics provider priority order.",
-    "value": "Arrastra y suelta para priorizar qué proveedor se verifica primero. El proveedor superior actúa como la elección de acceso rápido."
-  },
-  "Amuseic.Settings.Lyrics.AddProvider": {
-    "description": "Button to add a removed external lyrics provider back to the list.",
-    "value": "Añadir proveedor"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
-    "description": "Label for custom self-hosted KPoe server URL.",
-    "value": "URL personalizada del servidor KPoe"
-  },
-  "Amuseic.Settings.Lyrics.CustomKpoeUrlDesc": {
-    "description": "Helper description for custom KPoe server URL.",
-    "value": "Ingrese la URL base para su servidor KPoe auto-alojado."
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideo": {
-    "description": "Toggle to prioritize Unison lyrics for music videos.",
-    "value": "Preferir Unison para vídeos"
-  },
-  "Amuseic.Settings.Lyrics.PreferUnisonVideoDesc": {
-    "description": "Helper description for preferring Unison on videos.",
-    "value": "Cuando esté habilitado, prioriza el servicio Unison para contenido de vídeo e ignora los segmentos de SponsorBlock cuando Unison proporcione la letra."
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrder": {
-    "description": "Heading for configuring Lyrics+ (KPoe) sub-source order.",
-    "value": "Orden de fuentes de Lyrics+"
-  },
-  "Amuseic.Settings.Lyrics.KpoeSourceOrderDesc": {
-    "description": "Helper description for Lyrics+ sub-source order.",
-    "value": "Arrastre y suelte para reordenar las fuentes de Lyrics+."
-  },
-  "Amuseic.Settings.Lyrics.AddSource": {
-    "description": "Button to add a removed Lyrics+ sub-source back to the list.",
-    "value": "Añadir fuente"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategy": {
-    "description": "Label for external lyrics cache retention strategy.",
-    "value": "Estrategia de caché"
-  },
-  "Amuseic.Settings.Lyrics.CacheStrategyDesc": {
-    "description": "Helper description for cache strategy.",
-    "value": "Decide cuánto tiempo se almacenan las letras localmente para reducir los tiempos de carga."
-  },
-  "Amuseic.Settings.Lyrics.CacheAggressive": {
-    "description": "Cache strategy option keeping cached lyrics for 24 hours.",
-    "value": "Agresivo (2 horas)"
-  },
-  "Amuseic.Settings.Lyrics.CacheModerate": {
-    "description": "Cache strategy option keeping cached lyrics for 12 hours.",
-    "value": "Moderado (1 hora)"
-  },
-  "Amuseic.Settings.Lyrics.CacheNone": {
-    "description": "Cache strategy option disabling local disk caching.",
-    "value": "Ninguno (Sin caché)"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCache": {
-    "description": "Label for clearing cached external lyrics and translations.",
-    "value": "Caché de letras"
-  },
-  "Amuseic.Settings.Lyrics.ClearLyricsCacheDesc": {
-    "description": "Helper description for clearing lyrics cache.",
-    "value": "Clear cached external lyrics, translations, and transliterations."
-  },
-  "Amuseic.Settings.Lyrics.Clear": {
-    "description": "Button text to clear lyrics cache.",
-    "value": "Borrar caché de letras"
-  },
-  "Amuseic.Settings.Lyrics.CacheCleared": {
-    "description": "Confirmation message after clearing lyrics cache.",
-    "value": "Lyrics cache cleared."
-  },
-  "Amuseic.Settings.Lyrics.TranslationSection": {
-    "description": "Section heading for lyrics translation and transliteration settings.",
-    "value": "Traducción"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProvider": {
-    "description": "Label for selecting lyrics translation provider.",
-    "value": "Proveedor de traducción"
-  },
-  "Amuseic.Settings.Lyrics.TranslationProviderDesc": {
-    "description": "Helper description for translation provider.",
-    "value": "Seleccione el servicio utilizado para traducir letras."
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
-    "description": "Toggle to override the default target language for lyrics translation.",
-    "value": "Override Target Language"
-  },
-  "Amuseic.Settings.Lyrics.OverrideTranslateTargetDesc": {
-    "description": "Helper description for overriding translation target language.",
-    "value": "Translate lyrics into a specific language instead of your app language."
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguage": {
-    "description": "Label for selecting custom translation target language.",
-    "value": "Target Language"
-  },
-  "Amuseic.Settings.Lyrics.TargetLanguageDesc": {
-    "description": "Helper description for target language selector.",
-    "value": "Choose the language used for translated lyrics."
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProvider": {
-    "description": "Label for selecting lyrics transliteration/romanization provider.",
-    "value": "Proveedor de romanización"
-  },
-  "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
-    "description": "Helper description for transliteration provider.",
-    "value": "Obtiene automáticamente la romanización de la API de Lyrics Provider si está disponible. Si Lyrics Provider no la proporciona, el servicio seleccionado generará la romanización."
-  },
-  "Amuseic.Settings.Lyrics.OfflineRomanizer": {
-    "description": "Option for built-in offline romanizer.",
-    "value": "Local / Sin conexión"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScript": {
-    "description": "Label for selecting the output script for phonetic transliteration.",
-    "value": "Alfabeto de destino para transliteración"
-  },
-  "Amuseic.Settings.Lyrics.TransliterationTargetScriptDesc": {
-    "description": "Helper description for transliteration target script.",
-    "value": "Convierte la letra a este alfabeto como guía de pronunciación (p. ej., de inglés a katakana japonés). Los alfabetos no latinos requieren Gemini u OpenRouter."
-  },
-  "Amuseic.Settings.Lyrics.GeminiSection": {
-    "description": "Section heading for Gemini AI configuration.",
-    "value": "Ajustes de Gemini AI"
-  },
-  "Amuseic.Settings.Lyrics.GeminiApiKey": {
-    "description": "Label for Gemini AI API key input.",
-    "value": "Clave API de Gemini AI"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModel": {
-    "description": "Label for Gemini AI translation model selector.",
-    "value": "Modelo de Gemini AI"
-  },
-  "Amuseic.Settings.Lyrics.GeminiModelDesc": {
-    "description": "Helper description for Gemini translation model.",
-    "value": "Seleccione el modelo de Gemini AI para traducir."
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModel": {
-    "description": "Label for Gemini AI transliteration model selector.",
-    "value": "Modelo de romanización de Gemini AI"
-  },
-  "Amuseic.Settings.Lyrics.GeminiRomanizationModelDesc": {
-    "description": "Helper description for Gemini transliteration model.",
-    "value": "Seleccione el modelo de Gemini AI para la romanización."
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterSection": {
-    "description": "Section heading for OpenRouter configuration.",
-    "value": "Ajustes de OpenRouter"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterApiKey": {
-    "description": "Label for OpenRouter API key input.",
-    "value": "Clave API de OpenRouter"
-  },
-  "Amuseic.Settings.Lyrics.OpenRouterModel": {
-    "description": "Label for OpenRouter model ID input.",
-    "value": "Modelo de OpenRouter (ej: google/gemini-2.0-flash-001)"
-  },
-  "Amuseic.Settings.Lyrics.DeepLSection": {
-    "description": "Section heading for DeepL configuration.",
-    "value": "Configuración de DeepL"
-  },
-  "Amuseic.Settings.Lyrics.DeepLApiKey": {
-    "description": "Label for DeepL API key input.",
-    "value": "Clave API de DeepL"
-  },
-  "Amuseic.Settings.Lyrics.Show": {
-    "description": "Button text to reveal a masked API key.",
-    "value": "Show"
-  },
-  "Amuseic.Settings.Lyrics.Hide": {
-    "description": "Button text to mask an API key.",
-    "value": "Hide"
-  },
-  "Amuseic.Settings.Lyrics.AdvancedPrompts": {
-    "description": "Expandable section for custom AI translation and transliteration prompts.",
-    "value": "Ajustes de prompt avanzados (Gemini / OpenRouter)"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPrompt": {
-    "description": "Toggle to use a custom AI translation prompt.",
-    "value": "Sobrescribir prompt de traducción de AI"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiPromptDesc": {
-    "description": "Helper description for custom AI translation prompt.",
-    "value": "Use prompts personalizados para la traducción de Gemini/OpenRouter. Use los marcadores {targetLang} y {lyrics}."
-  },
-  "Amuseic.Settings.Lyrics.CustomPromptPlaceholder": {
-    "description": "Placeholder text for custom AI translation prompt.",
-    "value": "Custom translation prompt..."
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
-    "description": "Toggle to use a custom AI transliteration prompt.",
-    "value": "Sobrescribir prompt de romanización de AI"
-  },
-  "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
-    "description": "Helper description for custom AI transliteration prompt.",
-    "value": "Use prompts personalizados para la romanización de Gemini/OpenRouter."
-  },
-  "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
-    "description": "Placeholder text for custom AI transliteration prompt.",
-    "value": "Custom romanization prompt..."
-  },
-  "Amuseic.Settings.General.LoggedInAndroid": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
-    "value": "Sesión iniciada como dispositivo Android"
-  },
-  "Amuseic.Settings.General.LoggedInWeb": {
-    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
-    "value": "Sesión iniciada en la Web"
-  },
-  "Amuseic.Settings.General.DeviceAuthorization": {
-    "description": "Row title in General settings for Apple Account device authorization controls.",
-    "value": "Autorización del dispositivo"
-  },
-  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
-    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
-    "value": "Autorizado como dispositivo Android · Lossless y Dolby Atmos activados"
-  },
-  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
-    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
-    "value": "Sesión cerrada · Perfil del dispositivo guardado para el próximo inicio de sesión"
-  },
-  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
-    "description": "Status subtitle when signed in only via Web without device authorization.",
-    "value": "Sesión iniciada vía Web · Inicia sesión con tu cuenta de Apple para reproducción Lossless"
-  },
-  "Amuseic.Settings.General.DeviceLimitBanner": {
-    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
-    "value": "Se alcanzó el límite de dispositivos de Apple Music. Elimina un dispositivo antiguo en Gestionar dispositivos e inténtalo de nuevo."
-  },
-  "Amuseic.Settings.General.SignOutDevice": {
-    "description": "Button label in General settings to sign out of this authorized device.",
-    "value": "Cerrar sesión del dispositivo"
-  },
-  "Amuseic.Settings.General.DeauthorizeResetDevice": {
-    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
-    "value": "Desautorizar y restablecer"
-  },
-  "Amuseic.Settings.General.ManageDevices": {
-    "description": "Button label in General settings to open Apple Account device management.",
-    "value": "Gestionar dispositivos"
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
-    "description": "Confirmation prompt shown before signing out of this device.",
-    "value": "¿Seguro que quieres cerrar sesión en este dispositivo? La reproducción Lossless no estará disponible hasta que vuelvas a iniciar sesión."
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
-    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
-    "value": "¿Seguro que quieres desautorizar y restablecer este dispositivo? Se cerrará tu sesión y se creará un nuevo perfil en el próximo inicio de sesión."
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
-    "description": "Confirmation prompt shown before opening Apple Account device management.",
-    "value": "¿Seguro que quieres abrir la gestión de dispositivos de la cuenta de Apple? Esto abrirá Apple Music o tu navegador."
-  },
-  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
-    "description": "Confirm button label to sign out of this device.",
-    "value": "Sí, cerrar sesión"
-  },
-  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
-    "description": "Confirm button label to deauthorize and reset this device.",
-    "value": "Sí, desautorizar y restablecer"
-  },
-  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
-    "description": "Confirm button label to open Apple Account device management.",
-    "value": "Abrir gestión de dispositivos"
-  },
-  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
-    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
-    "value": "Requiere iniciar sesión con una cuenta de Apple (dispositivo Android) o activar un Wrapper."
-  },
-  "Amuseic.Auth.TwoFactorDescription": {
-    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
-    "value": "Introduce el código de verificación de 6 dígitos enviado a tu dispositivo Apple de confianza."
-  },
-  "Amuseic.Auth.AppleAccountDescription": {
-    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
-    "value": "Inicia sesión con tu cuenta de Apple para sincronizar tu biblioteca y reproducir en Lossless."
-  },
-  "Amuseic.Auth.EmailPlaceholder": {
-    "description": "Placeholder text inside the Apple Account email input field.",
-    "value": "Correo de la cuenta de Apple"
-  },
-  "Amuseic.Auth.PasswordPlaceholder": {
-    "description": "Placeholder text inside the Apple Account password input field.",
-    "value": "Contraseña de la cuenta de Apple"
-  },
-  "Amuseic.Auth.VerifyCode": {
-    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
-    "value": "Verificar código"
-  },
-  "Amuseic.Auth.SignInWithWeb": {
-    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
-    "value": "O iniciar sesión con Apple Music Web"
   }
 }
