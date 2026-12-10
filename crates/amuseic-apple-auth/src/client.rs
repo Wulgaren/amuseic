@@ -780,6 +780,20 @@ fn ensure_playback_identity(state: &mut InnerState) -> Result<&StorePlayback, Ap
     Ok(state.playback.as_ref().unwrap())
 }
 
+// Decodes Store response bodies while retaining binary plist fields.
+fn decode_store_body(raw_body: &[u8]) -> Result<Value, AppleStoreError> {
+    let trimmed = raw_body.trim_ascii_start();
+    if trimmed.starts_with(b"{") {
+        serde_json::from_slice(trimmed)
+            .map_err(|e| AppleStoreError::Store(format!("Store returned invalid JSON: {e}")))
+    } else {
+        let plist: plist::Value = plist::from_bytes(raw_body)
+            .map_err(|e| AppleStoreError::Store(format!("Store returned invalid plist: {e}")))?;
+        serde_json::to_value(plist)
+            .map_err(|e| AppleStoreError::Store(format!("Store returned invalid plist: {e}")))
+    }
+}
+
 fn store_request_json(
     client: *mut aauth_client,
     session: *mut aauth_store_session,
@@ -825,14 +839,7 @@ fn store_request_json(
     let raw_body = B64
         .decode(body_b64.trim())
         .map_err(|e| AppleStoreError::Store(format!("invalid SDK body base64: {e}")))?;
-    let trimmed = raw_body.trim_ascii_start();
-    let reply: Value = if trimmed.starts_with(b"{") {
-        serde_json::from_slice(trimmed)
-            .map_err(|e| AppleStoreError::Store(format!("Store returned invalid JSON: {e}")))?
-    } else {
-        plist::from_bytes(&raw_body)
-            .map_err(|e| AppleStoreError::Store(format!("Store returned invalid plist: {e}")))?
-    };
+    let reply = decode_store_body(&raw_body)?;
 
     if reply.get("customerMessage").and_then(Value::as_str)
         == Some("MZFinance.NoFairplayTokenFailureKey_message")
@@ -950,4 +957,108 @@ fn validate_fairplay_request(track_id: &str, key_uri: &str) -> Result<(), AppleS
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AppleStoreError, decode_store_body};
+    use serde_json::json;
+
+    fn song_dict(song_id: plist::Value, playlist_url: &str, bytes: &[u8]) -> plist::Value {
+        let mut dict = plist::Dictionary::new();
+        dict.insert("songId".into(), song_id);
+        dict.insert(
+            "playlistUrl".into(),
+            plist::Value::String(playlist_url.into()),
+        );
+        dict.insert(
+            "fairplayMetadata".into(),
+            plist::Value::Data(bytes.to_vec()),
+        );
+        plist::Value::Dictionary(dict)
+    }
+
+    #[test]
+    fn xml_plist_body_preserves_data_and_playlist_fields() {
+        let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>status</key><integer>0</integer>
+<key>songList</key><array><dict>
+<key>songId</key><integer>1440833098</integer>
+<key>playlistUrl</key><string>https://audio.itunes.apple.com/stream/abc.m3u8</string>
+<key>fairplayMetadata</key><data>AAECAwQ=</data>
+</dict></array>
+</dict></plist>"#;
+
+        let reply = decode_store_body(xml).expect("xml plist decoded");
+        assert_eq!(reply["status"], json!(0));
+        let song = &reply["songList"][0];
+        assert_eq!(song["songId"], json!(1440833098u64));
+        assert_eq!(
+            song["playlistUrl"],
+            json!("https://audio.itunes.apple.com/stream/abc.m3u8")
+        );
+        assert_eq!(song["fairplayMetadata"], json!([0, 1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn binary_plist_body_preserves_data_bytes() {
+        let bytes = [0u8, 1, 2, 3, 4, 255];
+        let mut root = plist::Dictionary::new();
+        root.insert("status".into(), plist::Value::Integer(0.into()));
+        root.insert(
+            "songList".into(),
+            plist::Value::Array(vec![song_dict(
+                plist::Value::String("1234567890".into()),
+                "https://audio.itunes.apple.com/stream/xyz.m3u8",
+                &bytes,
+            )]),
+        );
+        let mut body = Vec::new();
+        plist::Value::Dictionary(root)
+            .to_writer_binary(&mut body)
+            .unwrap();
+
+        let reply = decode_store_body(&body).expect("binary plist decoded");
+        assert_eq!(reply["status"], json!(0));
+        let song = &reply["songList"][0];
+        assert_eq!(song["songId"], json!("1234567890"));
+        assert_eq!(
+            song["playlistUrl"],
+            json!("https://audio.itunes.apple.com/stream/xyz.m3u8")
+        );
+        assert_eq!(song["fairplayMetadata"], json!(bytes));
+    }
+
+    #[test]
+    fn json_body_stays_json() {
+        let reply = decode_store_body(
+            br#"  {"songId":42,"playlistUrl":"https://audio.itunes.apple.com/stream/q.m3u8"}"#,
+        )
+        .expect("json decoded");
+        assert_eq!(reply["songId"], json!(42));
+        assert_eq!(
+            reply["playlistUrl"],
+            json!("https://audio.itunes.apple.com/stream/q.m3u8")
+        );
+    }
+
+    #[test]
+    fn malformed_json_body_errors() {
+        let err = decode_store_body(br#"{"songId":}"#).unwrap_err();
+        assert!(
+            matches!(err, AppleStoreError::Store(ref msg) if msg.starts_with("Store returned invalid JSON:")),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn malformed_plist_body_errors() {
+        let err = decode_store_body(b"not a plist").unwrap_err();
+        assert!(
+            matches!(err, AppleStoreError::Store(ref msg) if msg.starts_with("Store returned invalid plist:")),
+            "{err:?}"
+        );
+    }
 }
