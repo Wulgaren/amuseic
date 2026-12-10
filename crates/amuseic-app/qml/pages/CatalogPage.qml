@@ -951,14 +951,14 @@ ColumnLayout {
                 ColumnLayout {
                     readonly property var gridItems: modelData.items || []
                     readonly property bool isWideGrid: gridItems.length > 0 && ((gridItems[0].aspect_ratio || "") === "wide")
+                    width: shelfLoader.width
                     spacing: 14
-                    Layout.fillWidth: true
-                    Layout.leftMargin: root.gutter
-                    Layout.rightMargin: root.gutter
 
                     Flow {
                         id: shelfFlow
                         Layout.fillWidth: true
+                        Layout.leftMargin: root.gutter
+                        Layout.rightMargin: root.gutter
                         spacing: 16
                         readonly property int cols: {
                             const w = Math.max(width, 320)
