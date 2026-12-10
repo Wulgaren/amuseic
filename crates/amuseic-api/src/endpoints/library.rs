@@ -1,8 +1,8 @@
 use super::mapping::{
-    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, bg_color_and_dark,
-    detail_static_artwork, editorial_artwork_from_value, editorial_video_from_value,
-    fetch_library_user_states, hydrate_library_detail_user_states, lockup_from_value,
-    resolve_or_inline, track_with_catalog_fallback,
+    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
+    bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
+    editorial_video_from_value, fetch_library_user_states, hydrate_library_detail_user_states,
+    lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -247,7 +247,7 @@ pub async fn fetch_library_album_detail_for_storefront(
         .param("fields[artists]", "name,url")
         .add_to_set(
             "extend[albums]",
-            &["editorialArtwork", "editorialVideo", "extendedAssetUrls"],
+            &["audioTraits", "editorialArtwork", "editorialVideo", "extendedAssetUrls"],
         );
 
     let body = client
@@ -331,6 +331,10 @@ pub async fn fetch_library_album_detail_for_storefront(
             .unwrap_or("")
             .to_owned(),
         release_date: attr_str(album, "releaseDate"),
+        audio_traits: {
+            let cat_tracks: Vec<&Value> = mapper.resources_for_type("songs");
+            audio_traits_from_album_or_tracks(cat_album.unwrap_or(album), &cat_tracks)
+        },
         copyright: cat_album
             .map(|c| attr_str(c, "copyright"))
             .unwrap_or_default(),

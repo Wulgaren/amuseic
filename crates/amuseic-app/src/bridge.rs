@@ -353,6 +353,7 @@ pub mod qobject {
         #[qproperty(QString, editorial_notes)]
         #[qproperty(QString, genre)]
         #[qproperty(QString, release_date)]
+        #[qproperty(QString, audio_traits_json)]
         #[qproperty(QString, copyright)]
         #[qproperty(QString, resource_id)]
         #[qproperty(QString, resource_kind)]

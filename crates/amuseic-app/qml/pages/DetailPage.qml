@@ -22,6 +22,15 @@ ColumnLayout {
     property string editorialNotes: ""
     property string genre: ""
     property string releaseDate: ""
+    property string audioTraitsJson: "[]"
+    readonly property var parsedAudioTraits: {
+        try {
+            const arr = JSON.parse(audioTraitsJson || "[]")
+            return Array.isArray(arr) ? arr : []
+        } catch (e) {
+            return []
+        }
+    }
     property string copyright: ""
     property string resourceId: ""
     property string resourceKind: ""
@@ -983,16 +992,70 @@ ColumnLayout {
                 }
             }
 
-            Text {
+            Flow {
+                id: detailMetaFlow
                 Layout.fillWidth: true
-                visible: root.genre.length > 0 || root.releaseDate.length > 0
-                text: root.isPlaylist
+                readonly property string metaPrefix: root.isPlaylist
                     ? (root.releaseDate.length > 0 ? Strings.t("Amuseic.Detail.UpdatedDate", { date: root.releaseDate.slice(0, 10) }) : "")
                     : [root.genre.toUpperCase(), root.releaseDate.slice(0, 4)].filter(s => s.length > 0).join(" · ")
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.calloutSize
-                font.weight: Font.DemiBold
-                color: root.fgSecondary
+                readonly property var visibleTraits: root.isPlaylist ? [] : root.parsedAudioTraits
+                visible: metaPrefix.length > 0 || visibleTraits.length > 0
+                spacing: 0
+
+                Text {
+                    visible: detailMetaFlow.metaPrefix.length > 0
+                    text: detailMetaFlow.metaPrefix
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.weight: Font.DemiBold
+                    color: root.fgSecondary
+                }
+
+                Repeater {
+                    model: detailMetaFlow.visibleTraits
+                    delegate: Row {
+                        required property string modelData
+                        required property int index
+                        readonly property bool isLossless: modelData.toLowerCase().indexOf("lossless") !== -1
+                        readonly property bool isDolby: modelData.toLowerCase().indexOf("dolby") !== -1
+                        spacing: 0
+
+                        Text {
+                            visible: detailMetaFlow.metaPrefix.length > 0 || index > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: " · "
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            font.weight: Font.DemiBold
+                            color: root.fgSecondary
+                        }
+
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+
+                            SvgIcon {
+                                visible: isLossless || isDolby
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: isDolby ? 15 : 16
+                                height: 11
+                                iconWidth: width
+                                iconHeight: height
+                                source: isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                iconColor: root.fgSecondary
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.calloutSize
+                                font.weight: Font.DemiBold
+                                color: root.fgSecondary
+                            }
+                        }
+                    }
+                }
             }
 
             ColumnLayout {

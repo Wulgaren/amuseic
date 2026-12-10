@@ -1882,6 +1882,7 @@ ApplicationWindow {
                         editorialNotes: pageModel.editorial_notes
                         genre: pageModel.genre
                         releaseDate: pageModel.release_date
+                        audioTraitsJson: pageModel.audio_traits_json
                         copyright: pageModel.copyright
                         resourceId: pageModel.resource_id
                         resourceKind: pageModel.resource_kind

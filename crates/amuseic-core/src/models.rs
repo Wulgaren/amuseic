@@ -151,6 +151,8 @@ pub struct PageData {
     pub editorial_notes: String,
     pub genre: String,
     pub release_date: String,
+    #[serde(default)]
+    pub audio_traits: Vec<String>,
     pub copyright: String,
     #[serde(default)]
     pub resource_id: String,

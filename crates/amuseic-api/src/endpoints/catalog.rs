@@ -4,10 +4,10 @@ use super::library::{
     fetch_library_playlist_detail_for_storefront,
 };
 use super::mapping::{
-    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, bg_color_and_dark,
-    detail_static_artwork, editorial_video_from_value, hydrate_catalog_detail_user_states,
-    lockup_from_value, resolve_or_inline, track_from_value, track_with_catalog_fallback,
-    view_lockups, view_values,
+    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
+    bg_color_and_dark, detail_static_artwork, editorial_video_from_value,
+    hydrate_catalog_detail_user_states, lockup_from_value, resolve_or_inline, track_from_value,
+    track_with_catalog_fallback, view_lockups, view_values,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -47,6 +47,7 @@ pub async fn fetch_album(
             "extend",
             &[
                 "offers",
+                "audioTraits",
                 "editorialArtwork",
                 "editorialVideo",
                 "extendedAssetUrls",
@@ -166,6 +167,7 @@ pub async fn fetch_album(
             .unwrap_or("")
             .to_owned(),
         release_date: attr_str(album, "releaseDate"),
+        audio_traits: audio_traits_from_album_or_tracks(album, &mapper.related(album, "tracks")),
         copyright: attr_str(album, "copyright"),
         resource_id: id.to_owned(),
         resource_kind: "albums".into(),

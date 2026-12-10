@@ -29,6 +29,7 @@ pub struct PageModelRust {
     pub(super) editorial_notes: QString,
     pub(super) genre: QString,
     pub(super) release_date: QString,
+    pub(super) audio_traits_json: QString,
     pub(super) copyright: QString,
     pub(super) resource_id: QString,
     pub(super) resource_kind: QString,
@@ -83,6 +84,7 @@ impl Default for PageModelRust {
             editorial_notes: QString::default(),
             genre: QString::default(),
             release_date: QString::default(),
+            audio_traits_json: QString::from("[]"),
             copyright: QString::default(),
             resource_id: QString::default(),
             resource_kind: QString::default(),
@@ -139,6 +141,10 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_editorial_notes(QString::from(&data.editorial_notes));
     qobj.as_mut().set_genre(QString::from(&data.genre));
     qobj.as_mut().set_release_date(QString::from(&data.release_date));
+    let audio_traits_json =
+        serde_json::to_string(&data.audio_traits).unwrap_or_else(|_| "[]".into());
+    qobj.as_mut()
+        .set_audio_traits_json(QString::from(&audio_traits_json));
     qobj.as_mut().set_copyright(QString::from(&data.copyright));
     qobj.as_mut().set_resource_id(QString::from(&data.resource_id));
     qobj.as_mut().set_resource_kind(QString::from(&data.resource_kind));

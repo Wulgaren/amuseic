@@ -88,6 +88,65 @@ pub(super) fn attr_str(v: &Value, field: &str) -> String {
         .to_owned()
 }
 
+pub(super) fn audio_traits_from_album_or_tracks(album: &Value, tracks: &[&Value]) -> Vec<String> {
+    fn scan(
+        node: &Value,
+        has_hires: &mut bool,
+        has_lossless: &mut bool,
+        has_atmos: &mut bool,
+        has_spatial: &mut bool,
+    ) {
+        if let Some(arr) = node.pointer("/attributes/audioTraits").and_then(Value::as_array) {
+            for t in arr.iter().filter_map(Value::as_str) {
+                match t {
+                    "hi-res-lossless" => *has_hires = true,
+                    "lossless" => *has_lossless = true,
+                    "atmos" => *has_atmos = true,
+                    "spatial" => *has_spatial = true,
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    let mut has_hires = false;
+    let mut has_lossless = false;
+    let mut has_atmos = false;
+    let mut has_spatial = false;
+
+    scan(
+        album,
+        &mut has_hires,
+        &mut has_lossless,
+        &mut has_atmos,
+        &mut has_spatial,
+    );
+    if !has_hires && !has_lossless && !has_atmos && !has_spatial {
+        for tr in tracks {
+            scan(
+                tr,
+                &mut has_hires,
+                &mut has_lossless,
+                &mut has_atmos,
+                &mut has_spatial,
+            );
+        }
+    }
+
+    let mut out = Vec::new();
+    if has_hires {
+        out.push("Hi-Res Lossless".into());
+    } else if has_lossless {
+        out.push("Lossless".into());
+    }
+    if has_atmos {
+        out.push("Dolby Atmos".into());
+    } else if has_spatial {
+        out.push("Spatial Audio".into());
+    }
+    out
+}
+
 pub(super) fn artwork_from_value(v: &Value, size: u32) -> String {
     let raw = v
         .pointer("/attributes/artwork/url")
