@@ -13,7 +13,7 @@ ColumnLayout {
     property int gutter: 40
     property bool loading: false
     property bool isAuthenticated: false
-    property string searchScope: "apple_music"
+    property string searchScope: Theme.searchScope
     property var appBridge: null
     property bool isActiveEntry: false
     property bool hasActiveQuery: false
