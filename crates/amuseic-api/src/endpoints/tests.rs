@@ -614,15 +614,28 @@ async fn fetch_library_search_hydrates_library_music_videos() {
 
     tokio::spawn(async move {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        if let Ok((mut sock, _)) = listener.accept().await {
-            let mut buf = [0u8; 4096];
-            let _ = sock.read(&mut buf).await;
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body_bytes.len()
-            );
-            let _ = sock.write_all(resp.as_bytes()).await;
-            let _ = sock.write_all(&body_bytes).await;
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let body_bytes = body_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    body_bytes
+                } else {
+                    b"{}".to_vec()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
         }
     });
 
@@ -637,6 +650,1012 @@ async fn fetch_library_search_hydrates_library_music_videos() {
             .any(|s| s.id == "library-search-library-music-videos" && s.items.len() == 1),
         "expected library-search-library-music-videos shelf, got {:?}",
         page.shelves.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_search_filters_songs_by_all_query_tokens() {
+    let search_body = serde_json::json!({ "results": {} });
+    let songs_body = serde_json::json!({
+        "data": [
+            { "id": "i.1", "type": "library-songs" },
+            { "id": "i.2", "type": "library-songs" },
+            { "id": "i.3", "type": "library-songs" }
+        ],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": { "name": "Something in the Way", "artistName": "Nirvana", "albumName": "Nevermind" }
+                },
+                "i.2": {
+                    "id": "i.2",
+                    "type": "library-songs",
+                    "attributes": { "name": "Smells Like Teen Spirit", "artistName": "Nirvana", "albumName": "Nevermind" }
+                },
+                "i.3": {
+                    "id": "i.3",
+                    "type": "library-songs",
+                    "attributes": { "name": "Yellow", "artistName": "Coldplay", "albumName": "Parachutes" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let songs_bytes = serde_json::to_vec(&songs_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let search_bytes = search_bytes.clone();
+            let songs_bytes = songs_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_bytes
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_library_search(&client, "en-us", "  SoMeThInG   NIRVANA ")
+        .await
+        .unwrap();
+
+    let shelf = page
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf");
+    assert_eq!(shelf.kind, "song_grid");
+    let titles: Vec<&str> = shelf.tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, vec!["Something in the Way"]);
+    assert_eq!(shelf.tracks[0].id, "i.1");
+    assert_eq!(shelf.tracks[0].artist_name, "Nirvana");
+}
+
+#[tokio::test]
+async fn fetch_library_search_requires_all_tokens_across_title_and_album() {
+    let search_body = serde_json::json!({ "results": {} });
+    let songs_body = serde_json::json!({
+        "data": [
+            { "id": "i.1", "type": "library-songs" },
+            { "id": "i.2", "type": "library-songs" },
+            { "id": "i.3", "type": "library-songs" },
+            { "id": "i.4", "type": "library-songs" }
+        ],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": { "name": "Something in the Way", "artistName": "Nirvana", "albumName": "Nevermind" }
+                },
+                "i.2": {
+                    "id": "i.2",
+                    "type": "library-songs",
+                    "attributes": { "name": "Something About You", "artistName": "Other Artist", "albumName": "Other Album" }
+                },
+                "i.3": {
+                    "id": "i.3",
+                    "type": "library-songs",
+                    "attributes": { "name": "Nevermind", "artistName": "Other Artist", "albumName": "Other Album" }
+                },
+                "i.4": {
+                    "id": "i.4",
+                    "type": "library-songs",
+                    "attributes": { "name": "Some", "artistName": "Thing Band", "albumName": "Nevermind" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let songs_bytes = serde_json::to_vec(&songs_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let search_bytes = search_bytes.clone();
+            let songs_bytes = songs_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_bytes
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_library_search(&client, "en-us", "something nevermind")
+        .await
+        .unwrap();
+
+    let shelf = page
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf");
+    let titles: Vec<&str> = shelf.tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, vec!["Something in the Way"]);
+}
+
+#[tokio::test]
+async fn fetch_library_search_blank_query_matches_no_songs() {
+    let search_body = serde_json::json!({ "results": {} });
+    let songs_body = serde_json::json!({
+        "data": [{ "id": "i.1", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": { "name": "Something in the Way", "artistName": "Nirvana", "albumName": "Nevermind" }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let songs_bytes = serde_json::to_vec(&songs_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let search_bytes = search_bytes.clone();
+            let songs_bytes = songs_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_bytes
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_library_search(&client, "en-us", "   ").await.unwrap();
+
+    assert!(
+        !page.shelves.iter().any(|s| s.id == "library-search-songs"),
+        "blank query must not match the whole library, got {:?}",
+        page.shelves.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_songs_follows_next_past_one_thousand_tracks() {
+    const TOTAL: usize = 1200;
+    const PAGE: usize = 100;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let offset = first
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let end = (offset + PAGE).min(TOTAL);
+                let mut data = Vec::new();
+                let mut resources = serde_json::Map::new();
+                for i in offset..end {
+                    let id = format!("i.{i}");
+                    data.push(serde_json::json!({ "id": id, "type": "library-songs" }));
+                    resources.insert(
+                        id.clone(),
+                        serde_json::json!({
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": { "name": format!("Track {i}"), "artistName": "Artist", "albumName": "Album" }
+                        }),
+                    );
+                }
+                let mut body = serde_json::json!({
+                    "data": data,
+                    "resources": { "library-songs": resources }
+                });
+                if end < TOTAL {
+                    body["next"] = serde_json::json!(format!(
+                        "/v1/me/library/songs?offset={end}&limit={PAGE}"
+                    ));
+                }
+                let body_bytes = serde_json::to_vec(&body).unwrap();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body_bytes.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body_bytes).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        fetch_library_songs(&client, "en-us", None),
+    )
+    .await
+    .expect("fetch_library_songs timed out")
+    .unwrap();
+
+    assert_eq!(page.tracks.len(), TOTAL);
+    assert_eq!(page.tracks[0].title, "Track 0");
+    assert_eq!(page.tracks[TOTAL - 1].title, format!("Track {}", TOTAL - 1));
+}
+
+#[tokio::test]
+async fn fetch_library_songs_propagates_next_page_failure() {
+    let first_page = serde_json::json!({
+        "data": [{ "id": "i.0", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.0": {
+                    "id": "i.0",
+                    "type": "library-songs",
+                    "attributes": { "name": "Track 0", "artistName": "Artist", "albumName": "Album" }
+                }
+            }
+        },
+        "next": "/v1/me/library/songs?offset=1&limit=100"
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let first_bytes = serde_json::to_vec(&first_page).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let first_bytes = first_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let offset = first
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                if offset == 0 {
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        first_bytes.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.write_all(&first_bytes).await;
+                } else {
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                        .await;
+                }
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        fetch_library_songs(&client, "en-us", None),
+    )
+    .await
+    .expect("fetch_library_songs timed out");
+
+    assert!(
+        result.is_err(),
+        "expected next-page failure to propagate, got {:?}",
+        result.map(|p| p.tracks.len())
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_search_reuses_cached_paginated_song_pages() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let search_body = serde_json::json!({ "results": {} });
+    let first_page = serde_json::json!({
+        "data": [
+            { "id": "i.1", "type": "library-songs" },
+            { "id": "i.2", "type": "library-songs" }
+        ],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Something in the Way",
+                        "artistName": "Nirvana",
+                        "albumName": "Nevermind"
+                    }
+                },
+                "i.2": {
+                    "id": "i.2",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Yellow",
+                        "artistName": "Coldplay",
+                        "albumName": "Parachutes"
+                    }
+                }
+            }
+        },
+        "next": "/v1/me/library/songs?offset=2&limit=2"
+    });
+    let second_page = serde_json::json!({
+        "data": [{ "id": "i.3", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.3": {
+                    "id": "i.3",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Viva la Vida",
+                        "artistName": "Coldplay",
+                        "albumName": "Viva la Vida or Death and All His Friends"
+                    }
+                }
+            }
+        }
+    });
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_gets = std::sync::Arc::new(AtomicUsize::new(0));
+    let songs_gets_c = songs_gets.clone();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let first_bytes = serde_json::to_vec(&first_page).unwrap();
+    let second_bytes = serde_json::to_vec(&second_page).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let songs_gets_c = songs_gets_c.clone();
+            let search_bytes = search_bytes.clone();
+            let first_bytes = first_bytes.clone();
+            let second_bytes = second_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_gets_c.fetch_add(1, Ordering::SeqCst);
+                    if first.contains("offset=2") {
+                        second_bytes
+                    } else {
+                        first_bytes
+                    }
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+
+    let preloaded = fetch_library_songs(&client, "en-us", None).await.unwrap();
+    assert_eq!(preloaded.tracks.len(), 3);
+    let after_preload = songs_gets.load(Ordering::SeqCst);
+    assert_eq!(after_preload, 2, "expected one fetch per song page");
+
+    let first = fetch_library_search(&client, "en-us", "something nirvana")
+        .await
+        .unwrap();
+    let first_titles: Vec<&str> = first
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf")
+        .tracks
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(first_titles, vec!["Something in the Way"]);
+
+    let second = fetch_library_search(&client, "en-us", "viva")
+        .await
+        .unwrap();
+    let second_titles: Vec<&str> = second
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf")
+        .tracks
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(second_titles, vec!["Viva la Vida"]);
+
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        after_preload,
+        "both searches must reuse the cached song pages"
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_search_without_matches_skips_ratings_hydration() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let search_body = serde_json::json!({ "results": {} });
+    let songs_body = serde_json::json!({
+        "data": [{ "id": "i.1", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Yellow",
+                        "artistName": "Coldplay",
+                        "albumName": "Parachutes"
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let rating_gets = Arc::new(AtomicUsize::new(0));
+    let rating_gets_c = rating_gets.clone();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let songs_bytes = serde_json::to_vec(&songs_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let rating_gets_c = rating_gets_c.clone();
+            let search_bytes = search_bytes.clone();
+            let songs_bytes = songs_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library?") {
+                    rating_gets_c.fetch_add(1, Ordering::SeqCst);
+                    b"{}".to_vec()
+                } else if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_bytes
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+
+    let page = fetch_library_search(&client, "en-us", "zzz").await.unwrap();
+
+    assert!(!page.shelves.iter().any(|s| s.id == "library-search-songs"));
+    assert_eq!(
+        rating_gets.load(Ordering::SeqCst),
+        0,
+        "library search must not hydrate ratings for the whole library"
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_search_reuses_snapshot_beyond_page_cache_limit() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const PAGES: usize = 130;
+    let search_body = serde_json::json!({ "results": {} });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_gets = Arc::new(AtomicUsize::new(0));
+    let songs_gets_c = songs_gets.clone();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let songs_gets_c = songs_gets_c.clone();
+            let search_bytes = search_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else {
+                    songs_gets_c.fetch_add(1, Ordering::SeqCst);
+                    let offset = first
+                        .split("offset=")
+                        .nth(1)
+                        .and_then(|s| s.split('&').next())
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(0);
+                    let id = format!("i.{offset}");
+                    let title = format!("Song {offset}");
+                    let mut resources = serde_json::Map::new();
+                    resources.insert(
+                        id.clone(),
+                        serde_json::json!({
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": {
+                                "name": title,
+                                "artistName": "Artist",
+                                "albumName": "Album"
+                            }
+                        }),
+                    );
+                    let mut page = serde_json::json!({
+                        "data": [{ "id": id, "type": "library-songs" }],
+                        "resources": { "library-songs": resources }
+                    });
+                    if offset + 1 < PAGES {
+                        page["next"] = serde_json::json!(format!(
+                            "/v1/me/library/songs?offset={}&limit=1",
+                            offset + 1
+                        ));
+                    }
+                    serde_json::to_vec(&page).unwrap()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+
+    let preloaded = fetch_library_songs(&client, "en-us", None).await.unwrap();
+    assert_eq!(preloaded.tracks.len(), PAGES);
+    let after_preload = songs_gets.load(Ordering::SeqCst);
+    assert_eq!(after_preload, PAGES, "expected one fetch per song page");
+
+    let first = fetch_library_search(&client, "en-us", "song 42")
+        .await
+        .unwrap();
+    let first_titles: Vec<&str> = first
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf")
+        .tracks
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(first_titles, vec!["Song 42"]);
+
+    let last = fetch_library_search(&client, "en-us", "song 129")
+        .await
+        .unwrap();
+    let last_titles: Vec<&str> = last
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .expect("expected library-search-songs shelf")
+        .tracks
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(last_titles, vec!["Song 129"]);
+
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        after_preload,
+        "searches must reuse the complete snapshot after page-cache eviction"
+    );
+}
+
+#[tokio::test]
+async fn library_song_snapshot_reloads_after_token_and_mutation() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let search_body = serde_json::json!({ "results": {} });
+    let first_page = serde_json::json!({
+        "data": [{ "id": "i.0", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.0": {
+                    "id": "i.0",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Alpha",
+                        "artistName": "Artist",
+                        "albumName": "Album"
+                    }
+                }
+            }
+        },
+        "next": "/v1/me/library/songs?offset=1&limit=100"
+    });
+    let second_page = serde_json::json!({
+        "data": [{ "id": "i.1", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Beta",
+                        "artistName": "Artist",
+                        "albumName": "Album"
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_gets = Arc::new(AtomicUsize::new(0));
+    let songs_gets_c = songs_gets.clone();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let first_bytes = serde_json::to_vec(&first_page).unwrap();
+    let second_bytes = serde_json::to_vec(&second_page).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let songs_gets_c = songs_gets_c.clone();
+            let search_bytes = search_bytes.clone();
+            let first_bytes = first_bytes.clone();
+            let second_bytes = second_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/search") {
+                    search_bytes
+                } else if first.contains("/v1/me/library?") {
+                    b"{}".to_vec()
+                } else {
+                    songs_gets_c.fetch_add(1, Ordering::SeqCst);
+                    if first.contains("offset=1") {
+                        second_bytes
+                    } else {
+                        first_bytes
+                    }
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-a".into())).await;
+
+    fetch_library_songs(&client, "en-us", None).await.unwrap();
+    assert_eq!(songs_gets.load(Ordering::SeqCst), 2);
+    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        2,
+        "search must reuse the library page snapshot"
+    );
+
+    client.set_user_token(Some("user-b".into())).await;
+    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        4,
+        "token change must reload the full snapshot"
+    );
+
+    client
+        .post_json(
+            "/v1/me/library",
+            &crate::query::AmpQuery::new("en-us"),
+            None,
+        )
+        .await
+        .unwrap();
+    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        6,
+        "library mutation must reload the full snapshot"
+    );
+}
+
+#[tokio::test]
+async fn library_song_snapshot_skips_no_store_pages() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let search_body = serde_json::json!({ "results": {} });
+    let first_page = serde_json::json!({
+        "data": [{ "id": "i.0", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.0": {
+                    "id": "i.0",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Alpha",
+                        "artistName": "Artist",
+                        "albumName": "Album"
+                    }
+                }
+            }
+        },
+        "next": "/v1/me/library/songs?offset=1&limit=100"
+    });
+    let second_page = serde_json::json!({
+        "data": [{ "id": "i.1", "type": "library-songs" }],
+        "resources": {
+            "library-songs": {
+                "i.1": {
+                    "id": "i.1",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Beta",
+                        "artistName": "Artist",
+                        "albumName": "Album"
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_gets = Arc::new(AtomicUsize::new(0));
+    let songs_gets_c = songs_gets.clone();
+    let search_bytes = serde_json::to_vec(&search_body).unwrap();
+    let first_bytes = serde_json::to_vec(&first_page).unwrap();
+    let second_bytes = serde_json::to_vec(&second_page).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let songs_gets_c = songs_gets_c.clone();
+            let search_bytes = search_bytes.clone();
+            let first_bytes = first_bytes.clone();
+            let second_bytes = second_bytes.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                if first.contains("/v1/me/library/search") {
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        search_bytes.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.write_all(&search_bytes).await;
+                    return;
+                }
+                songs_gets_c.fetch_add(1, Ordering::SeqCst);
+                let body = if first.contains("offset=1") {
+                    second_bytes
+                } else {
+                    first_bytes
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+
+    fetch_library_songs(&client, "en-us", None).await.unwrap();
+    assert_eq!(songs_gets.load(Ordering::SeqCst), 2);
+
+    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        4,
+        "no-store pages must not populate a reusable snapshot"
+    );
+    fetch_library_search(&client, "en-us", "beta").await.unwrap();
+    assert_eq!(songs_gets.load(Ordering::SeqCst), 6);
+}
+
+#[tokio::test]
+async fn fetch_library_search_rejects_pending_old_account_and_reloads_new_account() {
+    use tokio::sync::{oneshot, Mutex};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (started_tx, started_rx) = oneshot::channel();
+    let (release_tx, release_rx) = oneshot::channel();
+    let gate = std::sync::Arc::new(Mutex::new(Some((started_tx, release_rx))));
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let gate = gate.clone();
+            tokio::spawn(async move {
+                let mut buf = [0; 8192];
+                let n = sock.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let old = req.contains("media-user-token: old");
+                let body = if req
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .contains("/v1/me/library/search")
+                {
+                    serde_json::json!({ "results": {} })
+                } else {
+                    if old {
+                        let channels = gate.lock().await.take();
+                        if let Some((started, release)) = channels {
+                            started.send(()).unwrap();
+                            release.await.unwrap();
+                        }
+                    }
+                    let id = if old { "i.old" } else { "i.new" };
+                    serde_json::json!({
+                        "data": [{ "id": id, "type": "library-songs" }],
+                        "resources": { "library-songs": { id: {
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": { "name": "Shared Song", "artistName": "Artist" }
+                        } } }
+                    })
+                };
+                let bytes = serde_json::to_vec(&body).unwrap();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    bytes.len()
+                );
+                sock.write_all(head.as_bytes()).await.unwrap();
+                sock.write_all(&bytes).await.unwrap();
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("test-dev".into())).await;
+    client.set_user_token(Some("old".into())).await;
+    let old_client = client.clone();
+    let old_request =
+        tokio::spawn(
+            async move { fetch_library_search(&old_client, "en-us", "shared artist").await },
+        );
+    tokio::time::timeout(std::time::Duration::from_secs(5), started_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    client.set_user_token(Some("new".into())).await;
+    release_tx.send(()).unwrap();
+    assert!(
+        old_request.await.unwrap().is_err(),
+        "superseded load must fail"
+    );
+    let page = fetch_library_search(&client, "en-us", "shared artist")
+        .await
+        .unwrap();
+    let songs = page
+        .shelves
+        .iter()
+        .find(|s| s.id == "library-search-songs")
+        .unwrap();
+    assert_eq!(
+        songs.tracks[0].id, "i.new",
+        "new account must never receive the old account's cached song"
     );
 }
 
