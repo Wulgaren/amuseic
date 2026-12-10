@@ -149,6 +149,7 @@ pub mod qobject {
         #[qproperty(bool, is_authenticated)]
         #[qproperty(i32, authorization_status)]
         #[qproperty(bool, auth_busy)]
+        #[qproperty(bool, apple_store_needs_2fa)]
         #[qproperty(QString, auth_error)]
         #[qproperty(QString, storefront)]
         #[qproperty(QString, language)]
@@ -169,6 +170,20 @@ pub mod qobject {
 
         #[qinvokable]
         fn init_session(self: Pin<&mut AuthBridge>);
+
+        #[qinvokable]
+        fn sign_in_apple_account(
+            self: Pin<&mut AuthBridge>,
+            email: &QString,
+            password: &QString,
+            otp: &QString,
+        );
+
+        #[qinvokable]
+        fn submit_apple_account_2fa(self: Pin<&mut AuthBridge>, code: &QString);
+
+        #[qinvokable]
+        fn cancel_apple_account_2fa(self: Pin<&mut AuthBridge>);
 
         #[qinvokable]
         fn launch_oauth_sign_in(self: Pin<&mut AuthBridge>);
@@ -477,6 +492,12 @@ pub mod qobject {
         #[qproperty(QString, discord_rpc_status)]
         #[qproperty(QString, lastfm_status)]
         #[qproperty(QString, wrapper_status)]
+        #[qproperty(bool, apple_store_signed_in)]
+        #[qproperty(QString, apple_store_status)]
+        #[qproperty(bool, apple_store_needs_2fa)]
+        #[qproperty(QString, apple_store_device_info)]
+        #[qproperty(bool, apple_store_has_device)]
+        #[qproperty(bool, apple_store_device_limit)]
         #[qproperty(QString, lastfm_pending_token)]
         #[qproperty(QString, lastfm_auth_url)]
         #[qproperty(QString, lastfm_session_key)]
@@ -640,6 +661,28 @@ pub mod qobject {
 
         #[qinvokable]
         fn update_integrations_config(self: Pin<&mut PlayerBridge>, config_json: &QString);
+
+        #[qinvokable]
+        fn sign_in_apple_store(
+            self: Pin<&mut PlayerBridge>,
+            email: &QString,
+            password: &QString,
+        );
+
+        #[qinvokable]
+        fn submit_apple_store_2fa(self: Pin<&mut PlayerBridge>, code: &QString);
+
+        #[qinvokable]
+        fn sign_out_apple_store(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn refresh_apple_store_status(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn deauthorize_apple_store_device(self: Pin<&mut PlayerBridge>);
+
+        #[qinvokable]
+        fn open_apple_manage_devices(self: &PlayerBridge);
 
         #[qinvokable]
         fn start_lastfm_auth(
@@ -828,4 +871,4 @@ pub use lyrics::LyricsBridgeRust;
 pub use page::PageModelRust;
 pub use player::{PlayerBridgeRust, init_sing_model};
 pub use router::RouterBridgeRust;
-pub use state::{is_local_cast_flag_enabled, set_local_cast_flag};
+pub use state::set_local_cast_flag;

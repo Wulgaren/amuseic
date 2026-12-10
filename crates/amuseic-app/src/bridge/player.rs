@@ -13,7 +13,12 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::{Arc, OnceLock, RwLock as StdRwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock as StdRwLock};
+
+fn apple_store_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<String>>> {
+    static TX: OnceLock<Mutex<Option<std::sync::mpsc::Sender<String>>>> = OnceLock::new();
+    TX.get_or_init(|| Mutex::new(None))
+}
 
 pub struct PlayerBridgeRust {
     pub(super) is_playing: bool,
@@ -65,6 +70,12 @@ pub struct PlayerBridgeRust {
     pub(super) discord_rpc_status: QString,
     pub(super) lastfm_status: QString,
     pub(super) wrapper_status: QString,
+    pub(super) apple_store_signed_in: bool,
+    pub(super) apple_store_status: QString,
+    pub(super) apple_store_needs_2fa: bool,
+    pub(super) apple_store_device_info: QString,
+    pub(super) apple_store_has_device: bool,
+    pub(super) apple_store_device_limit: bool,
     pub(super) lastfm_pending_token: QString,
     pub(super) lastfm_auth_url: QString,
     pub(super) lastfm_session_key: QString,
@@ -140,6 +151,12 @@ impl Default for PlayerBridgeRust {
             discord_rpc_status: QString::from("Disabled"),
             lastfm_status: QString::from("Disabled"),
             wrapper_status: QString::from("Not configured"),
+            apple_store_signed_in: false,
+            apple_store_status: QString::from("Not signed in"),
+            apple_store_needs_2fa: false,
+            apple_store_device_info: QString::from("No local virtual device provisioned"),
+            apple_store_has_device: false,
+            apple_store_device_limit: false,
             lastfm_pending_token: QString::default(),
             lastfm_auth_url: QString::default(),
             lastfm_session_key: QString::default(),
@@ -391,6 +408,15 @@ fn push_snapshot_to_qt(
             let notice = QString::from(&snap.status_notice);
             if qobj.playback_error() != &notice {
                 qobj.as_mut().set_playback_error(notice);
+            }
+        }
+        let limit_hit = shared_hls_backend().apple_store().last_device_limit_hit();
+        if *qobj.apple_store_device_limit() != limit_hit {
+            qobj.as_mut().set_apple_store_device_limit(limit_hit);
+            if limit_hit {
+                qobj.as_mut().set_playback_error(QString::from(
+                    "Apple Music device limit reached. Open Settings → General → Manage Devices to remove unused devices.",
+                ));
             }
         }
         if track_changed {
@@ -682,6 +708,7 @@ impl qobject::PlayerBridge {
             self.as_mut()
                 .set_drm_device_info(QString::from(&format_wvd_info(&info)));
         }
+        self.as_mut().refresh_apple_store_status();
         if let Some(settings_path) = settings_file_path() {
             if let Ok(raw) = std::fs::read_to_string(&settings_path) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
@@ -1580,6 +1607,181 @@ impl qobject::PlayerBridge {
                     .set_wrapper_status(QString::from(&wrapper_status));
             });
         });
+    }
+
+    pub fn sign_in_apple_store(
+        mut self: Pin<&mut Self>,
+        email: &QString,
+        password: &QString,
+    ) {
+        let email = email.to_string();
+        let password = password.to_string();
+        if email.trim().is_empty() || password.is_empty() {
+            self.as_mut()
+                .set_apple_store_status(QString::from("Email and password are required"));
+            return;
+        }
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut()
+            .set_apple_store_status(QString::from("Signing in to Apple Account Store..."));
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        if let Ok(mut slot) = apple_store_2fa_sender().lock() {
+            *slot = Some(tx);
+        }
+
+        let qt_thread = self.qt_thread();
+        let qt_for_2fa = qt_thread.clone();
+        shared_runtime().spawn_blocking(move || {
+            let store = shared_hls_backend().apple_store();
+            let res = store.login(&email, &password, move || {
+                let _ = qt_for_2fa.queue(|mut qobj| {
+                    qobj.as_mut().set_apple_store_needs_2fa(true);
+                    qobj.as_mut()
+                        .set_apple_store_status(QString::from("Enter 2FA verification code"));
+                });
+                rx.recv().ok()
+            });
+            if let Ok(mut slot) = apple_store_2fa_sender().lock() {
+                *slot = None;
+            }
+            match res {
+                Ok((account_id, storefront)) => {
+                    store.clear_device_limit_hit();
+                    shared_hls_backend()
+                        .fairplay_cdm()
+                        .set_apple_store(Some(Arc::clone(store)));
+                    let label = match storefront {
+                        Some(sf) => format!("Signed in (ID {account_id}, {sf})"),
+                        None => format!("Signed in (ID {account_id})"),
+                    };
+                    let dev_info = store.device_summary();
+                    let has_dev = store.has_device_provisioning();
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut().set_apple_store_signed_in(true);
+                        qobj.as_mut().set_apple_store_needs_2fa(false);
+                        qobj.as_mut().set_apple_store_status(QString::from(&label));
+                        qobj.as_mut().set_apple_store_device_info(QString::from(&dev_info));
+                        qobj.as_mut().set_apple_store_has_device(has_dev);
+                        qobj.as_mut().set_apple_store_device_limit(false);
+                    });
+                }
+                Err(err) => {
+                    let msg = format!("Sign-in failed: {err}");
+                    let dev_info = store.device_summary();
+                    let has_dev = store.has_device_provisioning();
+                    let _ = qt_thread.queue(move |mut qobj| {
+                        qobj.as_mut().set_apple_store_signed_in(false);
+                        qobj.as_mut().set_apple_store_needs_2fa(false);
+                        qobj.as_mut().set_apple_store_status(QString::from(&msg));
+                        qobj.as_mut().set_apple_store_device_info(QString::from(&dev_info));
+                        qobj.as_mut().set_apple_store_has_device(has_dev);
+                    });
+                }
+            }
+        });
+    }
+
+    pub fn submit_apple_store_2fa(mut self: Pin<&mut Self>, code: &QString) {
+        let trimmed = code.to_string().trim().to_owned();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut()
+            .set_apple_store_status(QString::from("Verifying 2FA code..."));
+        if let Ok(mut slot) = apple_store_2fa_sender().lock() {
+            if let Some(tx) = slot.take() {
+                let _ = tx.send(trimmed);
+            }
+        }
+    }
+
+    pub fn refresh_apple_store_status(mut self: Pin<&mut Self>) {
+        let store = shared_hls_backend().apple_store();
+        if let Some((account_id, storefront)) = store.account_summary() {
+            self.as_mut().set_apple_store_signed_in(true);
+            let label = match storefront {
+                Some(sf) => format!("Signed in (ID {account_id}, {sf})"),
+                None => format!("Signed in (ID {account_id})"),
+            };
+            self.as_mut().set_apple_store_status(QString::from(&label));
+        } else {
+            self.as_mut().set_apple_store_signed_in(false);
+            if self.apple_store_status().to_string().starts_with("Signed in") {
+                self.as_mut()
+                    .set_apple_store_status(QString::from("Not signed in"));
+            }
+        }
+        self.as_mut()
+            .set_apple_store_device_info(QString::from(&store.device_summary()));
+        self.as_mut()
+            .set_apple_store_has_device(store.has_device_provisioning());
+        self.as_mut()
+            .set_apple_store_device_limit(store.last_device_limit_hit());
+    }
+
+    pub fn sign_out_apple_store(mut self: Pin<&mut Self>) {
+        let store = shared_hls_backend().apple_store();
+        let _ = store.logout();
+        shared_hls_backend().fairplay_cdm().set_apple_store(None);
+        self.as_mut().set_apple_store_signed_in(false);
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut().set_apple_store_status(QString::from(
+            "Signed out · Device profile saved for next sign-in",
+        ));
+        self.as_mut()
+            .set_apple_store_device_info(QString::from(&store.device_summary()));
+        self.as_mut()
+            .set_apple_store_has_device(store.has_device_provisioning());
+    }
+
+    pub fn deauthorize_apple_store_device(mut self: Pin<&mut Self>) {
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut()
+            .set_apple_store_status(QString::from("Deauthorizing & resetting device..."));
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn_blocking(move || {
+            let store = shared_hls_backend().apple_store();
+            let res = store.deauthorize_and_reset_device();
+            shared_hls_backend().fairplay_cdm().set_apple_store(None);
+            let dev_info = store.device_summary();
+            let has_dev = store.has_device_provisioning();
+            let msg = match res {
+                Ok(true) => "Device deauthorized and reset.".to_owned(),
+                Ok(false) => "Local device profile reset. To free a device slot, remove it in Manage Devices.".to_owned(),
+                Err(err) => format!("Device reset failed: {err}"),
+            };
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_apple_store_signed_in(false);
+                qobj.as_mut().set_apple_store_needs_2fa(false);
+                qobj.as_mut().set_apple_store_status(QString::from(&msg));
+                qobj.as_mut().set_apple_store_device_info(QString::from(&dev_info));
+                qobj.as_mut().set_apple_store_has_device(has_dev);
+                qobj.as_mut().set_apple_store_device_limit(false);
+            });
+        });
+    }
+
+    pub fn open_apple_manage_devices(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = std::process::Command::new("open")
+                .arg("itmss://buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/accountSummary")
+                .spawn();
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let _ = std::process::Command::new("cmd")
+                .args(["/C", "start", "", "https://finance-app.itunes.apple.com/account/settings"])
+                .spawn();
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = std::process::Command::new("xdg-open")
+                .arg("https://finance-app.itunes.apple.com/account/settings")
+                .spawn();
+        }
     }
 
     pub fn start_lastfm_auth(

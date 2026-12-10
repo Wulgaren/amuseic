@@ -32,6 +32,12 @@ Item {
     property string discordRpcStatus: "Disabled"
     property string lastfmStatus: "Disabled"
     property string wrapperStatus: "Not configured"
+    property bool appleStoreSignedIn: false
+    property string appleStoreStatus: "Not signed in"
+    property bool appleStoreNeeds2fa: false
+    property string appleStoreDeviceInfo: "No local virtual device provisioned"
+    property bool appleStoreHasDevice: false
+    property bool appleStoreDeviceLimit: false
     property string lastfmPendingToken: ""
     property string currentTrackTitle: ""
     property string currentTrackArtist: ""
@@ -54,6 +60,11 @@ Item {
     signal notificationSettingsChanged(bool artistsAndShows, bool friends)
     signal openAccountRequested()
     signal integrationsChanged()
+    signal appleStoreSignInRequested(string email, string password)
+    signal appleStoreSubmit2faRequested(string code)
+    signal appleStoreSignOutRequested()
+    signal appleStoreDeauthorizeRequested()
+    signal appleStoreManageDevicesRequested()
     signal startLastfmAuthRequested(string apiKey, string apiSecret)
     signal completeLastfmAuthRequested(string apiKey, string apiSecret, string token)
     signal disconnectLastfmRequested()

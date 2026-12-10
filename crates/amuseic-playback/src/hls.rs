@@ -581,6 +581,16 @@ pub async fn fetch_playable_audio_with_cdm(
     source: &LoadSource,
     cdm: &WidevineCdmManager,
 ) -> Result<(Vec<u8>, AudioFormat), PlaybackError> {
+    let fairplay = FairPlayCdmManager::new();
+    fetch_playable_audio_with_drm(client, source, cdm, &fairplay).await
+}
+
+pub async fn fetch_playable_audio_with_drm(
+    client: &Client,
+    source: &LoadSource,
+    cdm: &WidevineCdmManager,
+    fairplay: &FairPlayCdmManager,
+) -> Result<(Vec<u8>, AudioFormat), PlaybackError> {
     let source_url = source.url.as_str();
     if source_url.starts_with("file://") || !source_url.contains("://") {
         let path = source_url.strip_prefix("file://").unwrap_or(source_url);
@@ -726,12 +736,6 @@ pub async fn fetch_playable_audio_with_cdm(
             keys,
             ..
         } => {
-            if is_encrypted && !cdm.is_loaded() {
-                return Err(PlaybackError::DrmRequired(
-                    key_method.unwrap_or_else(|| "encrypted HLS segment".into()),
-                ));
-            }
-
             // Deduplicate identical BYTERANGE URLs (Apple Music HLS puts init + all segments in one .mp4!).
             let all_same_file = init_uri
                 .as_ref()
@@ -820,74 +824,35 @@ pub async fn fetch_playable_audio_with_cdm(
                 }
                 return Ok((combined, detected_format));
             }
-            if !cdm.is_loaded() {
-                return Err(PlaybackError::DrmRequired(
-                    key_method.unwrap_or_else(|| "encrypted HLS segment".into()),
-                ));
-            }
-
-            let wv_entry = keys.iter().find(|k| {
-                k.keyformat
-                    .as_deref()
-                    .is_some_and(|kf| kf.to_ascii_lowercase().contains(WIDEVINE_KEYFORMAT))
+            let tenc_defaults = init_bytes.as_deref().and_then(|init| {
+                cenc::parse_and_unencrypt_init(init)
+                    .ok()
+                    .and_then(|(_, defaults)| defaults)
             });
-            let active_key_uri = wv_entry
-                .and_then(|k| k.uri.clone())
-                .or(key_uri)
-                .unwrap_or_default();
-
-            let mut pssh_candidates = Vec::new();
-            if let Some(b64_part) = active_key_uri.split_once(";base64,").map(|(_, b)| b) {
-                if let Ok(decoded) = B64.decode(b64_part.trim()) {
-                    pssh_candidates.push(decoded);
-                }
-            }
-            if let Some(ref init) = init_bytes {
-                pssh_candidates.extend(cenc::extract_pssh_boxes(init));
-                if pssh_candidates.is_empty() {
-                    if let Ok((_, Some(def))) = cenc::parse_and_unencrypt_init(init) {
-                        pssh_candidates.push(crate::widevine_cdm::build_pssh_box_from_kid(
-                            &def.default_kid,
-                        ));
-                    }
-                }
-            }
-
-            let key_server = source
-                .key_server_url
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(DEFAULT_APPLE_KEY_SERVER);
-
-            let content_keys = acquire_keys_with_fallback(
+            let encryption = acquire_hls_encryption(
                 cdm,
+                fairplay,
                 client,
-                &pssh_candidates,
-                &active_key_uri,
-                key_server,
+                &keys,
+                key_uri.as_deref(),
+                key_method.as_deref(),
+                init_bytes.as_deref(),
+                tenc_defaults,
                 source,
                 bearer_token,
                 user_token,
             )
             .await?;
-            eprintln!(
-                "[amuseic-drm] acquired {} Widevine content key(s); decrypting...",
-                content_keys.len()
-            );
-
-            let plain = match init_bytes {
-                Some(ref init) if seg_chunks.is_empty() => {
-                    cenc::decrypt_fragment_buffer(init, None, &content_keys)?
-                }
-                Some(ref init) => cenc::decrypt_fmp4_stream(init, &seg_chunks, &content_keys)?,
-                None => {
-                    let mut combined = Vec::new();
-                    for chunk in seg_chunks {
-                        combined.extend_from_slice(&chunk);
-                    }
-                    cenc::decrypt_fragment_buffer(&combined, None, &content_keys)?
-                }
-            };
+            let mut combined = init_bytes.unwrap_or_default();
+            for chunk in seg_chunks {
+                combined.extend_from_slice(&chunk);
+            }
+            let plain = cenc::decrypt_fragment_buffer_with_temari(
+                &combined,
+                encryption.defaults.as_ref(),
+                &encryption.keys,
+                &encryption.fairplay_templates,
+            )?;
             Ok((plain, detected_format))
         }
         HlsPlaylist::Master { .. } => Err(PlaybackError::HlsParse(
@@ -968,6 +933,10 @@ impl fmt::Debug for HlsStreamEncryption {
     }
 }
 
+fn is_numeric_media_id(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn target_kids_from_defaults(defaults: Option<&cenc::TrackEncryptionDefaults>) -> Vec<[u8; 16]> {
     let Some(def) = defaults else {
         return vec![[0u8; 16]];
@@ -996,6 +965,29 @@ async fn acquire_hls_encryption(
     bearer_token: Option<&str>,
     user_token: Option<&str>,
 ) -> Result<HlsStreamEncryption, PlaybackError> {
+    let mut non_prefetch_fp_uris: Vec<&str> = Vec::new();
+    for k in keys {
+        let is_fp = k
+            .keyformat
+            .as_deref()
+            .is_some_and(|kf| kf.to_ascii_lowercase().contains(FAIRPLAY_KEYFORMAT))
+            || k.uri
+                .as_deref()
+                .is_some_and(|u| u.to_ascii_lowercase().starts_with("skd://"));
+        if is_fp {
+            if let Some(uri) = k.uri.as_deref() {
+                if !uri.contains("P000000000") && !non_prefetch_fp_uris.contains(&uri) {
+                    non_prefetch_fp_uris.push(uri);
+                }
+            }
+        }
+    }
+    if non_prefetch_fp_uris.len() > 1 {
+        return Err(PlaybackError::DrmRequired(
+            "FairPlay key rotation is not supported".into(),
+        ));
+    }
+
     let fp_entry = keys
         .iter()
         .rfind(|k| {
@@ -1047,11 +1039,34 @@ async fn acquire_hls_encryption(
         }
     }
 
+    if let Some(fp_uri) = fp_entry.and_then(|k| k.uri.as_deref()) {
+        if fp_uri.contains("P000000000") && wv_entry.is_none() {
+            let kids = target_kids_from_defaults(tenc_defaults.as_ref());
+            let mut content_keys = HashMap::with_capacity(kids.len());
+            for kid in kids {
+                content_keys.insert(kid, cenc::ENHANCED_HLS_PREFETCH_KEY);
+            }
+            return Ok(HlsStreamEncryption {
+                defaults: tenc_defaults,
+                keys: content_keys,
+                fairplay_templates: HashMap::new(),
+            });
+        }
+    }
+
     if fairplay.is_loaded() {
         if let Some(fp_uri) = fp_entry.and_then(|k| k.uri.as_deref()) {
             let adam_id = source
                 .adam_id
                 .as_deref()
+                .filter(|s| is_numeric_media_id(s))
+                .or_else(|| {
+                    source
+                        .catalog_id
+                        .as_deref()
+                        .filter(|s| is_numeric_media_id(s))
+                })
+                .or(source.adam_id.as_deref())
                 .or(source.catalog_id.as_deref())
                 .unwrap_or("0");
             match fairplay
@@ -1085,6 +1100,11 @@ async fn acquire_hls_encryption(
                             }
                         }
                     }
+                    eprintln!(
+                        "[amuseic-drm] FairPlay decryption ready: {} key(s), {} template(s)",
+                        content_keys.len(),
+                        fairplay_templates.len()
+                    );
                     return Ok(HlsStreamEncryption {
                         defaults: tenc_defaults,
                         keys: content_keys,
@@ -1095,6 +1115,7 @@ async fn acquire_hls_encryption(
                     if !cdm.is_loaded() || (wv_entry.is_none() && pssh_candidates.is_empty()) {
                         return Err(fp_err);
                     }
+                    eprintln!("[amuseic-drm] FairPlay key failed ({fp_err}); trying Widevine");
                 }
             }
         }
@@ -1735,21 +1756,6 @@ async fn prepare_media_playlist_with_cdm(
     bearer_token: Option<&str>,
     user_token: Option<&str>,
 ) -> Result<PreparedAudioStream, PlaybackError> {
-    if let HlsPlaylist::Media {
-        is_encrypted: true,
-        ref key_method,
-        ..
-    } = playlist
-    {
-        if !cdm.is_loaded() {
-            return Err(PlaybackError::DrmRequired(
-                key_method
-                    .clone()
-                    .unwrap_or_else(|| "encrypted HLS segment".into()),
-            ));
-        }
-    }
-
     let parts = parse_media_playlist_parts(client, playlist, bearer_token, user_token).await?;
 
     if parts.prepared_segments.is_empty() {

@@ -356,11 +356,33 @@ pub fn build_apple_license_body(
     adam_id: &str,
     is_library: bool,
 ) -> Value {
-    if !key_server_url.contains("/radio/")
-        && (key_server_url.ends_with("/v1/hls/streaming-key-delivery")
-            || key_server_url.ends_with("/v1/hls/anonymous/streaming-key-delivery")
-            || key_server_url.ends_with("/fpsRequest")
-            || key_server_url.contains("/hls/"))
+    build_apple_license_body_for(
+        "com.widevine.alpha",
+        key_server_url,
+        challenge_b64,
+        key_uri,
+        adam_id,
+        is_library,
+    )
+}
+
+pub fn build_apple_license_body_for(
+    key_system: &str,
+    key_server_url: &str,
+    challenge_b64: &str,
+    key_uri: &str,
+    adam_id: &str,
+    is_library: bool,
+) -> Value {
+    let key_server_path = key_server_url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(key_server_url);
+    if !key_server_path.contains("/radio/")
+        && (key_server_path.ends_with("/v1/hls/streaming-key-delivery")
+            || key_server_path.ends_with("/v1/hls/anonymous/streaming-key-delivery")
+            || key_server_path.ends_with("/fpsRequest")
+            || key_server_path.contains("/hls/"))
     {
         serde_json::json!({
             "streaming-request": {
@@ -370,11 +392,11 @@ pub fn build_apple_license_body(
                     "id": 1,
                     "challenge": challenge_b64,
                     "uri": key_uri,
-                    "key-system": "com.widevine.alpha"
+                    "key-system": key_system
                 }]
             }
         })
-    } else if key_server_url.ends_with("/podcast/hls/license/streaming/start") {
+    } else if key_server_path.ends_with("/podcast/hls/license/streaming/start") {
         serde_json::json!({
             "version": 1,
             "license-requests": [{
@@ -382,7 +404,7 @@ pub fn build_apple_license_body(
                 "adam-id": adam_id,
                 "challenge": challenge_b64,
                 "uri": key_uri,
-                "key-system": "com.widevine.alpha"
+                "key-system": key_system
             }]
         })
     } else {
@@ -392,7 +414,7 @@ pub fn build_apple_license_body(
             "user-initiated": true,
             "challenge": challenge_b64,
             "uri": key_uri,
-            "key-system": "com.widevine.alpha"
+            "key-system": key_system
         })
     }
 }
@@ -403,10 +425,24 @@ pub fn extract_apple_license_b64(json: &Value) -> Result<String, String> {
         .or_else(|| json.pointer("/license-responses/0"))
         .unwrap_or(json);
 
+    if entry.get("customerMessage").and_then(Value::as_str)
+        == Some("MZFinance.NoFairplayTokenFailureKey_message")
+        || entry.get("errorMessageKey").and_then(Value::as_str)
+            == Some("MZFinance.NoFairplayTokenFailureKey")
+    {
+        return Err("missing FairPlay token (MZFinance.NoFairplayTokenFailureKey)".into());
+    }
+    if entry.get("m-allowed").and_then(Value::as_bool) == Some(false) {
+        return Err("store declined the request (m-allowed=false)".into());
+    }
+
     let status = entry
         .get("status")
         .or_else(|| entry.get("errorCode"))
-        .and_then(Value::as_i64)
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+        })
         .unwrap_or(0);
     if status != 0 {
         let msg = entry
@@ -423,8 +459,22 @@ pub fn extract_apple_license_b64(json: &Value) -> Result<String, String> {
         return Err(format!("status={status}: {msg}"));
     }
 
+    if let Some(failure_type) = entry.get("failureType").and_then(|v| match v {
+        Value::String(s) if !s.trim().is_empty() && s.trim() != "0" => Some(s.trim().to_owned()),
+        Value::Number(n) if n.as_i64() != Some(0) => Some(n.to_string()),
+        _ => None,
+    }) {
+        let msg = entry
+            .get("customerMessage")
+            .or_else(|| entry.get("message"))
+            .and_then(Value::as_str)
+            .unwrap_or("store failure");
+        return Err(format!("failureType={failure_type}: {msg}"));
+    }
+
     entry
         .get("license")
+        .or_else(|| entry.get("ckc"))
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)

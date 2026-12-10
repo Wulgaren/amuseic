@@ -24,6 +24,7 @@ osx_minimum_system_version = "13.0"
 
 [dependencies]
 amuseic-core = { path = "../amuseic-core" }
+amuseic-apple-auth = { path = "../amuseic-apple-auth" }
 amuseic-api = { path = "../amuseic-api" }
 amuseic-musickit = { path = "../amuseic-musickit" }
 amuseic-lyrics = { path = "../amuseic-lyrics", features = ["qt"] }

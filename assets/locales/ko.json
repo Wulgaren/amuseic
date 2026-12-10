@@ -1922,5 +1922,97 @@
   "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
     "description": "Placeholder text for custom AI transliteration prompt.",
     "value": "사용자 지정 발음 표기 프롬프트..."
+  },
+  "Amuseic.Settings.General.LoggedInAndroid": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
+    "value": "Android 기기로 로그인됨"
+  },
+  "Amuseic.Settings.General.LoggedInWeb": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
+    "value": "웹으로 로그인됨"
+  },
+  "Amuseic.Settings.General.DeviceAuthorization": {
+    "description": "Row title in General settings for Apple Account device authorization controls.",
+    "value": "기기 인증"
+  },
+  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
+    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
+    "value": "Android 기기로 인증됨 · 무손실 및 Dolby Atmos 활성화"
+  },
+  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
+    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
+    "value": "로그아웃됨 · 다음 로그인을 위해 기기 프로필이 저장됨"
+  },
+  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
+    "description": "Status subtitle when signed in only via Web without device authorization.",
+    "value": "웹으로 로그인됨 · 무손실 재생을 위해 Apple 계정으로 로그인하세요"
+  },
+  "Amuseic.Settings.General.DeviceLimitBanner": {
+    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
+    "value": "Apple Music 기기 한도에 도달했습니다. 기기 관리에서 오래된 기기를 제거한 후 다시 시도하세요."
+  },
+  "Amuseic.Settings.General.SignOutDevice": {
+    "description": "Button label in General settings to sign out of this authorized device.",
+    "value": "기기 로그아웃"
+  },
+  "Amuseic.Settings.General.DeauthorizeResetDevice": {
+    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
+    "value": "인증 해제 및 기기 재설정"
+  },
+  "Amuseic.Settings.General.ManageDevices": {
+    "description": "Button label in General settings to open Apple Account device management.",
+    "value": "기기 관리"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
+    "description": "Confirmation prompt shown before signing out of this device.",
+    "value": "이 기기에서 로그아웃하시겠습니까? 다시 로그인할 때까지 무손실 재생을 사용할 수 없습니다."
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
+    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
+    "value": "이 기기의 인증을 해제하고 재설정하시겠습니까? 로그아웃되며 다음 로그인 시 새 기기 프로필이 생성됩니다."
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
+    "description": "Confirmation prompt shown before opening Apple Account device management.",
+    "value": "Apple 계정 기기 관리를 여시겠습니까? 인증된 기기를 관리하기 위해 Apple Music 또는 브라우저가 열립니다."
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
+    "description": "Confirm button label to sign out of this device.",
+    "value": "예, 로그아웃"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
+    "description": "Confirm button label to deauthorize and reset this device.",
+    "value": "예, 인증 해제 및 재설정"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
+    "description": "Confirm button label to open Apple Account device management.",
+    "value": "기기 관리 열기"
+  },
+  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
+    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
+    "value": "Apple 계정(Android 기기)으로 로그인하거나 Wrapper를 활성화해야 합니다."
+  },
+  "Amuseic.Auth.TwoFactorDescription": {
+    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
+    "value": "신뢰할 수 있는 Apple 기기로 전송된 6자리 확인 코드를 입력하세요."
+  },
+  "Amuseic.Auth.AppleAccountDescription": {
+    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
+    "value": "보관함 동기화 및 무손실 재생을 위해 Apple 계정으로 로그인하세요."
+  },
+  "Amuseic.Auth.EmailPlaceholder": {
+    "description": "Placeholder text inside the Apple Account email input field.",
+    "value": "Apple 계정 이메일"
+  },
+  "Amuseic.Auth.PasswordPlaceholder": {
+    "description": "Placeholder text inside the Apple Account password input field.",
+    "value": "Apple 계정 암호"
+  },
+  "Amuseic.Auth.VerifyCode": {
+    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
+    "value": "코드 확인"
+  },
+  "Amuseic.Auth.SignInWithWeb": {
+    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
+    "value": "또는 Apple Music 웹으로 로그인"
   }
 }

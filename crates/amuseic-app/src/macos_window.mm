@@ -343,6 +343,9 @@ static void amuseic_build_macos_menu_bar() {
     [accountMenu addItem:h.accountAuthItem];
 
     [accountMenu addItem:[NSMenuItem separatorItem]];
+    [accountMenu addItem:amuseic_action_item(@"Authorizations…", @"open_account_settings", @"", 0, @"lock.shield")];
+    [accountMenu addItem:amuseic_action_item(@"Manage Devices…", @"open_manage_devices", @"", 0, @"laptopcomputer.and.iphone")];
+    [accountMenu addItem:[NSMenuItem separatorItem]];
     [accountMenu addItem:amuseic_action_item(@"Region & Language…", @"open_locale", @"", 0, @"globe")];
 
     accountMenuItem.submenu = accountMenu;

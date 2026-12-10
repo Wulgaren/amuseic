@@ -1922,5 +1922,97 @@
   "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
     "description": "Placeholder text for custom AI transliteration prompt.",
     "value": "Custom romanization prompt..."
+  },
+  "Amuseic.Settings.General.LoggedInAndroid": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in as an Android Device.",
+    "value": "Sesión iniciada como dispositivo Android"
+  },
+  "Amuseic.Settings.General.LoggedInWeb": {
+    "description": "Short sign-in mode label shown under Apple Account when signed in via Apple Music Web.",
+    "value": "Sesión iniciada en la Web"
+  },
+  "Amuseic.Settings.General.DeviceAuthorization": {
+    "description": "Row title in General settings for Apple Account device authorization controls.",
+    "value": "Autorización del dispositivo"
+  },
+  "Amuseic.Settings.General.DeviceAuthorizedDesc": {
+    "description": "Status subtitle when this device is authorized as an Android Device with Lossless and Dolby Atmos enabled.",
+    "value": "Autorizado como dispositivo Android · Lossless y Dolby Atmos activados"
+  },
+  "Amuseic.Settings.General.DeviceSignedOutSavedDesc": {
+    "description": "Status subtitle when signed out of the device while keeping the local device profile.",
+    "value": "Sesión cerrada · Perfil del dispositivo guardado para el próximo inicio de sesión"
+  },
+  "Amuseic.Settings.General.DeviceWebOnlyDesc": {
+    "description": "Status subtitle when signed in only via Web without device authorization.",
+    "value": "Sesión iniciada vía Web · Inicia sesión con tu cuenta de Apple para reproducción Lossless"
+  },
+  "Amuseic.Settings.General.DeviceLimitBanner": {
+    "description": "Warning banner shown when the Apple Account device authorization limit is reached.",
+    "value": "Se alcanzó el límite de dispositivos de Apple Music. Elimina un dispositivo antiguo en Gestionar dispositivos e inténtalo de nuevo."
+  },
+  "Amuseic.Settings.General.SignOutDevice": {
+    "description": "Button label in General settings to sign out of this authorized device.",
+    "value": "Cerrar sesión del dispositivo"
+  },
+  "Amuseic.Settings.General.DeauthorizeResetDevice": {
+    "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
+    "value": "Desautorizar y restablecer"
+  },
+  "Amuseic.Settings.General.ManageDevices": {
+    "description": "Button label in General settings to open Apple Account device management.",
+    "value": "Gestionar dispositivos"
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
+    "description": "Confirmation prompt shown before signing out of this device.",
+    "value": "¿Seguro que quieres cerrar sesión en este dispositivo? La reproducción Lossless no estará disponible hasta que vuelvas a iniciar sesión."
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizePrompt": {
+    "description": "Confirmation prompt shown before deauthorizing and resetting this device.",
+    "value": "¿Seguro que quieres desautorizar y restablecer este dispositivo? Se cerrará tu sesión y se creará un nuevo perfil en el próximo inicio de sesión."
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesPrompt": {
+    "description": "Confirmation prompt shown before opening Apple Account device management.",
+    "value": "¿Seguro que quieres abrir la gestión de dispositivos de la cuenta de Apple? Esto abrirá Apple Music o tu navegador."
+  },
+  "Amuseic.Settings.General.ConfirmSignOutDeviceBtn": {
+    "description": "Confirm button label to sign out of this device.",
+    "value": "Sí, cerrar sesión"
+  },
+  "Amuseic.Settings.General.ConfirmDeauthorizeBtn": {
+    "description": "Confirm button label to deauthorize and reset this device.",
+    "value": "Sí, desautorizar y restablecer"
+  },
+  "Amuseic.Settings.General.ConfirmManageDevicesBtn": {
+    "description": "Confirm button label to open Apple Account device management.",
+    "value": "Abrir gestión de dispositivos"
+  },
+  "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
+    "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
+    "value": "Requiere iniciar sesión con una cuenta de Apple (dispositivo Android) o activar un Wrapper."
+  },
+  "Amuseic.Auth.TwoFactorDescription": {
+    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
+    "value": "Introduce el código de verificación de 6 dígitos enviado a tu dispositivo Apple de confianza."
+  },
+  "Amuseic.Auth.AppleAccountDescription": {
+    "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
+    "value": "Inicia sesión con tu cuenta de Apple para sincronizar tu biblioteca y reproducir en Lossless."
+  },
+  "Amuseic.Auth.EmailPlaceholder": {
+    "description": "Placeholder text inside the Apple Account email input field.",
+    "value": "Correo de la cuenta de Apple"
+  },
+  "Amuseic.Auth.PasswordPlaceholder": {
+    "description": "Placeholder text inside the Apple Account password input field.",
+    "value": "Contraseña de la cuenta de Apple"
+  },
+  "Amuseic.Auth.VerifyCode": {
+    "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
+    "value": "Verificar código"
+  },
+  "Amuseic.Auth.SignInWithWeb": {
+    "description": "Secondary link label in the sign-in dialog to sign in via Apple Music Web.",
+    "value": "O iniciar sesión con Apple Music Web"
   }
 }

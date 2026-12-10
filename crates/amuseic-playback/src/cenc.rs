@@ -805,7 +805,7 @@ fn decrypt_sample_payload(
     match scheme {
         EncryptionScheme::Cbcs | EncryptionScheme::Cbc1 => {
             if subsamples.is_empty() {
-                decrypt_cbcs_range(sample, key, &iv16, crypt_blocks, skip_blocks);
+                decrypt_cbcs_range(sample, key, &mut iv16, crypt_blocks, skip_blocks);
             } else if scheme == EncryptionScheme::Cbcs
                 && crypt_blocks == 0
                 && skip_blocks == 0
@@ -826,7 +826,7 @@ fn decrypt_sample_payload(
                     positions.push((pos, enc_len));
                     pos += enc_len;
                 }
-                decrypt_cbcs_range(&mut encrypted, key, &iv16, 0, 0);
+                decrypt_cbcs_range(&mut encrypted, key, &mut iv16, 0, 0);
                 let mut offset = 0usize;
                 for (start, enc_len) in positions {
                     sample[start..start + enc_len]
@@ -844,7 +844,7 @@ fn decrypt_sample_payload(
                     decrypt_cbcs_range(
                         &mut sample[pos..pos + enc_len],
                         key,
-                        &iv16,
+                        &mut iv16,
                         crypt_blocks,
                         skip_blocks,
                     );
@@ -875,11 +875,11 @@ fn decrypt_sample_payload(
 fn decrypt_cbcs_range(
     data: &mut [u8],
     key: &[u8; 16],
-    iv: &[u8; 16],
+    iv: &mut [u8; 16],
     crypt_blocks: u8,
     skip_blocks: u8,
 ) {
-    let mut dec = cbc::Decryptor::<Aes128>::new(key.into(), iv.into());
+    let mut dec = cbc::Decryptor::<Aes128>::new(key.into(), (&*iv).into());
     let total_full_blocks = data.len() / 16;
     if total_full_blocks == 0 {
         return;
@@ -887,6 +887,7 @@ fn decrypt_cbcs_range(
     if crypt_blocks == 0 && skip_blocks == 0 {
         for b in 0..total_full_blocks {
             let off = b * 16;
+            iv.copy_from_slice(&data[off..off + 16]);
             let block =
                 aes::cipher::generic_array::GenericArray::from_mut_slice(&mut data[off..off + 16]);
             dec.decrypt_block_mut(block);
@@ -903,6 +904,7 @@ fn decrypt_cbcs_range(
                 return;
             }
             let off = blk * 16;
+            iv.copy_from_slice(&data[off..off + 16]);
             let block =
                 aes::cipher::generic_array::GenericArray::from_mut_slice(&mut data[off..off + 16]);
             dec.decrypt_block_mut(block);

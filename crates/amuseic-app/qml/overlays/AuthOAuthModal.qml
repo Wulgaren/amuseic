@@ -12,6 +12,7 @@ Item {
 
     property bool isOpen: false
     property bool busy: false
+    property bool needs2fa: false
     property string errorText: ""
     property string currentStorefront: "us"
     property bool showManualFallback: false
@@ -19,13 +20,22 @@ Item {
     property string wvdInfo: ""
 
     signal closeRequested()
+    signal appleAccountSignInRequested(string email, string password, string otp)
+    signal appleAccount2faSubmitted(string code)
+    signal appleAccount2faCancelled()
     signal oauthRequested()
+
+    onNeeds2faChanged: {
+        if (needs2fa) {
+            apple2faInput.text = ""
+            apple2faInput.forceActiveFocus()
+        }
+    }
     signal manualImportRequested(string token, string storefront)
     signal importWvdRequested(string path)
     signal clearWvdRequested()
 
     function open() {
-        errorText = ""
         isOpen = true
         modalScope.forceActiveFocus()
     }
@@ -132,7 +142,9 @@ Item {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: Strings.t("Amuseic.Auth.Description")
+                    text: root.needs2fa
+                        ? Strings.t("Amuseic.Auth.TwoFactorDescription")
+                        : Strings.t("Amuseic.Auth.AppleAccountDescription")
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
                     color: Theme.systemSecondary
@@ -159,29 +171,159 @@ Item {
                     }
                 }
 
+                ColumnLayout {
+                    visible: !root.needs2fa
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        radius: 8
+                        color: Theme.shelfBg
+                        border.width: 1
+                        border.color: appleEmailInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                        TextInput {
+                            id: appleEmailInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodyReducedSize
+                            color: Theme.systemPrimary
+                            clip: true
+                            enabled: !root.busy
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: Strings.t("Amuseic.Auth.EmailPlaceholder")
+                                font: parent.font
+                                color: Theme.systemTertiary
+                                visible: parent.text.length === 0
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        radius: 8
+                        color: Theme.shelfBg
+                        border.width: 1
+                        border.color: applePassInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                        TextInput {
+                            id: applePassInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            echoMode: TextInput.Password
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.bodyReducedSize
+                            color: Theme.systemPrimary
+                            clip: true
+                            enabled: !root.busy
+                            onAccepted: if (!root.busy) root.appleAccountSignInRequested(appleEmailInput.text, applePassInput.text, apple2faInput.text)
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: Strings.t("Amuseic.Auth.PasswordPlaceholder")
+                                font: parent.font
+                                color: Theme.systemTertiary
+                                visible: parent.text.length === 0
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: root.needs2fa
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 42
+                        radius: 8
+                        color: Theme.shelfBg
+                        border.width: 1
+                        border.color: apple2faInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+
+                        TextInput {
+                            id: apple2faInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: TextInput.AlignVCenter
+                            horizontalAlignment: TextInput.AlignHCenter
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title3Size
+                            font.letterSpacing: 4
+                            color: Theme.systemPrimary
+                            clip: true
+                            maximumLength: 6
+                            onAccepted: {
+                                if (text.trim().length > 0) {
+                                    root.appleAccount2faSubmitted(apple2faInput.text)
+                                    apple2faInput.text = ""
+                                }
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: TextInput.AlignVCenter
+                                horizontalAlignment: TextInput.AlignHCenter
+                                text: "000000"
+                                font: parent.font
+                                color: Theme.systemTertiary
+                                visible: parent.text.length === 0
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Strings.t("Back")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.Medium
+                        color: Theme.systemBlue
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.appleAccount2faCancelled()
+                        }
+                    }
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 40
                     radius: 10
-                    color: root.busy
+                    color: (root.busy && !root.needs2fa)
                         ? Theme.systemTertiary
-                        : (oauthMouse.containsMouse ? Qt.darker(Theme.systemRed, 1.08) : Theme.systemRed)
+                        : (primaryAuthMouse.containsMouse ? Qt.darker(Theme.systemRed, 1.08) : Theme.systemRed)
 
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 8
 
                         BusyIndicator {
-                            running: root.busy
-                            visible: root.busy
+                            running: root.busy && !root.needs2fa
+                            visible: root.busy && !root.needs2fa
                             implicitWidth: 16
                             implicitHeight: 16
                         }
 
                         Text {
-                            text: root.busy
-                                ? Strings.t("Amuseic.Auth.Waiting")
-                                : Strings.t("Amuseic.Auth.Continue")
+                            text: root.needs2fa
+                                ? Strings.t("Amuseic.Auth.VerifyCode")
+                                : (root.busy ? Strings.t("Amuseic.Auth.Waiting") : Strings.t("ASE.Web.Platform.Shared.AX.SignIn"))
                             font.family: Typography.fontFamily
                             font.pixelSize: Typography.bodyReducedSize
                             font.weight: Font.DemiBold
@@ -190,9 +332,31 @@ Item {
                     }
 
                     MouseArea {
-                        id: oauthMouse
+                        id: primaryAuthMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        enabled: !root.busy || root.needs2fa
+                        onClicked: {
+                            if (root.needs2fa) {
+                                root.appleAccount2faSubmitted(apple2faInput.text)
+                                apple2faInput.text = ""
+                            } else {
+                                root.appleAccountSignInRequested(appleEmailInput.text, applePassInput.text, "")
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Strings.t("Amuseic.Auth.SignInWithWeb")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.weight: Font.Medium
+                    color: Theme.systemBlue
+
+                    MouseArea {
+                        anchors.fill: parent
                         enabled: !root.busy
                         onClicked: root.oauthRequested()
                     }

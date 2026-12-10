@@ -3,7 +3,7 @@ use super::qobject;
 use super::state::{
     current_locale, is_mock_auth_enabled, log_error, log_info, mark_session_boot_ready,
     mock_auth_state, mock_pins_state, set_shared_locale, shared_client, shared_controller,
-    shared_runtime, shared_storekit, sync_storefront_supported_languages,
+    shared_hls_backend, shared_runtime, shared_storekit, sync_storefront_supported_languages,
 };
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
@@ -16,7 +16,12 @@ use serde::Deserialize;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+fn apple_account_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<String>>> {
+    static TX: OnceLock<Mutex<Option<std::sync::mpsc::Sender<String>>>> = OnceLock::new();
+    TX.get_or_init(|| Mutex::new(None))
+}
 
 #[derive(Debug, Deserialize)]
 struct AuthHelperOutput {
@@ -31,6 +36,7 @@ pub struct AuthBridgeRust {
     pub(super) is_authenticated: bool,
     pub(super) authorization_status: i32,
     pub(super) auth_busy: bool,
+    pub(super) apple_store_needs_2fa: bool,
     pub(super) auth_error: QString,
     pub(super) storefront: QString,
     pub(super) language: QString,
@@ -56,6 +62,7 @@ impl Default for AuthBridgeRust {
             is_authenticated: false,
             authorization_status: AuthorizationStatus::NotDetermined as i32,
             auth_busy: false,
+            apple_store_needs_2fa: false,
             auth_error: QString::default(),
             storefront: QString::from(&sf),
             language: QString::from(&lang),
@@ -186,6 +193,140 @@ impl qobject::AuthBridge {
         });
     }
 
+    pub fn sign_in_apple_account(
+        mut self: Pin<&mut Self>,
+        email: &QString,
+        password: &QString,
+        otp: &QString,
+    ) {
+        let email = email.to_string();
+        let password = password.to_string();
+        let mut initial_otp = Some(otp.to_string().trim().to_owned()).filter(|s| !s.is_empty());
+        if email.trim().is_empty() || password.is_empty() {
+            self.as_mut()
+                .set_auth_error(QString::from("Apple Account email and password are required."));
+            return;
+        }
+        self.as_mut().set_auth_busy(true);
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut().set_auth_error(QString::default());
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        if let Ok(mut slot) = apple_account_2fa_sender().lock() {
+            *slot = Some(tx);
+        }
+
+        let qt_thread = self.qt_thread();
+        let qt_for_2fa = qt_thread.clone();
+        let client = Arc::clone(shared_client());
+        let sk = Arc::clone(shared_storekit());
+
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            let store_login = Arc::clone(&store);
+            let login_res = tokio::task::spawn_blocking(move || {
+                store_login.login(&email, &password, move || {
+                    if let Some(code) = initial_otp.take() {
+                        return Some(code);
+                    }
+                    eprintln!("[amuseic-auth] Apple Account 2FA code requested");
+                    let _ = qt_for_2fa.queue(|mut qobj| {
+                        qobj.as_mut().set_apple_store_needs_2fa(true);
+                    });
+                    rx.recv().ok()
+                })
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Apple Account task panicked: {e}"
+                )))
+            });
+
+            if let Ok(mut slot) = apple_account_2fa_sender().lock() {
+                *slot = None;
+            }
+            let _ = qt_thread.queue(|mut qobj| {
+                qobj.as_mut().set_apple_store_needs_2fa(false);
+            });
+
+            let (_account_id, storefront) = match login_res {
+                Ok(meta) => meta,
+                Err(err) => {
+                    eprintln!("[amuseic-auth] Apple Account login failed: {err}");
+                    queue_auth_error(qt_thread, err.to_string());
+                    return;
+                }
+            };
+
+            shared_hls_backend()
+                .fairplay_cdm()
+                .set_apple_store(Some(Arc::clone(&store)));
+
+            let dev_tok = match client.developer_token(false).await {
+                Ok(t) if !t.is_empty() => t,
+                Ok(_) => {
+                    queue_auth_error(qt_thread, "Empty Apple Music developer token".into());
+                    return;
+                }
+                Err(e) => {
+                    queue_auth_error(qt_thread, format!("Developer token error: {e}"));
+                    return;
+                }
+            };
+            sk.set_developer_token(&dev_tok).await;
+
+            let store_tok = Arc::clone(&store);
+            let dev_for_tok = dev_tok.clone();
+            let token_res =
+                tokio::task::spawn_blocking(move || store_tok.exchange_music_token(&dev_for_tok))
+                    .await
+                    .unwrap_or_else(|e| {
+                        Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                            "Music token exchange panicked: {e}"
+                        )))
+                    });
+
+            let music_token = match token_res {
+                Ok(t) => t,
+                Err(err) => {
+                    queue_auth_error(qt_thread, err.to_string());
+                    return;
+                }
+            };
+
+            let sf_opt = storefront.as_deref().map(str::to_ascii_lowercase);
+            match sk
+                .apply_credentials(&music_token, None, None, sf_opt.as_deref())
+                .await
+            {
+                Ok(_) => hydrate_after_auth(client, sk, qt_thread).await,
+                Err(e) => queue_auth_error(qt_thread, e.to_string()),
+            }
+        });
+    }
+
+    pub fn submit_apple_account_2fa(mut self: Pin<&mut Self>, code: &QString) {
+        let trimmed = code.to_string().trim().to_owned();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.as_mut().set_apple_store_needs_2fa(false);
+        if let Ok(mut slot) = apple_account_2fa_sender().lock() {
+            if let Some(tx) = slot.take() {
+                let _ = tx.send(trimmed);
+            }
+        }
+    }
+
+    pub fn cancel_apple_account_2fa(mut self: Pin<&mut Self>) {
+        self.as_mut().set_apple_store_needs_2fa(false);
+        self.as_mut().set_auth_busy(false);
+        if let Ok(mut slot) = apple_account_2fa_sender().lock() {
+            slot.take();
+        }
+    }
+
     pub fn launch_oauth_sign_in(mut self: Pin<&mut Self>) {
         self.as_mut().set_auth_busy(true);
         self.as_mut().set_auth_error(QString::default());
@@ -271,6 +412,8 @@ impl qobject::AuthBridge {
 
         shared_runtime().spawn(async move {
             *mock_auth_state().write().unwrap_or_else(|e| e.into_inner()) = false;
+            let _ = shared_hls_backend().apple_store().logout();
+            shared_hls_backend().fairplay_cdm().set_apple_store(None);
             sk.revoke_user_token().await;
             client.set_user_token(None).await;
             let _ = qt_thread.queue(move |mut qobj| {

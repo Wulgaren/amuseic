@@ -7,6 +7,7 @@ members = [
     "crates/amuseic-lyrics",
     "crates/amuseic-playback",
     "crates/amuseic-auth-helper",
+    "crates/amuseic-apple-auth",
     "crates/amuseic-app",
 ]
 
@@ -68,5 +69,7 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.amuseic-playback]
 opt-level = 3
+[profile.dev.package.kotone]
+debug = false
 [profile.dev.package.cpal]
 opt-level = 3

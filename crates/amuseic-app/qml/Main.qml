@@ -566,6 +566,10 @@ ApplicationWindow {
         } else if (actionId === "toggle_auth") {
             if (authBridge.is_authenticated) authBridge.sign_out()
             else authModal.open()
+        } else if (actionId === "open_account_settings") {
+            settingsModal.open("general")
+        } else if (actionId === "open_manage_devices") {
+            playerBridge.open_apple_manage_devices()
         }
     }
 
@@ -2503,10 +2507,14 @@ ApplicationWindow {
         AuthOAuthModal {
             id: authModal
             busy: authBridge.auth_busy
+            needs2fa: authBridge.apple_store_needs_2fa
             errorText: authBridge.auth_error
             currentStorefront: authBridge.storefront
             wvdLoaded: playerBridge.drm_cdm_loaded
             wvdInfo: playerBridge.drm_device_info
+            onAppleAccountSignInRequested: (email, pass, otp) => authBridge.sign_in_apple_account(email, pass, otp)
+            onAppleAccount2faSubmitted: (code) => authBridge.submit_apple_account_2fa(code)
+            onAppleAccount2faCancelled: authBridge.cancel_apple_account_2fa()
             onOauthRequested: authBridge.launch_oauth_sign_in()
             onManualImportRequested: (tok, sf) => authBridge.import_user_token(tok, sf)
             onImportWvdRequested: (p) => playerBridge.import_wvd_path(p)
@@ -2533,12 +2541,23 @@ ApplicationWindow {
             discordRpcStatus: playerBridge.discord_rpc_status
             lastfmStatus: playerBridge.lastfm_status
             wrapperStatus: playerBridge.wrapper_status
+            appleStoreSignedIn: playerBridge.apple_store_signed_in
+            appleStoreStatus: playerBridge.apple_store_status
+            appleStoreNeeds2fa: playerBridge.apple_store_needs_2fa
+            appleStoreDeviceInfo: playerBridge.apple_store_device_info
+            appleStoreHasDevice: playerBridge.apple_store_has_device
+            appleStoreDeviceLimit: playerBridge.apple_store_device_limit
             lastfmPendingToken: playerBridge.lastfm_pending_token
             currentTrackTitle: playerBridge.track_title
             currentTrackArtist: playerBridge.track_artist
             currentTrackAlbum: playerBridge.track_album
             currentTrackArtwork: playerBridge.track_artwork_url
             onIntegrationsChanged: playerBridge.update_integrations_config(Theme.integrationsConfigJson())
+            onAppleStoreSignInRequested: (email, pass) => playerBridge.sign_in_apple_store(email, pass)
+            onAppleStoreSubmit2faRequested: (code) => playerBridge.submit_apple_store_2fa(code)
+            onAppleStoreSignOutRequested: playerBridge.sign_out_apple_store()
+            onAppleStoreDeauthorizeRequested: playerBridge.deauthorize_apple_store_device()
+            onAppleStoreManageDevicesRequested: playerBridge.open_apple_manage_devices()
             onStartLastfmAuthRequested: (k, s) => playerBridge.start_lastfm_auth(k, s)
             onCompleteLastfmAuthRequested: (k, s, tok) => playerBridge.complete_lastfm_auth(k, s, tok)
             onDisconnectLastfmRequested: {
@@ -2551,7 +2570,10 @@ ApplicationWindow {
             onOpenAccountRequested: authModal.open()
             offlineStats: root.parsedOfflineStats
             offlineStatusMessage: playerBridge.offline_status_message
-            onIsOpenChanged: if (isOpen) playerBridge.refresh_offline_stats()
+            onIsOpenChanged: if (isOpen) {
+                playerBridge.refresh_offline_stats()
+                playerBridge.refresh_apple_store_status()
+            }
             onClearLyricsCacheRequested: lyricsBridge.clear_lyrics_cache()
             onClearCacheRequested: bridge.clear_cache()
             onSongCacheSettingsChanged: function(en, mb) {

@@ -21,7 +21,6 @@ constexpr double kWordFadeWidth = 0.4;
 constexpr double kWordRisePeak = -3.0;
 constexpr double kWordRiseDurationMs = 2000.0;
 constexpr double kAnimationHeadstart = 0.1;
-constexpr double kFillAccelDuration = 0.25;
 const double kWordRiseFrequency = std::sqrt(14.0);
 
 inline double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }

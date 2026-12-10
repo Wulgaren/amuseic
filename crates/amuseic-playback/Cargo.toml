@@ -6,12 +6,14 @@ license.workspace = true
 
 [dependencies]
 aes = "0.8"
+amuseic-apple-auth = { path = "../amuseic-apple-auth" }
 base64.workspace = true
 cbc = "0.1"
 cpal = "0.18.2"
 ctr = "0.9"
 futures.workspace = true
 half = "2"
+kotone = { path = "../../vendor/kotone-rs" }
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "tracing", "copy-dylibs", "half"] }
 reqwest.workspace = true
 roxmltree = "0.20"
@@ -47,3 +49,8 @@ ort = { version = "2.0.0-rc.15", features = ["half", "cuda", "rocm", "openvino",
 
 [build-dependencies]
 cc = "1"
+
+[dev-dependencies]
+rand = "0.8"
+rcgen = "0.13"
+rsa = { version = "0.9", features = ["sha2", "pem"] }

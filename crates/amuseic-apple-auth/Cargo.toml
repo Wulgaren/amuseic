@@ -1,0 +1,21 @@
+[package]
+name = "amuseic-apple-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aes = "0.8"
+base64.workspace = true
+hex = "0.4"
+hmac = "0.12"
+kotone = { path = "../../vendor/kotone-rs" }
+plist = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "cookies"] }
+roxmltree = "0.20"
+serde.workspace = true
+serde_json.workspace = true
+sha1 = "0.10"
+sha2 = "0.10"
+thiserror.workspace = true
+url.workspace = true

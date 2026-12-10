@@ -11,15 +11,185 @@ ColumnLayout {
     SettingsSectionTitle { text: Strings.t("Amuseic.Settings.General.AccountAndRegion") }
 
     SettingsInsetGroup {
+        id: accountGroup
+        property string pendingAction: ""
+
+        Connections {
+            target: modal
+            function onIsOpenChanged() {
+                if (!modal.isOpen) accountGroup.pendingAction = ""
+            }
+        }
+
         SettingsButtonRow {
             title: Strings.t("Amuseic.Settings.General.AppleAccountAndDrm")
-            subtitle: modal.isAuthenticated
-                ? ((modal.userDisplayName.length > 0 ? modal.userDisplayName : Strings.t("Amuseic.Settings.General.SignedIn")) + (modal.drmLoaded ? (" · " + Strings.t("Amuseic.Settings.General.WidevineReady")) : ""))
-                : Strings.t("Amuseic.Settings.General.NotSignedIn")
+            subtitle: {
+                if (!modal.isAuthenticated) return Strings.t("Amuseic.Settings.General.NotSignedIn")
+                const mode = modal.appleStoreSignedIn
+                    ? Strings.t("Amuseic.Settings.General.LoggedInAndroid")
+                    : Strings.t("Amuseic.Settings.General.LoggedInWeb")
+                return modal.userDisplayName.length > 0 ? (modal.userDisplayName + " · " + mode) : mode
+            }
             buttonText: Strings.t("Amuseic.Settings.General.Manage")
             onTriggered: {
+                accountGroup.pendingAction = ""
                 modal.close()
                 modal.openAccountRequested()
+            }
+        }
+        SettingsRowSep {}
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.topMargin: 10
+            Layout.bottomMargin: 10
+            spacing: 8
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Settings.General.DeviceAuthorization")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    color: Theme.systemPrimary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: {
+                        if (modal.appleStoreSignedIn)
+                            return Strings.t("Amuseic.Settings.General.DeviceAuthorizedDesc")
+                        if (modal.appleStoreStatus.length > 0
+                                && modal.appleStoreStatus !== "Not signed in"
+                                && !modal.appleStoreStatus.startsWith("Signed in"))
+                            return modal.appleStoreStatus
+                        if (modal.appleStoreHasDevice)
+                            return Strings.t("Amuseic.Settings.General.DeviceSignedOutSavedDesc")
+                        return Strings.t("Amuseic.Settings.General.DeviceWebOnlyDesc")
+                    }
+                    wrapMode: Text.Wrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemTertiary
+                }
+            }
+
+            Rectangle {
+                visible: modal.appleStoreDeviceLimit
+                Layout.fillWidth: true
+                implicitHeight: limitTxt.implicitHeight + 14
+                radius: 7
+                color: Theme.isDark ? "#28ff453a" : "#1aff3b30"
+                border.width: 1
+                border.color: Theme.destructiveColor
+
+                Text {
+                    id: limitTxt
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: Strings.t("Amuseic.Settings.General.DeviceLimitBanner")
+                    wrapMode: Text.Wrap
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.destructiveColor
+                }
+            }
+
+            Flow {
+                visible: accountGroup.pendingAction === ""
+                Layout.fillWidth: true
+                spacing: 8
+
+                AccountActionPill {
+                    visible: modal.appleStoreSignedIn
+                    label: Strings.t("Amuseic.Settings.General.SignOutDevice")
+                    onClicked: accountGroup.pendingAction = "sign_out"
+                }
+
+                AccountActionPill {
+                    visible: modal.appleStoreSignedIn || modal.appleStoreHasDevice
+                    label: Strings.t("Amuseic.Settings.General.DeauthorizeResetDevice")
+                    destructive: true
+                    onClicked: accountGroup.pendingAction = "deauthorize"
+                }
+
+                AccountActionPill {
+                    label: Strings.t("Amuseic.Settings.General.ManageDevices")
+                    onClicked: accountGroup.pendingAction = "manage_devices"
+                }
+            }
+
+            Rectangle {
+                visible: accountGroup.pendingAction !== ""
+                Layout.fillWidth: true
+                implicitHeight: confirmCol.implicitHeight + 16
+                radius: 8
+                color: accountGroup.pendingAction === "manage_devices"
+                    ? (Theme.isDark ? "#14ffffff" : "#0a000000")
+                    : (Theme.isDark ? "#20ff453a" : "#12ff3b30")
+                border.width: 1
+                border.color: accountGroup.pendingAction === "manage_devices"
+                    ? (Theme.isDark ? "#22ffffff" : "#18000000")
+                    : (Theme.isDark ? "#44ff453a" : "#33ff3b30")
+
+                ColumnLayout {
+                    id: confirmCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 11
+                        color: accountGroup.pendingAction === "manage_devices"
+                            ? Theme.systemSecondary
+                            : Theme.destructiveColor
+                        text: {
+                            if (accountGroup.pendingAction === "sign_out")
+                                return Strings.t("Amuseic.Settings.General.ConfirmSignOutDevicePrompt")
+                            if (accountGroup.pendingAction === "deauthorize")
+                                return Strings.t("Amuseic.Settings.General.ConfirmDeauthorizePrompt")
+                            if (accountGroup.pendingAction === "manage_devices")
+                                return Strings.t("Amuseic.Settings.General.ConfirmManageDevicesPrompt")
+                            return ""
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 8
+
+                        AccountActionPill {
+                            label: {
+                                if (accountGroup.pendingAction === "sign_out")
+                                    return Strings.t("Amuseic.Settings.General.ConfirmSignOutDeviceBtn")
+                                if (accountGroup.pendingAction === "deauthorize")
+                                    return Strings.t("Amuseic.Settings.General.ConfirmDeauthorizeBtn")
+                                return Strings.t("Amuseic.Settings.General.ConfirmManageDevicesBtn")
+                            }
+                            destructive: accountGroup.pendingAction !== "manage_devices"
+                            onClicked: {
+                                const act = accountGroup.pendingAction
+                                accountGroup.pendingAction = ""
+                                if (act === "sign_out") modal.appleStoreSignOutRequested()
+                                else if (act === "deauthorize") modal.appleStoreDeauthorizeRequested()
+                                else if (act === "manage_devices") modal.appleStoreManageDevicesRequested()
+                            }
+                        }
+
+                        AccountActionPill {
+                            label: Strings.t("ASE.Web.Music.Cancel")
+                            onClicked: accountGroup.pendingAction = ""
+                        }
+                    }
+                }
             }
         }
         SettingsRowSep {}
@@ -186,6 +356,41 @@ ColumnLayout {
                 font.weight: Font.Medium
                 color: Theme.systemSecondary
             }
+        }
+    }
+
+    component AccountActionPill: Rectangle {
+        property string label: ""
+        property bool destructive: false
+        signal clicked()
+
+        width: pillTxt.implicitWidth + 20
+        height: 26
+        radius: 6
+        color: destructive
+            ? (pillMouse.containsMouse ? (Theme.isDark ? "#38ff453a" : "#26ff3b30") : (Theme.isDark ? "#22ff453a" : "#14ff3b30"))
+            : (pillMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+        border.width: 1
+        border.color: destructive
+            ? (Theme.isDark ? "#44ff453a" : "#33ff3b30")
+            : (Theme.isDark ? "#16ffffff" : "#12000000")
+
+        Text {
+            id: pillTxt
+            anchors.centerIn: parent
+            text: label
+            font.family: Typography.fontFamily
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: destructive ? Theme.destructiveColor : Theme.systemPrimary
+        }
+
+        MouseArea {
+            id: pillMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.clicked()
         }
     }
 }

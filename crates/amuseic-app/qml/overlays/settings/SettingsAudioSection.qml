@@ -8,29 +8,44 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 10
 
+    readonly property bool wrapperActive: modal.wrapperStatus === "Configured" || modal.wrapperStatus === "Using environment configuration"
+    readonly property bool losslessAvailable: modal.appleStoreSignedIn || wrapperActive
+
     SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Audio.SettingsSectionTitle") }
 
     SettingsInsetGroup {
         SettingsSwitchRow {
+            enabled: losslessAvailable
+            opacity: losslessAvailable ? 1.0 : 0.45
             title: Strings.t("Amuseic.Settings.Audio.EnableLossless")
-            subtitle: Strings.t("Amuseic.Settings.Audio.EnableLosslessDesc")
-            checked: modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless"
-            onToggled: (v) => modal.audioQualitySelected(v ? "lossless" : "aac")
+            subtitle: losslessAvailable
+                ? Strings.t("Amuseic.Settings.Audio.EnableLosslessDesc")
+                : Strings.t("Amuseic.Settings.Audio.LosslessRequiresAuthDesc")
+            checked: losslessAvailable && (modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless")
+            onToggled: (v) => {
+                if (!losslessAvailable) return
+                modal.audioQualitySelected(v ? "lossless" : "aac")
+            }
         }
 
         SettingsRowSep {
-            visible: modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless"
+            visible: losslessAvailable && (modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless")
         }
 
         SettingsPopupSelectRow {
-            visible: modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless"
+            visible: losslessAvailable && (modal.audioQuality === "lossless" || modal.audioQuality === "hires_lossless")
+            enabled: losslessAvailable
+            opacity: losslessAvailable ? 1.0 : 0.45
             title: Strings.t("Amuseic.Settings.Audio.StreamingQuality")
             currentValue: modal.audioQuality
             options: [
                 { value: "lossless", label: Strings.t("Amuseic.Settings.Audio.LosslessLabel") },
                 { value: "hires_lossless", label: Strings.t("Amuseic.Settings.Audio.HiResLabel") }
             ]
-            onOptionSelected: (val) => modal.audioQualitySelected(val)
+            onOptionSelected: (val) => {
+                if (!losslessAvailable) return
+                modal.audioQualitySelected(val)
+            }
         }
 
     }

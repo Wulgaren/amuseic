@@ -1,5 +1,9 @@
 use crate::cenc::ENHANCED_HLS_PREFETCH_KEY;
 use crate::traits::{BoxFuture, PlaybackError};
+use crate::widevine_cdm::{build_apple_license_body_for, extract_apple_license_b64};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as B64;
+use kotone::tllv::RngLike as _;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -14,6 +18,13 @@ pub const DEFAULT_APPLE_FPS_URL: &str =
     "https://play.itunes.apple.com/WebObjects/MZPlay.woa/music/fps";
 
 pub const DEFAULT_APPLE_FPS_CERT_URL: &str = "https://s.mzstatic.com/skdtool_2021_certbundle.bin";
+
+pub const FAIRPLAY_KEY_SYSTEM: &str = "com.apple.streamingkeydelivery";
+
+const AMP_API_BASE: &str = "https://amp-api.music.apple.com";
+const KOTONE_KEY_CACHE_LIMIT: usize = 128;
+const MAX_CERT_BUNDLE_BYTES: usize = 64 * 1024;
+const MAX_CKC_BASE64_BYTES: usize = 1024 * 1024 * 4 / 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FairPlayProtocol {
@@ -257,8 +268,422 @@ impl FairPlayKeyProvider for WrapperKeyProvider {
     }
 }
 
+pub struct KotoneKeyProvider {
+    cert_cache: Mutex<HashMap<String, Arc<Vec<u8>>>>,
+    key_cache: Mutex<HashMap<(String, String), [u8; 16]>>,
+}
+
+impl Default for KotoneKeyProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl KotoneKeyProvider {
+    pub fn new() -> Self {
+        Self {
+            cert_cache: Mutex::new(HashMap::new()),
+            key_cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    async fn fetch_certificate(
+        &self,
+        http: &Client,
+        cert_url: &str,
+    ) -> Result<Arc<Vec<u8>>, PlaybackError> {
+        let cert_url = normalize_cert_url(cert_url);
+        if let Ok(guard) = self.cert_cache.lock() {
+            if let Some(cached) = guard.get(&cert_url) {
+                return Ok(Arc::clone(cached));
+            }
+        }
+
+        let resp = http
+            .get(&cert_url)
+            .header("Accept", "*/*")
+            .send()
+            .await
+            .map_err(|e| PlaybackError::Io(format!("GET {cert_url}: {e}")))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(PlaybackError::DrmRequired(format!(
+                "FairPlay certificate endpoint returned HTTP {status}"
+            )));
+        }
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| PlaybackError::Io(format!("FairPlay certificate read: {e}")))?
+            .to_vec();
+        if bytes.is_empty() || bytes.len() > MAX_CERT_BUNDLE_BYTES || bytes.starts_with(b"<") {
+            return Err(PlaybackError::DrmRequired(
+                "FairPlay certificate endpoint returned an invalid bundle".into(),
+            ));
+        }
+
+        let cert = Arc::new(bytes);
+        if let Ok(mut guard) = self.cert_cache.lock() {
+            if guard.len() >= 8 && !guard.contains_key(&cert_url) {
+                if let Some(evict) = guard.keys().next().cloned() {
+                    guard.remove(&evict);
+                }
+            }
+            guard.insert(cert_url, Arc::clone(&cert));
+        }
+        Ok(cert)
+    }
+
+    async fn request_license(
+        &self,
+        http: &Client,
+        req: &FairPlayKeyRequest,
+        spc_b64: &str,
+    ) -> Result<String, PlaybackError> {
+        let key_server_url = normalize_key_server_url(&req.key_server_url);
+        let key_server_path = key_server_url
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(&key_server_url);
+        let is_store_fps = key_server_path.ends_with("/music/fps");
+
+        let mut http_req = http
+            .post(&key_server_url)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        if is_store_fps {
+            let mut body = serde_json::Map::new();
+            if let Ok(guid) = std::env::var("AMUSEIC_STORE_GUID") {
+                let trimmed = guid.trim();
+                if !trimmed.is_empty() {
+                    body.insert("guid".into(), Value::String(trimmed.to_owned()));
+                }
+            }
+            body.insert("offline".into(), Value::String("true".into()));
+            body.insert("adamId".into(), Value::String(req.adam_id.clone()));
+            body.insert("spc".into(), Value::String(spc_b64.to_owned()));
+            body.insert("keyUri".into(), Value::String(req.key_uri.clone()));
+            http_req = http_req.json(&Value::Object(body));
+        } else {
+            let body = build_apple_license_body_for(
+                FAIRPLAY_KEY_SYSTEM,
+                &key_server_url,
+                spc_b64,
+                &req.key_uri,
+                &req.adam_id,
+                req.is_library,
+            );
+            http_req = http_req
+                .header("Origin", "https://music.apple.com")
+                .header("Referer", "https://music.apple.com/")
+                .json(&body);
+            if let Some(dev) = req.bearer_token.as_deref().filter(|s| !s.is_empty()) {
+                http_req = http_req.header("Authorization", format!("Bearer {dev}"));
+            }
+            if let Some(ut) = req.user_token.as_deref().filter(|s| !s.is_empty()) {
+                http_req = http_req.header("X-Apple-Music-User-Token", ut);
+            }
+        }
+
+        let resp = http_req.send().await.map_err(|e| {
+            PlaybackError::DrmRequired(format!("FairPlay license request failed: {e}"))
+        })?;
+        let status = resp.status();
+        let raw = resp.text().await.map_err(|e| {
+            PlaybackError::DrmRequired(format!("FairPlay license response read failed: {e}"))
+        })?;
+        let json: Value = serde_json::from_str(&raw).map_err(|e| {
+            PlaybackError::DrmRequired(format!(
+                "invalid FairPlay license response (HTTP {status}): {e}"
+            ))
+        })?;
+        let license = extract_apple_license_b64(&json).map_err(|err| {
+            PlaybackError::DrmRequired(format!(
+                "FairPlay license rejected (HTTP {status}, adamId={}): {err}",
+                req.adam_id
+            ))
+        })?;
+        if license.len() > MAX_CKC_BASE64_BYTES {
+            return Err(PlaybackError::DrmRequired(
+                "FairPlay license payload exceeds maximum CKC size".into(),
+            ));
+        }
+        Ok(license)
+    }
+}
+
+impl FairPlayKeyProvider for KotoneKeyProvider {
+    fn name(&self) -> &str {
+        "kotone"
+    }
+
+    fn acquire_content_key<'a>(
+        &'a self,
+        http: &'a Client,
+        req: &'a FairPlayKeyRequest,
+    ) -> BoxFuture<'a, Result<[u8; 16], PlaybackError>> {
+        Box::pin(async move {
+            if req.is_prefetch {
+                return Ok(ENHANCED_HLS_PREFETCH_KEY);
+            }
+            let cache_key = (req.adam_id.clone(), req.key_uri.clone());
+            if let Ok(guard) = self.key_cache.lock() {
+                if let Some(cached) = guard.get(&cache_key) {
+                    return Ok(*cached);
+                }
+            }
+
+            let cert = self.fetch_certificate(http, &req.cert_url).await?;
+            let challenge = build_kotone_challenge(&cert, &req.adam_id, &req.key_uri)?;
+            let license = self.request_license(http, req, &challenge.spc_b64).await?;
+            let key = challenge.unwrap_license(&license)?;
+
+            if let Ok(mut guard) = self.key_cache.lock() {
+                if guard.len() >= KOTONE_KEY_CACHE_LIMIT && !guard.contains_key(&cache_key) {
+                    if let Some(evict) = guard.keys().next().cloned() {
+                        guard.remove(&evict);
+                    }
+                }
+                guard.insert(cache_key, key);
+            }
+            Ok(key)
+        })
+    }
+}
+
+struct KotoneChallenge {
+    sk: [u8; 16],
+    r1: Vec<u8>,
+    anti_replay_seed: [u8; 16],
+    spc_b64: String,
+}
+
+impl KotoneChallenge {
+    fn unwrap_license(&self, license_b64: &str) -> Result<[u8; 16], PlaybackError> {
+        let bytes = B64.decode(license_b64.trim()).map_err(|e| {
+            PlaybackError::DrmRequired(format!("invalid FairPlay license base64: {e}"))
+        })?;
+        let message = kotone::ckc::parse_ckc(&bytes).map_err(|e| {
+            PlaybackError::DrmRequired(format!("invalid FairPlay CKC container: {e}"))
+        })?;
+        if message.version != 1 {
+            return Err(PlaybackError::DrmRequired(format!(
+                "unsupported FairPlay CKC version {}",
+                message.version
+            )));
+        }
+        let content = kotone::ckc::unwrap_ckc(&message, &self.r1, &self.anti_replay_seed, &self.sk)
+            .map_err(|e| {
+                PlaybackError::DrmRequired(format!("FairPlay CKC unwrap failed: {e}"))
+            })?;
+        content.key.as_slice().try_into().map_err(|_| {
+            PlaybackError::DrmRequired("FairPlay content key is not 16 bytes".into())
+        })
+    }
+}
+
+fn build_kotone_challenge(
+    cert_der: &[u8],
+    adam_id: &str,
+    key_uri: &str,
+) -> Result<KotoneChallenge, PlaybackError> {
+    let adam_id = parse_numeric_adam_id(adam_id)?;
+    validate_fairplay_key_uri(key_uri)?;
+    let mut rng = kotone::tllv::OsRng;
+    let sk: [u8; 16] = rng
+        .rand_bytes(16)
+        .as_slice()
+        .try_into()
+        .map_err(|_| PlaybackError::DrmRequired("failed to generate FairPlay session key".into()))?;
+    let r1 = rng.rand_bytes(44);
+
+    let mut request = kotone::generator::SpcRequest::new(cert_der.to_vec(), key_uri);
+    request.adam_id = adam_id;
+    request.sk = Some(sk.to_vec());
+    request.r1 = Some(r1.clone());
+    let result = kotone::generator::generate(&request)
+        .map_err(|e| PlaybackError::DrmRequired(format!("FairPlay SPC generation failed: {e}")))?;
+
+    let mut anti_replay_seed = None;
+    for block in kotone::tllv::parse_tllv_stream(&result.tllv).map_err(|e| {
+        PlaybackError::DrmRequired(format!("FairPlay TLLV parse failed: {e}"))
+    })? {
+        if block.tag == kotone::tllv::TAG_ANTI_REPLAY_SEED {
+            if block.value.len() != 16 {
+                return Err(PlaybackError::DrmRequired(
+                    "FairPlay anti-replay seed has invalid length".into(),
+                ));
+            }
+            anti_replay_seed = Some(
+                block
+                    .value
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| PlaybackError::DrmRequired("invalid anti-replay seed".into()))?,
+            );
+            break;
+        }
+    }
+    let anti_replay_seed = anti_replay_seed.ok_or_else(|| {
+        PlaybackError::DrmRequired("FairPlay SPC is missing the anti-replay seed".into())
+    })?;
+
+    Ok(KotoneChallenge {
+        sk,
+        r1,
+        anti_replay_seed,
+        spc_b64: B64.encode(&result.data),
+    })
+}
+
+fn parse_numeric_adam_id(raw: &str) -> Result<u64, PlaybackError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 20
+        || !trimmed.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(PlaybackError::DrmRequired(format!(
+            "FairPlay requires a numeric catalog media ID, got '{raw}'"
+        )));
+    }
+    let parsed = trimmed.parse::<u64>().map_err(|_| {
+        PlaybackError::DrmRequired(format!("FairPlay media ID '{raw}' is out of range"))
+    })?;
+    if parsed == 0 {
+        return Err(PlaybackError::DrmRequired(
+            "FairPlay requires a non-zero numeric catalog media ID".into(),
+        ));
+    }
+    Ok(parsed)
+}
+
+fn validate_fairplay_key_uri(key_uri: &str) -> Result<(), PlaybackError> {
+    if !key_uri.starts_with("skd://")
+        || key_uri.len() <= "skd://".len()
+        || key_uri.len() > 8192
+        || !key_uri.is_ascii()
+        || key_uri.bytes().any(|b| b.is_ascii_control())
+    {
+        return Err(PlaybackError::DrmRequired(format!(
+            "FairPlay requires a valid SKD key URI, got '{key_uri}'"
+        )));
+    }
+    Ok(())
+}
+
+fn normalize_key_server_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return DEFAULT_APPLE_FPS_URL.to_owned();
+    }
+    if trimmed.starts_with("//") {
+        return format!("https:{trimmed}");
+    }
+    if trimmed.starts_with('/') {
+        return format!("{AMP_API_BASE}{trimmed}");
+    }
+    if trimmed.contains("://") {
+        return trimmed.to_owned();
+    }
+    format!("https://{trimmed}")
+}
+
+fn normalize_cert_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        DEFAULT_APPLE_FPS_CERT_URL.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn env_flag(name: &str) -> bool {
+    std::env::var(name)
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+}
+
+fn kotone_disabled_by_env() -> bool {
+    env_flag("AMUSEIC_DISABLE_KOTONE")
+}
+
 pub struct FairPlayCdmManager {
     provider: Mutex<Option<Arc<dyn FairPlayKeyProvider>>>,
+    apple_store: Mutex<Option<Arc<amuseic_apple_auth::AppleMusicStore>>>,
+}
+
+impl FairPlayCdmManager {
+    pub fn set_apple_store(&self, store: Option<Arc<amuseic_apple_auth::AppleMusicStore>>) {
+        if let Ok(mut g) = self.apple_store.lock() {
+            *g = store.clone();
+        }
+        let is_wrapper = self
+            .provider()
+            .is_some_and(|p| p.name() == "android-apple-music-client-wrapper");
+        if !is_wrapper {
+            if let Some(s) = store.filter(|s| s.is_signed_in()) {
+                self.set_provider(Some(Arc::new(StoreFairPlayProvider::new(s))));
+            } else {
+                self.set_provider(default_fairplay_provider());
+            }
+        }
+    }
+}
+
+pub struct StoreFairPlayProvider {
+    store: Arc<amuseic_apple_auth::AppleMusicStore>,
+    key_cache: Mutex<HashMap<(String, String), [u8; 16]>>,
+}
+
+impl StoreFairPlayProvider {
+    pub fn new(store: Arc<amuseic_apple_auth::AppleMusicStore>) -> Self {
+        Self {
+            store,
+            key_cache: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl FairPlayKeyProvider for StoreFairPlayProvider {
+    fn name(&self) -> &str {
+        "apple-auth-store"
+    }
+
+    fn acquire_content_key<'a>(
+        &'a self,
+        _http: &'a Client,
+        req: &'a FairPlayKeyRequest,
+    ) -> BoxFuture<'a, Result<[u8; 16], PlaybackError>> {
+        Box::pin(async move {
+            if req.is_prefetch {
+                return Ok(ENHANCED_HLS_PREFETCH_KEY);
+            }
+            let cache_key = (req.adam_id.clone(), req.key_uri.clone());
+            if let Ok(guard) = self.key_cache.lock() {
+                if let Some(cached) = guard.get(&cache_key) {
+                    return Ok(*cached);
+                }
+            }
+            let store = Arc::clone(&self.store);
+            let adam_id = req.adam_id.clone();
+            let key_uri = req.key_uri.clone();
+            let key = tokio::task::spawn_blocking(move || store.get_fairplay_key(&adam_id, &key_uri))
+                .await
+                .map_err(|e| PlaybackError::DrmRequired(format!("Store FairPlay task failed: {e}")))?
+                .map_err(|e| PlaybackError::DrmRequired(format!("Store FairPlay key failed: {e}")))?;
+
+            if let Ok(mut guard) = self.key_cache.lock() {
+                if guard.len() >= KOTONE_KEY_CACHE_LIMIT && !guard.contains_key(&cache_key) {
+                    if let Some(evict) = guard.keys().next().cloned() {
+                        guard.remove(&evict);
+                    }
+                }
+                guard.insert(cache_key, key);
+            }
+            Ok(key)
+        })
+    }
 }
 
 fn env_wrapper_provider() -> Option<Arc<dyn FairPlayKeyProvider>> {
@@ -271,6 +696,13 @@ fn env_wrapper_provider() -> Option<Arc<dyn FairPlayKeyProvider>> {
         .map(|p| Arc::new(p) as Arc<dyn FairPlayKeyProvider>)
 }
 
+fn default_fairplay_provider() -> Option<Arc<dyn FairPlayKeyProvider>> {
+    env_wrapper_provider().or_else(|| {
+        (!kotone_disabled_by_env())
+            .then(|| Arc::new(KotoneKeyProvider::new()) as Arc<dyn FairPlayKeyProvider>)
+    })
+}
+
 impl Default for FairPlayCdmManager {
     fn default() -> Self {
         Self::new()
@@ -280,7 +712,8 @@ impl Default for FairPlayCdmManager {
 impl FairPlayCdmManager {
     pub fn new() -> Self {
         Self {
-            provider: Mutex::new(env_wrapper_provider()),
+            provider: Mutex::new(default_fairplay_provider()),
+            apple_store: Mutex::new(None),
         }
     }
 
@@ -298,7 +731,14 @@ impl FairPlayCdmManager {
                 Ok(())
             }
             None => {
-                self.set_provider(env_wrapper_provider());
+                let store_provider = self
+                    .apple_store
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.clone())
+                    .filter(|s| s.is_signed_in())
+                    .map(|s| Arc::new(StoreFairPlayProvider::new(s)) as Arc<dyn FairPlayKeyProvider>);
+                self.set_provider(store_provider.or_else(default_fairplay_provider));
                 Ok(())
             }
         }
@@ -328,12 +768,8 @@ impl FairPlayCdmManager {
                 "no FairPlay key provider configured".into(),
             ));
         };
-        let key_srv = key_server_url
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_APPLE_FPS_URL);
-        let cert = cert_url
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_APPLE_FPS_CERT_URL);
+        let key_srv = normalize_key_server_url(key_server_url.unwrap_or_default());
+        let cert = normalize_cert_url(cert_url.unwrap_or_default());
 
         let mut out = HashMap::new();
         for uri in key_uris {
@@ -347,8 +783,8 @@ impl FairPlayCdmManager {
                 },
                 is_library: is_library && !is_prefetch,
                 is_prefetch,
-                key_server_url: key_srv.to_owned(),
-                cert_url: cert.to_owned(),
+                key_server_url: key_srv.clone(),
+                cert_url: cert.clone(),
                 bearer_token: bearer_token.map(str::to_owned),
                 user_token: user_token.map(str::to_owned),
             };
@@ -402,7 +838,6 @@ impl FairPlayCdmManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD as B64;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -596,5 +1031,256 @@ mod tests {
             FairPlayDecryptionMaterial::TemariTemplate(_)
         ));
         server.await.expect("Abbel test server");
+    }
+
+    fn make_test_certificate() -> Vec<u8> {
+        use rand::rngs::OsRng as RandOsRng;
+        use rsa::RsaPrivateKey;
+        use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+
+        let key = RsaPrivateKey::new(&mut RandOsRng, 2048).expect("generate RSA test key");
+        let pem = key.to_pkcs8_pem(LineEnding::LF).expect("RSA key to PEM");
+        let key_pair = rcgen::KeyPair::from_pem(&pem).expect("rcgen key pair");
+        let cert = rcgen::CertificateParams::new(vec!["amuseic test".to_owned()])
+            .expect("certificate params")
+            .self_signed(&key_pair)
+            .expect("self-signed certificate");
+        cert.der().as_ref().to_vec()
+    }
+
+    #[test]
+    fn kotone_challenge_contains_spc_and_anti_replay_seed() {
+        let cert = make_test_certificate();
+        let challenge = build_kotone_challenge(
+            &cert,
+            "1720704575",
+            "skd://itunes.apple.com/p683167073/c23",
+        )
+        .expect("build Kotone challenge");
+        assert!(!challenge.spc_b64.is_empty());
+        assert_eq!(challenge.r1.len(), 44);
+        let spc = B64.decode(&challenge.spc_b64).expect("base64 SPC");
+        assert!(spc.len() > 32);
+    }
+
+    #[test]
+    fn kotone_rejects_non_numeric_and_zero_media_ids_and_invalid_uris() {
+        assert_eq!(parse_numeric_adam_id("1720704575").unwrap(), 1720704575);
+        assert!(parse_numeric_adam_id("0").is_err());
+        assert!(parse_numeric_adam_id("").is_err());
+        assert!(parse_numeric_adam_id("i.123456789").is_err());
+        assert!(parse_numeric_adam_id("ra.978194965").is_err());
+
+        assert!(validate_fairplay_key_uri("skd://itunes.apple.com/p683167073/c23").is_ok());
+        assert!(validate_fairplay_key_uri("skd://").is_err());
+        assert!(validate_fairplay_key_uri("https://example.com/key").is_err());
+        assert!(validate_fairplay_key_uri("skd://bad\nuri").is_err());
+    }
+
+    #[test]
+    fn key_server_normalization_handles_relative_and_missing_urls() {
+        assert_eq!(
+            normalize_key_server_url("/v1/hls/streaming-key-delivery"),
+            "https://amp-api.music.apple.com/v1/hls/streaming-key-delivery"
+        );
+        assert_eq!(
+            normalize_key_server_url("https://play.itunes.apple.com/fps"),
+            "https://play.itunes.apple.com/fps"
+        );
+        assert_eq!(normalize_key_server_url(""), DEFAULT_APPLE_FPS_URL);
+        assert_eq!(
+            normalize_cert_url(""),
+            "https://s.mzstatic.com/skdtool_2021_certbundle.bin"
+        );
+    }
+
+    #[test]
+    fn fairplay_license_body_selects_endpoint_shape_and_key_system() {
+        let flat = build_apple_license_body_for(
+            FAIRPLAY_KEY_SYSTEM,
+            "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense",
+            "CHALLENGE",
+            "skd://itunes.apple.com/p683167073/c23",
+            "1720704575",
+            false,
+        );
+        assert_eq!(flat["key-system"], FAIRPLAY_KEY_SYSTEM);
+        assert_eq!(flat["adamId"], "1720704575");
+        assert!(flat.get("streaming-request").is_none());
+
+        let nested = build_apple_license_body_for(
+            FAIRPLAY_KEY_SYSTEM,
+            "https://amp-api.music.apple.com/v1/hls/streaming-key-delivery?foo=bar",
+            "CHALLENGE",
+            "skd://itunes.apple.com/p683167073/c23",
+            "1720704575",
+            false,
+        );
+        assert_eq!(
+            nested["streaming-request"]["streaming-keys"][0]["key-system"],
+            FAIRPLAY_KEY_SYSTEM
+        );
+    }
+
+    #[tokio::test]
+    async fn kotone_provider_prefetch_short_circuits_without_network() {
+        let provider = KotoneKeyProvider::new();
+        assert_eq!(provider.name(), "kotone");
+        let req = FairPlayKeyRequest {
+            key_uri: "skd://itunes.apple.com/P000000000/s1/e1".to_owned(),
+            adam_id: "0".to_owned(),
+            is_library: false,
+            is_prefetch: true,
+            key_server_url: String::new(),
+            cert_url: String::new(),
+            bearer_token: None,
+            user_token: None,
+        };
+        let key = provider
+            .acquire_content_key(&Client::new(), &req)
+            .await
+            .expect("prefetch key");
+        assert_eq!(key, ENHANCED_HLS_PREFETCH_KEY);
+    }
+
+    #[tokio::test]
+    async fn kotone_provider_posts_store_fps_payload_and_unwraps_ckc() {
+        use kotone::ckc::{TAG_ENCRYPTED_CK, TAG_R1};
+        use kotone::container::{aes128_cbc_encrypt_nopad, aes128_ecb_encrypt, parse_spc};
+        use kotone::session_key::dfunc;
+        use kotone::tllv::{parse_tllv_stream, TAG_ANTI_REPLAY_SEED, TAG_R2, TAG_SESSION_KEY_R1};
+        use rand::rngs::OsRng as RandOsRng;
+        use rsa::RsaPrivateKey;
+        use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+
+        let key = RsaPrivateKey::new(&mut RandOsRng, 2048).expect("generate RSA test key");
+        let pem = key.to_pkcs8_pem(LineEnding::LF).expect("RSA key to PEM");
+        let key_pair = rcgen::KeyPair::from_pem(&pem).expect("rcgen key pair");
+        let cert_der = rcgen::CertificateParams::new(vec!["amuseic fps test".to_owned()])
+            .expect("certificate params")
+            .self_signed(&key_pair)
+            .expect("self-signed certificate")
+            .der()
+            .as_ref()
+            .to_vec();
+        let expected_ck: [u8; 16] = *b"amuseic-fps-key1";
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let cert_for_srv = cert_der.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.expect("accept");
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                loop {
+                    let n = socket.read(&mut tmp).await.expect("read");
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(hdr_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&buf[..hdr_end]);
+                        let clen = headers
+                            .lines()
+                            .find_map(|l| {
+                                let (k, v) = l.split_once(':')?;
+                                k.eq_ignore_ascii_case("content-length")
+                                    .then(|| v.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap_or(0);
+                        if buf.len() >= hdr_end + 4 + clen {
+                            break;
+                        }
+                    }
+                }
+                let req_str = String::from_utf8_lossy(&buf);
+                if req_str.starts_with("GET /cert ") {
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        cert_for_srv.len()
+                    );
+                    socket.write_all(hdr.as_bytes()).await.unwrap();
+                    socket.write_all(&cert_for_srv).await.unwrap();
+                } else if req_str.starts_with("POST /WebObjects/MZPlay.woa/music/fps ") {
+                    let (_, body) = req_str.split_once("\r\n\r\n").unwrap();
+                    let parsed: Value = serde_json::from_str(body).unwrap();
+                    assert_eq!(parsed["offline"], "true");
+                    assert_eq!(parsed["adamId"], "12345");
+                    assert_eq!(parsed["keyUri"], "skd://itunes.apple.com/p1/c1");
+                    let spc = B64.decode(parsed["spc"].as_str().unwrap()).unwrap();
+                    let parsed_spc = parse_spc(&spc, None, None, None, Some(&key)).unwrap();
+                    let blocks = parse_tllv_stream(parsed_spc.plaintext_tllv.as_deref().unwrap()).unwrap();
+                    let r2 = &blocks.iter().find(|b| b.tag == TAG_R2).unwrap().value;
+                    let r1_blob = &blocks.iter().find(|b| b.tag == TAG_SESSION_KEY_R1).unwrap().value;
+                    let anti_replay = &blocks
+                        .iter()
+                        .find(|b| b.tag == TAG_ANTI_REPLAY_SEED)
+                        .unwrap()
+                        .value;
+                    let dask = dfunc(r2).unwrap();
+                    let plain = kotone::container::aes128_cbc_decrypt_nopad(
+                        &dask,
+                        &r1_blob[..16],
+                        &r1_blob[16..],
+                    )
+                    .unwrap();
+                    let sk = &plain[..16];
+                    let r1 = &plain[36..80];
+
+                    let mut payload = Vec::new();
+                    let mut pack_slab = |tag: u64, val: &[u8]| {
+                        let padded = (val.len() + 15) / 16 * 16;
+                        payload.extend_from_slice(&tag.to_be_bytes());
+                        payload.extend_from_slice(&(padded as u32).to_be_bytes());
+                        payload.extend_from_slice(&(val.len() as u32).to_be_bytes());
+                        payload.extend_from_slice(val);
+                        payload.resize(payload.len() + padded - val.len(), 0);
+                    };
+                    pack_slab(TAG_R1, r1);
+                    let mut ck_val = vec![b'I'; 16];
+                    ck_val.extend_from_slice(&aes128_ecb_encrypt(sk, &expected_ck).unwrap());
+                    pack_slab(TAG_ENCRYPTED_CK, &ck_val);
+
+                    let ckc_iv = [b'C'; 16];
+                    let wrap_key = kotone::ckc::ckc_wrap_key(r1, anti_replay).unwrap();
+                    let enc = aes128_cbc_encrypt_nopad(&wrap_key, &ckc_iv, &payload).unwrap();
+                    let mut ckc_bytes = Vec::new();
+                    ckc_bytes.extend_from_slice(&1u32.to_be_bytes());
+                    ckc_bytes.extend_from_slice(&0u32.to_be_bytes());
+                    ckc_bytes.extend_from_slice(&ckc_iv);
+                    ckc_bytes.extend_from_slice(&(enc.len() as u32).to_be_bytes());
+                    ckc_bytes.extend_from_slice(&enc);
+                    let resp_body = json!({ "ckc": B64.encode(ckc_bytes) }).to_string();
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        resp_body.len(),
+                        resp_body
+                    );
+                    socket.write_all(hdr.as_bytes()).await.unwrap();
+                } else {
+                    panic!("unexpected request: {req_str}");
+                }
+            }
+        });
+
+        let provider = KotoneKeyProvider::new();
+        let req = FairPlayKeyRequest {
+            key_uri: "skd://itunes.apple.com/p1/c1".to_owned(),
+            adam_id: "12345".to_owned(),
+            is_library: false,
+            is_prefetch: false,
+            key_server_url: format!("http://{addr}/WebObjects/MZPlay.woa/music/fps"),
+            cert_url: format!("http://{addr}/cert"),
+            bearer_token: None,
+            user_token: None,
+        };
+        let ck = provider
+            .acquire_content_key(&Client::new(), &req)
+            .await
+            .expect("unwrap CKC");
+        assert_eq!(ck, expected_ck);
+        server.await.expect("test server");
     }
 }

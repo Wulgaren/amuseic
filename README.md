@@ -13,7 +13,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 >
 > **Terms of Service warning:** Using AMuseic may violate Apple's Terms of Service, including the Apple Media Services Terms and Conditions. Your Apple account could be restricted or suspended. You use it at your own risk, and the maintainers accept no responsibility for any consequences.
 >
-> **Limitation:** Lossless playback requires [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) due to the lack of DRM for the web API. To connect AMuseic to the Wrapper, go to Settings → Integrations.
+> **Note on Lossless:** Native Lossless, Hi-Res Lossless, and Dolby Atmos playback are enabled automatically when you sign in with your Apple Account. If you sign in via **Apple Music Web** instead, Lossless playback requires connecting an optional [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) in **Settings → Integrations**. If you are using older AMuseic version, logging out and re-login will automatically uses Apple Account
 
 ## Features
 
@@ -30,12 +30,12 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 
 **Playback & Casting**
 - Standard transport controls, Up Next queue management, autoplay and history.
-- Lossless, Hi-Res Lossless, Dolby Atmos, and Dolby Passthrough (AC-3 / E-AC-3) support, plus ten-band equalizer, Sound Check, gapless playback and crossfade.
+- Native **Lossless**, **Hi-Res Lossless**, **Dolby Atmos**, and **Dolby Passthrough (AC-3 / E-AC-3)** playback via Apple Account sign-in (with built-in device authorization management in Settings → General), plus ten-band equalizer, Sound Check, gapless playback and crossfade.
 - **Cast** to **Google Cast (Chromecast)**, **AirPlay**, and **DLNA / UPnP** speakers and TVs from the player bar.
 - Mini-player, fullscreen player, video player, encrypted song caching, and desktop media controls.
 
 **Customization & Integrations**
-- **Discord Rich Presence** with customizable status formatting and **Last.fm** scrobbling, plus **Apple Music Android Wrapper** integration in Settings → Integrations.
+- **Discord Rich Presence** with customizable status formatting and **Last.fm** scrobbling, plus optional **Apple Music Android Wrapper** integration in Settings → Integrations.
 - Light, dark or automatic appearance, accent colors, ambient artwork tint, animated artwork caching, and contrast and motion settings.
 - 40 bundled interface locales, plus Apple Music storefront and language selection.
 
@@ -55,12 +55,12 @@ Prebuilt desktop bundles for **macOS (arm64, x86_64)**, **Linux (x86_64, aarch64
 **Common requirements**
 - Rust and Cargo (2024 edition) via `rustup`
 - Qt 6.7+ (**6.12** recommended) with Qt Quick/QML, Qt Multimedia, Qt SVG, and Qt Shader Tools (`qmake` / `qmake6` and `qsb`)
-- A C++17 compiler
+- CMake 3.24+ and a C++20 compiler
 
 **macOS (Apple Silicon & Intel)**
 ```sh
 xcode-select --install
-brew install qt
+brew install qt cmake
 ./build.sh doctor
 ./build.sh build --release
 ./build.sh bundle --release   # outputs target/AMuseic.app
@@ -70,7 +70,7 @@ brew install qt
 **Linux (x86_64 & aarch64)**
 ```sh
 # Ubuntu/Debian example (see docs/installation.md for Fedora, Arch, and Qt 6.12 via aqtinstall)
-sudo apt install build-essential clang lld pkg-config \
+sudo apt install build-essential cmake clang lld pkg-config \
   libasound2-dev libdbus-1-dev libsecret-1-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
   libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libxcb-cursor0 libxcb-xinerama0 \
   qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev qt6-shader-baker 'qml6-module-*'
@@ -93,7 +93,7 @@ If Qt tools aren't on `PATH`, set `QMAKE=/path/to/qmake6` and `QSB_PATH=/path/to
 ## Quick start
 
 1. Run `./build.sh run` (macOS/Linux) or `.\build.ps1 run` (Windows).
-2. Click **Sign In** and authorize in the sign-in window (or import a Media User Token manually).
+2. Click **Sign In** and log in with your Apple Account for library sync and native Lossless / Dolby Atmos playback, or choose **Apple Music Web** / manual Media User Token import. You can sign out, deauthorize, or manage devices anytime in **Settings → General**.
 3. Start playback, then open **Lyrics** or **Up Next** from the player controls.
 4. For Sing Mode, go to Settings → Playback, enable it, wait for model setup, then lower the vocal level from the lyrics view.
 

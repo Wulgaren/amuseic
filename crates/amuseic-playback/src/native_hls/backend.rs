@@ -11,15 +11,16 @@ use super::sing_worker::spawn_sing_worker;
 use crate::eq::{MuseicEqConfig, SharedEqEngine};
 use crate::fairplay::{FairPlayCdmManager, FairPlayKeyProvider};
 use crate::hls::{
-    PreparedAudioStream, ResolvedVideoPlayback, fetch_playable_audio_with_cdm,
-    fetch_playable_video_with_cdm, prepare_audio_stream_with_cdm,
+    PreparedAudioStream, ResolvedVideoPlayback, fetch_playable_audio_with_drm,
+    fetch_playable_video_with_cdm, prepare_audio_stream_with_drm,
 };
 use crate::sing::{DEMUCS_SAMPLE_RATE, SharedSingEngine, SingModeEngine};
 use crate::traits::{
     AudioFormat, BackendState, BoxFuture, CrossfadeConfig, CrossfadeMode, CrossfadePlan,
     LoadSource, MediaMetadata, PlaybackBackend, PlaybackError, PlaybackEvent,
 };
-use crate::widevine_cdm::WidevineCdmManager;
+use crate::widevine_cdm::{WidevineCdmManager, default_wvd_config_path};
+use amuseic_apple_auth::AppleMusicStore;
 use reqwest::Client;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -33,6 +34,7 @@ pub struct NativeHlsBackend {
     device: Mutex<Option<AudioDeviceThread>>,
     cdm: Arc<WidevineCdmManager>,
     fairplay: Arc<FairPlayCdmManager>,
+    apple_store: Arc<AppleMusicStore>,
 }
 
 impl Drop for NativeHlsBackend {
@@ -249,12 +251,40 @@ impl NativeHlsBackend {
             }
         });
 
+        let fairplay = Arc::new(FairPlayCdmManager::new());
+        let store_path = default_wvd_config_path()
+            .map(|p| p.with_file_name("apple_store.json"))
+            .unwrap_or_else(|| std::path::PathBuf::from("apple_store.json"));
+        let apple_store = Arc::new(AppleMusicStore::new(store_path));
+        match apple_store.load_saved() {
+            Ok(true) => {
+                eprintln!(
+                    "[amuseic-drm] loaded saved Apple Store session ({})",
+                    apple_store.state_path().display()
+                );
+                fairplay.set_apple_store(Some(Arc::clone(&apple_store)));
+            }
+            Ok(false) => {
+                eprintln!(
+                    "[amuseic-drm] no saved Apple Store session at {}",
+                    apple_store.state_path().display()
+                );
+            }
+            Err(err) => {
+                eprintln!(
+                    "[amuseic-drm] failed to load Apple Store session ({}): {err}",
+                    apple_store.state_path().display()
+                );
+            }
+        }
+
         Self {
             http,
             shared,
             device: Mutex::new(None),
             cdm,
-            fairplay: Arc::new(FairPlayCdmManager::new()),
+            fairplay,
+            apple_store,
         }
     }
 
@@ -264,6 +294,10 @@ impl NativeHlsBackend {
 
     pub fn fairplay_cdm(&self) -> &Arc<FairPlayCdmManager> {
         &self.fairplay
+    }
+
+    pub fn apple_store(&self) -> &Arc<AppleMusicStore> {
+        &self.apple_store
     }
 
     pub fn set_fairplay_provider(&self, provider: Option<Arc<dyn FairPlayKeyProvider>>) {
@@ -556,7 +590,54 @@ impl PlaybackBackend for NativeHlsBackend {
                     format: source.metadata.audio_format,
                 })
             } else {
-                prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await
+                let mut effective_source = source.clone();
+                if !effective_source.metadata.is_preview && self.apple_store.is_signed_in() {
+                    let numeric_id = effective_source
+                        .catalog_id
+                        .as_deref()
+                        .or(effective_source.adam_id.as_deref())
+                        .map(str::trim)
+                        .filter(|s| {
+                            !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit())
+                        })
+                        .map(str::to_owned);
+                    if let Some(track_id) = numeric_id {
+                        let store = Arc::clone(&self.apple_store);
+                        let tid = track_id.clone();
+                        match tokio::task::spawn_blocking(move || store.get_playback_hls_url(&tid))
+                            .await
+                        {
+                            Ok(Ok(Some(store_url))) => {
+                                eprintln!(
+                                    "[amuseic-drm] Store subDownload HLS URL acquired for track_id={track_id}"
+                                );
+                                effective_source.url = store_url;
+                            }
+                            Ok(Ok(None)) => {
+                                eprintln!(
+                                    "[amuseic-drm] Store subDownload returned no HLS URL for track_id={track_id}; using MusicKit URL"
+                                );
+                            }
+                            Ok(Err(err)) => {
+                                eprintln!(
+                                    "[amuseic-drm] Store subDownload failed for track_id={track_id} ({err}); using MusicKit URL"
+                                );
+                            }
+                            Err(err) => {
+                                eprintln!(
+                                    "[amuseic-drm] Store subDownload task panicked for track_id={track_id}: {err}"
+                                );
+                            }
+                        }
+                    }
+                }
+                prepare_audio_stream_with_drm(
+                    &self.http,
+                    &effective_source,
+                    &self.cdm,
+                    &self.fairplay,
+                )
+                .await
             };
             let prepared = match prepared_res
             {
@@ -902,7 +983,7 @@ impl PlaybackBackend for NativeHlsBackend {
     }
 
     fn has_drm_cdm(&self) -> bool {
-        self.cdm.is_loaded()
+        self.cdm.is_loaded() || self.fairplay.is_loaded()
     }
 
     fn prepare_video(
@@ -969,7 +1050,7 @@ impl PlaybackBackend for NativeHlsBackend {
         source: LoadSource,
     ) -> BoxFuture<'_, Result<(Vec<u8>, AudioFormat), PlaybackError>> {
         Box::pin(async move {
-            fetch_playable_audio_with_cdm(&self.http, &source, &self.cdm).await
+            fetch_playable_audio_with_drm(&self.http, &source, &self.cdm, &self.fairplay).await
         })
     }
 
@@ -993,7 +1074,8 @@ impl PlaybackBackend for NativeHlsBackend {
                     format: source.metadata.audio_format,
                 }
             } else {
-                prepare_audio_stream_with_cdm(&self.http, &source, &self.cdm).await?
+                prepare_audio_stream_with_drm(&self.http, &source, &self.cdm, &self.fairplay)
+                    .await?
             };
             if self.shared.generation.load(Ordering::SeqCst) != active_gen
                 || self.shared.next_gen.load(Ordering::SeqCst) != my_next_gen

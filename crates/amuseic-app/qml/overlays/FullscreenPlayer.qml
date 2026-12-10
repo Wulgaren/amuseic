@@ -70,6 +70,7 @@ Item {
             rightPaneMode = "clean"
         }
         langMenuOpen = false
+        showAudioPopover = false
         isOpen = true
         if (rightPaneMode === "lyrics" && fsYouLyView) {
             fsYouLyView.userScrolling = false
@@ -79,6 +80,7 @@ Item {
 
     function close() {
         langMenuOpen = false
+        showAudioPopover = false
         isOpen = false
     }
 
@@ -195,7 +197,10 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
-        onClicked: if (root.langMenuOpen) root.langMenuOpen = false
+        onClicked: {
+            if (root.langMenuOpen) root.langMenuOpen = false
+            if (root.showAudioPopover) root.showAudioPopover = false
+        }
     }
     WheelHandler {
         acceptedDevices: PointerDevice.AllDevices
@@ -292,7 +297,7 @@ Item {
     Item {
         id: fsBackdropAndLyrics
         anchors.fill: parent
-        layer.enabled: fsLangPopover.visible && !Theme.increasedContrast && width > 0 && height > 0
+        layer.enabled: (fsLangPopover.visible || fsAudioPopover.visible) && !Theme.increasedContrast && width > 0 && height > 0
         layer.smooth: false
 
     ShaderEffectSource {
@@ -383,561 +388,10 @@ Item {
         }
     }
 
-    }
-
-    Rectangle {
-        id: fsLangPopover
-        visible: opacity > 0.01 && root.rightPaneMode === "lyrics" && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
-        opacity: root.langMenuOpen ? 1.0 : 0.0
-        scale: root.langMenuOpen ? 1.0 : 0.94
-        transformOrigin: Item.BottomRight
-        anchors.right: fsBottomRightControls.right
-        anchors.rightMargin: (fsSingPlatter.visible ? (fsSingPlatter.width + fsBottomRightControls.spacing) : 0)
-        anchors.bottom: fsBottomRightControls.top
-        anchors.bottomMargin: 10
-        width: 204
-        height: fsLangCol.implicitHeight + 12
-        radius: 12
-        color: "transparent"
-        z: 50
-
-        RectShadow {
-            radius: 12
-            offsetY: 8
-            blur: 24
-            color: "#66000000"
-            hollow: true
-        }
-
-        GlassBackdrop {
-            anchors.fill: parent
-            visible: fsLangPopover.visible && !Theme.increasedContrast
-            sourceItem: fsBackdropAndLyrics
-            live: fsLangPopover.visible && !Theme.increasedContrast
-            blurStrength: Theme.glassBlurStrength
-            saturation: Theme.glassSaturation
-            cornerRadius: 12
-            sourceRect: {
-                const _deps = fsLangPopover.x + fsLangPopover.y + fsLangPopover.width + fsLangPopover.height + root.width + root.height
-                if (fsBackdropAndLyrics.width <= 0 || fsBackdropAndLyrics.height <= 0) return Qt.rect(0, 0, 1, 1)
-                const rx = Math.max(0, Math.min(fsBackdropAndLyrics.width - 1, fsLangPopover.x))
-                const ry = Math.max(0, Math.min(fsBackdropAndLyrics.height - 1, fsLangPopover.y))
-                const rw = Math.max(1, Math.min(fsBackdropAndLyrics.width - rx, fsLangPopover.width))
-                const rh = Math.max(1, Math.min(fsBackdropAndLyrics.height - ry, fsLangPopover.height))
-                return Qt.rect(rx, ry, rw, rh)
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 12
-            color: Theme.increasedContrast ? "#eb1e1e22" : "#a81e1e22"
-            border.width: 1
-            border.color: "#28ffffff"
-        }
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Theme.reducedMotion ? 0 : Theme.animBottomSheetMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.bezierStandardDecelerate
-            }
-        }
-        Behavior on scale {
-            enabled: !Theme.reducedMotion
-            NumberAnimation {
-                duration: Theme.animBottomSheetMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.bezierEmphasizedDecelerate
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.AllButtons
-        }
-
-        ColumnLayout {
-            id: fsLangCol
-            anchors.fill: parent
-            anchors.margins: 6
-            spacing: 2
-
-            Rectangle {
-                visible: root.hasTranslations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
-                Layout.fillWidth: true
-                height: 34
-                radius: 8
-                color: fsTrMenuM.containsMouse ? "#24ffffff" : "transparent"
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
-
-                    SvgIcon {
-                        width: 16
-                        height: 16
-                        iconWidth: 16
-                        iconHeight: 16
-                        source: root.showTranslation ? "qrc:/icons/translate-on.svg" : "qrc:/icons/translate.svg"
-                        iconColor: root.showTranslation ? Theme.keyAccentColor : "#ebffffff"
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: (root.lyricsBridge && root.lyricsBridge.translation_loading)
-                            ? Strings.t("Amuseic.Lyrics.Translating")
-                            : (root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation"))
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 13
-                        color: "#ffffff"
-                    }
-                }
-
-                MouseArea {
-                    id: fsTrMenuM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.lyricsBridge) root.lyricsBridge.set_translation_enabled(!root.showTranslation)
-                        root.langMenuOpen = false
-                    }
-                }
-            }
-
-            Rectangle {
-                visible: root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
-                Layout.fillWidth: true
-                height: 34
-                radius: 8
-                color: fsTlMenuM.containsMouse ? "#24ffffff" : "transparent"
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
-
-                    Text {
-                        text: "Aa"
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        color: root.showTransliteration ? Theme.keyAccentColor : "#ebffffff"
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: (root.lyricsBridge && root.lyricsBridge.transliteration_loading)
-                            ? Strings.t("Amuseic.Lyrics.Transliterating")
-                            : (root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation"))
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 13
-                        color: "#ffffff"
-                    }
-                }
-
-                MouseArea {
-                    id: fsTlMenuM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.lyricsBridge) root.lyricsBridge.set_transliteration_enabled(!root.showTransliteration)
-                        root.langMenuOpen = false
-                    }
-                }
-            }
-        }
-    }
-
-    RowLayout {
-        id: fsBottomRightControls
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 28
-        anchors.bottomMargin: 26
-        spacing: 12
-        z: 20
-        visible: root.rightPaneMode === "lyrics"
-
-        Item {
-            id: fsLangWrap
-            visible: root.rightPaneMode === "lyrics"
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
-            Layout.alignment: Qt.AlignBottom
-
-            Rectangle {
-                id: fsLangBtn
-                readonly property bool langAvailable: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
-                visible: root.rightPaneMode === "lyrics"
-                anchors.fill: parent
-                radius: 12
-                opacity: langAvailable ? 1.0 : 0.38
-                color: (root.langMenuOpen || root.showTranslation || root.showTransliteration)
-                    ? "#e6ffffff"
-                    : (fsLangBtnM.containsMouse && langAvailable ? "#38ffffff" : "#2bffffff")
-                border.width: 1
-                border.color: "#24ffffff"
-                Behavior on color { ColorAnimation { duration: 110 } }
-
-                SvgIcon {
-                    anchors.centerIn: parent
-                    width: 24
-                    height: 24
-                    iconWidth: 24
-                    iconHeight: 24
-                    source: "qrc:/icons/translate.svg"
-                    iconColor: (root.langMenuOpen || root.showTranslation || root.showTransliteration) ? "#1c1c1e" : "#ffffff"
-                }
-
-                MouseArea {
-                    id: fsLangBtnM
-                    anchors.fill: parent
-                    enabled: fsLangBtn.langAvailable
-                    hoverEnabled: fsLangBtn.langAvailable
-                    cursorShape: fsLangBtn.langAvailable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.langMenuOpen = !root.langMenuOpen
-                }
-            }
-        }
-
-        Item {
-            id: fsSingPlatter
-            readonly property bool singAvailable: !!(root.playerBridge && root.playerBridge.sing_available)
-            readonly property bool singEnabled: !!(singAvailable && root.playerBridge.sing_enabled)
-            readonly property bool singLoading: !!(root.playerBridge && root.playerBridge.sing_status === "Loading model...")
-            readonly property bool draggingOrHovered: singEnabled && (singPlatterMouse.pressed || singPlatterMouse.containsMouse)
-            readonly property real vocLevel: root.playerBridge ? Math.max(0.0, Math.min(1.0, root.playerBridge.vocal_level)) : 0.15
-            readonly property real currentRadius: !singEnabled ? 12 : (draggingOrHovered ? 20 : 12)
-            property real overscrollPx: 0.0
-            property bool rubberDragging: false
-
-            function rubberBand(rawOverflow, maxStretch) {
-                var sign = rawOverflow < 0 ? -1 : 1;
-                var absVal = Math.abs(rawOverflow);
-                return sign * (maxStretch * absVal) / (absVal + maxStretch * 2.2);
-            }
-
-            onSingEnabledChanged: {
-                if (!singEnabled) {
-                    rubberDragging = false;
-                    overscrollPx = 0.0;
-                }
-            }
-
-            Behavior on overscrollPx {
-                enabled: !Theme.reducedMotion && !fsSingPlatter.rubberDragging
-                SpringAnimation { spring: 4.5; damping: 0.28; epsilon: 0.05 }
-            }
-
-            Timer {
-                id: singWheelBounceTimer
-                interval: 140
-                repeat: false
-                onTriggered: {
-                    if (!fsSingPlatter.rubberDragging) {
-                        fsSingPlatter.overscrollPx = 0.0;
-                    }
-                }
-            }
-
-            visible: root.rightPaneMode === "lyrics"
-            opacity: singAvailable ? 1.0 : 0.38
-            Layout.alignment: Qt.AlignBottom
-            Layout.preferredWidth: draggingOrHovered ? 56 : 40
-            Layout.preferredHeight: !singEnabled ? 40 : (draggingOrHovered ? 156 : 82)
-
-            Behavior on Layout.preferredWidth {
-                enabled: !Theme.reducedMotion
-                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
-            }
-            Behavior on Layout.preferredHeight {
-                enabled: !Theme.reducedMotion
-                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
-            }
-
-            Item {
-                id: singPlatterVisual
-                anchors.fill: parent
-                readonly property real stretchRatio: Math.abs(fsSingPlatter.overscrollPx) / Math.max(1, height)
-                readonly property real scaleYVal: 1.0 + stretchRatio
-                readonly property real scaleXVal: 1.0 / Math.sqrt(scaleYVal)
-
-                transform: [
-                    Scale {
-                        origin.x: singPlatterVisual.width / 2
-                        origin.y: singPlatterVisual.height / 2
-                        xScale: singPlatterVisual.scaleXVal
-                        yScale: singPlatterVisual.scaleYVal
-                    },
-                    Translate {
-                        y: -fsSingPlatter.overscrollPx * 0.65
-                    }
-                ]
-
-                Rectangle {
-                    id: singPlatterMask
-                    anchors.fill: parent
-                    radius: fsSingPlatter.currentRadius
-                    opacity: fsSingPlatter.singLoading ? 0.55 : 1.0
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-                    color: "#ffffff"
-                    visible: false
-                    layer.enabled: root.visible && fsSingPlatter.visible
-
-                    Behavior on radius {
-                        enabled: !Theme.reducedMotion
-                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
-                    }
-                }
-
-                Item {
-                    id: singPlatterContent
-                    anchors.fill: parent
-                    layer.enabled: root.visible && fsSingPlatter.visible
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: singPlatterMask
-                        maskThresholdMin: 0.5
-                        maskSpreadAtMin: 1.0
-                    }
-
-                    readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
-                    readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: (!fsSingPlatter.singEnabled && singPlatterMouse.containsMouse) ? "#38ffffff" : "#2bffffff"
-                        Behavior on color { ColorAnimation { duration: 110 } }
-                    }
-
-                    SvgIcon {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: fsSingPlatter.singEnabled
-                            ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                            : Math.round((parent.height - height) / 2)
-                        width: singPlatterContent.iconSizePx
-                        height: singPlatterContent.iconSizePx
-                        iconWidth: singPlatterContent.iconSizePx
-                        iconHeight: singPlatterContent.iconSizePx
-                        source: "qrc:/icons/sing.svg"
-                        iconColor: "#ffffff"
-                    }
-
-                    Rectangle {
-                        id: singLevelFill
-                        visible: fsSingPlatter.singEnabled
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: Math.max(0, Math.min(parent.height, parent.height * fsSingPlatter.vocLevel))
-                        color: "#ebffffff"
-                        clip: true
-
-                        SvgIcon {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: fsSingPlatter.singEnabled
-                                ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                                : Math.round((parent.height - height) / 2)
-                            width: singPlatterContent.iconSizePx
-                            height: singPlatterContent.iconSizePx
-                            iconWidth: singPlatterContent.iconSizePx
-                            iconHeight: singPlatterContent.iconSizePx
-                            source: "qrc:/icons/sing.svg"
-                            iconColor: "#1c1c1e"
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: singPlatterMask.radius
-                    color: "transparent"
-                    border.width: 1
-                    border.color: "#24ffffff"
-                }
-            }
-
-            MouseArea {
-                id: singPlatterMouse
-                anchors.fill: parent
-                enabled: !!(root.playerBridge && !root.playerBridge.sing_downloading)
-                hoverEnabled: true
-                cursorShape: (root.playerBridge && root.playerBridge.sing_downloading) ? Qt.BusyCursor : Qt.PointingHandCursor
-                property real pressY: 0
-                property bool didDrag: false
-                property bool pendingDisable: false
-                onPressed: (mouse) => {
-                    singWheelBounceTimer.stop();
-                    pressY = mouse.y;
-                    didDrag = false;
-                    pendingDisable = false;
-                }
-                onPositionChanged: (mouse) => {
-                    if (pressed && fsSingPlatter.singEnabled && root.playerBridge) {
-                        if (Math.abs(mouse.y - pressY) > 4) {
-                            didDrag = true;
-                            fsSingPlatter.rubberDragging = true;
-                        }
-                        if (didDrag) {
-                            var h = Math.max(1, height);
-                            var rawLevel = 1.0 - (mouse.y / h);
-                            var lvl = Math.max(0.10, Math.min(1.0, rawLevel));
-                            pendingDisable = (lvl >= 0.98);
-                            root.playerBridge.adjust_vocal_level(lvl);
-
-                            if (mouse.y < 0) {
-                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(-mouse.y, 22);
-                            } else if (mouse.y > h) {
-                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(h - mouse.y, 22);
-                            } else {
-                                fsSingPlatter.overscrollPx = 0.0;
-                            }
-                        }
-                    }
-                }
-                onReleased: {
-                    var shouldDisable = didDrag && pendingDisable;
-                    var wasDrag = didDrag;
-                    didDrag = false;
-                    pendingDisable = false;
-                    fsSingPlatter.rubberDragging = false;
-                    fsSingPlatter.overscrollPx = 0.0;
-                    if (!root.playerBridge) return;
-                    if (wasDrag) {
-                        if (shouldDisable && fsSingPlatter.singEnabled) {
-                            root.playerBridge.toggle_sing_mode();
-                        }
-                    } else {
-                        root.langMenuOpen = false;
-                        if (!fsSingPlatter.singAvailable) {
-                            root.playerBridge.enable_sing_on_the_fly();
-                        } else {
-                            root.playerBridge.toggle_sing_mode();
-                        }
-                    }
-                }
-                onCanceled: {
-                    didDrag = false;
-                    pendingDisable = false;
-                    fsSingPlatter.rubberDragging = false;
-                    fsSingPlatter.overscrollPx = 0.0;
-                }
-                onWheel: (wheel) => {
-                    if (fsSingPlatter.singEnabled && root.playerBridge) {
-                        var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
-                        var rawNext = fsSingPlatter.vocLevel + step;
-                        var next = Math.max(0.10, Math.min(1.0, rawNext));
-                        root.playerBridge.adjust_vocal_level(next);
-                        if (rawNext > 1.0) {
-                            fsSingPlatter.overscrollPx = Math.min(16.0, fsSingPlatter.overscrollPx + 8.0);
-                            singWheelBounceTimer.restart();
-                        } else if (rawNext < 0.10) {
-                            fsSingPlatter.overscrollPx = Math.max(-16.0, fsSingPlatter.overscrollPx - 8.0);
-                            singWheelBounceTimer.restart();
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Item {
-        id: topBar
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: root.hasLeftTrafficLights ? 52 : 66
-        z: 10
-
-        DragHandler {
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
-        }
-
-        Rectangle {
-            id: fsTopPill
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: root.hasLeftTrafficLights ? 94 : 16
-            width: 90
-            height: 34
-            radius: 17
-            color: "#28ffffff"
-            border.width: 1
-            border.color: "#38ffffff"
-
-            Row {
-                anchors.centerIn: parent
-                spacing: 4
-
-                Rectangle {
-                    width: 38
-                    height: 28
-                    radius: 14
-                    color: closeBtnM.pressed ? "#38ffffff" : (closeBtnM.containsMouse ? "#22ffffff" : "transparent")
-                    Behavior on color { ColorAnimation { duration: 110 } }
-
-                    SvgIcon {
-                        anchors.centerIn: parent
-                        width: 15
-                        height: 15
-                        iconWidth: 15
-                        iconHeight: 15
-                        source: "qrc:/icons/close.svg"
-                        iconColor: "#f2ffffff"
-                    }
-
-                    MouseArea {
-                        id: closeBtnM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.close()
-                    }
-                }
-
-                Rectangle {
-                    width: 38
-                    height: 28
-                    radius: 14
-                    color: miniBtnM.pressed ? "#38ffffff" : (miniBtnM.containsMouse ? "#22ffffff" : "transparent")
-                    Behavior on color { ColorAnimation { duration: 110 } }
-
-                    SvgIcon {
-                        anchors.centerIn: parent
-                        width: 18
-                        height: 18
-                        iconWidth: 18
-                        iconHeight: 18
-                        source: "qrc:/icons/miniplayer.svg"
-                        iconColor: "#f2ffffff"
-                    }
-
-                    MouseArea {
-                        id: miniBtnM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.close()
-                            root.miniPlayerRequested()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     Item {
         id: mainArea
         anchors.fill: parent
+        z: 3
         anchors.topMargin: topBar.height
         anchors.bottomMargin: 28
         anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.055))
@@ -1570,94 +1024,13 @@ Item {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.showAudioPopover = !root.showAudioPopover
-                                }
-                            }
-
-                                Rectangle {
-                                    visible: root.showAudioPopover
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.bottom: parent.top
-                                    anchors.bottomMargin: 10
-                                    width: Math.max(186, popCol.implicitWidth + 32)
-                                    height: popCol.implicitHeight + 28
-                                    radius: 14
-                                    color: "#eb222226"
-                                    border.width: 1
-                                    border.color: "#2effffff"
-                                    z: 40
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.AllButtons
-                                    }
-
-                                    ColumnLayout {
-                                        id: popCol
-                                        anchors.centerIn: parent
-                                        spacing: 6
-
-                                        SvgIcon {
-                                            visible: fsQualityBadgeAnchor.isLossless || fsQualityBadgeAnchor.isDolby
-                                            Layout.alignment: Qt.AlignHCenter
-                                            Layout.preferredWidth: fsQualityBadgeAnchor.isDolby ? 30 : 32
-                                            Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 21 : 20
-                                            iconWidth: Layout.preferredWidth
-                                            iconHeight: Layout.preferredHeight
-                                            source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
-                                            iconColor: "#ffffff"
-                                        }
-
-                                        Text {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            text: fsQualityBadgeAnchor.badgeText
-                                            font.family: Typography.fontFamily
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                            color: "#ffffff"
-                                        }
-
-                                        Text {
-                                            visible: fsQualityBadgeAnchor.detailText.length > 0
-                                            Layout.alignment: Qt.AlignHCenter
-                                            text: fsQualityBadgeAnchor.detailText
-                                            font.family: Typography.fontFamily
-                                            font.pixelSize: 11
-                                            color: "#b3ffffff"
-                                        }
-
-                                        Rectangle {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            Layout.topMargin: 4
-                                            Layout.preferredWidth: popBtnTxt.implicitWidth + 24
-                                            Layout.preferredHeight: 26
-                                            radius: 13
-                                            color: popBtnMouse.containsMouse ? Qt.lighter(Theme.accentColor, 1.1) : Theme.accentColor
-
-                                            Text {
-                                                id: popBtnTxt
-                                                anchors.centerIn: parent
-                                                text: Strings.t("Amuseic.Player.AudioQualitySettings")
-                                                font.family: Typography.fontFamily
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: "#ffffff"
-                                            }
-
-                                            MouseArea {
-                                                id: popBtnMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    root.showAudioPopover = false
-                                                    root.openAudioSettingsRequested()
-                                                }
-                                            }
-                                        }
+                                    onClicked: {
+                                        root.langMenuOpen = false
+                                        root.showAudioPopover = !root.showAudioPopover
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
@@ -1933,6 +1306,705 @@ Item {
                 dragGhostBg: "#48222228"
                 dragGhostBorder: "#55ffffff"
                 onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+            }
+        }
+    }
+
+    }
+
+    Item {
+        id: topBar
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: root.hasLeftTrafficLights ? 52 : 66
+        z: 10
+
+        DragHandler {
+            target: null
+            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
+        }
+
+        Rectangle {
+            id: fsTopPill
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: root.hasLeftTrafficLights ? 94 : 16
+            width: 90
+            height: 34
+            radius: 17
+            color: "#28ffffff"
+            border.width: 1
+            border.color: "#38ffffff"
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 4
+
+                Rectangle {
+                    width: 38
+                    height: 28
+                    radius: 14
+                    color: closeBtnM.pressed ? "#38ffffff" : (closeBtnM.containsMouse ? "#22ffffff" : "transparent")
+                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: "qrc:/icons/close.svg"
+                        iconColor: "#f2ffffff"
+                    }
+
+                    MouseArea {
+                        id: closeBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.close()
+                    }
+                }
+
+                Rectangle {
+                    width: 38
+                    height: 28
+                    radius: 14
+                    color: miniBtnM.pressed ? "#38ffffff" : (miniBtnM.containsMouse ? "#22ffffff" : "transparent")
+                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 18
+                        height: 18
+                        iconWidth: 18
+                        iconHeight: 18
+                        source: "qrc:/icons/miniplayer.svg"
+                        iconColor: "#f2ffffff"
+                    }
+
+                    MouseArea {
+                        id: miniBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.close()
+                            root.miniPlayerRequested()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        id: fsBottomRightControls
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: 28
+        anchors.bottomMargin: 26
+        spacing: 12
+        z: 20
+        visible: root.rightPaneMode === "lyrics"
+
+        Item {
+            id: fsLangWrap
+            visible: root.rightPaneMode === "lyrics"
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
+            Layout.alignment: Qt.AlignBottom
+
+            Rectangle {
+                id: fsLangBtn
+                readonly property bool langAvailable: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
+                visible: root.rightPaneMode === "lyrics"
+                anchors.fill: parent
+                radius: 12
+                opacity: langAvailable ? 1.0 : 0.38
+                color: (root.langMenuOpen || root.showTranslation || root.showTransliteration)
+                    ? "#e6ffffff"
+                    : (fsLangBtnM.containsMouse && langAvailable ? "#38ffffff" : "#2bffffff")
+                border.width: 1
+                border.color: "#24ffffff"
+                Behavior on color { ColorAnimation { duration: 110 } }
+
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    iconWidth: 24
+                    iconHeight: 24
+                    source: "qrc:/icons/translate.svg"
+                    iconColor: (root.langMenuOpen || root.showTranslation || root.showTransliteration) ? "#1c1c1e" : "#ffffff"
+                }
+
+                MouseArea {
+                    id: fsLangBtnM
+                    anchors.fill: parent
+                    enabled: fsLangBtn.langAvailable
+                    hoverEnabled: fsLangBtn.langAvailable
+                    cursorShape: fsLangBtn.langAvailable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        root.showAudioPopover = false
+                        root.langMenuOpen = !root.langMenuOpen
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: fsSingPlatter
+            readonly property bool singAvailable: !!(root.playerBridge && root.playerBridge.sing_available)
+            readonly property bool singEnabled: !!(singAvailable && root.playerBridge.sing_enabled)
+            readonly property bool singLoading: !!(root.playerBridge && root.playerBridge.sing_status === "Loading model...")
+            readonly property bool draggingOrHovered: singEnabled && (singPlatterMouse.pressed || singPlatterMouse.containsMouse)
+            readonly property real vocLevel: root.playerBridge ? Math.max(0.0, Math.min(1.0, root.playerBridge.vocal_level)) : 0.15
+            readonly property real currentRadius: !singEnabled ? 12 : (draggingOrHovered ? 20 : 12)
+            property real overscrollPx: 0.0
+            property bool rubberDragging: false
+
+            function rubberBand(rawOverflow, maxStretch) {
+                var sign = rawOverflow < 0 ? -1 : 1;
+                var absVal = Math.abs(rawOverflow);
+                return sign * (maxStretch * absVal) / (absVal + maxStretch * 2.2);
+            }
+
+            onSingEnabledChanged: {
+                if (!singEnabled) {
+                    rubberDragging = false;
+                    overscrollPx = 0.0;
+                }
+            }
+
+            Behavior on overscrollPx {
+                enabled: !Theme.reducedMotion && !fsSingPlatter.rubberDragging
+                SpringAnimation { spring: 4.5; damping: 0.28; epsilon: 0.05 }
+            }
+
+            Timer {
+                id: singWheelBounceTimer
+                interval: 140
+                repeat: false
+                onTriggered: {
+                    if (!fsSingPlatter.rubberDragging) {
+                        fsSingPlatter.overscrollPx = 0.0;
+                    }
+                }
+            }
+
+            visible: root.rightPaneMode === "lyrics"
+            opacity: singAvailable ? 1.0 : 0.38
+            Layout.alignment: Qt.AlignBottom
+            Layout.preferredWidth: draggingOrHovered ? 56 : 40
+            Layout.preferredHeight: !singEnabled ? 40 : (draggingOrHovered ? 156 : 82)
+
+            Behavior on Layout.preferredWidth {
+                enabled: !Theme.reducedMotion
+                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+            }
+            Behavior on Layout.preferredHeight {
+                enabled: !Theme.reducedMotion
+                SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+            }
+
+            Item {
+                id: singPlatterVisual
+                anchors.fill: parent
+                readonly property real stretchRatio: Math.abs(fsSingPlatter.overscrollPx) / Math.max(1, height)
+                readonly property real scaleYVal: 1.0 + stretchRatio
+                readonly property real scaleXVal: 1.0 / Math.sqrt(scaleYVal)
+
+                transform: [
+                    Scale {
+                        origin.x: singPlatterVisual.width / 2
+                        origin.y: singPlatterVisual.height / 2
+                        xScale: singPlatterVisual.scaleXVal
+                        yScale: singPlatterVisual.scaleYVal
+                    },
+                    Translate {
+                        y: -fsSingPlatter.overscrollPx * 0.65
+                    }
+                ]
+
+                Rectangle {
+                    id: singPlatterMask
+                    anchors.fill: parent
+                    radius: fsSingPlatter.currentRadius
+                    opacity: fsSingPlatter.singLoading ? 0.55 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
+                    color: "#ffffff"
+                    visible: false
+                    layer.enabled: root.visible && fsSingPlatter.visible
+
+                    Behavior on radius {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
+                }
+
+                Item {
+                    id: singPlatterContent
+                    anchors.fill: parent
+                    layer.enabled: root.visible && fsSingPlatter.visible
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: singPlatterMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                    }
+
+                    readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
+                    readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: (!fsSingPlatter.singEnabled && singPlatterMouse.containsMouse) ? "#38ffffff" : "#2bffffff"
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                    }
+
+                    SvgIcon {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: fsSingPlatter.singEnabled
+                            ? (parent.height - height - singPlatterContent.iconBottomMargin)
+                            : Math.round((parent.height - height) / 2)
+                        width: singPlatterContent.iconSizePx
+                        height: singPlatterContent.iconSizePx
+                        iconWidth: singPlatterContent.iconSizePx
+                        iconHeight: singPlatterContent.iconSizePx
+                        source: "qrc:/icons/sing.svg"
+                        iconColor: "#ffffff"
+                    }
+
+                    Rectangle {
+                        id: singLevelFill
+                        visible: fsSingPlatter.singEnabled
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: Math.max(0, Math.min(parent.height, parent.height * fsSingPlatter.vocLevel))
+                        color: "#ebffffff"
+                        clip: true
+
+                        SvgIcon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: fsSingPlatter.singEnabled
+                                ? (parent.height - height - singPlatterContent.iconBottomMargin)
+                                : Math.round((parent.height - height) / 2)
+                            width: singPlatterContent.iconSizePx
+                            height: singPlatterContent.iconSizePx
+                            iconWidth: singPlatterContent.iconSizePx
+                            iconHeight: singPlatterContent.iconSizePx
+                            source: "qrc:/icons/sing.svg"
+                            iconColor: "#1c1c1e"
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: singPlatterMask.radius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: "#24ffffff"
+                }
+            }
+
+            MouseArea {
+                id: singPlatterMouse
+                anchors.fill: parent
+                enabled: !!(root.playerBridge && !root.playerBridge.sing_downloading)
+                hoverEnabled: true
+                cursorShape: (root.playerBridge && root.playerBridge.sing_downloading) ? Qt.BusyCursor : Qt.PointingHandCursor
+                property real pressY: 0
+                property bool didDrag: false
+                property bool pendingDisable: false
+                onPressed: (mouse) => {
+                    singWheelBounceTimer.stop();
+                    pressY = mouse.y;
+                    didDrag = false;
+                    pendingDisable = false;
+                }
+                onPositionChanged: (mouse) => {
+                    if (pressed && fsSingPlatter.singEnabled && root.playerBridge) {
+                        if (Math.abs(mouse.y - pressY) > 4) {
+                            didDrag = true;
+                            fsSingPlatter.rubberDragging = true;
+                        }
+                        if (didDrag) {
+                            var h = Math.max(1, height);
+                            var rawLevel = 1.0 - (mouse.y / h);
+                            var lvl = Math.max(0.10, Math.min(1.0, rawLevel));
+                            pendingDisable = (lvl >= 0.98);
+                            root.playerBridge.adjust_vocal_level(lvl);
+
+                            if (mouse.y < 0) {
+                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(-mouse.y, 22);
+                            } else if (mouse.y > h) {
+                                fsSingPlatter.overscrollPx = fsSingPlatter.rubberBand(h - mouse.y, 22);
+                            } else {
+                                fsSingPlatter.overscrollPx = 0.0;
+                            }
+                        }
+                    }
+                }
+                onReleased: {
+                    var shouldDisable = didDrag && pendingDisable;
+                    var wasDrag = didDrag;
+                    didDrag = false;
+                    pendingDisable = false;
+                    fsSingPlatter.rubberDragging = false;
+                    fsSingPlatter.overscrollPx = 0.0;
+                    if (!root.playerBridge) return;
+                    if (wasDrag) {
+                        if (shouldDisable && fsSingPlatter.singEnabled) {
+                            root.playerBridge.toggle_sing_mode();
+                        }
+                    } else {
+                        root.langMenuOpen = false;
+                        if (!fsSingPlatter.singAvailable) {
+                            root.playerBridge.enable_sing_on_the_fly();
+                        } else {
+                            root.playerBridge.toggle_sing_mode();
+                        }
+                    }
+                }
+                onCanceled: {
+                    didDrag = false;
+                    pendingDisable = false;
+                    fsSingPlatter.rubberDragging = false;
+                    fsSingPlatter.overscrollPx = 0.0;
+                }
+                onWheel: (wheel) => {
+                    if (fsSingPlatter.singEnabled && root.playerBridge) {
+                        var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+                        var rawNext = fsSingPlatter.vocLevel + step;
+                        var next = Math.max(0.10, Math.min(1.0, rawNext));
+                        root.playerBridge.adjust_vocal_level(next);
+                        if (rawNext > 1.0) {
+                            fsSingPlatter.overscrollPx = Math.min(16.0, fsSingPlatter.overscrollPx + 8.0);
+                            singWheelBounceTimer.restart();
+                        } else if (rawNext < 0.10) {
+                            fsSingPlatter.overscrollPx = Math.max(-16.0, fsSingPlatter.overscrollPx - 8.0);
+                            singWheelBounceTimer.restart();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: fsLangPopover
+        visible: opacity > 0.01 && root.rightPaneMode === "lyrics" && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
+        opacity: root.langMenuOpen ? 1.0 : 0.0
+        scale: root.langMenuOpen ? 1.0 : 0.94
+        transformOrigin: Item.BottomRight
+        anchors.right: fsBottomRightControls.right
+        anchors.rightMargin: (fsSingPlatter.visible ? (fsSingPlatter.width + fsBottomRightControls.spacing) : 0)
+        anchors.bottom: fsBottomRightControls.top
+        anchors.bottomMargin: 10
+        width: 204
+        height: fsLangCol.implicitHeight + 12
+        radius: 12
+        color: "transparent"
+        z: 50
+
+        RectShadow {
+            radius: 12
+            offsetY: 8
+            blur: 24
+            color: "#66000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: fsLangPopover.visible && !Theme.increasedContrast
+            sourceItem: fsBackdropAndLyrics
+            live: fsLangPopover.visible && !Theme.increasedContrast
+            blurStrength: Theme.glassBlurStrength
+            saturation: Theme.glassSaturation
+            cornerRadius: 12
+            sourceRect: {
+                const _deps = fsLangPopover.x + fsLangPopover.y + fsLangPopover.width + fsLangPopover.height + root.width + root.height
+                if (fsBackdropAndLyrics.width <= 0 || fsBackdropAndLyrics.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const rx = Math.max(0, Math.min(fsBackdropAndLyrics.width - 1, fsLangPopover.x))
+                const ry = Math.max(0, Math.min(fsBackdropAndLyrics.height - 1, fsLangPopover.y))
+                const rw = Math.max(1, Math.min(fsBackdropAndLyrics.width - rx, fsLangPopover.width))
+                const rh = Math.max(1, Math.min(fsBackdropAndLyrics.height - ry, fsLangPopover.height))
+                return Qt.rect(rx, ry, rw, rh)
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.increasedContrast ? "#eb1e1e22" : "#a81e1e22"
+            border.width: 1
+            border.color: "#28ffffff"
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.reducedMotion ? 0 : Theme.animBottomSheetMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.bezierStandardDecelerate
+            }
+        }
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            NumberAnimation {
+                duration: Theme.animBottomSheetMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.bezierEmphasizedDecelerate
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+        }
+
+        ColumnLayout {
+            id: fsLangCol
+            anchors.fill: parent
+            anchors.margins: 6
+            spacing: 2
+
+            Rectangle {
+                visible: root.hasTranslations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
+                Layout.fillWidth: true
+                height: 34
+                radius: 8
+                color: fsTrMenuM.containsMouse ? "#24ffffff" : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+
+                    SvgIcon {
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.showTranslation ? "qrc:/icons/translate-on.svg" : "qrc:/icons/translate.svg"
+                        iconColor: root.showTranslation ? Theme.keyAccentColor : "#ebffffff"
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: (root.lyricsBridge && root.lyricsBridge.translation_loading)
+                            ? Strings.t("Amuseic.Lyrics.Translating")
+                            : (root.showTranslation ? Strings.t("Amuseic.Lyrics.HideTranslation") : Strings.t("Amuseic.Lyrics.ShowTranslation"))
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        color: "#ffffff"
+                    }
+                }
+
+                MouseArea {
+                    id: fsTrMenuM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (root.lyricsBridge) root.lyricsBridge.set_translation_enabled(!root.showTranslation)
+                        root.langMenuOpen = false
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics)
+                Layout.fillWidth: true
+                height: 34
+                radius: 8
+                color: fsTlMenuM.containsMouse ? "#24ffffff" : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+
+                    Text {
+                        text: "Aa"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: root.showTransliteration ? Theme.keyAccentColor : "#ebffffff"
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: (root.lyricsBridge && root.lyricsBridge.transliteration_loading)
+                            ? Strings.t("Amuseic.Lyrics.Transliterating")
+                            : (root.showTransliteration ? Strings.t("Amuseic.Lyrics.HidePronunciation") : Strings.t("Amuseic.Lyrics.ShowPronunciation"))
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        color: "#ffffff"
+                    }
+                }
+
+                MouseArea {
+                    id: fsTlMenuM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (root.lyricsBridge) root.lyricsBridge.set_transliteration_enabled(!root.showTransliteration)
+                        root.langMenuOpen = false
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: fsAudioPopover
+        visible: opacity > 0.01 && fsQualityBadgeAnchor.visible
+        opacity: root.showAudioPopover ? 1.0 : 0.0
+        scale: root.showAudioPopover ? 1.0 : 0.94
+        transformOrigin: Item.Bottom
+        readonly property point anchorTopCenter: {
+            const _deps = root.width + root.height + mainArea.x + mainArea.y + mainArea.width + mainArea.height
+                + leftPlayerCol.x + leftPlayerCol.y + leftPlayerCol.width + leftPlayerCol.height
+                + playerStack.height + fsQualityBadgeAnchor.x + fsQualityBadgeAnchor.y
+                + fsQualityBadgeAnchor.width + fsQualityBadgeAnchor.height
+            return fsQualityBadgeAnchor.mapToItem(root, fsQualityBadgeAnchor.width * 0.5, 0)
+        }
+        x: Math.max(12, Math.min(root.width - width - 12, Math.round(anchorTopCenter.x - width * 0.5)))
+        y: Math.max(12, Math.round(anchorTopCenter.y - height - 10))
+        width: Math.max(186, popCol.implicitWidth + 32)
+        height: popCol.implicitHeight + 28
+        radius: 14
+        color: "transparent"
+        z: 50
+
+        RectShadow {
+            radius: 14
+            offsetY: 8
+            blur: 24
+            color: "#66000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: fsAudioPopover.visible && !Theme.increasedContrast
+            sourceItem: fsBackdropAndLyrics
+            live: fsAudioPopover.visible && !Theme.increasedContrast
+            blurStrength: Theme.glassBlurStrength
+            saturation: Theme.glassSaturation
+            cornerRadius: 14
+            sourceRect: {
+                const _deps = fsAudioPopover.x + fsAudioPopover.y + fsAudioPopover.width + fsAudioPopover.height + root.width + root.height
+                if (fsBackdropAndLyrics.width <= 0 || fsBackdropAndLyrics.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const rx = Math.max(0, Math.min(fsBackdropAndLyrics.width - 1, fsAudioPopover.x))
+                const ry = Math.max(0, Math.min(fsBackdropAndLyrics.height - 1, fsAudioPopover.y))
+                const rw = Math.max(1, Math.min(fsBackdropAndLyrics.width - rx, fsAudioPopover.width))
+                const rh = Math.max(1, Math.min(fsBackdropAndLyrics.height - ry, fsAudioPopover.height))
+                return Qt.rect(rx, ry, rw, rh)
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 14
+            color: Theme.increasedContrast ? "#eb1e1e22" : "#a81e1e22"
+            border.width: 1
+            border.color: "#28ffffff"
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.reducedMotion ? 0 : Theme.animBottomSheetMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.bezierStandardDecelerate
+            }
+        }
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            NumberAnimation {
+                duration: Theme.animBottomSheetMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.bezierEmphasizedDecelerate
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+        }
+
+        ColumnLayout {
+            id: popCol
+            anchors.centerIn: parent
+            spacing: 6
+
+            SvgIcon {
+                visible: fsQualityBadgeAnchor.isLossless || fsQualityBadgeAnchor.isDolby
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: fsQualityBadgeAnchor.isDolby ? 30 : 32
+                Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 21 : 20
+                iconWidth: Layout.preferredWidth
+                iconHeight: Layout.preferredHeight
+                source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                iconColor: "#ffffff"
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: fsQualityBadgeAnchor.badgeText
+                font.family: Typography.fontFamily
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                color: "#ffffff"
+            }
+
+            Text {
+                visible: fsQualityBadgeAnchor.detailText.length > 0
+                Layout.alignment: Qt.AlignHCenter
+                text: fsQualityBadgeAnchor.detailText
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: "#b3ffffff"
+            }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 4
+                Layout.preferredWidth: popBtnTxt.implicitWidth + 24
+                Layout.preferredHeight: 26
+                radius: 13
+                color: popBtnMouse.containsMouse ? Qt.lighter(Theme.accentColor, 1.1) : Theme.accentColor
+
+                Text {
+                    id: popBtnTxt
+                    anchors.centerIn: parent
+                    text: Strings.t("Amuseic.Player.AudioQualitySettings")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: "#ffffff"
+                }
+
+                MouseArea {
+                    id: popBtnMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.showAudioPopover = false
+                        root.openAudioSettingsRequested()
+                    }
+                }
             }
         }
     }
