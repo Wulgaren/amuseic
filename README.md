@@ -13,7 +13,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 >
 > **Terms of Service warning:** Using AMuseic may violate Apple's Terms of Service, including the Apple Media Services Terms and Conditions. Your Apple account could be restricted or suspended. You use it at your own risk, and the maintainers accept no responsibility for any consequences.
 >
-> **Note on Lossless:** Native Lossless, Hi-Res Lossless, and Dolby Atmos playback are enabled automatically when you sign in with your Apple Account. If you sign in via **Apple Music Web** instead, Lossless playback requires connecting an optional [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) in **Settings → Integrations**. If you are using older AMuseic version, logging out and re-login will automatically uses Apple Account
+> **Note on Lossless:** Signing in with your Apple Account (the default sign-in method) unlocks native Lossless and Hi-Res Lossless playback, which you can enable in **Settings → Playback**. If you sign in via **Apple Music Web** instead, Lossless playback requires connecting an optional [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) in **Settings → Integrations**, while **Dolby Atmos** works with both sign-in methods. If you are upgrading from an older AMuseic version, sign out and sign back in to use Apple Account sign-in.
 
 ## Features
 
@@ -30,7 +30,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 
 **Playback & Casting**
 - Standard transport controls, Up Next queue management, autoplay and history.
-- Native **Lossless**, **Hi-Res Lossless**, **Dolby Atmos**, and **Dolby Passthrough (AC-3 / E-AC-3)** playback via Apple Account sign-in (with built-in device authorization management in Settings → General), plus ten-band equalizer, Sound Check, gapless playback and crossfade.
+- Native **Lossless** and **Hi-Res Lossless** playback via Apple Account sign-in (with built-in device authorization management in Settings → General), **Dolby Atmos** and **Dolby Passthrough (AC-3 / E-AC-3)**, plus ten-band equalizer, Sound Check, gapless playback and crossfade.
 - **Cast** to **Google Cast (Chromecast)**, **AirPlay**, and **DLNA / UPnP** speakers and TVs from the player bar.
 - Mini-player, fullscreen player, video player, encrypted song caching, and desktop media controls.
 
@@ -93,7 +93,7 @@ If Qt tools aren't on `PATH`, set `QMAKE=/path/to/qmake6` and `QSB_PATH=/path/to
 ## Quick start
 
 1. Run `./build.sh run` (macOS/Linux) or `.\build.ps1 run` (Windows).
-2. Click **Sign In** and log in with your Apple Account for library sync and native Lossless / Dolby Atmos playback, or choose **Apple Music Web** / manual Media User Token import. You can sign out, deauthorize, or manage devices anytime in **Settings → General**.
+2. Click **Sign In** and log in with your Apple Account for library sync and native Lossless playback, or choose **Apple Music Web** / manual Media User Token import. You can sign out, deauthorize, or manage devices anytime in **Settings → General**.
 3. Start playback, then open **Lyrics** or **Up Next** from the player controls.
 4. For Sing Mode, go to Settings → Playback, enable it, wait for model setup, then lower the vocal level from the lyrics view.
 

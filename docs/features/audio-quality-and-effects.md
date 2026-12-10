@@ -7,11 +7,16 @@ Settings expose AAC, Lossless and Hi-Res Lossless quality choices, plus
 to compatible receivers) options. The player can show a format badge when the
 stream reports Lossless, Dolby Atmos or related audio metadata.
 
-Lossless playback requires connecting AMuseic to the
+Signing in with your Apple Account (the default sign-in method) unlocks native
+Lossless and Hi-Res Lossless playback, which is off by default and can be
+enabled in **Settings → Playback**. If you sign in via **Apple Music Web**
+instead, Lossless playback requires connecting AMuseic to the
 [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) in Settings →
-Integrations because of web API DRM restrictions. Selecting a quality does not
-guarantee that every track will be delivered in that format; availability depends
-on the Apple Music item, account, storefront and playback device.
+Integrations because of web API DRM restrictions, whereas **Dolby Atmos** works
+on both Apple Account and Apple Music Web (MusicKit + Widevine) sign-in.
+Selecting a quality does not guarantee that every track will be delivered in
+that format; availability depends on the Apple Music item, account, storefront
+and playback device.
 
 ## Equalizer
 

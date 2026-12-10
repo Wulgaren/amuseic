@@ -26,7 +26,7 @@ Scrobble tracks you listen to on AMuseic to your Last.fm profile:
 
 Connect AMuseic to the
 [Apple Music Android Wrapper](https://github.com/SyngUp/wrapper) to enable
-Lossless and Dolby Atmos playback:
+Lossless playback when signed in via Apple Music Web:
 
 - Enable the wrapper integration and enter the wrapper base URL (the default
   service listens on `http://127.0.0.1:12340`).
