@@ -397,6 +397,42 @@ pub async fn fetch_library_songs(
     })
 }
 
+/// Traverses the whole Songs list once so the snapshot serves later views and
+/// library search. It always traverses: an existing snapshot may be one loaded
+/// from disk, and the caller persists the returned tracks.
+pub async fn warm_library_song_snapshot(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<Vec<TrackItem>, ApiError> {
+    let sort = sort.filter(|s| !s.is_empty());
+    let load_lock = client.library_songs_load_lock();
+    let _load_guard = load_lock.lock().await;
+    traverse_library_song_tracks(client, lang, sort).await
+}
+
+/// True when the cached snapshot already holds every song in the library, so a
+/// full re-traversal would only rewrite the same list.
+pub async fn library_song_snapshot_total_matches(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<bool, ApiError> {
+    let sort = sort.filter(|s| !s.is_empty());
+    let Some(snapshot) = client.cached_library_song_snapshot(lang, sort).await else {
+        return Ok(false);
+    };
+    if snapshot.is_empty() {
+        return Ok(false);
+    }
+    let resp = fetch_library_song_page(client, lang, sort, 0).await?;
+    let total = resp
+        .body
+        .pointer("/meta/total")
+        .and_then(serde_json::Value::as_u64);
+    Ok(total == Some(snapshot.len() as u64))
+}
+
 pub async fn fetch_library_made_for_you(
     client: &AmpClient,
     lang: &str,
@@ -964,22 +1000,76 @@ fn unix_ms_to_instant(unix_ms: u64) -> Option<Instant> {
 const LIBRARY_SONGS_PAGE: usize = 100;
 
 /// Page requests in flight per traversal round. One page takes about two
-/// seconds, so fetching eight at a time keeps a large library from blocking
-/// the Songs page for a minute.
-const LIBRARY_SONGS_CONCURRENCY: usize = 8;
+/// seconds, so fetching four at a time keeps a large library from blocking
+/// the Songs page for a minute while avoiding Apple's load-shedding.
+const LIBRARY_SONGS_CONCURRENCY: usize = 4;
 
-/// Library songs query for one page. `sort` must be sent on every page so the
-/// server orders the whole traversal consistently.
-fn library_songs_query(lang: &str, sort: Option<&str>, offset: usize) -> AmpQuery {
+/// Library songs query for one page at an explicit limit. `sort` must be sent
+/// on every page so the server orders the whole traversal consistently.
+fn library_songs_query_with_limit(
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> AmpQuery {
     let mut q = AmpQuery::new(lang)
         .param("offset", &offset.to_string())
-        .param("limit", &LIBRARY_SONGS_PAGE.to_string())
+        .param("limit", &limit.to_string())
         .param("meta", "sorts")
         .param("include[library-songs]", "albums,artists,catalog");
     if let Some(s) = sort {
         q = q.param("sort", s);
     }
     q
+}
+
+/// Library songs query for one full traversal page.
+fn library_songs_query(lang: &str, sort: Option<&str>, offset: usize) -> AmpQuery {
+    library_songs_query_with_limit(lang, sort, offset, LIBRARY_SONGS_PAGE)
+}
+
+/// Apple sheds load with 429/5xx answers that usually pass on a later attempt.
+fn is_transient_library_songs_error(err: &ApiError) -> bool {
+    match err {
+        // `BadStatus` renders as "bad status code 500 for …"; match on the
+        // status so a body or URL change cannot hide it.
+        ApiError::BadStatus { status, .. } => matches!(status, 429 | 500 | 502 | 503 | 504),
+        ApiError::Http(msg) => [" 429", " 500", " 502", " 503", " 504"]
+            .iter()
+            .any(|code| msg.contains(code)),
+        _ => false,
+    }
+}
+
+/// Fetches one Songs page, retrying the transient 5xx/429 answers Apple
+/// returns under load so one hiccup does not abandon the whole traversal.
+async fn fetch_library_song_page(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+) -> Result<AmpResponse, ApiError> {
+    const RETRY_DELAYS_MS: [u64; 3] = [1500, 3000, 4500];
+    let mut attempt = 0usize;
+    loop {
+        match client
+            .get_json_with_meta_no_cache(
+                AmpHost::Default,
+                "/v1/me/library/songs",
+                &library_songs_query(lang, sort, offset),
+            )
+            .await
+        {
+            Ok(resp) => return Ok(resp),
+            Err(err) => {
+                if attempt >= RETRY_DELAYS_MS.len() || !is_transient_library_songs_error(&err) {
+                    return Err(err);
+                }
+                tokio::time::sleep(Duration::from_millis(RETRY_DELAYS_MS[attempt])).await;
+                attempt += 1;
+            }
+        }
+    }
 }
 
 /// Offset carried by a `next` cursor href, e.g. `/v1/me/library/songs?l=en-GB&offset=200`.
@@ -1048,32 +1138,21 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Fetches the complete library song list for `lang`/`sort`, reusing one
-/// complete snapshot when it has not expired. Ratings are not hydrated here:
-/// the library page adds them, search only needs the tracks. Page requests bypass
-/// the HTTP cache so delayed responses cannot seed a new account's snapshot.
-async fn fetch_library_song_tracks(
+/// Traverses the complete library song list once. The caller holds the
+/// single-flight load lock and captures the snapshot generation here, so a
+/// concurrent caller never downloads the same 664 pages.
+async fn traverse_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
 ) -> Result<Vec<TrackItem>, ApiError> {
-    let sort = sort.filter(|s| !s.is_empty());
-    if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
-        return Ok(tracks);
-    }
     let generation = client.library_song_snapshot_generation().await;
 
     let mut offset = 0usize;
     let mut tracks = Vec::new();
     let mut earliest_expiry: Option<Instant> = None;
     let mut all_pages_cacheable = true;
-    let first = client
-        .get_json_with_meta_no_cache(
-            AmpHost::Default,
-            "/v1/me/library/songs",
-            &library_songs_query(lang, sort, offset),
-        )
-        .await?;
+    let first = fetch_library_song_page(client, lang, sort, offset).await?;
     let mut next = absorb_library_song_page(
         &first,
         &mut tracks,
@@ -1086,13 +1165,7 @@ async fn fetch_library_song_tracks(
     'traversal: while let Some(href) = next.take() {
         if sequential {
             offset = next_offset(&href).unwrap_or(offset + LIBRARY_SONGS_PAGE);
-            let resp = client
-                .get_json_with_meta_no_cache(
-                    AmpHost::Default,
-                    "/v1/me/library/songs",
-                    &library_songs_query(lang, sort, offset),
-                )
-                .await?;
+            let resp = fetch_library_song_page(client, lang, sort, offset).await?;
             next = absorb_library_song_page(
                 &resp,
                 &mut tracks,
@@ -1112,13 +1185,13 @@ async fn fetch_library_song_tracks(
             let task_lang = task_lang.clone();
             let task_sort = task_sort.clone();
             handles.push_back(tokio::spawn(async move {
-                task_client
-                    .get_json_with_meta_no_cache(
-                        AmpHost::Default,
-                        "/v1/me/library/songs",
-                        &library_songs_query(&task_lang, task_sort.as_deref(), page_offset),
-                    )
-                    .await
+                fetch_library_song_page(
+                    &task_client,
+                    &task_lang,
+                    task_sort.as_deref(),
+                    page_offset,
+                )
+                .await
             }));
         }
 
@@ -1160,6 +1233,29 @@ async fn fetch_library_song_tracks(
         .finish_library_song_snapshot(generation, lang, sort, &tracks, snapshot_expiry)
         .await?;
     Ok(tracks)
+}
+
+/// Fetches the complete library song list for `lang`/`sort`, reusing one
+/// complete snapshot when it has not expired. Ratings are not hydrated here:
+/// the library page adds them, search only needs the tracks. Page requests bypass
+/// the HTTP cache so delayed responses cannot seed a new account's snapshot.
+async fn fetch_library_song_tracks(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+) -> Result<Vec<TrackItem>, ApiError> {
+    let sort = sort.filter(|s| !s.is_empty());
+    if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
+        return Ok(tracks);
+    }
+    // A background warm-up and a search both want the whole list; sharing one
+    // traversal keeps them from downloading 664 pages twice.
+    let load_lock = client.library_songs_load_lock();
+    let _load_guard = load_lock.lock().await;
+    if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
+        return Ok(tracks);
+    }
+    traverse_library_song_tracks(client, lang, sort).await
 }
 
 fn map_library_items(body: &Value) -> Vec<LockupItem> {
@@ -1400,6 +1496,52 @@ pub async fn fetch_library_songs_page(
         tracks,
         ..Default::default()
     })
+}
+
+/// One window of the Songs list: tracks plus their personal ratings.
+pub async fn fetch_library_songs_window(
+    client: &AmpClient,
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<Vec<TrackItem>, ApiError> {
+    let limit = limit.clamp(1, LIBRARY_SONGS_PAGE);
+    let q = library_songs_query_with_limit(
+        lang,
+        sort.filter(|s| !s.is_empty()),
+        offset,
+        limit,
+    );
+    let body = client.get_json("/v1/me/library/songs", &q).await?;
+    let mapper = ResourceMapper::from_response(&body);
+    let mut tracks: Vec<TrackItem> = extract_data_identifiers(&body)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, ident)| {
+            let res = mapper.resource(&ident.id, &ident.resource_type)?;
+            Some(track_with_catalog_fallback(
+                &mapper,
+                res,
+                (offset + i + 1) as u32,
+            ))
+        })
+        .collect();
+
+    let lib_ids: Vec<String> = tracks
+        .iter()
+        .filter(|t| t.id.starts_with("i."))
+        .map(|t| t.id.clone())
+        .collect();
+    let lib_refs: Vec<&str> = lib_ids.iter().map(String::as_str).collect();
+    let ratings = fetch_library_user_states(client, lang, "library-songs", &lib_refs).await;
+    for tr in &mut tracks {
+        if let Some(&r) = ratings.get(&tr.id) {
+            tr.rating = r;
+            tr.is_favorited = r == 1;
+        }
+    }
+    Ok(tracks)
 }
 
 pub async fn fetch_library_albums_page(
