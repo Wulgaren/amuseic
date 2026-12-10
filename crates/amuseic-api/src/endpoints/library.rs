@@ -4,11 +4,12 @@ use super::mapping::{
     editorial_video_from_value, fetch_library_user_states, hydrate_library_detail_user_states,
     lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
-use crate::client::{AmpClient, AmpHost, ApiError};
+use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
+use std::collections::VecDeque;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LIBRARY_ALBUM_FIELDS: &str =
@@ -958,6 +959,95 @@ fn unix_ms_to_instant(unix_ms: u64) -> Option<Instant> {
     Some(Instant::now() + Duration::from_millis(unix_ms - now_ms))
 }
 
+/// Largest page `/v1/me/library/songs` accepts. The `next` cursor drops it, so
+/// every page request is rebuilt from `offset` with this limit.
+const LIBRARY_SONGS_PAGE: usize = 100;
+
+/// Page requests in flight per traversal round. One page takes about two
+/// seconds, so fetching eight at a time keeps a large library from blocking
+/// the Songs page for a minute.
+const LIBRARY_SONGS_CONCURRENCY: usize = 8;
+
+/// Library songs query for one page. `sort` must be sent on every page so the
+/// server orders the whole traversal consistently.
+fn library_songs_query(lang: &str, sort: Option<&str>, offset: usize) -> AmpQuery {
+    let mut q = AmpQuery::new(lang)
+        .param("offset", &offset.to_string())
+        .param("limit", &LIBRARY_SONGS_PAGE.to_string())
+        .param("meta", "sorts")
+        .param("include[library-songs]", "albums,artists,catalog");
+    if let Some(s) = sort {
+        q = q.param("sort", s);
+    }
+    q
+}
+
+/// Offset carried by a `next` cursor href, e.g. `/v1/me/library/songs?l=en-GB&offset=200`.
+fn next_offset(href: &str) -> Option<usize> {
+    href.split('?')
+        .nth(1)?
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("offset="))?
+        .parse()
+        .ok()
+}
+
+/// Folds one fetched library songs page into the traversal state and returns the
+/// `next` href of the page after it, when the server supplied one.
+fn absorb_library_song_page(
+    resp: &AmpResponse,
+    tracks: &mut Vec<TrackItem>,
+    earliest_expiry: &mut Option<Instant>,
+    all_pages_cacheable: &mut bool,
+) -> Option<String> {
+    match resp.expiration_unix_ms.and_then(unix_ms_to_instant) {
+        Some(expiry) => {
+            *earliest_expiry = Some(match *earliest_expiry {
+                Some(current) => current.min(expiry),
+                None => expiry,
+            });
+        }
+        None => *all_pages_cacheable = false,
+    }
+    let mapper = ResourceMapper::from_response(&resp.body);
+    for ident in extract_data_identifiers(&resp.body) {
+        if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
+            let num = (tracks.len() + 1) as u32;
+            tracks.push(track_with_catalog_fallback(&mapper, res, num));
+        }
+    }
+    resp.body
+        .get("next")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned)
+}
+
+/// One round of in-flight library songs page requests, consumed in offset order.
+/// Whatever is still queued when the round ends for any reason — terminal page,
+/// sequential fallback, error, or a dropped caller — is aborted instead of
+/// being left running in the background.
+struct AbortOnDrop(VecDeque<tokio::task::JoinHandle<Result<AmpResponse, ApiError>>>);
+
+impl AbortOnDrop {
+    fn push_back(&mut self, handle: tokio::task::JoinHandle<Result<AmpResponse, ApiError>>) {
+        self.0.push_back(handle);
+    }
+
+    fn pop_front(&mut self) -> Option<tokio::task::JoinHandle<Result<AmpResponse, ApiError>>> {
+        self.0.pop_front()
+    }
+}
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        for handle in &self.0 {
+            handle.abort();
+        }
+    }
+}
+
 /// Fetches the complete library song list for `lang`/`sort`, reusing one
 /// complete snapshot when it has not expired. Ratings are not hydrated here:
 /// the library page adds them, search only needs the tracks. Page requests bypass
@@ -973,55 +1063,92 @@ async fn fetch_library_song_tracks(
     }
     let generation = client.library_song_snapshot_generation().await;
 
-    let mut q = AmpQuery::new(lang)
-        .param("offset", "0")
-        .param("limit", "100")
-        .param("meta", "sorts")
-        .param("include[library-songs]", "albums,artists,catalog");
-    if let Some(s) = sort {
-        q = q.param("sort", s);
-    }
-
+    let mut offset = 0usize;
     let mut tracks = Vec::new();
     let mut earliest_expiry: Option<Instant> = None;
     let mut all_pages_cacheable = true;
-    let mut next = Some(
-        client
-            .get_json_with_meta_no_cache(AmpHost::Default, "/v1/me/library/songs", &q)
-            .await?,
+    let first = client
+        .get_json_with_meta_no_cache(
+            AmpHost::Default,
+            "/v1/me/library/songs",
+            &library_songs_query(lang, sort, offset),
+        )
+        .await?;
+    let mut next = absorb_library_song_page(
+        &first,
+        &mut tracks,
+        &mut earliest_expiry,
+        &mut all_pages_cacheable,
     );
-    while let Some(resp) = next.take() {
-        match resp.expiration_unix_ms.and_then(unix_ms_to_instant) {
-            Some(expiry) => {
-                earliest_expiry = Some(match earliest_expiry {
-                    Some(current) => current.min(expiry),
-                    None => expiry,
-                });
-            }
-            None => all_pages_cacheable = false,
+    // Only a full page cursor can be prefetched: a cursor that advances by any
+    // other step has to be followed one page at a time.
+    let mut sequential = next.as_deref().and_then(next_offset) != Some(offset + LIBRARY_SONGS_PAGE);
+    'traversal: while let Some(href) = next.take() {
+        if sequential {
+            offset = next_offset(&href).unwrap_or(offset + LIBRARY_SONGS_PAGE);
+            let resp = client
+                .get_json_with_meta_no_cache(
+                    AmpHost::Default,
+                    "/v1/me/library/songs",
+                    &library_songs_query(lang, sort, offset),
+                )
+                .await?;
+            next = absorb_library_song_page(
+                &resp,
+                &mut tracks,
+                &mut earliest_expiry,
+                &mut all_pages_cacheable,
+            );
+            continue;
         }
-        let mapper = ResourceMapper::from_response(&resp.body);
-        for ident in extract_data_identifiers(&resp.body) {
-            if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
-                let num = (tracks.len() + 1) as u32;
-                tracks.push(track_with_catalog_fallback(&mapper, res, num));
+
+        let base = offset + LIBRARY_SONGS_PAGE;
+        let task_lang = lang.to_owned();
+        let task_sort: Option<String> = sort.map(str::to_owned);
+        let mut handles = AbortOnDrop(VecDeque::with_capacity(LIBRARY_SONGS_CONCURRENCY));
+        for i in 0..LIBRARY_SONGS_CONCURRENCY {
+            let page_offset = base + i * LIBRARY_SONGS_PAGE;
+            let task_client = client.clone();
+            let task_lang = task_lang.clone();
+            let task_sort = task_sort.clone();
+            handles.push_back(tokio::spawn(async move {
+                task_client
+                    .get_json_with_meta_no_cache(
+                        AmpHost::Default,
+                        "/v1/me/library/songs",
+                        &library_songs_query(&task_lang, task_sort.as_deref(), page_offset),
+                    )
+                    .await
+            }));
+        }
+
+        let mut round_next = None;
+        let mut i = 0usize;
+        while let Some(handle) = handles.pop_front() {
+            let page_offset = base + i * LIBRARY_SONGS_PAGE;
+            i += 1;
+            let resp = handle
+                .await
+                .map_err(|err| ApiError::Http(format!("library songs page task failed: {err}")))?;
+            let resp = resp?;
+            let page_next = absorb_library_song_page(
+                &resp,
+                &mut tracks,
+                &mut earliest_expiry,
+                &mut all_pages_cacheable,
+            );
+            offset = page_offset;
+            let Some(href) = page_next else {
+                break 'traversal;
+            };
+            let full_page = next_offset(&href) == Some(page_offset + LIBRARY_SONGS_PAGE);
+            round_next = Some(href);
+            if !full_page {
+                sequential = true;
+                break;
             }
         }
-        let Some(href) = resp
-            .body
-            .get("next")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|u| !u.is_empty())
-            .map(str::to_owned)
-        else {
-            break;
-        };
-        next = Some(
-            client
-                .get_json_with_meta_no_cache(AmpHost::Default, &href, &AmpQuery::new(lang))
-                .await?,
-        );
+        next = round_next;
     }
 
     let snapshot_expiry = if all_pages_cacheable {
