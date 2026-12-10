@@ -4,7 +4,10 @@ use amuseic_playback::{
     PlaybackError, decode_audio_bytes,
 };
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn make_pcm_wav_bytes(sample_rate: u32, duration_secs: f32) -> Vec<u8> {
     let channels: u16 = 2;
@@ -792,4 +795,128 @@ fn decrypts_cbcs_fmp4_segment_with_temari_template() {
     assert_eq!(&out_payload[sample0.len()..], &expected1[..]);
     // Non-16-aligned tail must pass through unchanged.
     assert_eq!(&out_payload[32..40], &sample0[32..40]);
+}
+
+struct FixtureServer {
+    url: String,
+    hits: Arc<AtomicUsize>,
+}
+
+async fn spawn_fixture_server(
+    content_type: &'static str,
+    body: Vec<u8>,
+    content_length: bool,
+    keep_open: bool,
+) -> FixtureServer {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind fixture server");
+    let addr = listener.local_addr().unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&hits);
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let body = body.clone();
+            let counter = Arc::clone(&counter);
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 1024];
+                loop {
+                    match sock.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => {
+                            request.extend_from_slice(&chunk[..n]);
+                            if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if request.starts_with(b"GET ") {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                }
+                let mut head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nConnection: close\r\n"
+                );
+                if content_length {
+                    head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+                }
+                head.push_str("\r\n");
+                if sock.write_all(head.as_bytes()).await.is_err() {
+                    return;
+                }
+                if !body.is_empty() && sock.write_all(&body).await.is_err() {
+                    return;
+                }
+                if keep_open {
+                    std::future::pending::<()>().await;
+                }
+                let _ = sock.shutdown().await;
+            });
+        }
+    });
+    FixtureServer {
+        url: format!("http://{addr}/audio.wav"),
+        hits,
+    }
+}
+
+fn fixture_source(url: &str) -> LoadSource {
+    LoadSource {
+        url: url.to_owned(),
+        metadata: MediaMetadata {
+            title: "Tone".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn progressive_http_wav_consumes_probe_response() {
+    let wav = make_pcm_wav_bytes(44_100, 0.5);
+    let server = spawn_fixture_server("audio/wav", wav.clone(), true, false).await;
+
+    let prepared = amuseic_playback::hls::prepare_audio_stream_with_cdm(
+        &reqwest::Client::new(),
+        &fixture_source(&server.url),
+        &amuseic_playback::WidevineCdmManager::new(),
+    )
+    .await
+    .expect("prepare progressive WAV over HTTP");
+
+    match prepared {
+        amuseic_playback::hls::PreparedAudioStream::Progressive { bytes, .. } => assert_eq!(bytes, wav),
+        other => panic!("expected progressive stream, got {other:?}"),
+    }
+    assert_eq!(
+        server.hits.load(Ordering::SeqCst),
+        1,
+        "finite HTTP response should be consumed, not fetched twice"
+    );
+}
+
+#[tokio::test]
+async fn live_icy_probe_returns_without_reading_unfinished_body() {
+    let server = spawn_fixture_server("audio/mpeg", vec![0xFF; 64], false, true).await;
+
+    let prepared = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        amuseic_playback::hls::prepare_audio_stream_with_cdm(
+            &reqwest::Client::new(),
+            &fixture_source(&server.url),
+            &amuseic_playback::WidevineCdmManager::new(),
+        ),
+    )
+    .await
+    .expect("ICY probe must not wait for the infinite body")
+    .expect("prepare live ICY stream");
+
+    match prepared {
+        amuseic_playback::hls::PreparedAudioStream::LiveIcy { content_type, .. } => {
+            assert_eq!(content_type, "audio/mpeg");
+        }
+        other => panic!("expected LiveIcy, got {other:?}"),
+    }
+    assert_eq!(server.hits.load(Ordering::SeqCst), 1);
 }

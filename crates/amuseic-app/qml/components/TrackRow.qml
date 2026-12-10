@@ -167,13 +167,16 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: (mouse) => {
+            if (mouse.button === Qt.LeftButton) {
+                root.playRequested(root.trackData, root.rowIndex)
+            }
+        }
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton) {
                 const pt = rowMouse.mapToGlobal(mouse.x, mouse.y)
                 root.contextMenuRequested(root.trackData, pt.x, pt.y)
-                return
             }
-            root.playRequested(root.trackData, root.rowIndex)
         }
     }
 

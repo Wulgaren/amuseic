@@ -1336,7 +1336,7 @@ pub async fn prepare_audio_stream_with_drm(
     }
 
     let is_m3u8 = effective_url.contains(".m3u8");
-    if !is_m3u8 {
+    let first = if !is_m3u8 {
         // Probe headers first so infinite live ICY/Shoutcast HTTP streams don't block on `.bytes().await`
         let mut req = client
             .get(&effective_url)
@@ -1380,11 +1380,15 @@ pub async fn prepare_audio_stream_with_drm(
                 format: AudioFormat::Aac,
             });
         }
-    }
+        resp.bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| PlaybackError::Io(e.to_string()))?
+    } else {
+        fetch_url_bytes_with_range(client, &effective_url, None, bearer_token, user_token).await?
+    };
 
     let source_url = effective_url.as_str();
-    let first =
-        fetch_url_bytes_with_range(client, source_url, None, bearer_token, user_token).await?;
     if !is_m3u8 && first.len() < 16_384 {
         if let Ok(txt) = std::str::from_utf8(&first) {
             if txt.to_ascii_lowercase().contains("[playlist]") {
