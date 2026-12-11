@@ -11,6 +11,7 @@ QtObject {
     property bool reducedMotion: false
     property bool animatedArt: true
     property bool miniPlayerOnTop: false
+    property string searchScope: "apple_music"
     property bool useListeningHistory: true
     property bool notifyArtistsAndShows: true
     property bool notifyFriends: true
@@ -696,6 +697,7 @@ QtObject {
             if (typeof s.reducedMotion === "boolean") reducedMotion = s.reducedMotion
             if (typeof s.animatedArt === "boolean") animatedArt = s.animatedArt
             if (typeof s.miniPlayerOnTop === "boolean") miniPlayerOnTop = s.miniPlayerOnTop
+            if (s.searchScope === "apple_music" || s.searchScope === "library") searchScope = s.searchScope
             if (typeof s.useListeningHistory === "boolean") useListeningHistory = s.useListeningHistory
             if (typeof s.notifyArtistsAndShows === "boolean") notifyArtistsAndShows = s.notifyArtistsAndShows
             if (typeof s.notifyFriends === "boolean") notifyFriends = s.notifyFriends
@@ -831,6 +833,7 @@ QtObject {
             reducedMotion: reducedMotion,
             animatedArt: animatedArt,
             miniPlayerOnTop: miniPlayerOnTop,
+            searchScope: searchScope,
             useListeningHistory: useListeningHistory,
             notifyArtistsAndShows: notifyArtistsAndShows,
             notifyFriends: notifyFriends,
@@ -957,6 +960,7 @@ QtObject {
         reducedMotion = false
         animatedArt = true
         miniPlayerOnTop = false
+        searchScope = "apple_music"
         useListeningHistory = true
         notifyArtistsAndShows = true
         notifyFriends = true
@@ -1048,6 +1052,7 @@ QtObject {
     onReducedMotionChanged: saveSettings()
     onAnimatedArtChanged: saveSettings()
     onMiniPlayerOnTopChanged: saveSettings()
+    onSearchScopeChanged: saveSettings()
     onUseListeningHistoryChanged: saveSettings()
     onAmbientPageTintChanged: saveSettings()
     onSidebarBlurBleedChanged: saveSettings()

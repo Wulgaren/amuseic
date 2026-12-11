@@ -1883,6 +1883,7 @@ ApplicationWindow {
                             }
                         }
                         onScopeChanged: (scope, term) => {
+                            Theme.searchScope = scope
                             suggestionTimer.stop()
                             pageModel.clear_suggestions()
                             if (term.length > 0) {
