@@ -607,7 +607,7 @@ ColumnLayout {
                         id: artistPlayMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), false)
+                        onPressed: root.playRequested(root.headerPayload(), false)
                     }
                 }
 
@@ -738,7 +738,7 @@ ColumnLayout {
                     id: mvPosterMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.playRequested(root.headerPayload(), false)
+                    onPressed: root.playRequested(root.headerPayload(), false)
                 }
             }
         }
@@ -1208,7 +1208,7 @@ ColumnLayout {
                         id: detailPlayMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), false)
+                        onPressed: root.playRequested(root.headerPayload(), false)
                     }
                 }
 
@@ -1468,7 +1468,7 @@ ColumnLayout {
                         id: detailShuffleMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), true)
+                        onPressed: root.playRequested(root.headerPayload(), true)
                     }
                 }
 

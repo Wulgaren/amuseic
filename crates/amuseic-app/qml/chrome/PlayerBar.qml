@@ -291,11 +291,13 @@ Item {
                     }
 
                     PlayerIconButton {
+                        objectName: "playPauseButton"
                         iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
                         iconSize: 22
                         buttonSize: 38
                         isHero: true
                         enabled: root.activeTrack
+                        triggerOnPress: true
                         iconColorOverride: root.barFgPrimary
                         onClicked: if (root.playerBridge) root.playerBridge.toggle_play()
                     }
@@ -668,6 +670,7 @@ Item {
         property bool active: false
         property bool isHero: false
         property color iconColorOverride: active ? Theme.accentColor : root.barFgSecondary
+        property bool triggerOnPress: false
         signal clicked()
 
         width: buttonSize
@@ -707,7 +710,10 @@ Item {
             enabled: btnRoot.enabled
             hoverEnabled: btnRoot.enabled
             cursorShape: btnRoot.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (btnRoot.enabled) btnRoot.clicked()
+            onPressed: (mouse) => {
+                if (btnRoot.enabled && btnRoot.triggerOnPress && mouse.button === Qt.LeftButton) btnRoot.clicked()
+            }
+            onClicked: if (btnRoot.enabled && !btnRoot.triggerOnPress) btnRoot.clicked()
         }
     }
 }

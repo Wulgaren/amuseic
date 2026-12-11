@@ -221,7 +221,7 @@ ColumnLayout {
                                 id: heroPlayMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: root.playRequested(modelData)
+                                onPressed: root.playRequested(modelData)
                             }
                         }
 

@@ -154,6 +154,7 @@ ColumnLayout {
                         required property var modelData
                         readonly property bool isArtist: (modelData.kind || "") === "artists" || (modelData.kind || "") === "library-artists"
                         readonly property bool canPlay: !isArtist && ((modelData.kind || "") === "songs" || (modelData.kind || "") === "albums" || (modelData.kind || "") === "playlists" || (modelData.kind || "") === "stations" || (modelData.kind || "") === "music-videos")
+                        readonly property bool playOnLeftPress: (modelData.kind || "") === "songs" || (modelData.kind || "") === "library-songs"
 
                         Layout.fillWidth: true
                         height: 84
@@ -169,15 +170,19 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onPressed: (mouse) => {
+                                if (mouse.button === Qt.LeftButton && card.playOnLeftPress) {
+                                    root.playRequested(modelData)
+                                }
+                            }
                             onClicked: (mouse) => {
                                 if (mouse.button === Qt.RightButton) {
                                     const g = cardHover.mapToGlobal(mouse.x, mouse.y)
                                     root.contextMenuRequested(modelData, g.x, g.y)
                                     return
                                 }
-                                if ((modelData.kind || "") === "songs" || (modelData.kind || "") === "library-songs") {
-                                    root.playRequested(modelData)
-                                } else if (modelData.route_path) {
+                                if (card.playOnLeftPress) return
+                                if (modelData.route_path) {
                                     root.itemActivated(modelData.route_path)
                                 }
                             }
@@ -218,7 +223,7 @@ ColumnLayout {
 
                                     MouseArea {
                                         anchors.fill: parent
-                                        onClicked: root.playRequested(modelData)
+                                        onPressed: root.playRequested(modelData)
                                     }
                                 }
                             }

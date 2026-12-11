@@ -556,6 +556,7 @@ Window {
                     iconSource: miniWin.isPlaying ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
                     iconSize: 28
                     btnSize: 38
+                    triggerOnPress: true
                     iconColor: card.fgPrimary
                     onClicked: if (miniWin.playerBridge) miniWin.playerBridge.toggle_play()
                 }
@@ -710,7 +711,9 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (miniWin.playerBridge) miniWin.playerBridge.play_queue_index(modelData.queueIndex)
+                        onPressed: (mouse) => {
+                            if (mouse.button === Qt.LeftButton && miniWin.playerBridge) miniWin.playerBridge.play_queue_index(modelData.queueIndex)
+                        }
                     }
                 }
             }
@@ -754,6 +757,7 @@ Window {
         property int iconSize: 18
         property int btnSize: 32
         property color iconColor: "#141417"
+        property bool triggerOnPress: false
         signal clicked()
 
         Layout.preferredWidth: btnSize
@@ -780,7 +784,10 @@ Window {
             enabled: mBtn.enabled
             hoverEnabled: mBtn.enabled
             cursorShape: mBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (mBtn.enabled) mBtn.clicked()
+            onPressed: (mouse) => {
+                if (mBtn.enabled && mBtn.triggerOnPress && mouse.button === Qt.LeftButton) mBtn.clicked()
+            }
+            onClicked: if (mBtn.enabled && !mBtn.triggerOnPress) mBtn.clicked()
         }
     }
 }
