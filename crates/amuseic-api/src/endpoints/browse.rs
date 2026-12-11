@@ -426,6 +426,431 @@ fn enrich_station_lockup(mapper: &ResourceMapper, res: &Value, lockup: &mut Lock
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GroupingShelfKind<'a> {
+    Hero,
+    Brick,
+    SongGrid,
+    EditorialLockup,
+    OnAirLockup,
+    CuratedLockup,
+    LinkList,
+    LiveRadio,
+    Other(&'a str),
+}
+
+impl<'a> GroupingShelfKind<'a> {
+    fn from_code(code: &'a str) -> Self {
+        match code {
+            "316" => Self::Hero,
+            "385" => Self::Brick,
+            "327" => Self::SongGrid,
+            "326" => Self::EditorialLockup,
+            "394" => Self::OnAirLockup,
+            "317" => Self::CuratedLockup,
+            "391" => Self::LinkList,
+            "488" => Self::LiveRadio,
+            other => Self::Other(other),
+        }
+    }
+}
+
+const IGNORED_EDITORIAL_KINDS: &[&str] = &["322", "332", "382"];
+
+fn collect_shelf_lockups(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    mark_videos_wide: bool,
+) -> Vec<LockupItem> {
+    let mut items: Vec<LockupItem> = mapper
+        .related(shelf_el, "contents")
+        .into_iter()
+        .map(|v| {
+            let mut item = lockup_from_value(v);
+            enrich_station_lockup(mapper, v, &mut item);
+            if mark_videos_wide && (item.kind == "music-videos" || item.kind == "uploaded-videos") {
+                item.aspect_ratio = "wide".into();
+            }
+            item
+        })
+        .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
+        .collect();
+    if items.is_empty() {
+        for child_el in mapper.related(shelf_el, "children") {
+            let target = mapper
+                .related(child_el, "contents")
+                .into_iter()
+                .next()
+                .unwrap_or(child_el);
+            let mut item = lockup_from_value(target);
+            enrich_station_lockup(mapper, target, &mut item);
+            if item.title.is_empty() {
+                item.title = attr_str(child_el, "name");
+            }
+            if item.artwork_url.is_empty() {
+                item.artwork_url = artwork_from_value(child_el, 632);
+            }
+            if mark_videos_wide && (item.kind == "music-videos" || item.kind == "uploaded-videos") {
+                item.aspect_ratio = "wide".into();
+            }
+            if !item.title.is_empty() || !item.artwork_url.is_empty() {
+                items.push(item);
+            }
+        }
+    }
+    items
+}
+
+fn parse_hero_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+) -> Option<ShelfSection> {
+    let mut items = Vec::new();
+    for child_el in mapper.related(shelf_el, "children") {
+        let eyebrow = attr_str(child_el, "designBadge");
+        let target = mapper
+            .related(child_el, "contents")
+            .into_iter()
+            .next()
+            .unwrap_or(child_el);
+        let mut lockup = lockup_from_value(target);
+        enrich_station_lockup(mapper, target, &mut lockup);
+        if lockup.title.is_empty() {
+            lockup.title = attr_str(child_el, "name");
+        }
+        if !eyebrow.is_empty() {
+            lockup.eyebrow = eyebrow;
+        }
+        let mut is_22_9 = false;
+        if lockup.hero_artwork_url.is_empty() {
+            if let Some((art_url, wide_22_9)) = hero_card_artwork_from_value(target, 960, 540)
+                .or_else(|| hero_card_artwork_from_value(child_el, 960, 540))
+            {
+                lockup.hero_artwork_url = art_url;
+                is_22_9 = wide_22_9;
+            } else {
+                let child_art = artwork_from_value(child_el, 960);
+                lockup.hero_artwork_url = if !lockup.artwork_url.is_empty() {
+                    lockup.artwork_url.clone()
+                } else {
+                    child_art
+                };
+            }
+        }
+        if lockup.artwork_url.is_empty() {
+            lockup.artwork_url = lockup.hero_artwork_url.clone();
+        }
+        if lockup.video_url.is_empty() {
+            let v_keys: &[&str] = if is_22_9 {
+                &["motionWideVideo21x9", "motionMediumVideo16x9"]
+            } else {
+                &["motionMediumVideo16x9"]
+            };
+            let (v_url, p_art) = editorial_video_with_preview(target, v_keys, 960, 540);
+            let (v_url, p_art) = if v_url.is_empty() {
+                editorial_video_with_preview(child_el, v_keys, 960, 540)
+            } else {
+                (v_url, p_art)
+            };
+            lockup.video_url = v_url;
+            lockup.video_url_mobile = editorial_video_from_value(
+                target,
+                &["motionTallVideo3x4", "motionMediumVideo16x9"],
+            )
+            .or_else(|| {
+                editorial_video_from_value(
+                    child_el,
+                    &["motionTallVideo3x4", "motionMediumVideo16x9"],
+                )
+            })
+            .unwrap_or_default();
+            if lockup.hero_artwork_url.is_empty() && !p_art.is_empty() {
+                lockup.hero_artwork_url = p_art;
+            }
+        }
+        lockup.aspect_ratio = if is_22_9 {
+            "super_hero_wide".into()
+        } else {
+            "wide".into()
+        };
+        items.push(lockup);
+    }
+    (!items.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: shelf_title,
+        kind: "hero".into(),
+        items,
+        tracks: Vec::new(),
+        ..Default::default()
+    })
+}
+
+fn parse_brick_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+) -> Option<ShelfSection> {
+    let mut items = Vec::new();
+    for child_el in mapper.related(shelf_el, "children") {
+        let eyebrow = attr_str(child_el, "designTag");
+        let target = mapper
+            .related(child_el, "contents")
+            .into_iter()
+            .next()
+            .unwrap_or(child_el);
+        let mut lockup = lockup_from_value(target);
+        enrich_station_lockup(mapper, target, &mut lockup);
+        if lockup.title.is_empty() {
+            lockup.title = attr_str(child_el, "name");
+        }
+        if !eyebrow.is_empty() {
+            lockup.eyebrow = eyebrow;
+        }
+        let promo_art = artwork_from_value(child_el, 640);
+        let ed_art = editorial_artwork_from_value(child_el, 640, 360)
+            .or_else(|| editorial_artwork_from_value(target, 640, 360))
+            .unwrap_or_default();
+        let best_wide = if !promo_art.is_empty() {
+            promo_art
+        } else {
+            ed_art
+        };
+        if !best_wide.is_empty() {
+            lockup.hero_artwork_url = best_wide.clone();
+            lockup.artwork_url = best_wide;
+        }
+        lockup.aspect_ratio = "wide".into();
+        if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
+            items.push(lockup);
+        }
+    }
+    (!items.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: shelf_title,
+        kind: "brick".into(),
+        items,
+        tracks: Vec::new(),
+        ..Default::default()
+    })
+}
+
+fn parse_song_grid_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+    see_all_route: String,
+) -> Option<ShelfSection> {
+    let tracks: Vec<TrackItem> = mapper
+        .related(shelf_el, "contents")
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| track_with_catalog_fallback(mapper, v, (i + 1) as u32))
+        .collect();
+    (!tracks.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: shelf_title,
+        kind: "song_grid".into(),
+        items: Vec::new(),
+        tracks,
+        hide_chevron: see_all_route.is_empty(),
+        see_all_route,
+        ..Default::default()
+    })
+}
+
+fn parse_editorial_lockup_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+    see_all_route: String,
+) -> Option<ShelfSection> {
+    let items = collect_shelf_lockups(mapper, shelf_el, true);
+    if items.is_empty() {
+        return None;
+    }
+    let is_two_row = matches!(
+        shelf_title.as_str(),
+        "New Radio Episodes"
+            | "Artists Take Over"
+            | "Latest Radio Episodes"
+            | "Listen to Interviews"
+            | "More To Hear"
+    );
+    Some(ShelfSection {
+        id: shelf_id,
+        title: shelf_title,
+        kind: if is_two_row {
+            "two_row_lockup".into()
+        } else {
+            "lockup".into()
+        },
+        items,
+        tracks: Vec::new(),
+        hide_chevron: see_all_route.is_empty(),
+        see_all_route,
+        ..Default::default()
+    })
+}
+
+fn parse_on_air_or_curated_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+    see_all_route: String,
+    is_on_air: bool,
+) -> Option<ShelfSection> {
+    let items = collect_shelf_lockups(mapper, shelf_el, false);
+    (!items.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: if shelf_title.is_empty() && is_on_air {
+            "On Air Now".into()
+        } else {
+            shelf_title
+        },
+        kind: "lockup".into(),
+        items,
+        tracks: Vec::new(),
+        hide_chevron: see_all_route.is_empty(),
+        see_all_route,
+        ..Default::default()
+    })
+}
+
+fn parse_link_list_grouping_shelf(
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+) -> Option<ShelfSection> {
+    let mut items = Vec::new();
+    if let Some(links) = shelf_el
+        .pointer("/attributes/links")
+        .and_then(Value::as_array)
+    {
+        for (idx, link) in links.iter().enumerate() {
+            let label = link
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let url = link.get("url").and_then(Value::as_str).unwrap_or("");
+            let route_path = url
+                .strip_prefix("https://music.apple.com")
+                .unwrap_or("")
+                .to_owned();
+            if !label.is_empty() {
+                items.push(LockupItem {
+                    id: format!("link-{idx}"),
+                    kind: "link".into(),
+                    title: label,
+                    route_path,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    (!items.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: shelf_title,
+        kind: "link_list".into(),
+        items,
+        tracks: Vec::new(),
+        ..Default::default()
+    })
+}
+
+fn parse_live_radio_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+) -> Option<ShelfSection> {
+    let mut items = Vec::new();
+    for child_el in mapper.related(shelf_el, "children") {
+        let target = mapper
+            .related(child_el, "contents")
+            .into_iter()
+            .next()
+            .unwrap_or(child_el);
+        let mut lockup = lockup_from_value(target);
+        enrich_station_lockup(mapper, target, &mut lockup);
+        if lockup.title.is_empty() {
+            lockup.title = attr_str(child_el, "name");
+        }
+        if lockup.eyebrow.is_empty() {
+            lockup.eyebrow = attr_str(child_el, "designBadge");
+        }
+        if lockup.hero_artwork_url.is_empty() {
+            lockup.hero_artwork_url = editorial_artwork_from_value(target, 960, 540)
+                .or_else(|| editorial_artwork_from_value(child_el, 960, 540))
+                .unwrap_or_else(|| lockup.artwork_url.clone());
+        }
+        if lockup.artwork_url.is_empty() {
+            let child_art = artwork_from_value(child_el, 632);
+            lockup.artwork_url = if !lockup.hero_artwork_url.is_empty() {
+                lockup.hero_artwork_url.clone()
+            } else {
+                child_art
+            };
+        }
+        if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
+            items.push(lockup);
+        }
+    }
+    if items.is_empty() {
+        for res in mapper.related(shelf_el, "contents") {
+            let mut lockup = lockup_from_value(res);
+            enrich_station_lockup(mapper, res, &mut lockup);
+            if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
+                items.push(lockup);
+            }
+        }
+    }
+    (!items.is_empty()).then_some(ShelfSection {
+        id: shelf_id,
+        title: if shelf_title.is_empty() {
+            "Live Radio".into()
+        } else {
+            shelf_title
+        },
+        kind: "lockup".into(),
+        items,
+        tracks: Vec::new(),
+        ..Default::default()
+    })
+}
+
+fn parse_fallback_grouping_shelf(
+    mapper: &ResourceMapper,
+    shelf_el: &Value,
+    shelf_id: String,
+    shelf_title: String,
+    kind_code: &str,
+) -> Option<ShelfSection> {
+    let items = collect_shelf_lockups(mapper, shelf_el, false);
+    if !items.is_empty() {
+        return Some(ShelfSection {
+            id: shelf_id,
+            title: shelf_title,
+            kind: "lockup".into(),
+            items,
+            tracks: Vec::new(),
+            ..Default::default()
+        });
+    }
+    if !kind_code.is_empty() && !IGNORED_EDITORIAL_KINDS.contains(&kind_code) {
+        eprintln!(
+            "[amuseic-api] unhandled editorialElementKind={kind_code:?} name={shelf_title:?}"
+        );
+    }
+    None
+}
+
 fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
     let mapper = ResourceMapper::from_response(body);
     let mut shelves = Vec::new();
@@ -457,408 +882,55 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
         let shelf_title = attr_str(shelf_el, "name");
         let see_all_route = shelf_see_all_route(shelf_el);
 
-        match kind_code {
-            "316" => {
-                let mut items = Vec::new();
-                for child_el in mapper.related(shelf_el, "children") {
-                    let eyebrow = attr_str(child_el, "designBadge");
-                    let target = mapper
-                        .related(child_el, "contents")
-                        .into_iter()
-                        .next()
-                        .unwrap_or(child_el);
-                    let mut lockup = lockup_from_value(target);
-                    enrich_station_lockup(&mapper, target, &mut lockup);
-                    if lockup.title.is_empty() {
-                        lockup.title = attr_str(child_el, "name");
-                    }
-                    if !eyebrow.is_empty() {
-                        lockup.eyebrow = eyebrow;
-                    }
-                    let mut is_22_9 = false;
-                    if lockup.hero_artwork_url.is_empty() {
-                        if let Some((art_url, wide_22_9)) =
-                            hero_card_artwork_from_value(target, 960, 540)
-                                .or_else(|| hero_card_artwork_from_value(child_el, 960, 540))
-                        {
-                            lockup.hero_artwork_url = art_url;
-                            is_22_9 = wide_22_9;
-                        } else {
-                            let child_art = artwork_from_value(child_el, 960);
-                            lockup.hero_artwork_url = if !lockup.artwork_url.is_empty() {
-                                lockup.artwork_url.clone()
-                            } else {
-                                child_art
-                            };
-                        }
-                    }
-                    if lockup.artwork_url.is_empty() {
-                        lockup.artwork_url = lockup.hero_artwork_url.clone();
-                    }
-                    if lockup.video_url.is_empty() {
-                        let v_keys: &[&str] = if is_22_9 {
-                            &["motionWideVideo21x9", "motionMediumVideo16x9"]
-                        } else {
-                            &["motionMediumVideo16x9"]
-                        };
-                        let (v_url, p_art) = editorial_video_with_preview(target, v_keys, 960, 540);
-                        let (v_url, p_art) = if v_url.is_empty() {
-                            editorial_video_with_preview(child_el, v_keys, 960, 540)
-                        } else {
-                            (v_url, p_art)
-                        };
-                        lockup.video_url = v_url;
-                        lockup.video_url_mobile = editorial_video_from_value(
-                            target,
-                            &["motionTallVideo3x4", "motionMediumVideo16x9"],
-                        )
-                        .or_else(|| {
-                            editorial_video_from_value(
-                                child_el,
-                                &["motionTallVideo3x4", "motionMediumVideo16x9"],
-                            )
-                        })
-                        .unwrap_or_default();
-                        if lockup.hero_artwork_url.is_empty() && !p_art.is_empty() {
-                            lockup.hero_artwork_url = p_art;
-                        }
-                    }
-                    lockup.aspect_ratio = if is_22_9 {
-                        "super_hero_wide".into()
-                    } else {
-                        "wide".into()
-                    };
-                    items.push(lockup);
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: "hero".into(),
-                        items,
-                        tracks: Vec::new(),
-                        ..Default::default()
-                    });
-                }
+        let parsed = match GroupingShelfKind::from_code(kind_code) {
+            GroupingShelfKind::Hero => {
+                parse_hero_grouping_shelf(&mapper, shelf_el, shelf_id, shelf_title)
             }
-            "385" => {
-                let mut items = Vec::new();
-                for child_el in mapper.related(shelf_el, "children") {
-                    let eyebrow = attr_str(child_el, "designTag");
-                    let target = mapper
-                        .related(child_el, "contents")
-                        .into_iter()
-                        .next()
-                        .unwrap_or(child_el);
-                    let mut lockup = lockup_from_value(target);
-                    enrich_station_lockup(&mapper, target, &mut lockup);
-                    if lockup.title.is_empty() {
-                        lockup.title = attr_str(child_el, "name");
-                    }
-                    if !eyebrow.is_empty() {
-                        lockup.eyebrow = eyebrow;
-                    }
-                    let promo_art = artwork_from_value(child_el, 640);
-                    let ed_art = editorial_artwork_from_value(child_el, 640, 360)
-                        .or_else(|| editorial_artwork_from_value(target, 640, 360))
-                        .unwrap_or_default();
-                    let best_wide = if !promo_art.is_empty() {
-                        promo_art
-                    } else {
-                        ed_art
-                    };
-                    if !best_wide.is_empty() {
-                        lockup.hero_artwork_url = best_wide.clone();
-                        lockup.artwork_url = best_wide;
-                    }
-                    lockup.aspect_ratio = "wide".into();
-                    if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
-                        items.push(lockup);
-                    }
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: "brick".into(),
-                        items,
-                        tracks: Vec::new(),
-                        ..Default::default()
-                    });
-                }
+            GroupingShelfKind::Brick => {
+                parse_brick_grouping_shelf(&mapper, shelf_el, shelf_id, shelf_title)
             }
-            "327" => {
-                let tracks: Vec<TrackItem> = mapper
-                    .related(shelf_el, "contents")
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
-                    .collect();
-                if !tracks.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: "song_grid".into(),
-                        items: Vec::new(),
-                        tracks,
-                        hide_chevron: see_all_route.is_empty(),
-                        see_all_route,
-                        ..Default::default()
-                    });
-                }
+            GroupingShelfKind::SongGrid => parse_song_grid_grouping_shelf(
+                &mapper,
+                shelf_el,
+                shelf_id,
+                shelf_title,
+                see_all_route,
+            ),
+            GroupingShelfKind::EditorialLockup => parse_editorial_lockup_grouping_shelf(
+                &mapper,
+                shelf_el,
+                shelf_id,
+                shelf_title,
+                see_all_route,
+            ),
+            GroupingShelfKind::OnAirLockup => parse_on_air_or_curated_grouping_shelf(
+                &mapper,
+                shelf_el,
+                shelf_id,
+                shelf_title,
+                see_all_route,
+                true,
+            ),
+            GroupingShelfKind::CuratedLockup => parse_on_air_or_curated_grouping_shelf(
+                &mapper,
+                shelf_el,
+                shelf_id,
+                shelf_title,
+                see_all_route,
+                false,
+            ),
+            GroupingShelfKind::LinkList => {
+                parse_link_list_grouping_shelf(shelf_el, shelf_id, shelf_title)
             }
-            "326" => {
-                let contents = mapper.related(shelf_el, "contents");
-                let mut items: Vec<LockupItem> = contents
-                    .into_iter()
-                    .map(|v| {
-                        let mut item = lockup_from_value(v);
-                        enrich_station_lockup(&mapper, v, &mut item);
-                        if item.kind == "music-videos" || item.kind == "uploaded-videos" {
-                            item.aspect_ratio = "wide".into();
-                        }
-                        item
-                    })
-                    .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
-                    .collect();
-                if items.is_empty() {
-                    for child_el in mapper.related(shelf_el, "children") {
-                        let target = mapper
-                            .related(child_el, "contents")
-                            .into_iter()
-                            .next()
-                            .unwrap_or(child_el);
-                        let mut item = lockup_from_value(target);
-                        enrich_station_lockup(&mapper, target, &mut item);
-                        if item.title.is_empty() {
-                            item.title = attr_str(child_el, "name");
-                        }
-                        if item.artwork_url.is_empty() {
-                            item.artwork_url = artwork_from_value(child_el, 632);
-                        }
-                        if item.kind == "music-videos" || item.kind == "uploaded-videos" {
-                            item.aspect_ratio = "wide".into();
-                        }
-                        if !item.title.is_empty() || !item.artwork_url.is_empty() {
-                            items.push(item);
-                        }
-                    }
-                }
-                if !items.is_empty() {
-                    let is_two_row = matches!(
-                        shelf_title.as_str(),
-                        "New Radio Episodes"
-                            | "Artists Take Over"
-                            | "Latest Radio Episodes"
-                            | "Listen to Interviews"
-                            | "More To Hear"
-                    );
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: if is_two_row {
-                            "two_row_lockup".into()
-                        } else {
-                            "lockup".into()
-                        },
-                        items,
-                        tracks: Vec::new(),
-                        hide_chevron: see_all_route.is_empty(),
-                        see_all_route,
-                        ..Default::default()
-                    });
-                }
+            GroupingShelfKind::LiveRadio => {
+                parse_live_radio_grouping_shelf(&mapper, shelf_el, shelf_id, shelf_title)
             }
-            "394" | "317" => {
-                let contents = mapper.related(shelf_el, "contents");
-                let mut items: Vec<LockupItem> = contents
-                    .into_iter()
-                    .map(|v| {
-                        let mut l = lockup_from_value(v);
-                        enrich_station_lockup(&mapper, v, &mut l);
-                        l
-                    })
-                    .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
-                    .collect();
-                if items.is_empty() {
-                    for child_el in mapper.related(shelf_el, "children") {
-                        let target = mapper
-                            .related(child_el, "contents")
-                            .into_iter()
-                            .next()
-                            .unwrap_or(child_el);
-                        let mut l = lockup_from_value(target);
-                        enrich_station_lockup(&mapper, target, &mut l);
-                        if l.title.is_empty() {
-                            l.title = attr_str(child_el, "name");
-                        }
-                        if l.artwork_url.is_empty() {
-                            l.artwork_url = artwork_from_value(child_el, 632);
-                        }
-                        if !l.title.is_empty() || !l.artwork_url.is_empty() {
-                            items.push(l);
-                        }
-                    }
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: if shelf_title.is_empty() && kind_code == "394" {
-                            "On Air Now".into()
-                        } else {
-                            shelf_title
-                        },
-                        kind: "lockup".into(),
-                        items,
-                        tracks: Vec::new(),
-                        hide_chevron: see_all_route.is_empty(),
-                        see_all_route,
-                        ..Default::default()
-                    });
-                }
+            GroupingShelfKind::Other(other) => {
+                parse_fallback_grouping_shelf(&mapper, shelf_el, shelf_id, shelf_title, other)
             }
-            "391" => {
-                let mut items = Vec::new();
-                if let Some(links) = shelf_el
-                    .pointer("/attributes/links")
-                    .and_then(Value::as_array)
-                {
-                    for (idx, link) in links.iter().enumerate() {
-                        let label = link
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_owned();
-                        let url = link.get("url").and_then(Value::as_str).unwrap_or("");
-                        let route_path = url
-                            .strip_prefix("https://music.apple.com")
-                            .unwrap_or("")
-                            .to_owned();
-                        if !label.is_empty() {
-                            items.push(LockupItem {
-                                id: format!("link-{idx}"),
-                                kind: "link".into(),
-                                title: label,
-                                route_path,
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: "link_list".into(),
-                        items,
-                        tracks: Vec::new(),
-                        ..Default::default()
-                    });
-                }
-            }
-            "488" => {
-                let mut items = Vec::new();
-                for child_el in mapper.related(shelf_el, "children") {
-                    let target = mapper
-                        .related(child_el, "contents")
-                        .into_iter()
-                        .next()
-                        .unwrap_or(child_el);
-                    let mut lockup = lockup_from_value(target);
-                    enrich_station_lockup(&mapper, target, &mut lockup);
-                    if lockup.title.is_empty() {
-                        lockup.title = attr_str(child_el, "name");
-                    }
-                    if lockup.eyebrow.is_empty() {
-                        lockup.eyebrow = attr_str(child_el, "designBadge");
-                    }
-                    if lockup.hero_artwork_url.is_empty() {
-                        lockup.hero_artwork_url = editorial_artwork_from_value(target, 960, 540)
-                            .or_else(|| editorial_artwork_from_value(child_el, 960, 540))
-                            .unwrap_or_else(|| lockup.artwork_url.clone());
-                    }
-                    if lockup.artwork_url.is_empty() {
-                        let child_art = artwork_from_value(child_el, 632);
-                        lockup.artwork_url = if !lockup.hero_artwork_url.is_empty() {
-                            lockup.hero_artwork_url.clone()
-                        } else {
-                            child_art
-                        };
-                    }
-                    if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
-                        items.push(lockup);
-                    }
-                }
-                if items.is_empty() {
-                    for res in mapper.related(shelf_el, "contents") {
-                        let mut lockup = lockup_from_value(res);
-                        enrich_station_lockup(&mapper, res, &mut lockup);
-                        if !lockup.title.is_empty() || !lockup.artwork_url.is_empty() {
-                            items.push(lockup);
-                        }
-                    }
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: if shelf_title.is_empty() {
-                            "Live Radio".into()
-                        } else {
-                            shelf_title
-                        },
-                        kind: "lockup".into(),
-                        items,
-                        tracks: Vec::new(),
-                        ..Default::default()
-                    });
-                }
-            }
-            other => {
-                let mut items: Vec<LockupItem> = mapper
-                    .related(shelf_el, "contents")
-                    .into_iter()
-                    .map(|v| {
-                        let mut l = lockup_from_value(v);
-                        enrich_station_lockup(&mapper, v, &mut l);
-                        l
-                    })
-                    .filter(|l| !l.title.is_empty() || !l.artwork_url.is_empty())
-                    .collect();
-                if items.is_empty() {
-                    for child_el in mapper.related(shelf_el, "children") {
-                        let target = mapper
-                            .related(child_el, "contents")
-                            .into_iter()
-                            .next()
-                            .unwrap_or(child_el);
-                        let mut l = lockup_from_value(target);
-                        enrich_station_lockup(&mapper, target, &mut l);
-                        if l.title.is_empty() {
-                            l.title = attr_str(child_el, "name");
-                        }
-                        if l.artwork_url.is_empty() {
-                            l.artwork_url = artwork_from_value(child_el, 632);
-                        }
-                        if !l.title.is_empty() || !l.artwork_url.is_empty() {
-                            items.push(l);
-                        }
-                    }
-                }
-                if !items.is_empty() {
-                    shelves.push(ShelfSection {
-                        id: shelf_id,
-                        title: shelf_title,
-                        kind: "lockup".into(),
-                        items,
-                        tracks: Vec::new(),
-                        ..Default::default()
-                    });
-                } else if !other.is_empty() && !matches!(other, "322" | "332" | "382") {
-                    eprintln!(
-                        "[amuseic-api] unhandled editorialElementKind={other:?} name={shelf_title:?}"
-                    );
-                }
-            }
+        };
+        if let Some(shelf) = parsed {
+            shelves.push(shelf);
         }
     }
 
