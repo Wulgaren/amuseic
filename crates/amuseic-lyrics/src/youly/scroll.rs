@@ -1138,3 +1138,201 @@ pub fn compute_position_classes(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_lines() -> Vec<LineGeometry> {
+        (0..6)
+            .map(|i| LineGeometry {
+                offset_top: i as f64 * 60.0,
+                offset_height: 50.0,
+                is_gap: false,
+            })
+            .collect()
+    }
+
+    fn sample_snapshot(scroll_top: f64, target_top: f64, reference_index: usize) -> ScrollSnapshot {
+        ScrollSnapshot {
+            padding_top: 100.0,
+            scroll_height: 1000.0,
+            client_height: 400.0,
+            scroll_top,
+            active_offset_top: target_top + 100.0,
+            target_top,
+            delta: target_top - scroll_top,
+            reference_index,
+            vis_min: 0,
+            vis_max: 5,
+            start: 0,
+            end: 6,
+        }
+    }
+
+    #[test]
+    fn plan_animate_scroll_lightweight_returns_native_smooth() {
+        let lines = sample_lines();
+        let snap = sample_snapshot(0.0, 120.0, 2);
+        let cfg = SpringConfig::default();
+
+        let plan = plan_animate_scroll(
+            &lines,
+            &snap,
+            &cfg,
+            400.0,
+            false,
+            true,
+            false,
+            false,
+            None,
+            0,
+            0,
+            &[],
+        );
+
+        assert_eq!(plan.mode, ScrollMode::NativeSmooth);
+        assert_eq!(plan.target_top, 120.0);
+        assert_eq!(plan.delta, 120.0);
+        assert!(plan.line_anims.is_empty());
+    }
+
+    #[test]
+    fn plan_animate_scroll_force_scroll_without_click_seek_uses_native_smooth() {
+        let lines = sample_lines();
+        let snap = sample_snapshot(0.0, 120.0, 2);
+        let cfg = SpringConfig::default();
+
+        let plan = plan_animate_scroll(
+            &lines,
+            &snap,
+            &cfg,
+            400.0,
+            false,
+            false,
+            true,
+            false,
+            None,
+            0,
+            0,
+            &[],
+        );
+
+        assert_eq!(plan.mode, ScrollMode::NativeSmooth);
+        assert!(plan.line_anims.is_empty());
+        assert!(plan.scrolling_down);
+    }
+
+    #[test]
+    fn plan_animate_scroll_click_seek_tiny_delta_returns_none() {
+        let lines = sample_lines();
+        let snap = sample_snapshot(100.0, 100.1, 2);
+        let cfg = SpringConfig::default();
+
+        let plan = plan_animate_scroll(
+            &lines,
+            &snap,
+            &cfg,
+            400.0,
+            false,
+            false,
+            true,
+            true,
+            None,
+            0,
+            0,
+            &[],
+        );
+
+        assert_eq!(plan.mode, ScrollMode::None);
+        assert!(plan.line_anims.is_empty());
+    }
+
+    #[test]
+    fn plan_animate_scroll_click_seek_builds_flip_click_seek_anims() {
+        let lines = sample_lines();
+        let snap = sample_snapshot(0.0, 180.0, 3);
+        let cfg = SpringConfig::default();
+
+        let plan = plan_animate_scroll(
+            &lines,
+            &snap,
+            &cfg,
+            400.0,
+            false,
+            false,
+            true,
+            true,
+            None,
+            0,
+            0,
+            &[],
+        );
+
+        assert_eq!(plan.mode, ScrollMode::FlipClickSeek);
+        assert!(plan.scrolling_down);
+        assert!(!plan.line_anims.is_empty());
+        assert!(
+            plan.line_anims
+                .iter()
+                .all(|a| a.start_translate_y_px == 180.0)
+        );
+    }
+
+    #[test]
+    fn plan_animate_scroll_normal_spring_down_and_up_with_gap_shift() {
+        let lines = sample_lines();
+        let cfg = SpringConfig::default();
+
+        let snap_down = sample_snapshot(0.0, 120.0, 2);
+        let shifts = vec![LayoutShift {
+            idx: 1,
+            shift: 20.0,
+        }];
+        let down_plan = plan_animate_scroll(
+            &lines,
+            &snap_down,
+            &cfg,
+            350.0,
+            false,
+            false,
+            false,
+            false,
+            Some(0.5),
+            1,
+            1,
+            &shifts,
+        );
+
+        assert_eq!(down_plan.mode, ScrollMode::FlipSpring);
+        // Current behavior: scrolling_down is false when last_active_index < reference_index
+        assert!(!down_plan.scrolling_down);
+        assert!(down_plan.spring_easing.is_some());
+        assert_eq!(down_plan.line_anims.len(), 6);
+        // Reverse order because scrolling_down is false: line 5 is first, line 0 is last
+        assert_eq!(down_plan.line_anims[0].line_index, 5);
+        assert_eq!(down_plan.line_anims[0].start_translate_y_px, 100.0);
+        assert_eq!(down_plan.line_anims[5].line_index, 0);
+        assert_eq!(down_plan.line_anims[5].start_translate_y_px, 120.0);
+
+        let snap_up = sample_snapshot(200.0, 80.0, 1);
+        let up_plan = plan_animate_scroll(
+            &lines,
+            &snap_up,
+            &cfg,
+            350.0,
+            true,
+            false,
+            false,
+            false,
+            Some(0.5),
+            3,
+            3,
+            &[],
+        );
+        assert_eq!(up_plan.mode, ScrollMode::FlipSpring);
+        // Current behavior: scrolling_down is true when last_active_index > reference_index
+        assert!(up_plan.scrolling_down);
+        assert_eq!(up_plan.line_anims[0].line_index, 0);
+    }
+}

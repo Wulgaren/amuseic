@@ -231,3 +231,107 @@ pub fn apply_offline_romanization(lines: &mut [LyricLine], verses: &mut [LyricVe
     }
     any
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needs_romanization_detects_supported_scripts() {
+        assert!(!needs_romanization("hello world 123"));
+        assert!(needs_romanization("안녕하세요"));
+        assert!(needs_romanization("こんにちは"));
+        assert!(needs_romanization("привет"));
+        assert!(needs_romanization("αβγ"));
+        assert!(needs_romanization("مرحبا"));
+        assert!(needs_romanization("שלום"));
+        assert!(needs_romanization("नमस्ते"));
+        assert!(needs_romanization("สวัสดี"));
+    }
+
+    #[test]
+    fn romanize_korean_cases() {
+        assert_eq!(romanize_text("안녕"), "annyeong");
+        assert_eq!(romanize_text("사랑해"), "saranghae");
+        // Liaison across syllable boundary when next syllable starts with ㅇ
+        assert_eq!(romanize_text("음악"), "eumak");
+        assert_eq!(romanize_text("ㄱㅏ"), "ga");
+    }
+
+    #[test]
+    fn romanize_japanese_cases() {
+        assert_eq!(romanize_text("さくら"), "sakura");
+        assert_eq!(romanize_text("きっぷ"), "kippu");
+        assert_eq!(romanize_text("まっちゃ"), "matcha");
+        assert_eq!(romanize_text("カー"), "kaa");
+        assert_eq!(romanize_text("東京"), "東京");
+    }
+
+    #[test]
+    fn romanize_cyrillic_cases() {
+        assert_eq!(romanize_text("Привет"), "Privet");
+        assert_eq!(romanize_text("Щука"), "Shchuka");
+        assert_eq!(romanize_text("Любовь"), "Lyubov");
+    }
+
+    #[test]
+    fn romanize_greek_cases() {
+        assert_eq!(romanize_text("Αθήνα"), "Athina");
+        assert_eq!(romanize_text("αγάπη"), "agapi");
+        assert_eq!(romanize_text("Ελλάδα"), "Ellada");
+    }
+
+    #[test]
+    fn romanize_arabic_cases() {
+        assert_eq!(romanize_text("مرحبا"), "marahaba");
+        assert_eq!(romanize_text("الشمس"), "ash-shamas");
+        assert_eq!(romanize_text("القمر"), "al-qamar");
+    }
+
+    #[test]
+    fn romanize_hebrew_cases() {
+        assert_eq!(romanize_text("שלום"), "shalom");
+        assert_eq!(romanize_text("שָׁלוֹם"), "shalom");
+        assert_eq!(romanize_text("בְּרֵאשִׁית"), "bereshit");
+    }
+
+    #[test]
+    fn romanize_devanagari_cases() {
+        assert_eq!(romanize_text("नमस्ते"), "namaste");
+        assert_eq!(romanize_text("भारत"), "bhaarat");
+        assert_eq!(romanize_text("प्यार"), "pyaar");
+    }
+
+    #[test]
+    fn romanize_thai_cases() {
+        assert_eq!(romanize_text("สวัสดี"), "sawatdi");
+        assert_eq!(romanize_text("รัก"), "rak");
+        assert_eq!(romanize_text("หัวใจ"), "huachai");
+    }
+
+    #[test]
+    fn apply_offline_romanization_populates_lines() {
+        let make_line = |begin_ms, end_ms, content: &str| LyricLine {
+            begin_ms,
+            end_ms,
+            key: String::new(),
+            agent: String::new(),
+            align_right: false,
+            part_type: String::new(),
+            content: content.to_string(),
+            words: Vec::new(),
+            bg: None,
+            translation: None,
+            transliteration: Vec::new(),
+            transliteration_text: None,
+        };
+        let mut lines = vec![
+            make_line(0, 1000, "さくら"),
+            make_line(1000, 2000, "English"),
+        ];
+        let mut verses = Vec::new();
+        assert!(apply_offline_romanization(&mut lines, &mut verses));
+        assert_eq!(lines[0].transliteration_text.as_deref(), Some("sakura"));
+        assert_eq!(lines[1].transliteration_text, None);
+    }
+}

@@ -898,3 +898,116 @@ pub fn update_lyrics_highlight_with_fade_durations(
         should_scroll,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lyric_line(idx: usize, start_ms: f64, end_ms: f64) -> TimedLine {
+        TimedLine {
+            index: idx,
+            is_lyrics_line: true,
+            start_time_ms: start_ms,
+            end_time_ms: end_ms,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn get_line_index_at_time_handles_empty_hints_and_gaps() {
+        assert_eq!(get_line_index_at_time(&[], 500.0, 0), -1);
+
+        let lines = vec![
+            lyric_line(0, 1000.0, 2000.0),
+            lyric_line(1, 2500.0, 4000.0),
+            lyric_line(2, 5000.0, 6000.0),
+        ];
+
+        // Before first line
+        assert_eq!(get_line_index_at_time(&lines, 500.0, -1), -1);
+        // Hint hit, next, prev
+        assert_eq!(get_line_index_at_time(&lines, 1500.0, 0), 0);
+        assert_eq!(get_line_index_at_time(&lines, 3000.0, 0), 1);
+        assert_eq!(get_line_index_at_time(&lines, 1500.0, 1), 0);
+        // Binary search in gap between lines returns preceding line
+        assert_eq!(get_line_index_at_time(&lines, 2200.0, 2), 0);
+        // After last line
+        assert_eq!(get_line_index_at_time(&lines, 7000.0, 0), 2);
+    }
+
+    #[test]
+    fn update_lyrics_highlight_empty_lines_returns_idle_result() {
+        let mut state = SyncState::default();
+        let res = update_lyrics_highlight_with_fade_durations(
+            &[],
+            &mut state,
+            1200.0,
+            true,
+            false,
+            false,
+            None,
+        );
+        assert_eq!(res.effective_time_ms, 1200.0);
+        assert!(res.is_seek);
+        assert!(!res.is_backward_seek);
+        assert!(res.active_indices.is_empty());
+        assert_eq!(res.primary_active_index, None);
+        assert!(!res.should_scroll);
+    }
+
+    #[test]
+    fn update_lyrics_highlight_progresses_and_handles_backward_seek_and_user_scroll() {
+        let lines = vec![
+            lyric_line(0, 1000.0, 3000.0),
+            lyric_line(1, 3000.0, 5000.0),
+            lyric_line(2, 5000.0, 7000.0),
+        ];
+        let mut state = SyncState::default();
+
+        // First tick activates line 0
+        let r1 = update_lyrics_highlight_with_fade_durations(
+            &lines, &mut state, 1100.0, false, false, false, None,
+        );
+        assert_eq!(r1.active_indices, vec![0]);
+        assert_eq!(r1.primary_active_index, Some(0));
+        assert!(r1.active_set_changed);
+        assert!(r1.should_scroll);
+
+        // User controlling scroll suppresses should_scroll on non-forced advance
+        let r2 = update_lyrics_highlight_with_fade_durations(
+            &lines, &mut state, 5200.0, false, false, true, None,
+        );
+        assert_eq!(r2.active_indices, vec![2]);
+        assert!(!r2.should_scroll);
+
+        // Backward seek (> BACKWARD_SEEK_THRESHOLD_MS) resets back to line 0
+        let r3 = update_lyrics_highlight_with_fade_durations(
+            &lines, &mut state, 1200.0, false, false, false, None,
+        );
+        assert!(r3.is_backward_seek);
+        assert!(r3.is_seek);
+        assert_eq!(r3.active_indices, vec![0]);
+        // current_primary_active_index stayed Some(0) during user-controlled scroll, so should_scroll is false
+        assert!(!r3.should_scroll);
+    }
+
+    #[test]
+    fn update_lyrics_highlight_uses_mask_fade_durations_for_next_boundary() {
+        let lines = vec![lyric_line(0, 1000.0, 5000.0)];
+        let mut state = SyncState::default();
+        let mut fades = HashMap::new();
+        fades.insert(0, 1500.0);
+
+        let res = update_lyrics_highlight_with_fade_durations(
+            &lines,
+            &mut state,
+            1100.0,
+            false,
+            false,
+            false,
+            Some(&fades),
+        );
+        // Line start (1000) + fade_dur (1500) = 2500
+        assert_eq!(res.next_boundary_ms, Some(2500.0));
+    }
+}

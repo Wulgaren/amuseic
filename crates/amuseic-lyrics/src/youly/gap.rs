@@ -467,3 +467,96 @@ pub fn eval_gap_flip_translate_y(anim: &GapFlipAnim, elapsed_ms: f64) -> f64 {
     let eased = cubic_bezier_y(t, x1, y1, x2, y2);
     anim.start_translate_y_px * (1.0 - eased)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gap_line(idx: usize) -> TimedLine {
+        TimedLine {
+            index: idx,
+            is_gap: true,
+            ..Default::default()
+        }
+    }
+
+    fn text_line(idx: usize) -> TimedLine {
+        TimedLine {
+            index: idx,
+            is_gap: false,
+            is_lyrics_line: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn plan_gap_changes_opens_primary_and_active_gaps_and_cancels_scheduled_close() {
+        let lines = vec![gap_line(0), text_line(1), gap_line(2)];
+        let mut state = GapRuntimeState::default();
+        state.schedule_gap_close(0, 100.0);
+
+        let next_active: HashSet<usize> = [0, 2].into_iter().collect();
+        let plan = plan_gap_changes(
+            &lines,
+            &mut state,
+            Some(0),
+            false,
+            &[0, 2],
+            &next_active,
+            &[],
+        );
+
+        assert_eq!(plan.to_open, vec![0, 2]);
+        assert!(plan.to_close.is_empty());
+        assert!(plan.schedule_close.is_empty());
+        assert!(!state.gap_close_scheduled.contains(&0));
+    }
+
+    #[test]
+    fn plan_gap_changes_closes_inactive_gap_and_caches_measured_height() {
+        let lines = vec![gap_line(0), text_line(1), gap_line(2)];
+        let mut state = GapRuntimeState::default();
+        state.open_gap_indices.insert(0);
+        state.open_gap_indices.insert(2);
+        // Index 5 is out of bounds and should be pruned from open_gap_indices.
+        state.open_gap_indices.insert(5);
+
+        let next_active: HashSet<usize> = [1].into_iter().collect();
+        let measured = vec![42.0, 0.0, 36.0];
+        let plan = plan_gap_changes(
+            &lines,
+            &mut state,
+            Some(1),
+            false,
+            &[1],
+            &next_active,
+            &measured,
+        );
+
+        assert!(plan.to_open.is_empty());
+        assert_eq!(plan.to_close, vec![0, 2]);
+        assert!(plan.schedule_close.is_empty());
+        assert_eq!(state.cached_gap_height, 42.0);
+        assert!(!state.open_gap_indices.contains(&5));
+    }
+
+    #[test]
+    fn plan_gap_changes_schedules_close_when_forced_or_already_scheduled() {
+        let lines = vec![gap_line(0), text_line(1), gap_line(2)];
+        let mut state = GapRuntimeState::default();
+        state.open_gap_indices.insert(0);
+        state.open_gap_indices.insert(2);
+        state.schedule_gap_close(2, 500.0);
+
+        let next_active: HashSet<usize> = [1].into_iter().collect();
+        let plan_unforced =
+            plan_gap_changes(&lines, &mut state, Some(1), false, &[1], &next_active, &[]);
+        assert_eq!(plan_unforced.to_close, vec![0]);
+        assert_eq!(plan_unforced.schedule_close, vec![2]);
+
+        let plan_forced =
+            plan_gap_changes(&lines, &mut state, Some(1), true, &[1], &next_active, &[]);
+        assert!(plan_forced.to_close.is_empty());
+        assert_eq!(plan_forced.schedule_close, vec![0, 2]);
+    }
+}
