@@ -819,6 +819,8 @@ ColumnLayout {
 
     onNearTracksEndChanged: if (nearTracksEnd) root.maybeLoadMoreSongs()
     onMoreSongsAvailableChanged: if (moreSongsAvailable) Qt.callLater(root.maybeLoadMoreSongs)
+    // Appending a page does not change nearTracksEnd, so re-check when a load finishes.
+    onMoreSongsLoadingChanged: if (!moreSongsLoading) Qt.callLater(root.maybeLoadMoreSongs)
 
     ColumnLayout {
         id: libraryTracksCol
