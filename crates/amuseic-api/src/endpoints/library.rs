@@ -4,11 +4,12 @@ use super::mapping::{
     editorial_video_from_value, fetch_library_user_states, hydrate_library_detail_user_states,
     lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
-use crate::client::{AmpClient, ApiError};
+use crate::client::{AmpClient, AmpHost, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LIBRARY_ALBUM_FIELDS: &str =
     "artistName,artistUrl,artwork,contentRating,editorialArtwork,name,playParams,releaseDate,url";
@@ -372,17 +373,7 @@ pub async fn fetch_library_songs(
     lang: &str,
     sort: Option<&str>,
 ) -> Result<PageData, ApiError> {
-    let mut q = AmpQuery::new(lang)
-        .param("offset", "0")
-        .param("limit", "100")
-        .param("meta", "sorts")
-        .param("include[library-songs]", "albums,artists,catalog");
-    if let Some(s) = sort.filter(|s| !s.is_empty()) {
-        q = q.param("sort", s);
-    }
-
-    let body = client.get_json("/v1/me/library/songs", &q).await?;
-    let mut tracks = collect_paginated_library_tracks(client, lang, body, 10).await;
+    let mut tracks = fetch_library_song_tracks(client, lang, sort).await?;
 
     let lib_ids: Vec<String> = tracks
         .iter()
@@ -821,6 +812,8 @@ pub async fn fetch_library_search(
     lang: &str,
     term: &str,
 ) -> Result<PageData, ApiError> {
+    let tokens: Vec<String> = term.split_whitespace().map(str::to_lowercase).collect();
+
     let q = AmpQuery::new(lang)
         .param("term", term)
         .param("limit", "21")
@@ -831,43 +824,34 @@ pub async fn fetch_library_search(
                 "library-artists",
                 "library-music-videos",
                 "library-playlists",
-                "library-songs",
             ],
         )
         .param("include[library-artists]", "catalog")
-        .param("fields[library-artists]", "url,name,artwork")
-        .param("include[library-songs]", "catalog,artists")
-        .param("include[songs]", "artists");
+        .param("fields[library-artists]", "url,name,artwork");
 
     let body = client.get_json("/v1/me/library/search", &q).await?;
     let mapper = ResourceMapper::from_response(&body);
     let mut shelves = Vec::new();
 
-    if let Some(results) = body.get("results").and_then(Value::as_object) {
-        if let Some(songs_data) = results
-            .get("library-songs")
-            .and_then(|s| s.get("data"))
-            .and_then(Value::as_array)
-        {
-            let song_tracks: Vec<TrackItem> = songs_data
-                .iter()
-                .enumerate()
-                .map(|(idx, item)| {
-                    track_with_catalog_fallback(&mapper, resolve_or_inline(&mapper, item), (idx + 1) as u32)
-                })
-                .collect();
-            if !song_tracks.is_empty() {
-                shelves.push(ShelfSection {
-                    id: "library-search-songs".into(),
-                    title: "Songs".into(),
-                    kind: "song_grid".into(),
-                    items: Vec::new(),
-                    tracks: song_tracks,
-                    ..Default::default()
-                });
-            }
+    if !tokens.is_empty() {
+        let tracks = fetch_library_song_tracks(client, lang, None).await?;
+        let song_tracks: Vec<TrackItem> = tracks
+            .into_iter()
+            .filter(|track| track_matches_query_tokens(track, &tokens))
+            .collect();
+        if !song_tracks.is_empty() {
+            shelves.push(ShelfSection {
+                id: "library-search-songs".into(),
+                title: "Songs".into(),
+                kind: "song_grid".into(),
+                items: Vec::new(),
+                tracks: song_tracks,
+                ..Default::default()
+            });
         }
+    }
 
+    if let Some(results) = body.get("results").and_then(Value::as_object) {
         for (key, label) in [
             ("library-albums", "Albums"),
             ("library-artists", "Artists"),
@@ -912,6 +896,17 @@ pub async fn fetch_library_search(
     })
 }
 
+fn track_matches_query_tokens(track: &TrackItem, tokens: &[String]) -> bool {
+    let fields = [
+        track.title.to_lowercase(),
+        track.artist_name.to_lowercase(),
+        track.album_name.to_lowercase(),
+    ];
+    tokens
+        .iter()
+        .all(|token| fields.iter().any(|field| field.contains(token.as_str())))
+}
+
 async fn collect_paginated_library_items(
     client: &AmpClient,
     lang: &str,
@@ -950,44 +945,94 @@ async fn collect_paginated_library_items(
     items
 }
 
-async fn collect_paginated_library_tracks(
+/// Converts an absolute expiration timestamp into a local `Instant`, or `None`
+/// when it has already passed.
+fn unix_ms_to_instant(unix_ms: u64) -> Option<Instant> {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
+    if unix_ms <= now_ms {
+        return None;
+    }
+    Some(Instant::now() + Duration::from_millis(unix_ms - now_ms))
+}
+
+/// Fetches the complete library song list for `lang`/`sort`, reusing one
+/// complete snapshot when it has not expired. Ratings are not hydrated here:
+/// the library page adds them, search only needs the tracks. Page requests bypass
+/// the HTTP cache so delayed responses cannot seed a new account's snapshot.
+async fn fetch_library_song_tracks(
     client: &AmpClient,
     lang: &str,
-    first_body: Value,
-    max_pages: usize,
-) -> Vec<TrackItem> {
+    sort: Option<&str>,
+) -> Result<Vec<TrackItem>, ApiError> {
+    let sort = sort.filter(|s| !s.is_empty());
+    if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
+        return Ok(tracks);
+    }
+    let generation = client.library_song_snapshot_generation().await;
+
+    let mut q = AmpQuery::new(lang)
+        .param("offset", "0")
+        .param("limit", "100")
+        .param("meta", "sorts")
+        .param("include[library-songs]", "albums,artists,catalog");
+    if let Some(s) = sort {
+        q = q.param("sort", s);
+    }
+
     let mut tracks = Vec::new();
-    let mut cur = Some(first_body);
-    for _ in 0..=max_pages {
-        let Some(page_body) = cur.take() else { break };
-        let mapper = ResourceMapper::from_response(&page_body);
-        for ident in extract_data_identifiers(&page_body) {
+    let mut earliest_expiry: Option<Instant> = None;
+    let mut all_pages_cacheable = true;
+    let mut next = Some(
+        client
+            .get_json_with_meta_no_cache(AmpHost::Default, "/v1/me/library/songs", &q)
+            .await?,
+    );
+    while let Some(resp) = next.take() {
+        match resp.expiration_unix_ms.and_then(unix_ms_to_instant) {
+            Some(expiry) => {
+                earliest_expiry = Some(match earliest_expiry {
+                    Some(current) => current.min(expiry),
+                    None => expiry,
+                });
+            }
+            None => all_pages_cacheable = false,
+        }
+        let mapper = ResourceMapper::from_response(&resp.body);
+        for ident in extract_data_identifiers(&resp.body) {
             if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
                 let num = (tracks.len() + 1) as u32;
                 tracks.push(track_with_catalog_fallback(&mapper, res, num));
             }
         }
-        let Some(href) = page_body
+        let Some(href) = resp
+            .body
             .get("next")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|u| !u.is_empty())
+            .map(str::to_owned)
         else {
             break;
         };
-        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
-            client,
-            crate::client::AmpHost::Default,
-            href,
-            lang,
-        )
-        .await
-        else {
-            break;
-        };
-        cur = Some(next_body);
+        next = Some(
+            client
+                .get_json_with_meta_no_cache(AmpHost::Default, &href, &AmpQuery::new(lang))
+                .await?,
+        );
     }
-    tracks
+
+    let snapshot_expiry = if all_pages_cacheable {
+        earliest_expiry
+    } else {
+        None
+    };
+    client
+        .finish_library_song_snapshot(generation, lang, sort, &tracks, snapshot_expiry)
+        .await?;
+    Ok(tracks)
 }
 
 fn map_library_items(body: &Value) -> Vec<LockupItem> {

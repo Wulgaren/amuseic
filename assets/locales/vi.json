@@ -847,6 +847,14 @@
     "description": "Section heading in Appearance settings grouping contrast and motion accessibility toggles.",
     "value": "Trợ năng"
   },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlots": {
+    "description": "Toggle title in Appearance settings to allow custom QML layout slots from installed themes.",
+    "value": "Cho phép khe QML tùy chỉnh"
+  },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlotsDesc": {
+    "description": "Helper description warning users to enable custom QML slots only for themes they trust.",
+    "value": "Cho phép giao diện đã cài đặt thay thế các thành phần giao diện tích hợp bằng tệp QML tùy chỉnh. Chỉ bật cho những giao diện bạn tin tưởng."
+  },
   "Amuseic.Settings.Appearance.AmbientTint": {
     "description": "Toggle title in Appearance settings to tint artist and album pages with colors from their artwork.",
     "value": "Tô màu nền theo ảnh bìa"
@@ -859,9 +867,25 @@
     "description": "Segmented button option in Appearance settings to follow the operating system's light/dark theme.",
     "value": "Tự động"
   },
+  "Amuseic.Settings.Appearance.CommunityThemesSection": {
+    "description": "Section heading in Appearance settings for installing community themes from GitHub.",
+    "value": "Giao diện cộng đồng (GitHub)"
+  },
+  "Amuseic.Settings.Appearance.CustomThemesSection": {
+    "description": "Section heading in Appearance settings for selecting and managing custom themes.",
+    "value": "Giao diện tùy chỉnh"
+  },
   "Amuseic.Settings.Appearance.Dark": {
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "Tối"
+  },
+  "Amuseic.Settings.Appearance.GitHubInstallDesc": {
+    "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
+    "value": "Cài đặt giao diện cộng đồng từ kho lưu trữ GitHub (owner/repo, owner/repo@branch hoặc URL GitHub đầy đủ)."
+  },
+  "Amuseic.Settings.Appearance.GitHubPlaceholder": {
+    "description": "Placeholder text inside the GitHub repository input field for installing a theme.",
+    "value": "owner/repo hoặc https://github.com/owner/repo"
   },
   "Amuseic.Settings.Appearance.IncreaseContrast": {
     "description": "Toggle title in Appearance settings to reduce translucency and increase text contrast.",
@@ -871,9 +895,21 @@
     "description": "Helper description for the Increase Contrast accessibility toggle.",
     "value": "Giảm độ trong suốt và tăng độ tương phản văn bản"
   },
+  "Amuseic.Settings.Appearance.InstallTheme": {
+    "description": "Button label in Appearance settings to install a community theme from GitHub.",
+    "value": "Cài đặt"
+  },
+  "Amuseic.Settings.Appearance.InstallingTheme": {
+    "description": "Status button label shown while a GitHub community theme is being downloaded and installed.",
+    "value": "Đang cài đặt..."
+  },
   "Amuseic.Settings.Appearance.Light": {
     "description": "Segmented button option in Appearance settings to always use Light Mode.",
     "value": "Sáng"
+  },
+  "Amuseic.Settings.Appearance.OpenThemesFolder": {
+    "description": "Button label in Appearance settings to open the local themes directory in the file manager.",
+    "value": "Mở thư mục giao diện"
   },
   "Amuseic.Settings.Appearance.ReduceMotion": {
     "description": "Toggle title in Appearance settings to minimize animations and transitions.",
@@ -883,9 +919,21 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "Giảm hiệu ứng hoạt ảnh và chuyển cảnh"
   },
+  "Amuseic.Settings.Appearance.ReloadThemes": {
+    "description": "Button label in Appearance settings to reload themes from disk.",
+    "value": "Tải lại"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptions": {
+    "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
+    "value": "Đặt lại tùy chọn giao diện"
+  },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
     "value": "Giao diện"
+  },
+  "Amuseic.Settings.Appearance.ThemeOptionsSection": {
+    "description": "Section heading in Appearance settings for configuring options defined by the active theme.",
+    "value": "Tùy chọn giao diện"
   },
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
@@ -1784,12 +1832,12 @@
     "value": "Sử dụng hiệu ứng cuộn êm hơn cho lời bài hát đồng bộ"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Trình kết xuất lời bài hát",
-    "description": "Lyrics renderer engine selector label"
+    "description": "Lyrics renderer engine selector label",
+    "value": "Trình kết xuất lời bài hát"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Chọn giữa YouLyPlus (kiểu Android) và yourLyrics (kiểu thiết bị Apple / iOS).",
-    "description": "Lyrics renderer engine selector description"
+    "description": "Lyrics renderer engine selector description",
+    "value": "Chọn giữa YouLyPlus (kiểu Android) và yourLyrics (kiểu thiết bị Apple / iOS)."
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

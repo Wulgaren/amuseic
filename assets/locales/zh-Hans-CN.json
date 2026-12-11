@@ -847,6 +847,14 @@
     "description": "Section heading in Appearance settings grouping contrast and motion accessibility toggles.",
     "value": "辅助功能"
   },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlots": {
+    "description": "Toggle title in Appearance settings to allow custom QML layout slots from installed themes.",
+    "value": "允许自定义 QML 插槽"
+  },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlotsDesc": {
+    "description": "Helper description warning users to enable custom QML slots only for themes they trust.",
+    "value": "允许已安装的主题使用自定义 QML 文件替换内置界面组件。请仅对受信任的主题启用。"
+  },
   "Amuseic.Settings.Appearance.AmbientTint": {
     "description": "Toggle title in Appearance settings to tint artist and album pages with colors from their artwork.",
     "value": "页面氛围着色"
@@ -859,9 +867,25 @@
     "description": "Segmented button option in Appearance settings to follow the operating system's light/dark theme.",
     "value": "自动"
   },
+  "Amuseic.Settings.Appearance.CommunityThemesSection": {
+    "description": "Section heading in Appearance settings for installing community themes from GitHub.",
+    "value": "社区主题 (GitHub)"
+  },
+  "Amuseic.Settings.Appearance.CustomThemesSection": {
+    "description": "Section heading in Appearance settings for selecting and managing custom themes.",
+    "value": "自定义主题"
+  },
   "Amuseic.Settings.Appearance.Dark": {
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "深色"
+  },
+  "Amuseic.Settings.Appearance.GitHubInstallDesc": {
+    "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
+    "value": "从 GitHub 仓库安装社区主题（owner/repo、owner/repo@branch 或完整的 GitHub URL）。"
+  },
+  "Amuseic.Settings.Appearance.GitHubPlaceholder": {
+    "description": "Placeholder text inside the GitHub repository input field for installing a theme.",
+    "value": "owner/repo 或 https://github.com/owner/repo"
   },
   "Amuseic.Settings.Appearance.IncreaseContrast": {
     "description": "Toggle title in Appearance settings to reduce translucency and increase text contrast.",
@@ -871,9 +895,21 @@
     "description": "Helper description for the Increase Contrast accessibility toggle.",
     "value": "降低半透明效果并增强文本对比度"
   },
+  "Amuseic.Settings.Appearance.InstallTheme": {
+    "description": "Button label in Appearance settings to install a community theme from GitHub.",
+    "value": "安装"
+  },
+  "Amuseic.Settings.Appearance.InstallingTheme": {
+    "description": "Status button label shown while a GitHub community theme is being downloaded and installed.",
+    "value": "正在安装..."
+  },
   "Amuseic.Settings.Appearance.Light": {
     "description": "Segmented button option in Appearance settings to always use Light Mode.",
     "value": "浅色"
+  },
+  "Amuseic.Settings.Appearance.OpenThemesFolder": {
+    "description": "Button label in Appearance settings to open the local themes directory in the file manager.",
+    "value": "打开主题文件夹"
   },
   "Amuseic.Settings.Appearance.ReduceMotion": {
     "description": "Toggle title in Appearance settings to minimize animations and transitions.",
@@ -883,9 +919,21 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "减少动画和屏幕过渡效果"
   },
+  "Amuseic.Settings.Appearance.ReloadThemes": {
+    "description": "Button label in Appearance settings to reload themes from disk.",
+    "value": "重新加载"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptions": {
+    "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
+    "value": "重置主题选项"
+  },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
     "value": "外观"
+  },
+  "Amuseic.Settings.Appearance.ThemeOptionsSection": {
+    "description": "Section heading in Appearance settings for configuring options defined by the active theme.",
+    "value": "主题选项"
   },
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
@@ -1784,12 +1832,12 @@
     "value": "为同步歌词使用更平缓的滚动更新"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "歌词渲染器",
-    "description": "Lyrics renderer engine selector label"
+    "description": "Lyrics renderer engine selector label",
+    "value": "歌词渲染器"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "在 YouLyPlus（Android 风格）与 yourLyrics（Apple 设备 / iOS 风格）之间选择。",
-    "description": "Lyrics renderer engine selector description"
+    "description": "Lyrics renderer engine selector description",
+    "value": "在 YouLyPlus（Android 风格）与 yourLyrics（Apple 设备 / iOS 风格）之间选择。"
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../singletons"
 
+// @style "SettingsModal > .group" radius-fallback=SettingsModal
 Rectangle {
     default property alias groupContent: innerCol.data
     Layout.fillWidth: true

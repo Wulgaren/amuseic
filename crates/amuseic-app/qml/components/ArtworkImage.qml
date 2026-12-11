@@ -149,15 +149,15 @@ Item {
         && root.visible
         && !root.paused
         && (root.forceAnimation || (
-            Theme.animatedArt
-            && !Theme.reducedMotion
+            Theme.effectiveAnimatedArt
+            && !Theme.effectiveReducedMotion
             && root.windowActive
             && (!root.pauseForFullScreenModal || !Theme.fullScreenModalOpen)
             && root.inViewport
         ))
 
     readonly property bool videoAllowed: root.effectiveVideoUrl.length > 0
-        && (root.forceAnimation || (Theme.animatedArt && !Theme.reducedMotion))
+        && (root.forceAnimation || (Theme.effectiveAnimatedArt && !Theme.effectiveReducedMotion))
 
     readonly property bool wantVideoLoaded: root.videoAllowed && (
         root.forceAnimation || (

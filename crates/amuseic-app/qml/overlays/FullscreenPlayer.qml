@@ -430,6 +430,7 @@ Item {
                         SpringAnimation { spring: Theme.springGentle; damping: Theme.dampingGentle }
                     }
 
+                    // @style "FullscreenPlayer > .artwork" kind=shadow keep-spread
                     RectShadow {
                         radius: 12
                         offsetY: 18
@@ -438,6 +439,7 @@ Item {
                         color: "#80000000"
                     }
 
+                    // @style "FullscreenPlayer > .artwork"
                     ArtworkImage {
                         anchors.fill: parent
                         cornerRadius: 12
@@ -827,10 +829,12 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
 
+                    // @slot ProgressSlider id=fsCustomProgress selector="FullscreenPlayer Slider" fraction="root.isLiveStream ? 1.0 : root.progressFrac" isPlaying="root.playerBridge ? root.playerBridge.is_playing : false" isScrubbing=root.isScrubbing pressed=fsScrubM.pressed durationMs="root.isLiveStream ? 0 : root.durMs" trackHeight=6 handleHeight=24 inactiveFallback="#38ffffff" windowActive=fsBackdropLayer.winActive slotHeight=26
                     Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 16
 
+                        // @style "FullscreenPlayer Slider::track" keep-radius
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
@@ -840,6 +844,7 @@ Item {
                             color: "#38ffffff"
                             Behavior on height { NumberAnimation { duration: 100 } }
 
+                            // @style "FullscreenPlayer Slider::track:active" keep-radius
                             Rectangle {
                                 width: root.isLiveStream ? parent.width : (parent.width * root.progressFrac)
                                 height: parent.height
@@ -1054,6 +1059,7 @@ Item {
                         iconSource: root.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
                         iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
+                        isTonal: true
                         enabled: !root.isLiveStream
                         opacity: enabled ? 1.0 : 0.28
                         iconColorOverride: "#f2ffffff"
@@ -1074,6 +1080,7 @@ Item {
                         iconSize: 34
                         buttonSize: 52
                         triggerOnPress: true
+                        isHero: true
                         iconColorOverride: "#ffffff"
                         onClicked: if (root.playerBridge) root.playerBridge.toggle_play()
                     }
@@ -1084,6 +1091,7 @@ Item {
                         iconSource: root.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
                         iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
+                        isTonal: true
                         enabled: !root.isLiveStream
                         opacity: enabled ? 1.0 : 0.28
                         iconColorOverride: "#f2ffffff"
@@ -1132,10 +1140,12 @@ Item {
                         }
                     }
 
+                    // @slot Slider id=fsCustomVol selector="FullscreenPlayer Slider" fraction=root.volLevel pressed=root.isVolDragging hovered=fsVolMouse.containsMouse trackHeight=12 handleHeight=22 inactiveFallback="#38ffffff" slotHeight=24
                     Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 20
 
+                        // @style "FullscreenPlayer Slider::track" keep-radius
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
@@ -1145,6 +1155,7 @@ Item {
                             color: "#38ffffff"
                             Behavior on height { NumberAnimation { duration: 100 } }
 
+                            // @style "FullscreenPlayer Slider::track:active" keep-radius
                             Rectangle {
                                 width: parent.width * root.volLevel
                                 height: parent.height
@@ -1301,7 +1312,9 @@ Item {
                 subtleBg: "#1affffff"
                 hoverBg: "#1affffff"
                 dividerColor: "#18ffffff"
+                // @style-prop "FullscreenPlayer > .controls:selected" background
                 activePillBg: "#e6ffffff"
+                // @style-prop "FullscreenPlayer > .controls:selected" color
                 activePillFg: "#1c1c1e"
                 clearColor: Theme.destructiveColor
                 dragGhostBg: "#48222228"
@@ -1326,6 +1339,7 @@ Item {
             onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
         }
 
+        // @style "FullscreenPlayer > .controls"
         Rectangle {
             id: fsTopPill
             anchors.verticalCenter: parent.verticalCenter
@@ -1349,6 +1363,7 @@ Item {
                     color: closeBtnM.pressed ? "#38ffffff" : (closeBtnM.containsMouse ? "#22ffffff" : "transparent")
                     Behavior on color { ColorAnimation { duration: 110 } }
 
+                    // @style "FullscreenPlayer > .controls" kind=icon
                     SvgIcon {
                         anchors.centerIn: parent
                         width: 15
@@ -1375,6 +1390,7 @@ Item {
                     color: miniBtnM.pressed ? "#38ffffff" : (miniBtnM.containsMouse ? "#22ffffff" : "transparent")
                     Behavior on color { ColorAnimation { duration: 110 } }
 
+                    // @style "FullscreenPlayer > .controls" kind=icon
                     SvgIcon {
                         anchors.centerIn: parent
                         width: 18
@@ -1417,6 +1433,7 @@ Item {
             Layout.preferredHeight: 40
             Layout.alignment: Qt.AlignBottom
 
+            // @style "FullscreenPlayer > .controls" hover=fsLangBtnM.containsMouse pressed=fsLangBtnM.pressed selected="root.langMenuOpen || root.showTranslation || root.showTransliteration" morph
             Rectangle {
                 id: fsLangBtn
                 readonly property bool langAvailable: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
@@ -1431,6 +1448,7 @@ Item {
                 border.color: "#24ffffff"
                 Behavior on color { ColorAnimation { duration: 110 } }
 
+                // @style "FullscreenPlayer > .controls" kind=icon selected="root.langMenuOpen || root.showTranslation || root.showTransliteration"
                 SvgIcon {
                     anchors.centerIn: parent
                     width: 24
@@ -1559,12 +1577,14 @@ Item {
                     readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
                     readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
 
+                    // @style "FullscreenPlayer > .controls" keep-radius hover=singPlatterMouse.containsMouse
                     Rectangle {
                         anchors.fill: parent
                         color: (!fsSingPlatter.singEnabled && singPlatterMouse.containsMouse) ? "#38ffffff" : "#2bffffff"
                         Behavior on color { ColorAnimation { duration: 110 } }
                     }
 
+                    // @style "FullscreenPlayer > .controls" kind=icon
                     SvgIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: fsSingPlatter.singEnabled
@@ -1578,6 +1598,7 @@ Item {
                         iconColor: "#ffffff"
                     }
 
+                    // @style "FullscreenPlayer > .controls:selected" keep-radius
                     Rectangle {
                         id: singLevelFill
                         visible: fsSingPlatter.singEnabled
@@ -1588,6 +1609,7 @@ Item {
                         color: "#ebffffff"
                         clip: true
 
+                        // @style "FullscreenPlayer > .controls:selected" kind=icon
                         SvgIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: fsSingPlatter.singEnabled
@@ -1739,6 +1761,7 @@ Item {
             }
         }
 
+        // @style "FullscreenPlayer ContextMenu"
         Rectangle {
             anchors.fill: parent
             radius: 12
@@ -1914,6 +1937,7 @@ Item {
             }
         }
 
+        // @style "FullscreenPlayer ContextMenu"
         Rectangle {
             anchors.fill: parent
             radius: 14
@@ -1978,6 +2002,7 @@ Item {
                 color: "#b3ffffff"
             }
 
+            // @style "FullscreenPlayer > .controls > .hero" hover=popBtnMouse.containsMouse pressed=popBtnMouse.pressed morph
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: 4
@@ -1986,6 +2011,7 @@ Item {
                 radius: 13
                 color: popBtnMouse.containsMouse ? Qt.lighter(Theme.accentColor, 1.1) : Theme.accentColor
 
+                // @style "FullscreenPlayer > .controls > .hero" kind=text
                 Text {
                     id: popBtnTxt
                     anchors.centerIn: parent
@@ -2016,6 +2042,8 @@ Item {
         property int iconSize: 20
         property int buttonSize: 36
         property bool active: false
+        property bool isHero: false
+        property bool isTonal: false
         property color iconColorOverride: active ? "#1c1c1e" : "#ebffffff"
         property bool triggerOnPress: false
         signal clicked()
@@ -2028,6 +2056,7 @@ Item {
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
+        // @style "FullscreenPlayer > .controls" kind=transport hero=fsBtnRoot.isHero tonal=fsBtnRoot.isTonal active=fsBtnRoot.active pressed=fsBtnMouse.pressed hovered=fsBtnMouse.containsMouse enabled=fsBtnRoot.enabled morph
         Rectangle {
             anchors.fill: parent
             radius: width / 2
@@ -2039,6 +2068,7 @@ Item {
             Behavior on color { ColorAnimation { duration: 110 } }
         }
 
+        // @style "FullscreenPlayer > .controls" kind=transport-icon hero=fsBtnRoot.isHero tonal=fsBtnRoot.isTonal active=fsBtnRoot.active
         SvgIcon {
             anchors.centerIn: parent
             width: iconSize

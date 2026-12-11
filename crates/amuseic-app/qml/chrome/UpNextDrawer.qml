@@ -25,27 +25,34 @@ Item {
     readonly property color activePillBg: effectiveDark ? "#e6ffffff" : "#e61c1c1e"
     readonly property color activePillFg: effectiveDark ? "#1c1c1e" : "#ffffff"
 
+    // @style-prop UpNextDrawer borderRadius
+    readonly property int panelRadius: Theme.radiusLg
+
     signal closeRequested()
     signal contextMenuRequested(var payload, real gx, real gy)
 
+    // @style UpNextDrawer kind=shadow keep-radius
     RectShadow {
         visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
-        radius: Theme.radiusLg
+        radius: root.panelRadius
+        offsetX: 0
         offsetY: 10
         blur: 40
+        spread: 0
         color: Theme.glassMaterialShadowColor
         hollow: true
     }
 
+    // @style UpNextDrawer kind=backdrop keep-radius
     GlassBackdrop {
         anchors.fill: parent
         visible: !Theme.increasedContrast && root.backdropSource !== null
         sourceItem: root.backdropSource
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.glassBlurStrength
-        saturation: Theme.glassSaturation
+        blurStrength: Theme.effectiveGlassBlurStrength
+        saturation: Theme.effectiveGlassSaturation
         downscale: 2.0
-        cornerRadius: root.docked ? 0 : Theme.radiusLg
+        cornerRadius: root.docked ? 0 : root.panelRadius
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -58,9 +65,10 @@ Item {
         }
     }
 
+    // @style UpNextDrawer keep-radius
     Rectangle {
         anchors.fill: parent
-        radius: root.docked ? 0 : Theme.radiusLg
+        radius: root.docked ? 0 : root.panelRadius
         color: root.docked
             ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
             : (Theme.increasedContrast
