@@ -813,7 +813,7 @@ ColumnLayout {
 
     function maybeLoadMoreSongs() {
         if (root.currentPath !== "/library/songs") return
-        if (!root.moreSongsAvailable || root.moreSongsLoading) return
+        if (!root.nearTracksEnd || !root.moreSongsAvailable || root.moreSongsLoading) return
         root.loadMoreSongsRequested()
     }
 
