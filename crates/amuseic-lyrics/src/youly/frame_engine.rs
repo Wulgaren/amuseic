@@ -911,57 +911,17 @@ impl YouLyFrameEngine {
         }
     }
 
-    pub fn tick_playback(
+    #[allow(clippy::too_many_arguments)]
+    fn apply_activation_diff(
         &mut self,
-        position_ms: f64,
+        assembled: &AssembledLyrics,
+        active_set: &HashSet<usize>,
+        word_clock_now_ms: f64,
+        prev_word_clock_ms: f64,
         wall_time_ms: f64,
-        scroll_top: f64,
         is_force_scroll: bool,
-        is_relax_scroll: bool,
         is_lightweight: bool,
-    ) -> Option<TickPlaybackResult> {
-        self.container_geom.scroll_top = scroll_top;
-        self.additive_flips.retain(|f| !f.is_finished(wall_time_ms));
-        self.bg_sibling_flips
-            .retain(|f| !f.is_finished(wall_time_ms));
-
-        let assembled = self.assembled.as_ref().map(Arc::clone)?;
-
-        let prev_primary = self.current_primary_idx;
-        let effective_input_pos = if let Some(target_ms) = self.pending_seek_target_ms {
-            if wall_time_ms >= self.pending_seek_until_wall_ms
-                || (position_ms - target_ms).abs() < 250.0
-            {
-                self.pending_seek_target_ms = None;
-                position_ms
-            } else {
-                target_ms
-            }
-        } else {
-            position_ms
-        };
-        self.sync_state.user_offset_ms = self.user_offset_ms;
-        let tick = update_lyrics_highlight_with_fade_durations(
-            &assembled.lines,
-            &mut self.sync_state,
-            effective_input_pos,
-            is_force_scroll,
-            assembled.is_word_by_word,
-            self.user_scrolled,
-            Some(&self.mask_fade_durations),
-        );
-
-        let active_set: HashSet<usize> = tick.active_indices.iter().copied().collect();
-
-        let word_clock_now_ms = tick.effective_time_ms
-            - if assembled.is_word_by_word {
-                WORD_OFFSET_MS
-            } else {
-                0.0
-            };
-        let prev_word_clock_ms = self.last_word_clock_ms;
-        self.last_word_clock_ms = word_clock_now_ms;
-
+    ) -> (Vec<BgVocalToggleEvent>, Vec<LayoutShift>) {
         let prev_active = std::mem::replace(&mut self.prev_active_set, active_set.clone());
         let mut bg_toggled: Vec<BgVocalToggleEvent> = Vec::new();
         let mut bg_shifts: Vec<LayoutShift> = Vec::new();
@@ -1065,7 +1025,7 @@ impl YouLyFrameEngine {
             }
         }
 
-        for &cur_idx in &active_set {
+        for &cur_idx in active_set {
             let was_deactivating = self.deactivating_lines.remove(&cur_idx).is_some();
             self.gap_exit_wall_ms.remove(&cur_idx);
             self.gap_paused_loop_scale.remove(&cur_idx);
@@ -1115,6 +1075,18 @@ impl YouLyFrameEngine {
             still_filling || still_emph || still_elev
         });
 
+        (bg_toggled, bg_shifts)
+    }
+
+    fn plan_gaps(
+        &mut self,
+        assembled: &AssembledLyrics,
+        tick: &super::sync_engine::HighlightTickResult,
+        active_set: &HashSet<usize>,
+        prev_primary: Option<usize>,
+        wall_time_ms: f64,
+        is_force_scroll: bool,
+    ) -> (Vec<LayoutShift>, bool, bool) {
         let expired_gaps = self.gap_state.poll_expired_gap_closes(wall_time_ms);
         let mut closed_expired_gaps: Vec<usize> = Vec::new();
         for g in expired_gaps {
@@ -1139,7 +1111,7 @@ impl YouLyFrameEngine {
                 tick.primary_active_index,
                 tick.is_seek || is_force_scroll,
                 &tick.active_indices,
-                &active_set,
+                active_set,
                 &self.scratch_heights,
             )
         } else {
@@ -1194,16 +1166,30 @@ impl YouLyFrameEngine {
         }
         // Parity with lyricsRenderer.js:6760-6763: don't trigger scroll/unlock on gap close while user-scrolled.
         let has_gap_shifts = !shifts_vec.is_empty() && !(self.user_scrolled && !is_force_scroll);
+        (shifts_vec, has_gap_shifts, had_expired_gap_close)
+    }
 
-        let mut all_shifts = shifts_vec.clone();
-        all_shifts.extend_from_slice(&bg_shifts);
-
-        let visible = compute_viewport_visible(&self.line_geoms, &self.container_geom);
-
+    #[allow(clippy::too_many_arguments)]
+    fn decide_scroll(
+        &mut self,
+        assembled: &AssembledLyrics,
+        tick: &super::sync_engine::HighlightTickResult,
+        prev_primary: Option<usize>,
+        visible: &HashSet<usize>,
+        shifts_vec: &[LayoutShift],
+        all_shifts: &[LayoutShift],
+        has_gap_shifts: bool,
+        had_expired_gap_close: bool,
+        bg_toggled: &[BgVocalToggleEvent],
+        wall_time_ms: f64,
+        is_force_scroll: bool,
+        is_relax_scroll: bool,
+        is_lightweight: bool,
+    ) {
         // Parity with lyricsRenderer.js:6817-6837 (_closeGapUnanimated -> _flipGapShifts):
         // when gaps shift while user-scrolled, keep sibling lines smoothly FLIP-animated.
         if !shifts_vec.is_empty() && !has_gap_shifts {
-            for anim in compute_gap_flip_anims(&assembled.lines, &shifts_vec, &visible, true) {
+            for anim in compute_gap_flip_anims(&assembled.lines, shifts_vec, visible, true) {
                 self.additive_flips.push(AdditiveFlipAnim {
                     line_index: anim.line_index,
                     start_px: anim.start_translate_y_px,
@@ -1243,8 +1229,8 @@ impl YouLyFrameEngine {
                     &self.container_geom,
                     p_idx,
                     ref_idx,
-                    &visible,
-                    &all_shifts,
+                    visible,
+                    all_shifts,
                 );
                 // Parity with lyricsRenderer.js:6955-6961: skip <1px scroll without arming lock.
                 if !is_force_scroll
@@ -1273,7 +1259,7 @@ impl YouLyFrameEngine {
                         tick.scroll_gap_t,
                         self.sync_state.last_active_index,
                         self.sync_state.last_active_group_end_index,
-                        &shifts_vec,
+                        shifts_vec,
                     );
                     self.last_scroll_duration_ms = if plan.scroll_duration_ms > 0.0 {
                         plan.scroll_duration_ms
@@ -1315,11 +1301,11 @@ impl YouLyFrameEngine {
             }
             let reflow_res = tmp_rt.animate_bg_vocal_reflow(
                 assembled.lines.len(),
-                &bg_toggled,
+                bg_toggled,
                 !scroll_triggered,
                 prev_primary.or(self.current_primary_idx),
                 Some(&self.container_geom),
-                &visible,
+                visible,
                 wall_time_ms,
             );
             if let Some(next_top) = reflow_res.new_scroll_top {
@@ -1359,7 +1345,7 @@ impl YouLyFrameEngine {
             let sp_opt = active_spring;
             let total_dur = effective_bg_dur;
             let peak_dur = total_dur;
-            for ev in &bg_toggled {
+            for ev in bg_toggled {
                 let (cur_prog, cur_op) = self
                     .bg_anim_states
                     .get(&ev.line_index)
@@ -1381,7 +1367,7 @@ impl YouLyFrameEngine {
         }
 
         if !all_shifts.is_empty() {
-            for s in &all_shifts {
+            for s in all_shifts {
                 if let Some(g) = self.line_geoms.get_mut(s.idx) {
                     g.offset_height = (g.offset_height + s.shift).max(0.0);
                 }
@@ -1392,26 +1378,23 @@ impl YouLyFrameEngine {
                     (self.container_geom.scroll_height + s.shift).max(0.0);
             }
         }
+    }
 
-        let finished_exits: Vec<usize> = self
-            .gap_exit_wall_ms
-            .iter()
-            .filter(|&(idx, t0)| {
-                !active_set.contains(idx) && (wall_time_ms - *t0) >= GAP_ENDED_ANIM_DURATION_MS
-            })
-            .map(|(&idx, _)| idx)
-            .collect();
-        for idx in finished_exits {
-            self.gap_exit_wall_ms.remove(&idx);
-            self.gap_paused_loop_scale.remove(&idx);
-            self.gap_exit_start_opacity.remove(&idx);
-        }
-
+    #[allow(clippy::too_many_arguments)]
+    fn build_result(
+        &mut self,
+        assembled: &AssembledLyrics,
+        tick: &super::sync_engine::HighlightTickResult,
+        active_set: &HashSet<usize>,
+        word_clock_ms: f64,
+        wall_time_ms: f64,
+        scroll_top: f64,
+        is_lightweight: bool,
+    ) -> TickPlaybackResult {
         let primary_idx = tick
             .primary_active_index
             .or(self.current_primary_idx)
             .unwrap_or(0);
-        let word_clock_ms = word_clock_now_ms;
         let scroll_elapsed_ms = (wall_time_ms - self.scroll_anim_t0_ms).max(0.0);
 
         let mut frame_lines = Vec::with_capacity(assembled.lines.len());
@@ -1806,12 +1789,12 @@ impl YouLyFrameEngine {
         self.prev_scroll_mode = mode_s.clone();
 
         if !is_full && changed_lines.is_empty() && !scroll_changed {
-            return Some(TickPlaybackResult {
+            return TickPlaybackResult {
                 frame_json: String::new(),
                 has_frame_update: false,
                 target_scroll_top: target_top,
                 primary_active_index: primary_idx as i32,
-            });
+            };
         }
 
         let snap = FrameSnapshot {
@@ -1828,12 +1811,128 @@ impl YouLyFrameEngine {
         };
         let frame_json = serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string());
 
-        Some(TickPlaybackResult {
+        TickPlaybackResult {
             frame_json,
             has_frame_update: true,
             target_scroll_top: target_top,
             primary_active_index: snap.primary_active_index,
-        })
+        }
+    }
+
+    pub fn tick_playback(
+        &mut self,
+        position_ms: f64,
+        wall_time_ms: f64,
+        scroll_top: f64,
+        is_force_scroll: bool,
+        is_relax_scroll: bool,
+        is_lightweight: bool,
+    ) -> Option<TickPlaybackResult> {
+        self.container_geom.scroll_top = scroll_top;
+        self.additive_flips.retain(|f| !f.is_finished(wall_time_ms));
+        self.bg_sibling_flips
+            .retain(|f| !f.is_finished(wall_time_ms));
+
+        let assembled = self.assembled.as_ref().map(Arc::clone)?;
+
+        let prev_primary = self.current_primary_idx;
+        let effective_input_pos = if let Some(target_ms) = self.pending_seek_target_ms {
+            if wall_time_ms >= self.pending_seek_until_wall_ms
+                || (position_ms - target_ms).abs() < 250.0
+            {
+                self.pending_seek_target_ms = None;
+                position_ms
+            } else {
+                target_ms
+            }
+        } else {
+            position_ms
+        };
+        self.sync_state.user_offset_ms = self.user_offset_ms;
+        let tick = update_lyrics_highlight_with_fade_durations(
+            &assembled.lines,
+            &mut self.sync_state,
+            effective_input_pos,
+            is_force_scroll,
+            assembled.is_word_by_word,
+            self.user_scrolled,
+            Some(&self.mask_fade_durations),
+        );
+
+        let active_set: HashSet<usize> = tick.active_indices.iter().copied().collect();
+
+        let word_clock_now_ms = tick.effective_time_ms
+            - if assembled.is_word_by_word {
+                WORD_OFFSET_MS
+            } else {
+                0.0
+            };
+        let prev_word_clock_ms = self.last_word_clock_ms;
+        self.last_word_clock_ms = word_clock_now_ms;
+
+        let (bg_toggled, bg_shifts) = self.apply_activation_diff(
+            &assembled,
+            &active_set,
+            word_clock_now_ms,
+            prev_word_clock_ms,
+            wall_time_ms,
+            is_force_scroll,
+            is_lightweight,
+        );
+
+        let (shifts_vec, has_gap_shifts, had_expired_gap_close) = self.plan_gaps(
+            &assembled,
+            &tick,
+            &active_set,
+            prev_primary,
+            wall_time_ms,
+            is_force_scroll,
+        );
+
+        let mut all_shifts = shifts_vec.clone();
+        all_shifts.extend_from_slice(&bg_shifts);
+
+        let visible = compute_viewport_visible(&self.line_geoms, &self.container_geom);
+
+        self.decide_scroll(
+            &assembled,
+            &tick,
+            prev_primary,
+            &visible,
+            &shifts_vec,
+            &all_shifts,
+            has_gap_shifts,
+            had_expired_gap_close,
+            &bg_toggled,
+            wall_time_ms,
+            is_force_scroll,
+            is_relax_scroll,
+            is_lightweight,
+        );
+
+        let finished_exits: Vec<usize> = self
+            .gap_exit_wall_ms
+            .iter()
+            .filter(|&(idx, t0)| {
+                !active_set.contains(idx) && (wall_time_ms - *t0) >= GAP_ENDED_ANIM_DURATION_MS
+            })
+            .map(|(&idx, _)| idx)
+            .collect();
+        for idx in finished_exits {
+            self.gap_exit_wall_ms.remove(&idx);
+            self.gap_paused_loop_scale.remove(&idx);
+            self.gap_exit_start_opacity.remove(&idx);
+        }
+
+        Some(self.build_result(
+            &assembled,
+            &tick,
+            &active_set,
+            word_clock_now_ms,
+            wall_time_ms,
+            scroll_top,
+            is_lightweight,
+        ))
     }
 
     pub fn eval_char_emphasis_json(
