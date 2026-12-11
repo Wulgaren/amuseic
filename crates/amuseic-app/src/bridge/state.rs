@@ -110,7 +110,16 @@ fn fallback_storefront_languages(sf: &str) -> &'static [&'static str] {
     match sf {
         "id" => &["id", "en-GB"],
         "us" => &[
-            "en-US", "es-MX", "ar", "ru", "zh-Hans-CN", "fr-FR", "ko", "pt-BR", "vi", "zh-Hant-TW",
+            "en-US",
+            "es-MX",
+            "ar",
+            "ru",
+            "zh-Hans-CN",
+            "fr-FR",
+            "ko",
+            "pt-BR",
+            "vi",
+            "zh-Hant-TW",
         ],
         "gb" => &["en-GB"],
         "au" => &["en-AU"],
@@ -171,10 +180,12 @@ fn normalize_amp_language(
         }
         // 2. Match on primary language subtag (e.g. "en-US" -> "en-GB" on id, "fr" -> "fr-FR")
         let req_base = req.split(['-', '_']).next().unwrap_or(req);
-        if let Some(by_base) = candidates
-            .iter()
-            .find(|t| t.split(['-', '_']).next().unwrap_or(t).eq_ignore_ascii_case(req_base))
-        {
+        if let Some(by_base) = candidates.iter().find(|t| {
+            t.split(['-', '_'])
+                .next()
+                .unwrap_or(t)
+                .eq_ignore_ascii_case(req_base)
+        }) {
             return (*by_base).to_owned();
         }
     }
@@ -182,11 +193,7 @@ fn normalize_amp_language(
     if let Some(def) = default_lang.map(str::trim).filter(|s| !s.is_empty()) {
         return def.to_owned();
     }
-    candidates
-        .first()
-        .copied()
-        .unwrap_or("en-GB")
-        .to_owned()
+    candidates.first().copied().unwrap_or("en-GB").to_owned()
 }
 
 pub(super) fn detect_system_locale() -> String {
@@ -216,14 +223,11 @@ pub(super) fn detect_system_locale() -> String {
 
 pub(super) fn resolve_startup_locale() -> String {
     if let Some(path) = settings_file_path() {
-        if let Ok(raw) = std::fs::read_to_string(path) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(lang) = val.get("appLanguage").and_then(|v| v.as_str()) {
-                    let trimmed = lang.trim();
-                    if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
-                        return trimmed.to_owned();
-                    }
-                }
+        if path.exists() {
+            let settings = crate::settings::AppSettings::load_from_path(&path);
+            let trimmed = settings.app_language.trim();
+            if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
+                return trimmed.to_owned();
             }
         }
     }
@@ -232,14 +236,11 @@ pub(super) fn resolve_startup_locale() -> String {
 
 fn resolve_startup_storefront(resolved_lang: &str) -> String {
     if let Some(path) = settings_file_path() {
-        if let Ok(raw) = std::fs::read_to_string(path) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(sf) = val.get("authStorefront").and_then(|v| v.as_str()) {
-                    let trimmed = sf.trim().to_ascii_lowercase();
-                    if !trimmed.is_empty() {
-                        return trimmed;
-                    }
-                }
+        if path.exists() {
+            let settings = crate::settings::AppSettings::load_from_path(&path);
+            let trimmed = settings.auth_storefront.trim().to_ascii_lowercase();
+            if !trimmed.is_empty() {
+                return trimmed;
             }
         }
     }
@@ -538,7 +539,8 @@ pub(super) fn spawn_library_sync() {
         // A same-size library can still have swapped songs, so the unchanged
         // count only short-circuits a snapshot saved within the last day.
         let mut fresh = false;
-        if let Some((tracks, saved_at_unix)) = crate::library_cache::load_library_snapshot(&lang, None)
+        if let Some((tracks, saved_at_unix)) =
+            crate::library_cache::load_library_snapshot(&lang, None)
         {
             fresh = now_unix.saturating_sub(saved_at_unix) < 24 * 3600;
             if !library_sync_is_current(epoch) {
@@ -590,7 +592,6 @@ pub(super) fn spawn_library_sync() {
     });
 }
 
-
 pub fn settings_dir_path() -> Option<std::path::PathBuf> {
     settings_file_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
 }
@@ -618,7 +619,6 @@ pub(super) fn save_persisted_playback_state(state: &PersistedPlaybackState) {
     }
 }
 
-
 pub(super) fn log_error(scope: &str, msg: &str) {
     tracing::error!(target: "amuseic", scope = scope, "{msg}");
     eprintln!("[amuseic][ERROR][{scope}] {msg}");
@@ -628,7 +628,6 @@ pub(super) fn log_info(scope: &str, msg: &str) {
     tracing::info!(target: "amuseic", scope = scope, "{msg}");
     eprintln!("[amuseic][INFO][{scope}] {msg}");
 }
-
 
 #[unsafe(no_mangle)]
 pub extern "C" fn amuseic_cast_push_video_frame(

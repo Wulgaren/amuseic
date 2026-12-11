@@ -279,17 +279,20 @@ impl qobject::AppBridge {
         let Some(path) = settings_file_path() else {
             return QString::from("");
         };
-        match std::fs::read_to_string(&path) {
-            Ok(content) => QString::from(&content),
-            Err(_) => QString::from(""),
+        if !path.exists() {
+            return QString::from("");
         }
+        let settings = crate::settings::AppSettings::load_from_path(&path);
+        let json = serde_json::to_string(&settings).unwrap_or_default();
+        QString::from(&json)
     }
 
     pub fn save_settings_json(&self, json: &QString) {
         let Some(path) = settings_file_path() else {
             return;
         };
-        let _ = crate::external_lyrics::atomic_write(&path, json.to_string().as_bytes());
+        let settings = crate::settings::AppSettings::load_from_json_str(&json.to_string());
+        let _ = settings.save_to_path(&path);
     }
 
     pub fn load_search_history_json(&self) -> QString {

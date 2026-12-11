@@ -1,13 +1,17 @@
-#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
 
 mod animated_artwork_cache;
 mod bridge;
 mod external_lyrics;
+mod integrations;
 mod library_cache;
 mod lyrics_prompts;
 mod lyrics_translation;
-mod integrations;
 mod qml_patcher;
+mod settings;
 mod theme_manager;
 mod youly_bkg_ffi;
 
@@ -100,12 +104,12 @@ fn main() {
             amuseic_install_image_disk_cache(ptr);
         }
         theme_manager::bootstrap_active_theme_overlay();
-        let main_qml = QUrl::from(&QString::from(
-            "qrc:/qt/qml/com/amuseic/app/qml/Main.qml",
-        ));
+        let main_qml = QUrl::from(&QString::from("qrc:/qt/qml/com/amuseic/app/qml/Main.qml"));
         engine.as_mut().load(&main_qml);
         if unsafe { amuseic_qml_has_root_objects() } == 0 {
-            eprintln!("[amuseic-theme] Main.qml failed with theme overlay; falling back to default theme.");
+            eprintln!(
+                "[amuseic-theme] Main.qml failed with theme overlay; falling back to default theme."
+            );
             qml_patcher::clear_qml_overrides();
             theme_manager::reset_active_theme_to_default();
             engine.as_mut().load(&main_qml);

@@ -719,21 +719,12 @@ impl qobject::PlayerBridge {
         }
         self.as_mut().refresh_apple_store_status();
         if let Some(settings_path) = settings_file_path() {
-            if let Ok(raw) = std::fs::read_to_string(&settings_path) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    let cache_enabled = val
-                        .get("songCacheEnabled")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(true);
-                    let cache_max_mb = val
-                        .get("songCacheMaxMb")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(512);
-                    ctrl.set_song_cache_config(
-                        cache_enabled,
-                        cache_max_mb.saturating_mul(1024 * 1024),
-                    );
-                }
+            if settings_path.exists() {
+                let settings = crate::settings::AppSettings::load_from_path(&settings_path);
+                ctrl.set_song_cache_config(
+                    settings.song_cache_enabled,
+                    settings.song_cache_max_mb.saturating_mul(1024 * 1024),
+                );
             }
         }
         let purged = ctrl.enforce_offline_lease();
