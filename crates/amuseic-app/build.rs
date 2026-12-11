@@ -221,6 +221,7 @@ fn main() {
         "qml/singletons/Strings.qml",
         "qml/singletons/Router.qml",
         "qml/components/SvgIcon.qml",
+        "qml/components/Spinner.qml",
         "qml/components/MarqueeText.qml",
         "qml/components/ArtworkImage.qml",
         "qml/components/LockupCard.qml",

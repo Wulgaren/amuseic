@@ -1681,7 +1681,7 @@ ApplicationWindow {
                         }
                     }
 
-                    BusyIndicator {
+                    Spinner {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 40
                         running: pageModel.loading && pageModel.route_kind !== "search"

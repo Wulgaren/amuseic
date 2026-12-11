@@ -221,7 +221,7 @@ ColumnLayout {
         Layout.preferredHeight: inlineMode ? 42 : 84
     }
 
-    BusyIndicator {
+    Spinner {
         Layout.alignment: Qt.AlignHCenter
         Layout.topMargin: 24
         running: root.loading

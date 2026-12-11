@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use temari::rounds::Template;
 use temari::template::template_from_json;
@@ -23,6 +25,9 @@ pub const FAIRPLAY_KEY_SYSTEM: &str = "com.apple.streamingkeydelivery";
 
 const AMP_API_BASE: &str = "https://amp-api.music.apple.com";
 const KOTONE_KEY_CACHE_LIMIT: usize = 128;
+const FAIRPLAY_DISK_KEY_LIMIT: usize = 4096;
+static FAIRPLAY_KEY_CACHE_TMP_SEQ: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 const MAX_CERT_BUNDLE_BYTES: usize = 64 * 1024;
 const MAX_CKC_BASE64_BYTES: usize = 1024 * 1024 * 4 / 3;
 
@@ -631,16 +636,156 @@ impl FairPlayCdmManager {
     }
 }
 
+struct FairPlayKeyDiskCache {
+    path: Option<PathBuf>,
+    entries: Mutex<Option<HashMap<String, [u8; 16]>>>,
+}
+
+impl FairPlayKeyDiskCache {
+    fn new(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            entries: Mutex::new(None),
+        }
+    }
+
+    fn get(&self, adam_id: &str, key_uri: &str) -> Option<[u8; 16]> {
+        let map_key = fairplay_disk_cache_key(adam_id, key_uri);
+        let mut guard = self.entries.lock().ok()?;
+        if guard.is_none() {
+            *guard = Some(load_fairplay_key_cache(self.path.as_deref()));
+        }
+        guard.as_ref()?.get(&map_key).copied()
+    }
+
+    fn insert(&self, adam_id: &str, key_uri: &str, key: [u8; 16]) {
+        let Some(path) = self.path.as_deref() else {
+            return;
+        };
+        let map_key = fairplay_disk_cache_key(adam_id, key_uri);
+        let mut guard = match self.entries.lock() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+        if guard.is_none() {
+            *guard = Some(load_fairplay_key_cache(Some(path)));
+        }
+        let Some(entries) = guard.as_mut() else {
+            return;
+        };
+        if entries.len() >= FAIRPLAY_DISK_KEY_LIMIT && !entries.contains_key(&map_key) {
+            if let Some(evict) = entries.keys().next().cloned() {
+                entries.remove(&evict);
+            }
+        }
+        entries.insert(map_key, key);
+        let _ = save_fairplay_key_cache(path, entries);
+    }
+}
+
+fn fairplay_disk_cache_key(adam_id: &str, key_uri: &str) -> String {
+    format!("{adam_id}|{key_uri}")
+}
+
+fn load_fairplay_key_cache(path: Option<&Path>) -> HashMap<String, [u8; 16]> {
+    let Some(path) = path else {
+        return HashMap::new();
+    };
+    let Ok(raw) = std::fs::read(path) else {
+        return HashMap::new();
+    };
+    let Ok(disk) = serde_json::from_slice::<HashMap<String, String>>(&raw) else {
+        return HashMap::new();
+    };
+    disk.into_iter()
+        .filter_map(|(key, value)| fairplay_key_from_hex(&value).map(|key_bytes| (key, key_bytes)))
+        .collect()
+}
+
+fn save_fairplay_key_cache(
+    path: &Path,
+    entries: &HashMap<String, [u8; 16]>,
+) -> std::io::Result<()> {
+    let encoded: HashMap<&str, String> = entries
+        .iter()
+        .map(|(key, value)| (key.as_str(), fairplay_key_to_hex(value)))
+        .collect();
+    let body = serde_json::to_vec(&encoded)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let tmp_path = {
+        let seq =
+            FAIRPLAY_KEY_CACHE_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut tmp = path.to_path_buf().into_os_string();
+        tmp.push(format!(".tmp.{}.{seq}", std::process::id()));
+        PathBuf::from(tmp)
+    };
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let write_result = options
+        .open(&tmp_path)
+        .and_then(|mut file| file.write_all(&body));
+    if let Err(err) = write_result {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    std::fs::rename(&tmp_path, path)?;
+    Ok(())
+}
+
+fn fairplay_key_to_hex(key: &[u8; 16]) -> String {
+    key.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn fairplay_key_from_hex(raw: &str) -> Option<[u8; 16]> {
+    if raw.len() != 32 {
+        return None;
+    }
+    let mut key = [0u8; 16];
+    for (index, pair) in raw.as_bytes().chunks_exact(2).enumerate() {
+        let high = (pair[0] as char).to_digit(16)?;
+        let low = (pair[1] as char).to_digit(16)?;
+        key[index] = (high * 16 + low) as u8;
+    }
+    Some(key)
+}
+
 pub struct StoreFairPlayProvider {
     store: Arc<amuseic_apple_auth::AppleMusicStore>,
     key_cache: Mutex<HashMap<(String, String), [u8; 16]>>,
+    disk: FairPlayKeyDiskCache,
 }
 
 impl StoreFairPlayProvider {
     pub fn new(store: Arc<amuseic_apple_auth::AppleMusicStore>) -> Self {
+        let disk = FairPlayKeyDiskCache::new(
+            crate::widevine_cdm::default_wvd_config_path()
+                .map(|p| p.with_file_name("fairplay_keys.json")),
+        );
         Self {
             store,
             key_cache: Mutex::new(HashMap::new()),
+            disk,
+        }
+    }
+
+    fn cache_in_memory(&self, cache_key: (String, String), key: [u8; 16]) {
+        if let Ok(mut guard) = self.key_cache.lock() {
+            if guard.len() >= KOTONE_KEY_CACHE_LIMIT && !guard.contains_key(&cache_key) {
+                if let Some(evict) = guard.keys().next().cloned() {
+                    guard.remove(&evict);
+                }
+            }
+            guard.insert(cache_key, key);
         }
     }
 }
@@ -662,8 +807,14 @@ impl FairPlayKeyProvider for StoreFairPlayProvider {
             let cache_key = (req.adam_id.clone(), req.key_uri.clone());
             if let Ok(guard) = self.key_cache.lock() {
                 if let Some(cached) = guard.get(&cache_key) {
+                    eprintln!("[amuseic-drm] FairPlay key cache hit (memory)");
                     return Ok(*cached);
                 }
+            }
+            if let Some(cached) = self.disk.get(&req.adam_id, &req.key_uri) {
+                eprintln!("[amuseic-drm] FairPlay key cache hit (disk)");
+                self.cache_in_memory(cache_key, cached);
+                return Ok(cached);
             }
             let store = Arc::clone(&self.store);
             let adam_id = req.adam_id.clone();
@@ -672,15 +823,10 @@ impl FairPlayKeyProvider for StoreFairPlayProvider {
                 .await
                 .map_err(|e| PlaybackError::DrmRequired(format!("Store FairPlay task failed: {e}")))?
                 .map_err(|e| PlaybackError::DrmRequired(format!("Store FairPlay key failed: {e}")))?;
+            eprintln!("[amuseic-drm] FairPlay key fetched (network)");
 
-            if let Ok(mut guard) = self.key_cache.lock() {
-                if guard.len() >= KOTONE_KEY_CACHE_LIMIT && !guard.contains_key(&cache_key) {
-                    if let Some(evict) = guard.keys().next().cloned() {
-                        guard.remove(&evict);
-                    }
-                }
-                guard.insert(cache_key, key);
-            }
+            self.cache_in_memory(cache_key, key);
+            self.disk.insert(&req.adam_id, &req.key_uri, key);
             Ok(key)
         })
     }
@@ -1282,5 +1428,78 @@ mod tests {
             .expect("unwrap CKC");
         assert_eq!(ck, expected_ck);
         server.await.expect("test server");
+    }
+
+    fn fairplay_key_disk_temp_path(tag: &str) -> std::path::PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let count = COUNTER.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!(
+            "amuseic-fairplay-{}-{tag}-{count}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn fairplay_key_disk_roundtrip_across_instances() {
+        let path = fairplay_key_disk_temp_path("roundtrip");
+        let key = [7u8; 16];
+        let first = FairPlayKeyDiskCache::new(Some(path.clone()));
+        first.insert("1720704575", "skd://itunes.apple.com/p1/c1", key);
+
+        let second = FairPlayKeyDiskCache::new(Some(path.clone()));
+        assert_eq!(
+            second.get("1720704575", "skd://itunes.apple.com/p1/c1"),
+            Some(key)
+        );
+        assert_eq!(
+            second.get("1720704575", "skd://itunes.apple.com/p1/c2"),
+            None
+        );
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fairplay_key_disk_ignores_corrupt_file() {
+        let path = fairplay_key_disk_temp_path("corrupt");
+        std::fs::write(&path, b"not valid json").expect("write corrupt cache");
+
+        let cache = FairPlayKeyDiskCache::new(Some(path.clone()));
+        assert_eq!(
+            cache.get("1720704575", "skd://itunes.apple.com/p1/c1"),
+            None
+        );
+
+        let key = [9u8; 16];
+        cache.insert("1720704575", "skd://itunes.apple.com/p1/c1", key);
+        assert_eq!(
+            cache.get("1720704575", "skd://itunes.apple.com/p1/c1"),
+            Some(key)
+        );
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fairplay_key_disk_caps_entries() {
+        let path = fairplay_key_disk_temp_path("cap");
+        let cache = FairPlayKeyDiskCache::new(Some(path.clone()));
+        for index in 0..=FAIRPLAY_DISK_KEY_LIMIT {
+            let mut key = [0u8; 16];
+            key[..8].copy_from_slice(&(index as u64).to_be_bytes());
+            cache.insert(&format!("adam-{index}"), "skd://cap", key);
+        }
+
+        let reloaded = FairPlayKeyDiskCache::new(Some(path.clone()));
+        let _ = reloaded.get("adam-0", "skd://cap");
+        let guard = reloaded.entries.lock().expect("entries lock");
+        let count = guard.as_ref().map(|entries| entries.len()).unwrap_or(0);
+        drop(guard);
+        assert!(
+            count <= FAIRPLAY_DISK_KEY_LIMIT,
+            "disk cache cap exceeded: {count}"
+        );
+
+        let _ = std::fs::remove_file(&path);
     }
 }

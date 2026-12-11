@@ -351,6 +351,10 @@ pub trait PlaybackBackend: Send + Sync {
     ) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
     }
+    /// Prepare the next track's DRM keys and stream ahead of time, best effort.
+    fn prefetch_next_stream(&self, _source: LoadSource) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
     fn clear_next(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
