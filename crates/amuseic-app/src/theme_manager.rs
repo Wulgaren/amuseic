@@ -265,7 +265,8 @@ fn expand_css_imports(
             level: "warning".to_owned(),
             code: "import-depth".to_owned(),
             selector: "@import".to_owned(),
-            message: "Maximum @import nesting depth (4) reached; deeper imports were skipped.".to_owned(),
+            message: "Maximum @import nesting depth (4) reached; deeper imports were skipped."
+                .to_owned(),
         });
         return css.to_owned();
     }
@@ -522,7 +523,11 @@ fn parse_block_body_with_nesting(
                     diags.push(CssDiagnostic {
                         level: "error".to_owned(),
                         code: "unclosed-block".to_owned(),
-                        selector: if nested_sel.is_empty() { parent_selector.to_owned() } else { nested_sel.clone() },
+                        selector: if nested_sel.is_empty() {
+                            parent_selector.to_owned()
+                        } else {
+                            nested_sel.clone()
+                        },
                         message: "Unclosed '{' in nested CSS block.".to_owned(),
                     });
                 }
@@ -638,8 +643,7 @@ fn parse_css_blocks_with_mode(
                     && lower_sel.contains("dark")
                 {
                     Some("dark")
-                } else if lower_sel.contains("prefers-color-scheme")
-                    && lower_sel.contains("light")
+                } else if lower_sel.contains("prefers-color-scheme") && lower_sel.contains("light")
                 {
                     Some("light")
                 } else {
@@ -852,7 +856,11 @@ fn hwb_to_rgb(h_deg: f64, w: f64, b: f64) -> (u8, u8, u8) {
     };
     let (r0, g0, b0) = hsl_to_rgb(h_deg, 1.0, 0.5);
     let scale = 1.0 - w - b;
-    let ch = |v: u8| (((v as f64 / 255.0) * scale + w) * 255.0).clamp(0.0, 255.0).round() as u8;
+    let ch = |v: u8| {
+        (((v as f64 / 255.0) * scale + w) * 255.0)
+            .clamp(0.0, 255.0)
+            .round() as u8
+    };
     (ch(r0), ch(g0), ch(b0))
 }
 
@@ -1002,8 +1010,17 @@ fn parse_color_mix(inner: &str) -> Option<String> {
         (None, Some(b)) => (1.0 - b, b),
         (None, None) => (0.5, 0.5),
     };
-    let mix = |u: u8, v: u8| ((u as f64) * w1 + (v as f64) * w2).clamp(0.0, 255.0).round() as u8;
-    Some(format_qt_color(mix(r1, r2), mix(g1, g2), mix(b1, b2), mix(a1, a2)))
+    let mix = |u: u8, v: u8| {
+        ((u as f64) * w1 + (v as f64) * w2)
+            .clamp(0.0, 255.0)
+            .round() as u8
+    };
+    Some(format_qt_color(
+        mix(r1, r2),
+        mix(g1, g2),
+        mix(b1, b2),
+        mix(a1, a2),
+    ))
 }
 
 fn named_css_color(lower: &str) -> Option<&'static str> {
@@ -1212,7 +1229,11 @@ fn normalize_css_color(raw: &str) -> Option<String> {
         if parts.len() == 3 || parts.len() == 4 {
             let parse_ch = |p: &str| -> Option<u8> {
                 if let Some(pct) = p.strip_suffix('%') {
-                    Some(((pct.trim().parse::<f64>().ok()? / 100.0) * 255.0).clamp(0.0, 255.0).round() as u8)
+                    Some(
+                        ((pct.trim().parse::<f64>().ok()? / 100.0) * 255.0)
+                            .clamp(0.0, 255.0)
+                            .round() as u8,
+                    )
                 } else {
                     Some(p.parse::<f64>().ok()?.clamp(0.0, 255.0).round() as u8)
                 }
@@ -1241,8 +1262,22 @@ fn normalize_css_color(raw: &str) -> Option<String> {
             .collect();
         if parts.len() == 3 || parts.len() == 4 {
             let h = parse_angle_deg(parts[0])?;
-            let sat = (parts[1].strip_suffix('%').unwrap_or(parts[1]).trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
-            let light = (parts[2].strip_suffix('%').unwrap_or(parts[2]).trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+            let sat = (parts[1]
+                .strip_suffix('%')
+                .unwrap_or(parts[1])
+                .trim()
+                .parse::<f64>()
+                .ok()?
+                / 100.0)
+                .clamp(0.0, 1.0);
+            let light = (parts[2]
+                .strip_suffix('%')
+                .unwrap_or(parts[2])
+                .trim()
+                .parse::<f64>()
+                .ok()?
+                / 100.0)
+                .clamp(0.0, 1.0);
             let (r, g, b) = hsl_to_rgb(h, sat, light);
             let a = if parts.len() == 4 {
                 parse_alpha_component(parts[3])?
@@ -1253,10 +1288,7 @@ fn normalize_css_color(raw: &str) -> Option<String> {
         }
     }
 
-    if let Some(inner) = lower
-        .strip_prefix("hwb(")
-        .and_then(|v| v.strip_suffix(')'))
-    {
+    if let Some(inner) = lower.strip_prefix("hwb(").and_then(|v| v.strip_suffix(')')) {
         let parts: Vec<&str> = inner
             .split(|c| c == ',' || c == '/' || c == ' ')
             .map(str::trim)
@@ -1264,8 +1296,22 @@ fn normalize_css_color(raw: &str) -> Option<String> {
             .collect();
         if parts.len() == 3 || parts.len() == 4 {
             let h = parse_angle_deg(parts[0])?;
-            let w = (parts[1].strip_suffix('%').unwrap_or(parts[1]).trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
-            let bk = (parts[2].strip_suffix('%').unwrap_or(parts[2]).trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+            let w = (parts[1]
+                .strip_suffix('%')
+                .unwrap_or(parts[1])
+                .trim()
+                .parse::<f64>()
+                .ok()?
+                / 100.0)
+                .clamp(0.0, 1.0);
+            let bk = (parts[2]
+                .strip_suffix('%')
+                .unwrap_or(parts[2])
+                .trim()
+                .parse::<f64>()
+                .ok()?
+                / 100.0)
+                .clamp(0.0, 1.0);
             let (r, g, b) = hwb_to_rgb(h, w, bk);
             let a = if parts.len() == 4 {
                 parse_alpha_component(parts[3])?
@@ -1483,7 +1529,10 @@ fn eval_calc_expr(expr: &str) -> Option<f64> {
 fn parse_px_or_number(raw: &str) -> Option<f64> {
     let s = raw.trim();
     let lower = s.to_ascii_lowercase();
-    if let Some(inner) = lower.strip_prefix("calc(").and_then(|v| v.strip_suffix(')')) {
+    if let Some(inner) = lower
+        .strip_prefix("calc(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
         return eval_calc_expr(inner);
     }
     if let Some(inner) = lower.strip_prefix("min(").and_then(|v| v.strip_suffix(')')) {
@@ -1532,7 +1581,10 @@ fn parse_px_or_number(raw: &str) -> Option<f64> {
 fn parse_duration_ms(raw: &str) -> Option<i64> {
     let lower = raw.trim().to_ascii_lowercase();
     if let Some(ms) = lower.strip_suffix("ms") {
-        ms.trim().parse::<f64>().ok().map(|n| n.max(0.0).round() as i64)
+        ms.trim()
+            .parse::<f64>()
+            .ok()
+            .map(|n| n.max(0.0).round() as i64)
     } else if let Some(s) = lower.strip_suffix('s') {
         s.trim()
             .parse::<f64>()
@@ -1896,9 +1948,7 @@ fn expand_legacy_tag(raw: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-fn parse_segment_tokens(
-    raw: &str,
-) -> (Option<String>, Vec<String>, Vec<String>, Option<String>) {
+fn parse_segment_tokens(raw: &str) -> (Option<String>, Vec<String>, Vec<String>, Option<String>) {
     let bytes = raw.as_bytes();
     let mut i = 0usize;
     let mut tag: Option<String> = None;
@@ -2071,7 +2121,11 @@ fn parse_selector_chain(selector: &str, forced_mode: Option<&str>) -> Option<Sel
     let mut unknown_tag: Option<String> = None;
 
     for (idx, (comb, raw_seg)) in raw_parts.into_iter().enumerate() {
-        let eff_comb = if idx == 0 { None } else { comb.or(Some(Combinator::Descendant)) };
+        let eff_comb = if idx == 0 {
+            None
+        } else {
+            comb.or(Some(Combinator::Descendant))
+        };
         let (raw_tag, mut classes, pseudos, pe) = parse_segment_tokens(&raw_seg);
 
         if let Some(ref rt) = raw_tag {
@@ -2132,7 +2186,8 @@ fn parse_selector_chain(selector: &str, forced_mode: Option<&str>) -> Option<Sel
                     if canon != "*" {
                         specificity += 1;
                     }
-                    specificity += classes.len() * 10 + pseudos.len() * 10 + usize::from(pe.is_some());
+                    specificity +=
+                        classes.len() * 10 + pseudos.len() * 10 + usize::from(pe.is_some());
                     segments.push((
                         eff_comb,
                         SelectorSegment {
@@ -2400,7 +2455,10 @@ fn collect_mode_tokens(
                     level: "warning".to_owned(),
                     code: "invalid-token-number".to_owned(),
                     selector: selector_label.clone(),
-                    message: format!("Could not parse numeric value '{}' for token '{}'.", resolved, css_k),
+                    message: format!(
+                        "Could not parse numeric value '{}' for token '{}'.",
+                        resolved, css_k
+                    ),
                 });
             }
         } else if qml_k == "fontFamily" {
@@ -2412,7 +2470,10 @@ fn collect_mode_tokens(
                 level: "warning".to_owned(),
                 code: "invalid-token-color".to_owned(),
                 selector: selector_label.clone(),
-                message: format!("Could not parse color '{}' for token '{}'.", resolved, css_k),
+                message: format!(
+                    "Could not parse color '{}' for token '{}'.",
+                    resolved, css_k
+                ),
             });
         }
     }
@@ -2549,7 +2610,8 @@ fn apply_component_declaration(
                     if let Some(c) = normalize_css_color(&tok) {
                         comp_map.insert("outlineColor".to_owned(), Value::String(c));
                     } else if let Some(w) = parse_px_or_number(&tok) {
-                        comp_map.insert("outlineWidth".to_owned(), json!(w.round().max(0.0) as i64));
+                        comp_map
+                            .insert("outlineWidth".to_owned(), json!(w.round().max(0.0) as i64));
                     }
                 }
             }
@@ -2572,30 +2634,54 @@ fn apply_component_declaration(
         "radius" | "border-radius" => {
             if let Some((tl, tr, br, bl)) = parse_box_shorthand(v) {
                 comp_map.insert("borderRadius".to_owned(), json!(tl.round().max(0.0) as i64));
-                comp_map.insert("borderTopLeftRadius".to_owned(), json!(tl.round().max(0.0) as i64));
-                comp_map.insert("borderTopRightRadius".to_owned(), json!(tr.round().max(0.0) as i64));
-                comp_map.insert("borderBottomRightRadius".to_owned(), json!(br.round().max(0.0) as i64));
-                comp_map.insert("borderBottomLeftRadius".to_owned(), json!(bl.round().max(0.0) as i64));
+                comp_map.insert(
+                    "borderTopLeftRadius".to_owned(),
+                    json!(tl.round().max(0.0) as i64),
+                );
+                comp_map.insert(
+                    "borderTopRightRadius".to_owned(),
+                    json!(tr.round().max(0.0) as i64),
+                );
+                comp_map.insert(
+                    "borderBottomRightRadius".to_owned(),
+                    json!(br.round().max(0.0) as i64),
+                );
+                comp_map.insert(
+                    "borderBottomLeftRadius".to_owned(),
+                    json!(bl.round().max(0.0) as i64),
+                );
             }
         }
         "border-top-left-radius" => {
             if let Some(n) = parse_px_or_number(v) {
-                comp_map.insert("borderTopLeftRadius".to_owned(), json!(n.round().max(0.0) as i64));
+                comp_map.insert(
+                    "borderTopLeftRadius".to_owned(),
+                    json!(n.round().max(0.0) as i64),
+                );
             }
         }
         "border-top-right-radius" => {
             if let Some(n) = parse_px_or_number(v) {
-                comp_map.insert("borderTopRightRadius".to_owned(), json!(n.round().max(0.0) as i64));
+                comp_map.insert(
+                    "borderTopRightRadius".to_owned(),
+                    json!(n.round().max(0.0) as i64),
+                );
             }
         }
         "border-bottom-right-radius" => {
             if let Some(n) = parse_px_or_number(v) {
-                comp_map.insert("borderBottomRightRadius".to_owned(), json!(n.round().max(0.0) as i64));
+                comp_map.insert(
+                    "borderBottomRightRadius".to_owned(),
+                    json!(n.round().max(0.0) as i64),
+                );
             }
         }
         "border-bottom-left-radius" => {
             if let Some(n) = parse_px_or_number(v) {
-                comp_map.insert("borderBottomLeftRadius".to_owned(), json!(n.round().max(0.0) as i64));
+                comp_map.insert(
+                    "borderBottomLeftRadius".to_owned(),
+                    json!(n.round().max(0.0) as i64),
+                );
             }
         }
         "dock" | "position" => {
@@ -2753,7 +2839,10 @@ fn apply_component_declaration(
             comp_map.insert("visible".to_owned(), Value::Bool(vis));
         }
         "visible" => {
-            let vis = !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no" | "none");
+            let vis = !matches!(
+                v.to_ascii_lowercase().as_str(),
+                "false" | "0" | "no" | "none"
+            );
             comp_map.insert("visible".to_owned(), Value::Bool(vis));
         }
         "box-shadow" | "shadow" => {
@@ -3202,7 +3291,11 @@ fn build_summary_from_css(
             meta.source = m.source;
         }
         for feat in m.disabled_features {
-            if !meta.disabled_features.iter().any(|existing| existing == &feat) {
+            if !meta
+                .disabled_features
+                .iter()
+                .any(|existing| existing == &feat)
+            {
                 meta.disabled_features.push(feat);
             }
         }
@@ -3219,7 +3312,13 @@ fn build_summary_from_css(
         seed.insert(format!("--cfg-{k}"), v.clone());
     }
     let (common_vars, _) = collect_mode_tokens(&blocks, None, &cfg, &seed, &mut discard_diags);
-    let (dark_vars, _) = collect_mode_tokens(&blocks, Some("dark"), &cfg, &common_vars, &mut discard_diags);
+    let (dark_vars, _) = collect_mode_tokens(
+        &blocks,
+        Some("dark"),
+        &cfg,
+        &common_vars,
+        &mut discard_diags,
+    );
 
     let pick_preview = |key: &str, fallback_key: &str, default: &str| -> String {
         common_vars
@@ -3266,9 +3365,12 @@ fn build_summary_from_css(
 
 pub fn list_themes_json() -> String {
     seed_bundled_themes();
-    let mut summaries = vec![
-        build_summary_from_css("default", DEFAULT_THEME_CSS, true, None),
-    ];
+    let mut summaries = vec![build_summary_from_css(
+        "default",
+        DEFAULT_THEME_CSS,
+        true,
+        None,
+    )];
 
     if let Some(dir) = themes_dir_path() {
         if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -3283,7 +3385,10 @@ pub fn list_themes_json() -> String {
                     if id.is_empty() || id.starts_with('.') || id == "default" {
                         return None;
                     }
-                    if p.join("theme.css").is_file() || p.join("slots").is_dir() || p.join("qml").is_dir() {
+                    if p.join("theme.css").is_file()
+                        || p.join("slots").is_dir()
+                        || p.join("qml").is_dir()
+                    {
                         Some((id, p))
                     } else {
                         None
@@ -3333,7 +3438,13 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
 
     let mut visited = HashSet::new();
     let mut diagnostics: Vec<CssDiagnostic> = Vec::new();
-    let expanded_css = expand_css_imports(&css, theme_dir.as_deref(), &mut visited, 0, &mut diagnostics);
+    let expanded_css = expand_css_imports(
+        &css,
+        theme_dir.as_deref(),
+        &mut visited,
+        0,
+        &mut diagnostics,
+    );
     let blocks = parse_css_blocks(&expanded_css, &mut diagnostics);
     let schema = extract_config_schema(&blocks);
     let active_cfg = merge_config_values(&schema, &overrides);
@@ -3344,10 +3455,20 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
 
     let (common_vars, common_tokens) =
         collect_mode_tokens(&blocks, None, &active_cfg, &seed_vars, &mut diagnostics);
-    let (dark_vars, dark_tokens) =
-        collect_mode_tokens(&blocks, Some("dark"), &active_cfg, &common_vars, &mut diagnostics);
-    let (light_vars, light_tokens) =
-        collect_mode_tokens(&blocks, Some("light"), &active_cfg, &common_vars, &mut diagnostics);
+    let (dark_vars, dark_tokens) = collect_mode_tokens(
+        &blocks,
+        Some("dark"),
+        &active_cfg,
+        &common_vars,
+        &mut diagnostics,
+    );
+    let (light_vars, light_tokens) = collect_mode_tokens(
+        &blocks,
+        Some("light"),
+        &active_cfg,
+        &common_vars,
+        &mut diagnostics,
+    );
 
     let mut dark_diags = Vec::new();
     let dark_styles = collect_component_styles(
@@ -3388,11 +3509,7 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
         .map(scan_theme_slots)
         .unwrap_or_default();
 
-    let resolved_id = if theme_dir.is_none() {
-        "default"
-    } else {
-        id
-    };
+    let resolved_id = if theme_dir.is_none() { "default" } else { id };
     let theme_dir_str = theme_dir
         .as_ref()
         .map(|p| p.display().to_string())
@@ -3406,7 +3523,11 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
     if let Some(dir) = theme_dir.as_deref() {
         let m = read_manifest_meta(dir);
         for feat in m.disabled_features {
-            if !meta.disabled_features.iter().any(|existing| existing == &feat) {
+            if !meta
+                .disabled_features
+                .iter()
+                .any(|existing| existing == &feat)
+            {
                 meta.disabled_features.push(feat);
             }
         }
@@ -3414,47 +3535,48 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
     let trusted_slots = matches!(resolved_id, "retro" | "material-you-3-expressive");
     let patched_qml_files =
         match crate::qml_patcher::compile_theme_qml_overlay(resolved_id, theme_dir.as_deref()) {
-        Ok(files) => files,
-        Err(err) => {
-            eprintln!("[amuseic-theme] {err}");
-            reset_active_theme_to_default();
-            let fallback_payload = json!({
-                "id": "default",
-                "fallbackToDefault": true,
-                "fallbackReason": err,
-                "themeDir": "",
-                "trustedSlots": false,
-                "disabledFeatures": [],
-                "common": {},
-                "dark": {},
-                "light": {},
-                "layout": {},
-                "styles": { "dark": [], "light": [] },
-                "slots": {},
-                "fonts": [],
-                "patchedQmlFiles": [],
-                "configSchema": [],
-                "activeConfig": {},
-                "diagnostics": [{
-                    "level": "error",
-                    "code": "qml-override-failed",
-                    "selector": resolved_id,
-                    "message": err,
-                }],
-                "stats": {
-                    "blocks": 0,
-                    "tokens": 0,
-                    "components": 0,
-                    "slots": 0,
-                    "fonts": 0,
-                    "patchedQmlFiles": 0,
-                    "warnings": 0,
-                    "errors": 1,
-                },
-            });
-            return serde_json::to_string(&fallback_payload).unwrap_or_else(|_| "{}".to_owned());
-        }
-    };
+            Ok(files) => files,
+            Err(err) => {
+                eprintln!("[amuseic-theme] {err}");
+                reset_active_theme_to_default();
+                let fallback_payload = json!({
+                    "id": "default",
+                    "fallbackToDefault": true,
+                    "fallbackReason": err,
+                    "themeDir": "",
+                    "trustedSlots": false,
+                    "disabledFeatures": [],
+                    "common": {},
+                    "dark": {},
+                    "light": {},
+                    "layout": {},
+                    "styles": { "dark": [], "light": [] },
+                    "slots": {},
+                    "fonts": [],
+                    "patchedQmlFiles": [],
+                    "configSchema": [],
+                    "activeConfig": {},
+                    "diagnostics": [{
+                        "level": "error",
+                        "code": "qml-override-failed",
+                        "selector": resolved_id,
+                        "message": err,
+                    }],
+                    "stats": {
+                        "blocks": 0,
+                        "tokens": 0,
+                        "components": 0,
+                        "slots": 0,
+                        "fonts": 0,
+                        "patchedQmlFiles": 0,
+                        "warnings": 0,
+                        "errors": 1,
+                    },
+                });
+                return serde_json::to_string(&fallback_payload)
+                    .unwrap_or_else(|_| "{}".to_owned());
+            }
+        };
     let payload = json!({
         "id": resolved_id,
         "themeDir": theme_dir_str,
@@ -3501,7 +3623,10 @@ pub fn reset_active_theme_to_default() {
     };
     if let Some(obj) = val.as_object_mut() {
         if obj.get("activeThemeId").and_then(|v| v.as_str()) != Some("default") {
-            obj.insert("activeThemeId".to_owned(), Value::String("default".to_owned()));
+            obj.insert(
+                "activeThemeId".to_owned(),
+                Value::String("default".to_owned()),
+            );
             if let Ok(serialized) = serde_json::to_string_pretty(&val) {
                 let _ = std::fs::write(&path, serialized);
             }
@@ -3765,7 +3890,10 @@ pub async fn search_github_themes(query: &str, sort: &str) -> Result<String, Str
         .map_err(|e| format!("Network error: {e}"))?;
 
     if resp.status().as_u16() == 403 {
-        return Err("GitHub API rate limit reached. Try again in a minute or paste a repo URL directly.".to_owned());
+        return Err(
+            "GitHub API rate limit reached. Try again in a minute or paste a repo URL directly."
+                .to_owned(),
+        );
     }
     if !resp.status().is_success() {
         return Err(format!("GitHub returned HTTP {}", resp.status().as_u16()));
@@ -4043,4 +4171,79 @@ pub async fn install_github_theme(repo_spec: &str) -> Result<String, String> {
     }
 
     Ok(theme_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_css_color_handles_standard_aliases_and_unknowns() {
+        assert_eq!(named_css_color("red"), Some("#ff0000"));
+        assert_eq!(named_css_color("transparent"), Some("#00000000"));
+        assert_eq!(named_css_color("slategray"), Some("#708090"));
+        assert_eq!(named_css_color("slategrey"), Some("#708090"));
+        assert_eq!(named_css_color("rebeccapurple"), Some("#663399"));
+        assert_eq!(named_css_color("notacolor"), None);
+    }
+
+    #[test]
+    fn normalize_css_color_parses_hex_rgb_hsl_hwb_oklab_and_color_mix() {
+        // Hex formats (Qt uses #AARRGGBB for 8-digit hex)
+        assert_eq!(normalize_css_color("#abc").as_deref(), Some("#aabbcc"));
+        assert_eq!(normalize_css_color("#abcd").as_deref(), Some("#ddaabbcc"));
+        assert_eq!(normalize_css_color("#123456").as_deref(), Some("#123456"));
+        assert_eq!(
+            normalize_css_color("#12345680").as_deref(),
+            Some("#80123456")
+        );
+
+        // Named & keywords
+        assert_eq!(normalize_css_color("  White ").as_deref(), Some("#ffffff"));
+        assert_eq!(
+            normalize_css_color("transparent").as_deref(),
+            Some("#00000000")
+        );
+        assert_eq!(normalize_css_color("inherit"), None);
+
+        // rgb / rgba
+        assert_eq!(
+            normalize_css_color("rgb(255, 0, 128)").as_deref(),
+            Some("#ff0080")
+        );
+        assert_eq!(
+            normalize_css_color("rgba(255, 0, 0, 0.5)").as_deref(),
+            Some("#80ff0000")
+        );
+        assert_eq!(
+            normalize_css_color("rgb(255 0 0 / 50%)").as_deref(),
+            Some("#80ff0000")
+        );
+
+        // hsl / hwb / oklab / color-mix
+        assert_eq!(
+            normalize_css_color("hsl(0, 100%, 50%)").as_deref(),
+            Some("#ff0000")
+        );
+        assert_eq!(
+            normalize_css_color("hwb(120 0% 0%)").as_deref(),
+            Some("#00ff00")
+        );
+        assert!(normalize_css_color("oklab(0.5 0.1 -0.1)").is_some());
+        assert_eq!(
+            normalize_css_color("color-mix(in srgb, #ff0000 50%, #0000ff)").as_deref(),
+            Some("#800080")
+        );
+    }
+
+    #[test]
+    fn eval_calc_expr_evaluates_arithmetic_and_units() {
+        assert_eq!(eval_calc_expr("10 + 20"), Some(30.0));
+        assert_eq!(eval_calc_expr("100px - 24px"), Some(76.0));
+        assert_eq!(eval_calc_expr("(2 + 3) * 4 / 2"), Some(10.0));
+        assert_eq!(eval_calc_expr("2rem + 8px"), Some(40.0));
+        assert!((eval_calc_expr("12pt").unwrap() - 15.999996).abs() < 1e-6);
+        assert_eq!(eval_calc_expr("10 / 0"), None);
+        assert_eq!(eval_calc_expr(""), None);
+    }
 }

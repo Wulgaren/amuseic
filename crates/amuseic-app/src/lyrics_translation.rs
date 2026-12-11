@@ -198,9 +198,7 @@ fn levenshtein_distance(s1: &str, s2: &str) -> usize {
         curr[0] = j;
         for i in 1..=m {
             let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
-            curr[i] = (curr[i - 1] + 1)
-                .min(prev[i] + 1)
-                .min(prev[i - 1] + cost);
+            curr[i] = (curr[i - 1] + 1).min(prev[i] + 1).min(prev[i - 1] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -386,7 +384,10 @@ async fn google_translate_single(text: &str, target_lang: &str) -> Result<String
     }
 }
 
-async fn google_translate_lines(texts: &[String], target_lang: &str) -> Result<Vec<String>, String> {
+async fn google_translate_lines(
+    texts: &[String],
+    target_lang: &str,
+) -> Result<Vec<String>, String> {
     let mut out = vec![String::new(); texts.len()];
     let mut success_count = 0usize;
     let mut non_empty_count = 0usize;
@@ -624,7 +625,10 @@ async fn deepl_keyless_translate_batch(
 
     let resp = TRANS_HTTP_CLIENT
         .post("https://oneshot-free.www.deepl.com/v1/translate")
-        .header("Origin", "chrome-extension://cofdbpoegempjloogbagkncekinflcnj")
+        .header(
+            "Origin",
+            "chrome-extension://cofdbpoegempjloogbagkncekinflcnj",
+        )
         .header("Authorization", "None")
         .json(&body)
         .send()
@@ -1031,7 +1035,12 @@ fn apply_romanized_results_to_parsed(
         let by_key: HashMap<String, (Vec<LyricWord>, Option<String>)> = parsed
             .lines
             .iter()
-            .map(|l| (l.key.clone(), (l.transliteration.clone(), l.transliteration_text.clone())))
+            .map(|l| {
+                (
+                    l.key.clone(),
+                    (l.transliteration.clone(), l.transliteration_text.clone()),
+                )
+            })
             .collect();
         for verse in &mut parsed.verses {
             for vline in &mut verse.lines {
@@ -1059,8 +1068,8 @@ async fn google_romanize_parsed(
     }
 
     let mut out = parsed.clone();
-    let has_word_sync = out.timing == LyricsTiming::Word
-        || out.lines.iter().any(|l| !l.words.is_empty());
+    let has_word_sync =
+        out.timing == LyricsTiming::Word || out.lines.iter().any(|l| !l.words.is_empty());
 
     if has_word_sync {
         let mut all_lines = Vec::with_capacity(out.lines.len());
@@ -1131,8 +1140,13 @@ async fn google_romanize_parsed(
 }
 
 enum PlanItem {
-    Passthrough { original_index: usize },
-    Api { api_index: usize, original_index: usize },
+    Passthrough {
+        original_index: usize,
+    },
+    Api {
+        api_index: usize,
+        original_index: usize,
+    },
 }
 
 fn prepare_ai_romanization_input(
@@ -1385,7 +1399,8 @@ async fn gemini_romanize_parsed(
         .iter()
         .any(|l| l.chunk.as_ref().is_some_and(|c| !c.is_empty()));
 
-    let input_json = serde_json::to_string_pretty(&lyrics_for_api).unwrap_or_else(|_| "[]".to_owned());
+    let input_json =
+        serde_json::to_string_pretty(&lyrics_for_api).unwrap_or_else(|_| "[]".to_owned());
     let initial_prompt = create_romanization_prompt(
         config,
         &input_json,
@@ -1538,7 +1553,9 @@ async fn gemini_romanize_parsed(
     }
 
     if valid_map.is_empty() {
-        return Err(last_err.unwrap_or_else(|| "Gemini romanization produced no valid lines".to_owned()));
+        return Err(
+            last_err.unwrap_or_else(|| "Gemini romanization produced no valid lines".to_owned())
+        );
     }
 
     Ok(assemble_ai_romanized_parsed(
@@ -1574,7 +1591,8 @@ async fn openrouter_romanize_parsed(
         .iter()
         .any(|l| l.chunk.as_ref().is_some_and(|c| !c.is_empty()));
 
-    let input_json = serde_json::to_string_pretty(&lyrics_for_api).unwrap_or_else(|_| "[]".to_owned());
+    let input_json =
+        serde_json::to_string_pretty(&lyrics_for_api).unwrap_or_else(|_| "[]".to_owned());
     let mut prompt = create_romanization_prompt(
         config,
         &input_json,
@@ -1715,9 +1733,8 @@ async fn openrouter_romanize_parsed(
     }
 
     if valid_map.is_empty() {
-        return Err(
-            last_err.unwrap_or_else(|| "OpenRouter romanization produced no valid lines".to_owned())
-        );
+        return Err(last_err
+            .unwrap_or_else(|| "OpenRouter romanization produced no valid lines".to_owned()));
     }
 
     Ok(assemble_ai_romanized_parsed(
@@ -1758,8 +1775,8 @@ fn resolve_romanization_providers(config: &LyricsConfig, target_script: &str) ->
     } else {
         config.romanization_provider.trim()
     };
-    let is_ai = selected.eq_ignore_ascii_case("gemini")
-        || selected.eq_ignore_ascii_case("openrouter");
+    let is_ai =
+        selected.eq_ignore_ascii_case("gemini") || selected.eq_ignore_ascii_case("openrouter");
 
     if target_script != "latin" {
         if is_ai {
@@ -1834,12 +1851,15 @@ pub async fn translate_parsed_lyrics(
 
     if !lines_to_translate.is_empty() {
         let fetched = match provider_key {
-            "gemini" => gemini_translate_lines(&lines_to_translate, &target_lang, config, query).await,
+            "gemini" => {
+                gemini_translate_lines(&lines_to_translate, &target_lang, config, query).await
+            }
             "openrouter" => {
                 openrouter_translate_lines(&lines_to_translate, &target_lang, config, query).await
             }
             "deepl" => {
-                deepl_translate_lines(&lines_to_translate, &target_lang, &config.deepl_api_key).await
+                deepl_translate_lines(&lines_to_translate, &target_lang, &config.deepl_api_key)
+                    .await
             }
             "deepl-keyless" => {
                 deepl_keyless_translate_lines(&lines_to_translate, &target_lang).await
@@ -1916,7 +1936,10 @@ pub async fn romanize_parsed_lyrics(
     }
 
     let target_script = {
-        let s = config.transliteration_target_script.trim().to_ascii_lowercase();
+        let s = config
+            .transliteration_target_script
+            .trim()
+            .to_ascii_lowercase();
         if s.is_empty() { "latin".to_owned() } else { s }
     };
 
@@ -1986,9 +2009,55 @@ pub async fn romanize_parsed_lyrics(
 
     Err(last_err.unwrap_or_else(|| {
         if target_script != "latin" {
-            format!("Transliteration into \"{target_script}\" requires Gemini or OpenRouter API key.")
+            format!(
+                "Transliteration into \"{target_script}\" requires Gemini or OpenRouter API key."
+            )
         } else {
             "Romanization failed: no provider available.".to_owned()
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levenshtein_distance_handles_ascii_empty_and_unicode() {
+        assert_eq!(levenshtein_distance("", ""), 0);
+        assert_eq!(levenshtein_distance("abc", ""), 3);
+        assert_eq!(levenshtein_distance("", "abc"), 3);
+        assert_eq!(levenshtein_distance("kitten", "sitting"), 3);
+        assert_eq!(levenshtein_distance("さくら", "さきら"), 1);
+    }
+
+    #[test]
+    fn calculate_match_cost_handles_empty_latin_and_non_latin() {
+        assert_eq!(calculate_match_cost("   ", "sa", false), 50.0);
+        assert_eq!(calculate_match_cost("sa ", "sa", false), -0.5);
+        // Latin mode heavily penalizes edit distance
+        assert!(calculate_match_cost("hello", "world", true) > 100.0);
+    }
+
+    #[test]
+    fn align_romanization_anchors_handles_empty_and_syllable_alignment() {
+        assert!(align_romanization_anchors("sakura", &[], &[]).is_empty());
+        assert_eq!(
+            align_romanization_anchors("", &["sa".into(), "ku".into()], &[]),
+            vec!["".to_string(), "".to_string()]
+        );
+
+        let guides = vec!["sa".to_string(), "ku".to_string(), "ra".to_string()];
+        let orig = vec!["さ".to_string(), "く".to_string(), "ら".to_string()];
+        assert_eq!(
+            align_romanization_anchors("sakura", &guides, &orig),
+            vec!["sa".to_string(), "ku".to_string(), "ra".to_string()]
+        );
+
+        let mixed_guides = vec!["love ".to_string(), "sa".to_string(), "ra".to_string()];
+        let mixed_orig = vec!["love".to_string(), "さ".to_string(), "ら".to_string()];
+        let aligned = align_romanization_anchors("love sara", &mixed_guides, &mixed_orig);
+        assert_eq!(aligned.len(), 3);
+        assert_eq!(aligned.concat(), "love sara");
+    }
 }
