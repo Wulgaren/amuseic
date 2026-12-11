@@ -92,7 +92,13 @@ ColumnLayout {
         }
     }
 
-    onShelvesChanged: ensureInitialArtistSelected()
+    // Deferred: reading rawPrimaryItems inside the property-change handler runs
+    // before its binding re-evaluates, so it would still see the previous shelves.
+    function queueInitialArtistSelection() {
+        Qt.callLater(ensureInitialArtistSelected)
+    }
+
+    onShelvesChanged: queueInitialArtistSelection()
     Component.onCompleted: ensureInitialArtistSelected()
 
     property string sortKey: "default"
@@ -103,7 +109,7 @@ ColumnLayout {
         sortKey = "default"
         sortAsc = true
         playlistTypeFilter = "all"
-        ensureInitialArtistSelected()
+        queueInitialArtistSelection()
     }
 
     readonly property var primaryItems: {
@@ -964,6 +970,18 @@ ColumnLayout {
                     onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
                 }
             }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.topMargin: 16
+            Layout.bottomMargin: 16
+            visible: root.moreSongsLoading
+            horizontalAlignment: Text.AlignHCenter
+            text: "Loading songs…"
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.subheadSize
+            color: Theme.systemSecondary
         }
     }
 }

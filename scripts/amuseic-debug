@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Talks to a running AMuseic started with scripts/run-debug.sh.
+# Every command prints JSON, so an agent can drive the app without pointer
+# input. See docs/debugging.md.
+set -euo pipefail
+
+base="http://127.0.0.1:${AMUSEIC_DEBUG_PORT:-4789}"
+
+usage() {
+    cat <<'EOF'
+usage: amuseic-debug <command> [args]
+
+  state                     current route, loading/error, shelf and track counts
+  navigate <path>           e.g. /library/songs
+  search <term> [--scope library|apple_music]
+  songs [--offset N] [--limit N]   fetch one window of the Songs page
+  library                   in-memory and on-disk snapshot facts
+  find <term...>            songs in the snapshot matching all tokens
+  log [N]                   last N log lines (default 200)
+EOF
+}
+
+command="${1:-}"
+shift || true
+
+case "$command" in
+    state)
+        curl -sf "$base/state" | jq .
+        ;;
+    navigate)
+        path="${1:-}"
+        [[ -n "$path" ]] || { usage >&2; exit 2; }
+        curl -sf -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --arg path "$path" '{path: $path}')" "$base/navigate" | jq .
+        ;;
+    search)
+        term="${1:-}"
+        [[ -n "$term" ]] || { usage >&2; exit 2; }
+        shift || true
+        scope="library"
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --scope) scope="${2:-}"; shift 2 ;;
+                *) echo "unknown argument: $1" >&2; exit 2 ;;
+            esac
+        done
+        curl -sf -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --arg term "$term" --arg scope "$scope" '{term: $term, scope: $scope}')" \
+            "$base/search" | jq .
+        ;;
+    songs)
+        offset=0
+        limit=100
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --offset) offset="${2:-0}"; shift 2 ;;
+                --limit) limit="${2:-100}"; shift 2 ;;
+                *) echo "unknown argument: $1" >&2; exit 2 ;;
+            esac
+        done
+        curl -sf "$base/songs?offset=$offset&limit=$limit" | jq .
+        ;;
+    library)
+        curl -sf "$base/library" | jq .
+        ;;
+    find)
+        term="$*"
+        [[ -n "$term" ]] || { usage >&2; exit 2; }
+        curl -sfG --data-urlencode "q=$term" "$base/library/find" | jq .
+        ;;
+    log)
+        n="${1:-200}"
+        curl -sf "$base/log?n=$n" | jq -r '.lines[]'
+        ;;
+    ""|-h|--help)
+        usage
+        ;;
+    *)
+        echo "unknown command: $command" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

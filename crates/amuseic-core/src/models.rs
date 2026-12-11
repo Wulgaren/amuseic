@@ -134,6 +134,10 @@ pub struct AccountSummary {
 pub struct PageData {
     pub title: String,
     pub subtitle: String,
+    /// Library search found no ready song snapshot, so song results are
+    /// pending the background sync rather than absent.
+    #[serde(default)]
+    pub library_songs_building: bool,
     #[serde(default)]
     pub artist_id: String,
     pub artwork_url: String,

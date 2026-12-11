@@ -98,6 +98,12 @@ struct CachedAmpResponse {
 const MAX_CACHE_ENTRIES: usize = 128;
 const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
+/// How long a completed library song traversal stays usable after its page
+/// expiries have already passed during a long download. It lasts until the
+/// next launch refreshes the list; a short TTL would make search fall back to
+/// "building" while the app stays open.
+const MIN_LIBRARY_SNAPSHOT_TTL: Duration = Duration::from_secs(24 * 3600);
+
 /// One complete, still-valid `/v1/me/library/songs` traversal for a language
 /// and sort order. It outlives eviction of individual HTTP page-cache entries
 /// so repeated searches of a large library do not re-download every page.
@@ -208,8 +214,19 @@ impl AmpClient {
         *self.dev_token.write().await = token;
     }
 
+    /// Sets the signed-in account token. Only a real account change clears
+    /// caches; re-setting the same token at boot keeps the disk snapshot that
+    /// the sync thread installed.
     pub async fn set_user_token(&self, token: Option<String>) {
-        *self.user_token.write().await = token.filter(|t| !t.trim().is_empty());
+        let next = token.filter(|t| !t.trim().is_empty());
+        {
+            let mut current = self.user_token.write().await;
+            if *current == next {
+                return;
+            }
+            *current = next;
+        }
+        amuseic_core::logging::info("library-sync", "account token changed; clearing caches");
         self.clear_cache().await;
     }
 
@@ -220,21 +237,34 @@ impl AmpClient {
         *self.user_token.write().await = Some(token);
     }
 
+    /// Account-switch reset: drops every cached response and the song
+    /// snapshot, and bumps the generation so an in-flight load cannot settle.
     pub async fn clear_cache(&self) {
-        self.cache.write().await.clear();
+        self.clear_http_cache().await;
         self.invalidate_library_song_snapshot().await;
     }
 
+    /// Drops cached HTTP responses but keeps the song snapshot. Used when only
+    /// the request formatting changed (locale), not the account.
+    pub async fn clear_http_cache(&self) {
+        self.cache.write().await.clear();
+    }
+
+    /// Drops cached responses whose key contains `needle`.
+    ///
+    /// Playlist edits match `"/v1/me/library/playlists"`, which is also a
+    /// prefix of the songs path, so this never touches the song snapshot;
+    /// account changes go through [`clear_cache`] instead.
     pub async fn invalidate_cache_containing(&self, needle: &str) {
         self.cache.write().await.retain(|k, _| !k.contains(needle));
-        if needle.contains("/v1/me/library") {
-            self.invalidate_library_song_snapshot().await;
-        }
     }
 
+    /// Drops cached per-user HTTP responses after a mutation. The song
+    /// snapshot is kept: a single rating or playlist edit must not throw away
+    /// a multi-minute traversal, and one stale entry is harmless until the
+    /// next launch refreshes it.
     async fn invalidate_user_cache(&self) {
         self.cache.write().await.retain(|_, v| !v.is_user_scoped);
-        self.invalidate_library_song_snapshot().await;
     }
 
     /// Drops the song snapshot and bumps the generation so any load already in
@@ -247,7 +277,7 @@ impl AmpClient {
 
     /// Returns the cached complete song list for `lang`/`sort` when it is still
     /// valid; callers get a clone because the snapshot is shared.
-    pub(crate) async fn cached_library_song_snapshot(
+    pub async fn cached_library_song_snapshot(
         &self,
         lang: &str,
         sort: Option<&str>,
@@ -262,6 +292,26 @@ impl AmpClient {
         }
     }
 
+    /// Returns the snapshot slice for one Songs page window, so scrolling does
+    /// not re-request pages the background sync already fetched.
+    pub async fn cached_library_song_window(
+        &self,
+        lang: &str,
+        sort: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> Option<Vec<TrackItem>> {
+        let now = Instant::now();
+        let guard = self.library_songs.read().await;
+        let snapshot = guard.snapshot.as_ref()?;
+        if snapshot.lang != lang || snapshot.sort.as_deref() != sort || snapshot.expires_at <= now {
+            return None;
+        }
+        let start = offset.min(snapshot.tracks.len());
+        let end = (start + limit).min(snapshot.tracks.len());
+        Some(snapshot.tracks[start..end].to_vec())
+    }
+
     /// Held for the duration of a song traversal so concurrent callers share one
     /// download instead of each fetching every page.
     pub(crate) fn library_songs_load_lock(&self) -> Arc<tokio::sync::Mutex<()>> {
@@ -274,9 +324,14 @@ impl AmpClient {
         self.library_songs.read().await.generation
     }
 
-    /// Stores a complete traversal only when its generation is still current and
-    /// the earliest page expiry is in the future. It rejects a superseded load
-    /// instead of returning tracks that may mix accounts.
+    /// Stores a complete traversal when its generation is still current.
+    ///
+    /// Pages carry short-lived or absent expiries, and a large library takes
+    /// long enough to traverse that the earliest one is usually already in the
+    /// past. A completed traversal is still the freshest list we have, so in
+    /// that case it is kept for [`MIN_LIBRARY_SNAPSHOT_TTL`] instead of being
+    /// dropped. A superseded generation is rejected rather than mixing
+    /// accounts.
     pub(crate) async fn finish_library_song_snapshot(
         &self,
         generation: u64,
@@ -291,8 +346,10 @@ impl AmpClient {
                 "library songs load superseded by account change".into(),
             ));
         }
-        let Some(expires_at) = expires_at.filter(|expiry| *expiry > Instant::now()) else {
-            return Ok(());
+        let now = Instant::now();
+        let expires_at = match expires_at {
+            Some(expiry) if expiry > now => expiry,
+            _ => now + MIN_LIBRARY_SNAPSHOT_TTL,
         };
         guard.snapshot = Some(LibrarySongSnapshot {
             lang: lang.to_owned(),
@@ -318,6 +375,18 @@ impl AmpClient {
             tracks,
             expires_at,
         });
+    }
+
+    /// Diagnostics view of the in-memory snapshot: `(song count, generation,
+    /// remaining TTL seconds)`. `None` when no snapshot is installed.
+    pub async fn library_song_snapshot_status(&self) -> Option<(usize, u64, u64)> {
+        let guard = self.library_songs.read().await;
+        let snapshot = guard.snapshot.as_ref()?;
+        let remaining = snapshot
+            .expires_at
+            .saturating_duration_since(Instant::now())
+            .as_secs();
+        Some((snapshot.tracks.len(), guard.generation, remaining))
     }
 
     pub async fn set_user_token_renewer(&self, renewer: Option<TokenRenewer>) {
@@ -1392,6 +1461,90 @@ mod tests {
         assert_eq!(
             parse_retry_after_secs("Thu, 26 Nov 2026 06:02:00 GMT", now_ms),
             Some(120)
+        );
+    }
+
+    fn sample_track(id: &str) -> TrackItem {
+        TrackItem {
+            id: id.into(),
+            title: format!("Track {id}"),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn finished_traversal_stored_even_after_page_expiries_passed() {
+        // A large library takes longer to traverse than a page's TTL, so the
+        // earliest expiry can already be in the past on completion.
+        let client = AmpClient::new().unwrap();
+        let generation = client.library_song_snapshot_generation().await;
+        let tracks = vec![sample_track("s.1")];
+        client
+            .finish_library_song_snapshot(
+                generation,
+                "en-us",
+                None,
+                &tracks,
+                Some(Instant::now() - Duration::from_secs(5)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            client.cached_library_song_snapshot("en-us", None).await,
+            Some(tracks)
+        );
+    }
+
+    #[tokio::test]
+    async fn same_user_token_keeps_the_song_snapshot() {
+        let client = AmpClient::new().unwrap();
+        client.set_user_token(Some("token-a".into())).await;
+        client
+            .install_library_song_snapshot(
+                "en-us",
+                None,
+                vec![sample_track("s.1")],
+                Instant::now() + Duration::from_secs(60),
+            )
+            .await;
+        client.set_user_token(Some("token-a".into())).await;
+        assert!(
+            client
+                .cached_library_song_snapshot("en-us", None)
+                .await
+                .is_some(),
+            "re-applying the same token must not drop the snapshot"
+        );
+        client.set_user_token(Some("token-b".into())).await;
+        assert!(
+            client
+                .cached_library_song_snapshot("en-us", None)
+                .await
+                .is_none(),
+            "a new account must drop the previous snapshot"
+        );
+    }
+
+    #[tokio::test]
+    async fn playlist_cache_invalidation_keeps_the_song_snapshot() {
+        let client = AmpClient::new().unwrap();
+        client
+            .install_library_song_snapshot(
+                "en-us",
+                None,
+                vec![sample_track("s.1")],
+                Instant::now() + Duration::from_secs(60),
+            )
+            .await;
+        client
+            .invalidate_cache_containing("/v1/me/library/playlists")
+            .await;
+        assert!(
+            client
+                .cached_library_song_snapshot("en-us", None)
+                .await
+                .is_some(),
+            "a playlist edit must not throw away the songs snapshot"
         );
     }
 }

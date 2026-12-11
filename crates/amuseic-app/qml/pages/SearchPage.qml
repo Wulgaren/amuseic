@@ -12,6 +12,7 @@ ColumnLayout {
     property string queryText: ""
     property int gutter: 40
     property bool loading: false
+    property bool librarySongsBuilding: false
     property bool isAuthenticated: false
     property string searchScope: Theme.searchScope
     property var appBridge: null
@@ -224,8 +225,19 @@ ColumnLayout {
     Spinner {
         Layout.alignment: Qt.AlignHCenter
         Layout.topMargin: 24
-        running: root.loading
         visible: root.loading
+    }
+
+    Text {
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        visible: !root.loading && root.librarySongsBuilding
+        text: "Building your library…"
+        font.family: Typography.fontFamily
+        font.pixelSize: Typography.subheadSize
+        color: Theme.systemSecondary
+        elide: Text.ElideRight
     }
 
     ColumnLayout {
@@ -616,7 +628,7 @@ ColumnLayout {
     }
 
     Rectangle {
-        visible: !root.loading && root.hasActiveQuery && root.regularShelves.length === 0 && root.tracks.length === 0
+        visible: !root.loading && !root.librarySongsBuilding && root.hasActiveQuery && root.regularShelves.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter

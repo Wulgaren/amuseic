@@ -112,6 +112,9 @@ fn main() {
         }
     }
 
+    // Opt-in loopback channel for agent-driven navigation and state reads.
+    bridge::debug_server::maybe_start();
+
     if let Some(app) = app.as_mut() {
         app.exec();
     }
