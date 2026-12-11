@@ -328,6 +328,9 @@ pub trait PlaybackBackend: Send + Sync {
     fn sample_rate_hz(&self) -> u32 {
         0
     }
+    fn bit_depth(&self) -> u32 {
+        0
+    }
     fn has_drm_cdm(&self) -> bool {
         false
     }
