@@ -1,7 +1,7 @@
 use super::mapping::{artwork_from_value, attr_str, lockup_from_value};
 use crate::client::{AmpClient, ApiError};
 use amuseic_core::models::{LockupItem, PageData, ShelfSection};
-use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
+use amuseic_core::resource_map::ResourceMapper;
 use serde_json::Value;
 
 pub(super) fn concert_view_resources<'a>(
@@ -153,11 +153,7 @@ fn venue_summary_from_concert(v: &Value, mapper: &ResourceMapper) -> (String, St
 }
 
 pub(super) fn concert_lockup_from_value(v: &Value, mapper: &ResourceMapper) -> LockupItem {
-    let id = v
-        .get("id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
     let artist = mapper.related(v, "artists").into_iter().next();
     let artist_name = artist.map(|a| attr_str(a, "name")).unwrap_or_default();
     let raw_name = attr_str(v, "name");
@@ -461,11 +457,7 @@ pub async fn fetch_concert_detail_page(
 ) -> Result<PageData, ApiError> {
     let body = crate::extended_endpoints::fetch_concert_detail(client, sf, lang, id).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let concert = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| mapper.resources_for_type("concerts").into_iter().next())
-        .or_else(|| body.pointer("/data/0"));
+    let concert = super::mapping::primary_resource_with_types(&body, &mapper, &["concerts"]);
 
     let Some(c) = concert else {
         return Ok(PageData {
@@ -621,8 +613,7 @@ pub async fn fetch_concert_detail_page(
         concert_venue_address: venue_addr,
         concert_ticket_url: primary_ticket_url,
         concert_ticket_provider: ticket_provider,
-        concert_tickets_json: serde_json::to_string(&tickets_list)
-            .unwrap_or_else(|_| "[]".into()),
+        concert_tickets_json: serde_json::to_string(&tickets_list).unwrap_or_else(|_| "[]".into()),
         shelves,
         ..Default::default()
     })
@@ -638,11 +629,7 @@ pub async fn fetch_artist_concerts_page(
     let body =
         crate::extended_endpoints::fetch_artist_concerts(client, sf, lang, id, geo_hash).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let artist = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| mapper.resources_for_type("artists").into_iter().next())
-        .or_else(|| body.pointer("/data/0"));
+    let artist = super::mapping::primary_resource_with_types(&body, &mapper, &["artists"]);
 
     let artist_name = artist
         .map(|a| attr_str(a, "name"))
@@ -687,4 +674,3 @@ pub async fn fetch_artist_concerts_page(
         ..Default::default()
     })
 }
-

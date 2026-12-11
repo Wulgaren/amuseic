@@ -101,16 +101,7 @@ pub async fn fetch_library_artist_detail(
         .get_json(&format!("/v1/me/library/artists/{encoded_id}"), &q)
         .await?;
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let artist = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| {
-            mapper
-                .resources_for_type("library-artists")
-                .into_iter()
-                .next()
-        })
+    let artist = super::mapping::primary_resource_with_types(&body, &mapper, &["library-artists"])
         .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/artists/{id}")))?;
 
     let albums: Vec<LockupItem> = mapper
@@ -249,19 +240,20 @@ pub async fn fetch_library_album_detail_for_storefront(
         .param("fields[artists]", "name,url")
         .add_to_set(
             "extend[albums]",
-            &["audioTraits", "editorialArtwork", "editorialVideo", "extendedAssetUrls"],
+            &[
+                "audioTraits",
+                "editorialArtwork",
+                "editorialVideo",
+                "extendedAssetUrls",
+            ],
         );
 
     let body = client
         .get_json(&format!("/v1/me/library/albums/{id}"), &q)
         .await?;
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let album = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/albums/{id}")))?;
+    let album =
+        super::mapping::primary_resource(&body, &mapper, format!("/v1/me/library/albums/{id}"))?;
 
     let cat_album = mapper.related(album, "catalog").into_iter().next();
     let lib_artist_id = cat_album
@@ -559,12 +551,8 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         .get_json(&format!("/v1/me/library/playlists/{id}"), &q)
         .await?;
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let playlist = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/me/library/playlists/{id}")))?;
+    let playlist =
+        super::mapping::primary_resource(&body, &mapper, format!("/v1/me/library/playlists/{id}"))?;
 
     let mut tracks: Vec<TrackItem> = mapper
         .related(playlist, "tracks")
@@ -688,7 +676,9 @@ pub async fn fetch_library_playlist_detail_for_storefront(
     )
     .await;
     if page.can_edit {
-        if let Ok(sug_shelf) = fetch_playlist_suggested_songs_shelf(client, lang, id, &page.tracks).await {
+        if let Ok(sug_shelf) =
+            fetch_playlist_suggested_songs_shelf(client, lang, id, &page.tracks).await
+        {
             if !sug_shelf.tracks.is_empty() {
                 page.shelves.push(sug_shelf);
             }
@@ -703,13 +693,9 @@ pub async fn fetch_playlist_suggested_songs_shelf(
     playlist_id: &str,
     existing_tracks: &[TrackItem],
 ) -> Result<ShelfSection, ApiError> {
-    let body = crate::extended_endpoints::fetch_playlist_suggested_songs(
-        client,
-        lang,
-        playlist_id,
-        false,
-    )
-    .await?;
+    let body =
+        crate::extended_endpoints::fetch_playlist_suggested_songs(client, lang, playlist_id, false)
+            .await?;
     let mapper = ResourceMapper::from_response(&body);
     let existing_ids: std::collections::HashSet<&str> = existing_tracks
         .iter()
@@ -724,7 +710,8 @@ pub async fn fetch_playlist_suggested_songs_shelf(
                 continue;
             }
             let resolved = resolve_or_inline(&mapper, item);
-            let tr = track_with_catalog_fallback(&mapper, resolved, (suggested_tracks.len() + 1) as u32);
+            let tr =
+                track_with_catalog_fallback(&mapper, resolved, (suggested_tracks.len() + 1) as u32);
             if !tr.id.is_empty() && !existing_ids.contains(tr.id.as_str()) {
                 suggested_tracks.push(tr);
             }
@@ -1150,13 +1137,8 @@ async fn traverse_library_song_tracks(
             let task_lang = task_lang.clone();
             let task_sort = task_sort.clone();
             handles.push_back(tokio::spawn(async move {
-                fetch_library_song_page(
-                    &task_client,
-                    &task_lang,
-                    task_sort.as_deref(),
-                    page_offset,
-                )
-                .await
+                fetch_library_song_page(&task_client, &task_lang, task_sort.as_deref(), page_offset)
+                    .await
             }));
         }
 
@@ -1426,7 +1408,6 @@ pub async fn create_playlist(
         .await
 }
 
-
 pub async fn fetch_library_songs_page(
     client: &AmpClient,
     lang: &str,
@@ -1473,12 +1454,7 @@ pub async fn fetch_library_songs_window(
     limit: usize,
 ) -> Result<(Vec<TrackItem>, usize), ApiError> {
     let limit = limit.clamp(1, LIBRARY_SONGS_PAGE);
-    let q = library_songs_query_with_limit(
-        lang,
-        sort.filter(|s| !s.is_empty()),
-        offset,
-        limit,
-    );
+    let q = library_songs_query_with_limit(lang, sort.filter(|s| !s.is_empty()), offset, limit);
     let body = client.get_json("/v1/me/library/songs", &q).await?;
     let mapper = ResourceMapper::from_response(&body);
     let identifiers = extract_data_identifiers(&body);
@@ -1550,4 +1526,3 @@ pub async fn fetch_library_albums_page(
         ..Default::default()
     })
 }
-

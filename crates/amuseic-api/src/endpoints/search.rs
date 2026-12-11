@@ -349,11 +349,7 @@ pub async fn fetch_track_relations(
         return (String::new(), String::new());
     };
     let mapper = ResourceMapper::from_response(&body);
-    let song = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"));
-    let Some(song) = song else {
+    let Some(song) = super::mapping::primary_resource_opt(&body, &mapper) else {
         return (String::new(), String::new());
     };
 
@@ -373,18 +369,18 @@ pub async fn fetch_track_relations(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        if artist_id.is_empty() || album_id.is_empty() || artist_id.starts_with("r.") || album_id.starts_with("l.") {
+        if artist_id.is_empty()
+            || album_id.is_empty()
+            || artist_id.starts_with("r.")
+            || album_id.starts_with("l.")
+        {
             let cq = AmpQuery::new(lang).param("include", "artists,albums");
             if let Ok(cbody) = client
                 .get_json(&format!("/v1/catalog/{sf}/songs/{cat_id}"), &cq)
                 .await
             {
                 let cmapper = ResourceMapper::from_response(&cbody);
-                let csong = extract_data_identifiers(&cbody)
-                    .first()
-                    .and_then(|d| cmapper.resource(&d.id, &d.resource_type))
-                    .or_else(|| cbody.pointer("/data/0"));
-                if let Some(cs) = csong {
+                if let Some(cs) = super::mapping::primary_resource_opt(&cbody, &cmapper) {
                     if let Some(aid) = cs
                         .pointer("/relationships/artists/data/0/id")
                         .and_then(Value::as_str)
@@ -435,7 +431,11 @@ pub async fn resolve_artist_id_by_name(
             .unwrap_or("")
             .trim();
         if name.to_ascii_lowercase() == needle_lower {
-            if let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            if let Some(id) = item
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 return Some(id.to_owned());
             }
         }
@@ -739,7 +739,11 @@ pub(super) fn parse_search_results_page(body: &Value, term: &str) -> PageData {
                 .iter()
                 .enumerate()
                 .map(|(idx, item)| {
-                    track_with_catalog_fallback(&mapper, resolve_or_inline(&mapper, item), (idx + 1) as u32)
+                    track_with_catalog_fallback(
+                        &mapper,
+                        resolve_or_inline(&mapper, item),
+                        (idx + 1) as u32,
+                    )
                 })
                 .collect();
             if !song_tracks.is_empty() {
@@ -800,4 +804,3 @@ pub(super) fn parse_search_results_page(body: &Value, term: &str) -> PageData {
         ..Default::default()
     }
 }
-

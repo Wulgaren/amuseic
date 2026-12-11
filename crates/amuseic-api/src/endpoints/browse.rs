@@ -2,8 +2,8 @@ use super::catalog::fetch_station_next_tracks;
 use super::mapping::{
     artwork_from_value, attr_str, bg_color_and_dark, detail_static_artwork,
     editorial_artwork_from_value, editorial_video_from_value, editorial_video_with_preview,
-    format_bg_hex, hero_card_artwork_from_value, local_timezone_offset,
-    lockup_artwork_from_value, lockup_from_value, track_with_catalog_fallback,
+    format_bg_hex, hero_card_artwork_from_value, local_timezone_offset, lockup_artwork_from_value,
+    lockup_from_value, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -130,16 +130,11 @@ pub async fn fetch_curator(
 
     let body = client.get_json(&format!("/v1/catalog/{sf}"), &q).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let curator = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| {
-            mapper
-                .resources_for_type("apple-curators")
-                .into_iter()
-                .next()
-        })
-        .or_else(|| mapper.resources_for_type("curators").into_iter().next());
+    let curator = super::mapping::primary_resource_with_types(
+        &body,
+        &mapper,
+        &["apple-curators", "curators"],
+    );
 
     let title = curator
         .map(|c| {
@@ -238,12 +233,11 @@ pub async fn fetch_station_detail(
         .get_json(&format!("/v1/catalog/{sf}/stations/{id}"), &q)
         .await?;
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let station = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/{sf}/stations/{id}")))?;
+    let station = super::mapping::primary_resource(
+        &body,
+        &mapper,
+        format!("/v1/catalog/{sf}/stations/{id}"),
+    )?;
 
     let (bg_color, is_dark_ambient) = bg_color_and_dark(station);
     let video_url =
@@ -333,7 +327,6 @@ pub async fn fetch_station_detail(
         ..Default::default()
     })
 }
-
 
 pub(super) async fn fetch_grouping(
     client: &AmpClient,
@@ -872,7 +865,6 @@ fn parse_grouping_shelves(body: &Value) -> Vec<ShelfSection> {
     shelves
 }
 
-
 pub async fn fetch_home_recommendations(
     client: &AmpClient,
     lang: &str,
@@ -950,7 +942,6 @@ pub async fn fetch_home_recommendations(
     }
     Ok(parse_recommendations_page(&body))
 }
-
 
 fn playlist_artist_names(v: &Value) -> String {
     if let Some(arr) = v
@@ -1512,8 +1503,6 @@ pub async fn fetch_home_upsell(
     Ok(page)
 }
 
-
-
 pub async fn fetch_room_page(
     client: &AmpClient,
     sf: &str,
@@ -1763,13 +1752,12 @@ pub async fn fetch_artist_see_all_page(
         for page in &pages {
             let mapper = ResourceMapper::from_response(page);
             for d in extract_data_identifiers(page) {
-                let res = mapper
-                    .resource(&d.id, &d.resource_type)
-                    .or_else(|| {
-                        page.get("data")
-                            .and_then(Value::as_array)
-                            .and_then(|arr| arr.iter().find(|v| v.get("id").and_then(Value::as_str) == Some(d.id.as_str())))
-                    });
+                let res = mapper.resource(&d.id, &d.resource_type).or_else(|| {
+                    page.get("data").and_then(Value::as_array).and_then(|arr| {
+                        arr.iter()
+                            .find(|v| v.get("id").and_then(Value::as_str) == Some(d.id.as_str()))
+                    })
+                });
                 if let Some(v) = res {
                     let tr = track_with_catalog_fallback(&mapper, v, (tracks.len() + 1) as u32);
                     if !tr.id.is_empty() && seen.insert(tr.id.clone()) {
@@ -1793,13 +1781,12 @@ pub async fn fetch_artist_see_all_page(
     for page in &pages {
         let mapper = ResourceMapper::from_response(page);
         for d in extract_data_identifiers(page) {
-            let res = mapper
-                .resource(&d.id, &d.resource_type)
-                .or_else(|| {
-                    page.get("data")
-                        .and_then(Value::as_array)
-                        .and_then(|arr| arr.iter().find(|v| v.get("id").and_then(Value::as_str) == Some(d.id.as_str())))
-                });
+            let res = mapper.resource(&d.id, &d.resource_type).or_else(|| {
+                page.get("data").and_then(Value::as_array).and_then(|arr| {
+                    arr.iter()
+                        .find(|v| v.get("id").and_then(Value::as_str) == Some(d.id.as_str()))
+                })
+            });
             if let Some(v) = res {
                 let mut it = lockup_from_value(v);
                 if wide {
@@ -2043,11 +2030,7 @@ pub async fn fetch_replay_page(
                         l.artwork_url = artwork_from_value(c, 300);
                     }
                     if l.catalog_id.is_empty() {
-                        l.catalog_id = c
-                            .get("id")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_owned();
+                        l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     }
                 }
                 replay_items.push(l);
@@ -2103,7 +2086,6 @@ pub async fn fetch_replay_page(
     })
 }
 
-
 pub async fn fetch_home_recommendations_voice(
     client: &AmpClient,
     lang: &str,
@@ -2123,4 +2105,3 @@ pub async fn fetch_home_recommendations_voice(
     let body = client.get_json("/v1/me/recommendations", &q).await?;
     Ok(parse_recommendations_page(&body))
 }
-

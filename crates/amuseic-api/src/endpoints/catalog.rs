@@ -61,12 +61,8 @@ pub async fn fetch_album(
         .await?;
 
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let album = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/{sf}/albums/{id}")))?;
+    let album =
+        super::mapping::primary_resource(&body, &mapper, format!("/v1/catalog/{sf}/albums/{id}"))?;
 
     let album_artist_id = album
         .pointer("/relationships/artists/data/0/id")
@@ -216,12 +212,11 @@ pub async fn fetch_playlist(
         .await?;
 
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let playlist = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/{sf}/playlists/{id}")))?;
+    let playlist = super::mapping::primary_resource(
+        &body,
+        &mapper,
+        format!("/v1/catalog/{sf}/playlists/{id}"),
+    )?;
 
     let mut tracks: Vec<TrackItem> = mapper
         .related(playlist, "tracks")
@@ -379,12 +374,8 @@ pub async fn fetch_artist(
 
 pub(super) fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, ApiError> {
     let mapper = ResourceMapper::from_response(body);
-    let ids = extract_data_identifiers(body);
-    let artist = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/artists/{id}")))?;
+    let artist =
+        super::mapping::primary_resource(body, &mapper, format!("/v1/catalog/artists/{id}"))?;
 
     let mut shelves = Vec::new();
 
@@ -552,7 +543,9 @@ pub(super) fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, 
     .into_iter()
     .find_map(|(key, crop)| {
         artist
-            .pointer(&format!("/attributes/editorialVideo/{key}/previewFrame/url"))
+            .pointer(&format!(
+                "/attributes/editorialVideo/{key}/previewFrame/url"
+            ))
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(|raw| {
@@ -716,12 +709,11 @@ pub async fn fetch_music_video(
         Err(e) => return Err(e),
     };
     let mapper = ResourceMapper::from_response(&body);
-    let ids = extract_data_identifiers(&body);
-    let mv = ids
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(format!("/v1/catalog/{sf}/music-videos/{id}")))?;
+    let mv = super::mapping::primary_resource(
+        &body,
+        &mapper,
+        format!("/v1/catalog/{sf}/music-videos/{id}"),
+    )?;
 
     let (bg_color, is_dark_ambient) = bg_color_and_dark(mv);
     let mv_artist_id = mv
@@ -834,7 +826,6 @@ pub async fn fetch_music_video(
     }
     Ok(page)
 }
-
 
 pub async fn fetch_container_tracks(
     client: &AmpClient,
@@ -1026,7 +1017,11 @@ pub async fn fetch_container_tracks(
                 .as_ref()
                 .and_then(|s| s.pointer("/attributes/editorialNotes/tagline"))
                 .and_then(Value::as_str)
-                .unwrap_or(if is_live { "Live Radio" } else { "Apple Music Radio" })
+                .unwrap_or(if is_live {
+                    "Live Radio"
+                } else {
+                    "Apple Music Radio"
+                })
                 .to_owned();
             let artwork_url = station_node
                 .as_ref()
@@ -1274,8 +1269,6 @@ fn parse_station_tracks(body: &Value) -> Vec<TrackItem> {
     out
 }
 
-
-
 pub async fn fetch_song_to_album_page(
     client: &AmpClient,
     sf: &str,
@@ -1309,7 +1302,6 @@ pub async fn fetch_song_to_album_page(
     })
 }
 
-
 pub async fn fetch_song_credits(
     client: &AmpClient,
     sf: &str,
@@ -1337,11 +1329,7 @@ pub async fn fetch_song_credits(
     }
     let body = client.get_json(&path, &q).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let song = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(path.clone()))?;
+    let song = super::mapping::primary_resource(&body, &mapper, path.clone())?;
 
     let cat_song = if is_lib {
         mapper.related(song, "catalog").into_iter().next()
@@ -1647,11 +1635,7 @@ pub async fn fetch_song_songwriters(
     let path = format!("/v1/catalog/{sf}/songs/{catalog_id}");
     let body = client.get_json(&path, &q).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let src = extract_data_identifiers(&body)
-        .first()
-        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
-        .or_else(|| body.pointer("/data/0"))
-        .ok_or_else(|| ApiError::EmptyBody(path))?;
+    let src = super::mapping::primary_resource(&body, &mapper, path)?;
 
     let mut writers: Vec<String> = Vec::new();
     fn push_unique(writers: &mut Vec<String>, name: &str) {
@@ -1725,4 +1709,3 @@ pub async fn fetch_song_songwriters(
 
     Ok(writers)
 }
-

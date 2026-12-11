@@ -1,10 +1,44 @@
-use crate::client::AmpClient;
+use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url, format_artwork_url_js};
 use amuseic_core::models::{ArtistCredit, LockupItem, PageData, TrackItem};
-use amuseic_core::resource_map::ResourceMapper;
+use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
 use std::collections::HashMap;
+
+pub(super) fn primary_resource_opt<'a>(
+    body: &'a Value,
+    mapper: &'a ResourceMapper,
+) -> Option<&'a Value> {
+    extract_data_identifiers(body)
+        .first()
+        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+        .or_else(|| body.pointer("/data/0"))
+}
+
+pub(super) fn primary_resource<'a>(
+    body: &'a Value,
+    mapper: &'a ResourceMapper,
+    path: impl Into<String>,
+) -> Result<&'a Value, ApiError> {
+    primary_resource_opt(body, mapper).ok_or_else(|| ApiError::EmptyBody(path.into()))
+}
+
+pub(super) fn primary_resource_with_types<'a>(
+    body: &'a Value,
+    mapper: &'a ResourceMapper,
+    fallback_types: &[&str],
+) -> Option<&'a Value> {
+    extract_data_identifiers(body)
+        .first()
+        .and_then(|d| mapper.resource(&d.id, &d.resource_type))
+        .or_else(|| {
+            fallback_types
+                .iter()
+                .find_map(|ty| mapper.resources_for_type(ty).into_iter().next())
+        })
+        .or_else(|| body.pointer("/data/0"))
+}
 
 pub(super) fn view_values<'a>(
     mapper: &'a ResourceMapper,
@@ -20,7 +54,11 @@ pub(super) fn view_values<'a>(
     arr.iter().map(|v| resolve_or_inline(mapper, v)).collect()
 }
 
-pub(super) fn view_lockups(mapper: &ResourceMapper, resource: &Value, view_name: &str) -> Vec<LockupItem> {
+pub(super) fn view_lockups(
+    mapper: &ResourceMapper,
+    resource: &Value,
+    view_name: &str,
+) -> Vec<LockupItem> {
     view_values(mapper, resource, view_name)
         .into_iter()
         .map(lockup_from_value)
@@ -96,7 +134,10 @@ pub(super) fn audio_traits_from_album_or_tracks(album: &Value, tracks: &[&Value]
         has_atmos: &mut bool,
         has_spatial: &mut bool,
     ) {
-        if let Some(arr) = node.pointer("/attributes/audioTraits").and_then(Value::as_array) {
+        if let Some(arr) = node
+            .pointer("/attributes/audioTraits")
+            .and_then(Value::as_array)
+        {
             for t in arr.iter().filter_map(Value::as_str) {
                 match t {
                     "hi-res-lossless" => *has_hires = true,
@@ -189,7 +230,9 @@ pub(super) fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
             ];
             for key in VIDEO_KEYS {
                 if let Some(u) = v
-                    .pointer(&format!("/attributes/editorialVideo/{key}/previewFrame/url"))
+                    .pointer(&format!(
+                        "/attributes/editorialVideo/{key}/previewFrame/url"
+                    ))
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
                 {
@@ -204,17 +247,9 @@ pub(super) fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
         "music-videos" | "uploaded-videos" | "library-music-videos"
     );
     let crop = match kind {
-        "playlists"
-        | "library-playlists"
-        | "artists"
-        | "library-artists"
-        | "stations"
-        | "station-events"
-        | "curators"
-        | "apple-curators"
-        | "record-labels"
-        | "uploaded-videos"
-        | "uploaded-audios" => "cc",
+        "playlists" | "library-playlists" | "artists" | "library-artists" | "stations"
+        | "station-events" | "curators" | "apple-curators" | "record-labels"
+        | "uploaded-videos" | "uploaded-audios" => "cc",
         "editorial-items" => "sr",
         _ => "bf",
     };
@@ -230,11 +265,7 @@ pub(super) fn detail_static_artwork(v: &Value, size: u32) -> String {
         .unwrap_or("");
     let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
     let crop = match kind {
-        "playlists"
-        | "library-playlists"
-        | "stations"
-        | "curators"
-        | "apple-curators" => "cc",
+        "playlists" | "library-playlists" | "stations" | "curators" | "apple-curators" => "cc",
         _ => "bb",
     };
     format_artwork_url_js(raw, size, size, Some(crop), None, ArtworkFormat::Webp, 2.0)
@@ -301,7 +332,12 @@ pub(super) fn editorial_video_from_value(v: &Value, keys: &[&str]) -> Option<Str
     None
 }
 
-pub(super) fn editorial_video_with_preview(v: &Value, keys: &[&str], w: u32, h: u32) -> (String, String) {
+pub(super) fn editorial_video_with_preview(
+    v: &Value,
+    keys: &[&str],
+    w: u32,
+    h: u32,
+) -> (String, String) {
     for key in keys {
         let Some(entry) = v.pointer(&format!("/attributes/editorialVideo/{key}")) else {
             continue;
@@ -613,7 +649,10 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
 
 fn extract_artist_credits(v: &Value, mapper: Option<&ResourceMapper>) -> Vec<ArtistCredit> {
     let mut out = Vec::new();
-    let Some(arr) = v.pointer("/relationships/artists/data").and_then(Value::as_array) else {
+    let Some(arr) = v
+        .pointer("/relationships/artists/data")
+        .and_then(Value::as_array)
+    else {
         return out;
     };
     for item in arr {
@@ -654,7 +693,11 @@ fn extract_artist_credits(v: &Value, mapper: Option<&ResourceMapper>) -> Vec<Art
     out
 }
 
-pub(super) fn track_with_catalog_fallback(mapper: &ResourceMapper, v: &Value, fallback_num: u32) -> TrackItem {
+pub(super) fn track_with_catalog_fallback(
+    mapper: &ResourceMapper,
+    v: &Value,
+    fallback_num: u32,
+) -> TrackItem {
     let mut t = track_from_value(v, fallback_num);
     let direct_artists = extract_artist_credits(v, Some(mapper));
     if !direct_artists.is_empty() {
@@ -995,8 +1038,6 @@ pub fn local_timezone_offset() -> String {
     "+00:00".into()
 }
 
-
-
 pub(super) fn format_bg_hex(v: &Value) -> String {
     let raw = v
         .pointer("/attributes/artwork/bgColor")
@@ -1013,4 +1054,3 @@ pub(super) fn format_bg_hex(v: &Value) -> String {
         format!("#{raw}")
     }
 }
-
