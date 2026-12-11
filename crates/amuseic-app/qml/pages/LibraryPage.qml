@@ -32,6 +32,9 @@ ColumnLayout {
 
     property bool moreSongsAvailable: false
     property bool moreSongsLoading: false
+    // Row pitch of the Songs list; TrackRow's playlist variant is 56px tall.
+    readonly property int songRowHeight: 56
+    readonly property int songRowSpacing: 2
 
     property string selectedArtistJson: ""
     property bool selectedArtistLoading: false
@@ -936,29 +939,32 @@ ColumnLayout {
             }
         }
 
-        Repeater {
-            model: root.sortedTracks
-            delegate: Item {
-                id: trackSlot
-                required property var modelData
-                required property int index
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(44, trackItem.implicitHeight)
-                readonly property bool inRenderWindow: {
-                    if (root.viewportHeight <= 0 || height <= 0) return true
-                    const top = libraryTracksCol.y + y
-                    const bot = top + height
-                    const pad = Math.max(360, root.viewportHeight * 0.5)
-                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
-                }
+        // Songs are virtualised: the ListView creates only the rows inside the
+        // viewport and is slid to the page scroll position. A page append then
+        // rebuilds only the visible rows instead of every loaded row.
+        Item {
+            id: songsBox
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(0, root.sortedTracks.length * (root.songRowHeight + root.songRowSpacing) - root.songRowSpacing)
+            readonly property real scrollOffset: Math.max(0, root.scrollY - (libraryTracksCol.y + songsBox.y))
 
-                TrackRow {
-                    id: trackItem
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    visible: trackSlot.inRenderWindow
-                    trackData: trackSlot.modelData
-                    rowIndex: trackSlot.index
+            ListView {
+                id: songsView
+                width: songsBox.width
+                y: songsBox.scrollOffset
+                height: Math.max(0, Math.min(root.viewportHeight, songsBox.height - songsBox.scrollOffset))
+                contentY: songsBox.scrollOffset
+                interactive: false
+                spacing: root.songRowSpacing
+                cacheBuffer: root.songRowHeight * 8
+                model: root.sortedTracks
+                delegate: TrackRow {
+                    required property var modelData
+                    required property int index
+                    width: songsView.width
+                    height: root.songRowHeight
+                    trackData: modelData
+                    rowIndex: index
                     isPlaylist: true
                     showNumber: false
                     showArtwork: true
