@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import "../singletons"
 import "../components"
+import "../js/MediaFormat.js" as MediaFormat
 
 Item {
     id: root
@@ -49,12 +50,7 @@ Item {
     readonly property real displayedFraction: isScrubbing ? scrubFraction : Math.max(0.0, Math.min(1.0, progress))
     readonly property int displayedPosMs: isScrubbing ? Math.round(durationMs * scrubFraction) : positionMs
 
-    function formatTime(ms) {
-        const total = Math.max(0, Math.floor(ms / 1000))
-        const m = Math.floor(total / 60)
-        const s = total % 60
-        return m + ":" + (s < 10 ? "0" : "") + s
-    }
+    function formatTime(ms) { return MediaFormat.formatTime(ms) }
 
     // @slot-height customProgressLoader "Math.max(Theme.lcdHeight, 56)"
     implicitHeight: Theme.lcdHeight
