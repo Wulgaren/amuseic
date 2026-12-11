@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../singletons"
 
+// @style TrackRow hover=root.rowHovered selected=root.isCurrentTrack morph
 Rectangle {
     id: root
     property var trackData: ({})
@@ -28,8 +29,7 @@ Rectangle {
     readonly property bool isDownloaded: Theme.isTrackDownloaded(trackIdVal, trackCatalogIdVal)
     readonly property bool isDownloading: Theme.isTrackDownloading(trackIdVal, trackCatalogIdVal)
 
-    property int artistHoverCount: 0
-    readonly property bool rowHovered: rowMouse.containsMouse || trackMoreMouse.containsMouse || trackFavMouse.containsMouse || artistHoverCount > 0 || colAlbumMouse.containsMouse
+    readonly property bool rowHovered: rowHoverHandler.hovered
 
     readonly property var artistSegments: {
         const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name).trim() : ""
@@ -151,6 +151,7 @@ Rectangle {
     radius: 6
     color: root.rowHovered ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent")
 
+    // @style "TrackRow > .divider"
     Rectangle {
         visible: root.rowIndex > 0 && !root.rowHovered && !root.isCurrentTrack
         anchors.top: parent.top
@@ -162,18 +163,25 @@ Rectangle {
         color: root.rowHairline
     }
 
+    HoverHandler {
+        id: rowHoverHandler
+    }
+
     MouseArea {
         id: rowMouse
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: (mouse) => {
+            if (mouse.button === Qt.LeftButton) {
+                root.playRequested(root.trackData, root.rowIndex)
+            }
+        }
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton) {
                 const pt = rowMouse.mapToGlobal(mouse.x, mouse.y)
                 root.contextMenuRequested(root.trackData, pt.x, pt.y)
-                return
             }
-            root.playRequested(root.trackData, root.rowIndex)
         }
     }
 
@@ -230,6 +238,7 @@ Rectangle {
                 color: root.fgSecondary
             }
 
+            // @style TrackRow kind=icon selected=root.isCurrentTrack selected-only
             SvgIcon {
                 anchors.centerIn: parent
                 visible: root.rowHovered || root.isCurrentTrack
@@ -291,6 +300,7 @@ Rectangle {
                 Layout.preferredHeight: Math.max(titleText.implicitHeight, 16)
                 clip: true
 
+                // @style TrackRow kind=text selected=root.isCurrentTrack
                 Text {
                     id: titleText
                     anchors.left: parent.left
@@ -359,7 +369,6 @@ Rectangle {
                                 enabled: modelData.isArtist
                                 hoverEnabled: enabled
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onContainsMouseChanged: root.artistHoverCount += containsMouse ? 1 : -1
                                 onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                             }
                         }
@@ -405,7 +414,6 @@ Rectangle {
                             enabled: modelData.isArtist
                             hoverEnabled: enabled
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onContainsMouseChanged: root.artistHoverCount += containsMouse ? 1 : -1
                             onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                         }
                     }

@@ -328,6 +328,9 @@ pub trait PlaybackBackend: Send + Sync {
     fn sample_rate_hz(&self) -> u32 {
         0
     }
+    fn bit_depth(&self) -> u32 {
+        0
+    }
     fn has_drm_cdm(&self) -> bool {
         false
     }
@@ -350,6 +353,10 @@ pub trait PlaybackBackend: Send + Sync {
         _plan: CrossfadePlan,
     ) -> BoxFuture<'_, Result<(), PlaybackError>> {
         Box::pin(async { Ok(()) })
+    }
+    /// Prepare the next track's DRM keys and stream ahead of time, best effort.
+    fn prefetch_next_stream(&self, _source: LoadSource) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
     }
     fn clear_next(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})

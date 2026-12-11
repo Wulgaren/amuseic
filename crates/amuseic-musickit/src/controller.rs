@@ -135,6 +135,7 @@ struct ControllerInner {
     video_server: Option<amuseic_playback::LocalHlsServerHandle>,
     crossfade_config: CrossfadeConfig,
     prefetched_for_seq: Option<u64>,
+    prefetched_stream_for_seq: Option<u64>,
     timed_metadata: Option<TimedMetadata>,
     pending_resume_position_ms: Option<u64>,
 }
@@ -199,6 +200,7 @@ impl MusicKitController {
             video_server: None,
             crossfade_config: CrossfadeConfig::default(),
             prefetched_for_seq: None,
+            prefetched_stream_for_seq: None,
             timed_metadata: None,
             pending_resume_position_ms: None,
         }));
@@ -369,6 +371,7 @@ impl MusicKitController {
         };
 
         let sr_hz = self.backend.sample_rate_hz();
+        let bit_depth = self.backend.bit_depth();
         let format_khz = if sr_hz > 0 {
             if sr_hz % 1000 == 0 {
                 format!("{} kHz", sr_hz / 1000)
@@ -377,6 +380,12 @@ impl MusicKitController {
             }
         } else {
             String::new()
+        };
+        let lossless_spec = |codec: &str| match (bit_depth > 0, !format_khz.is_empty()) {
+            (true, true) => format!("{bit_depth}-bit/{format_khz} {codec}"),
+            (true, false) => format!("{bit_depth}-bit {codec}"),
+            (false, true) => format!("{format_khz} {codec}"),
+            (false, false) => codec.to_owned(),
         };
         let audio_badge = if g.is_preview {
             "PREVIEW".into()
@@ -389,20 +398,8 @@ impl MusicKitController {
             "Preview AAC".into()
         } else {
             match g.audio_format {
-                AudioFormat::Alac => {
-                    if format_khz.is_empty() {
-                        "ALAC".into()
-                    } else {
-                        format!("{format_khz} ALAC")
-                    }
-                }
-                AudioFormat::Flac => {
-                    if format_khz.is_empty() {
-                        "FLAC".into()
-                    } else {
-                        format!("{format_khz} FLAC")
-                    }
-                }
+                AudioFormat::Alac => lossless_spec("ALAC"),
+                AudioFormat::Flac => lossless_spec("FLAC"),
                 AudioFormat::Atmos => "Dolby Atmos".into(),
                 AudioFormat::Ec3 => {
                     if format_khz.is_empty() {
@@ -520,8 +517,11 @@ impl MusicKitController {
                 });
                 if dur > 0 {
                     let rem = dur.saturating_sub(position_ms);
-                    if rem <= 30_000 || (dur < 60_000 && position_ms >= dur / 2) {
-                        self.maybe_prefetch_next(dur).await;
+                    let near_end = rem <= 30_000 || (dur < 60_000 && position_ms >= dur / 2);
+                    if near_end {
+                        self.maybe_prefetch_next(dur, false).await;
+                    } else if position_ms >= 3_000 {
+                        self.maybe_prefetch_next(dur, true).await;
                     }
                 }
             }
@@ -542,6 +542,7 @@ impl MusicKitController {
                     g.audio_format = format;
                     g.state = PlaybackStates::Playing;
                     g.prefetched_for_seq = None;
+                    g.prefetched_stream_for_seq = None;
                     if let Some(c) = g.queue.current_item_mut() {
                         c.transition_state(MediaItemState::Playing);
                         if duration_ms > 0 {
@@ -937,6 +938,7 @@ impl MusicKitController {
             let mut g = self.inner.write().await;
             g.crossfade_config = config;
             g.prefetched_for_seq = None;
+            g.prefetched_stream_for_seq = None;
         }
         self.backend.set_crossfade_config(config);
         self.backend.clear_next().await;
@@ -1116,7 +1118,7 @@ impl MusicKitController {
         (plan, next_loudness_db)
     }
 
-    async fn maybe_prefetch_next(self: &Arc<Self>, current_dur_ms: u64) {
+    async fn maybe_prefetch_next(self: &Arc<Self>, current_dur_ms: u64, early: bool) {
         let cur_seq = self.play_seq.load(Ordering::SeqCst);
         let (
             next_item_opt,
@@ -1127,18 +1129,33 @@ impl MusicKitController {
             audio_quality,
             cf_cfg,
             is_video,
+            full_prepare,
         ) = {
             let mut g = self.inner.write().await;
-            if g.prefetched_for_seq == Some(cur_seq) {
-                return;
-            }
             if g.is_video || g.loading_video {
                 return;
             }
             let next_item = g.queue.peek_next_item().cloned();
             let cur_item = g.queue.current_item().cloned();
             let is_shuffled = g.queue.shuffle_mode == PlayerShuffleMode::On;
-            g.prefetched_for_seq = Some(cur_seq);
+            let cf_cfg = g.crossfade_config;
+            let full_prepare = cf_cfg.gapless || cf_cfg.mode != CrossfadeMode::Off;
+            if early {
+                if g.prefetched_stream_for_seq == Some(cur_seq) {
+                    return;
+                }
+                g.prefetched_stream_for_seq = Some(cur_seq);
+            } else if full_prepare {
+                if g.prefetched_for_seq == Some(cur_seq) {
+                    return;
+                }
+                g.prefetched_for_seq = Some(cur_seq);
+            } else {
+                if g.prefetched_stream_for_seq == Some(cur_seq) {
+                    return;
+                }
+                g.prefetched_stream_for_seq = Some(cur_seq);
+            }
             (
                 next_item,
                 cur_item,
@@ -1146,8 +1163,9 @@ impl MusicKitController {
                 g.locale_sf.clone(),
                 g.locale_lang.clone(),
                 g.audio_quality,
-                g.crossfade_config,
+                cf_cfg,
                 g.is_video,
+                full_prepare,
             )
         };
         if is_video {
@@ -1156,10 +1174,7 @@ impl MusicKitController {
         let Some(mut next_item) = next_item_opt else {
             return;
         };
-        if next_item.kind.contains("video") {
-            return;
-        }
-        if !cf_cfg.gapless && cf_cfg.mode == CrossfadeMode::Off {
+        if next_item.kind.contains("video") || (next_item.is_live && !full_prepare) {
             return;
         }
 
@@ -1171,6 +1186,9 @@ impl MusicKitController {
                     .offline
                     .load_local_audio(&next_item.id, next_cid, audio_quality)
                 {
+                    if !full_prepare {
+                        return;
+                    }
                     if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
                         return;
                     }
@@ -1249,6 +1267,44 @@ impl MusicKitController {
                 return;
             };
             if ctrl.play_seq.load(Ordering::SeqCst) != cur_seq {
+                return;
+            }
+
+            if early || !full_prepare {
+                let meta = MediaMetadata {
+                    title: next_item.title.clone(),
+                    artist: next_item.artist_name.clone(),
+                    album: next_item.album_name.clone(),
+                    artwork_url: next_item.artwork_url_for(300, 300, 2.0),
+                    duration_ms: next_item.duration_ms,
+                    is_preview: resolved.is_preview,
+                    audio_format: resolved.audio_format,
+                };
+                let eff_adam_id = resolved
+                    .resolved_adam_id
+                    .clone()
+                    .or_else(|| (!next_item.id.is_empty()).then(|| next_item.id.clone()));
+                let eff_is_library = if resolved.resolved_adam_id.is_some() {
+                    resolved.resolved_is_library
+                } else {
+                    next_item.is_library_item()
+                };
+                let src = LoadSource {
+                    url: resolved.url,
+                    metadata: meta,
+                    audio_quality,
+                    bearer_token: ctrl.client.developer_token(false).await.ok(),
+                    user_token: ctrl.instance.storekit.user_token().await,
+                    key_server_url: resolved.key_server_url,
+                    widevine_cert_url: resolved.widevine_cert_url,
+                    fairplay_cert_url: resolved.fairplay_cert_url,
+                    adam_id: eff_adam_id,
+                    catalog_id: next_item.play_params.catalog_id.clone(),
+                    is_library: eff_is_library,
+                    loudness_db: None,
+                    preloaded_bytes: None,
+                };
+                ctrl.backend.prefetch_next_stream(src).await;
                 return;
             }
 

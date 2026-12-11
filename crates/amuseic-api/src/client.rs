@@ -1,4 +1,5 @@
 use crate::query::AmpQuery;
+use amuseic_core::models::TrackItem;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -97,6 +98,24 @@ struct CachedAmpResponse {
 const MAX_CACHE_ENTRIES: usize = 128;
 const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
+/// One complete, still-valid `/v1/me/library/songs` traversal for a language
+/// and sort order. It outlives eviction of individual HTTP page-cache entries
+/// so repeated searches of a large library do not re-download every page.
+struct LibrarySongSnapshot {
+    lang: String,
+    sort: Option<String>,
+    tracks: Vec<TrackItem>,
+    expires_at: Instant,
+}
+
+/// The snapshot plus a generation that account changes and library mutations
+/// bump so an in-flight load from the old account cannot settle.
+#[derive(Default)]
+struct LibrarySongSnapshotState {
+    snapshot: Option<LibrarySongSnapshot>,
+    generation: u64,
+}
+
 fn approx_json_bytes(val: &Value) -> usize {
     match val {
         Value::Null | Value::Bool(_) => 8,
@@ -124,6 +143,8 @@ pub struct AmpClient {
     user_token_renewer: Arc<RwLock<Option<TokenRenewer>>>,
     dev_token_renewer: Arc<RwLock<Option<TokenRenewer>>>,
     cache: Arc<RwLock<HashMap<String, CachedAmpResponse>>>,
+    library_songs: Arc<RwLock<LibrarySongSnapshotState>>,
+    library_songs_load_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AmpClient {
@@ -166,6 +187,8 @@ impl AmpClient {
             user_token_renewer: Arc::new(RwLock::new(None)),
             dev_token_renewer: Arc::new(RwLock::new(None)),
             cache: Arc::new(RwLock::new(HashMap::new())),
+            library_songs: Arc::new(RwLock::new(LibrarySongSnapshotState::default())),
+            library_songs_load_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -190,16 +213,111 @@ impl AmpClient {
         self.clear_cache().await;
     }
 
+    /// Stores a renewed token for the same account. Unlike `set_user_token` it
+    /// keeps the library snapshot and its generation, so a token that rotates
+    /// mid-traversal does not throw away the pages already fetched.
+    async fn set_renewed_user_token(&self, token: String) {
+        *self.user_token.write().await = Some(token);
+    }
+
     pub async fn clear_cache(&self) {
         self.cache.write().await.clear();
+        self.invalidate_library_song_snapshot().await;
     }
 
     pub async fn invalidate_cache_containing(&self, needle: &str) {
         self.cache.write().await.retain(|k, _| !k.contains(needle));
+        if needle.contains("/v1/me/library") {
+            self.invalidate_library_song_snapshot().await;
+        }
     }
 
     async fn invalidate_user_cache(&self) {
         self.cache.write().await.retain(|_, v| !v.is_user_scoped);
+        self.invalidate_library_song_snapshot().await;
+    }
+
+    /// Drops the song snapshot and bumps the generation so any load already in
+    /// flight knows it belongs to a superseded account or library mutation.
+    async fn invalidate_library_song_snapshot(&self) {
+        let mut guard = self.library_songs.write().await;
+        guard.snapshot = None;
+        guard.generation = guard.generation.wrapping_add(1);
+    }
+
+    /// Returns the cached complete song list for `lang`/`sort` when it is still
+    /// valid; callers get a clone because the snapshot is shared.
+    pub(crate) async fn cached_library_song_snapshot(
+        &self,
+        lang: &str,
+        sort: Option<&str>,
+    ) -> Option<Vec<TrackItem>> {
+        let now = Instant::now();
+        let guard = self.library_songs.read().await;
+        let snapshot = guard.snapshot.as_ref()?;
+        if snapshot.lang == lang && snapshot.sort.as_deref() == sort && snapshot.expires_at > now {
+            Some(snapshot.tracks.clone())
+        } else {
+            None
+        }
+    }
+
+    /// Held for the duration of a song traversal so concurrent callers share one
+    /// download instead of each fetching every page.
+    pub(crate) fn library_songs_load_lock(&self) -> Arc<tokio::sync::Mutex<()>> {
+        self.library_songs_load_lock.clone()
+    }
+
+    /// Generation to capture before a song traversal; `finish_library_song_snapshot`
+    /// rejects the result if an account change or mutation bumped it meanwhile.
+    pub(crate) async fn library_song_snapshot_generation(&self) -> u64 {
+        self.library_songs.read().await.generation
+    }
+
+    /// Stores a complete traversal only when its generation is still current and
+    /// the earliest page expiry is in the future. It rejects a superseded load
+    /// instead of returning tracks that may mix accounts.
+    pub(crate) async fn finish_library_song_snapshot(
+        &self,
+        generation: u64,
+        lang: &str,
+        sort: Option<&str>,
+        tracks: &[TrackItem],
+        expires_at: Option<Instant>,
+    ) -> Result<(), ApiError> {
+        let mut guard = self.library_songs.write().await;
+        if guard.generation != generation {
+            return Err(ApiError::Http(
+                "library songs load superseded by account change".into(),
+            ));
+        }
+        let Some(expires_at) = expires_at.filter(|expiry| *expiry > Instant::now()) else {
+            return Ok(());
+        };
+        guard.snapshot = Some(LibrarySongSnapshot {
+            lang: lang.to_owned(),
+            sort: sort.map(str::to_owned),
+            tracks: tracks.to_vec(),
+            expires_at,
+        });
+        Ok(())
+    }
+
+    /// Installs a snapshot loaded from disk so views can serve immediately while a refresh runs.
+    pub async fn install_library_song_snapshot(
+        &self,
+        lang: &str,
+        sort: Option<&str>,
+        tracks: Vec<TrackItem>,
+        expires_at: Instant,
+    ) {
+        let mut guard = self.library_songs.write().await;
+        guard.snapshot = Some(LibrarySongSnapshot {
+            lang: lang.to_owned(),
+            sort: sort.map(str::to_owned),
+            tracks,
+            expires_at,
+        });
     }
 
     pub async fn set_user_token_renewer(&self, renewer: Option<TokenRenewer>) {
@@ -430,7 +548,7 @@ impl AmpClient {
                     let renewer = self.user_token_renewer.read().await.clone();
                     if let Some(renew_fn) = renewer {
                         if let Some(new_ut) = (renew_fn)().await {
-                            self.set_user_token(Some(new_ut)).await;
+                            self.set_renewed_user_token(new_ut).await;
                             continue;
                         }
                     }
@@ -472,7 +590,20 @@ impl AmpClient {
                 return Ok((status, body_text, url, None));
             }
 
-            let expiration_ms = compute_expiration_unix_ms(resp.headers());
+            // Apple sometimes omits Cache-Control on library song pages. Give
+            // those a short default expiry so the complete-library snapshot can
+            // reuse them; an explicit header (no-store, max-age=0, ...) wins.
+            let mut expiration_ms = compute_expiration_unix_ms(resp.headers());
+            if method == Method::GET
+                && !resp.headers().contains_key("cache-control")
+                && resp.url().path() == "/v1/me/library/songs"
+            {
+                let now_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                expiration_ms = Some(now_ms.saturating_add(60_000));
+            }
             let body_text = match resp.text().await {
                 Ok(text) => text,
                 Err(err) if method == Method::GET && attempt < 2 && is_retryable_http(&err) => {
@@ -968,6 +1099,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn renewed_user_token_keeps_library_song_snapshot() {
+        // A 401 answered by the renewer must not invalidate the complete library
+        // snapshot: the renewal is the same account with a rotated token.
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let resp = if req.contains("media-user-token: renewed-ut") {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                    } else {
+                        "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev".into())).await;
+        client.set_user_token(Some("old-ut".into())).await;
+        client
+            .install_library_song_snapshot(
+                "en-us",
+                None,
+                Vec::new(),
+                Instant::now() + Duration::from_secs(60),
+            )
+            .await;
+        client
+            .set_user_token_renewer(Some(Arc::new(|| {
+                Box::pin(async { Some("renewed-ut".into()) })
+            })))
+            .await;
+
+        let (status, _, _) = client
+            .request_raw(
+                Method::GET,
+                "/v1/me/storefront",
+                &AmpQuery::new("en-US"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            client
+                .cached_library_song_snapshot("en-us", None)
+                .await
+                .is_some(),
+            "a token refresh must keep the library snapshot"
+        );
+    }
+
+    #[tokio::test]
     async fn read_mutate_read_does_not_return_stale_data() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1075,6 +1270,118 @@ mod tests {
             hits.load(Ordering::SeqCst),
             2,
             "responses without Cache-Control must not be cached"
+        );
+    }
+
+    #[tokio::test]
+    async fn library_songs_default_cache_invalidated_by_token_and_mutation() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let gets = Arc::new(AtomicUsize::new(0));
+        let gets_c = gets.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let gets_c = gets_c.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if req.starts_with("GET ") {
+                        gets_c.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let body = b"{\"data\":[]}";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.write_all(body).await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+        let path = "/v1/me/library/songs";
+        let q = AmpQuery::new("en-US");
+
+        client.get_json(path, &q).await.unwrap();
+        client.get_json(path, &q).await.unwrap();
+        assert_eq!(
+            gets.load(Ordering::SeqCst),
+            1,
+            "headerless library songs must be cached"
+        );
+
+        client.set_user_token(Some("token-b".into())).await;
+        client.get_json(path, &q).await.unwrap();
+        assert_eq!(
+            gets.load(Ordering::SeqCst),
+            2,
+            "changing the user token must invalidate cached library pages"
+        );
+
+        client
+            .post_json("/v1/me/library", &q, None)
+            .await
+            .unwrap();
+        client.get_json(path, &q).await.unwrap();
+        assert_eq!(
+            gets.load(Ordering::SeqCst),
+            3,
+            "a successful library mutation must invalidate cached library pages"
+        );
+    }
+
+    #[tokio::test]
+    async fn library_songs_no_store_disables_default_cache() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_c = hits.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let hits_c = hits_c.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    hits_c.fetch_add(1, Ordering::SeqCst);
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                        .await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev-tok".into())).await;
+
+        let _ = client
+            .get_json("/v1/me/library/songs", &AmpQuery::new("en-US"))
+            .await
+            .unwrap();
+        let _ = client
+            .get_json("/v1/me/library/songs", &AmpQuery::new("en-US"))
+            .await
+            .unwrap();
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            2,
+            "explicit no-store must override the default library songs cache"
         );
     }
 

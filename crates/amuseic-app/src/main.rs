@@ -3,14 +3,18 @@
 mod animated_artwork_cache;
 mod bridge;
 mod external_lyrics;
+mod library_cache;
 mod lyrics_prompts;
 mod lyrics_translation;
 mod integrations;
+mod qml_patcher;
+mod theme_manager;
 mod youly_bkg_ffi;
 
 unsafe extern "C" {
     fn youly_register_rhi_qml_types();
     fn amuseic_install_image_disk_cache(qml_engine: *mut std::ffi::c_void);
+    fn amuseic_qml_has_root_objects() -> i32;
 }
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
@@ -95,9 +99,17 @@ fn main() {
                 as *mut QQmlApplicationEngine as *mut std::ffi::c_void;
             amuseic_install_image_disk_cache(ptr);
         }
-        engine.load(&QUrl::from(&QString::from(
+        theme_manager::bootstrap_active_theme_overlay();
+        let main_qml = QUrl::from(&QString::from(
             "qrc:/qt/qml/com/amuseic/app/qml/Main.qml",
-        )));
+        ));
+        engine.as_mut().load(&main_qml);
+        if unsafe { amuseic_qml_has_root_objects() } == 0 {
+            eprintln!("[amuseic-theme] Main.qml failed with theme overlay; falling back to default theme.");
+            qml_patcher::clear_qml_overrides();
+            theme_manager::reset_active_theme_to_default();
+            engine.as_mut().load(&main_qml);
+        }
     }
 
     if let Some(app) = app.as_mut() {

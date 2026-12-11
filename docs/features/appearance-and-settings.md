@@ -29,6 +29,10 @@ Settings are organized into seven sections and saved automatically:
 ## Appearance
 
 - Automatic, light or dark appearance and accent color.
+- Built-in (**Default** and **Retro**) and custom CSS themes with per-theme
+  configuration options, an **Open Themes Folder** shortcut, one-click GitHub
+  community theme installation, and opt-in custom QML slots. See
+  [Custom Themes](theming.md).
 - Ambient page tint derived from artwork, glass appearance, and animated
   artwork toggle.
 - Increase contrast or reduce motion accessibility options.

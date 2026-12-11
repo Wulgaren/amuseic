@@ -16,6 +16,7 @@ Item {
     readonly property bool isWide: (itemData.aspect_ratio || "") === "wide"
     readonly property int artHeight: isWide ? Math.round(cardWidth * 9 / 16) : cardWidth
     readonly property bool isArtist: (itemData.kind || "") === "artists" || (itemData.kind || "") === "library-artists" || (itemData.kind || "") === "social-profiles"
+    readonly property bool playOnLeftPress: (itemData.kind || "") === "stations" || itemData.kind === "music-videos" || itemData.kind === "songs" || itemData.kind === "uploaded-audios"
     readonly property var socialBadges: isArtist ? [] : Theme.socialBadgesFor(itemData.id || "", itemData.catalog_id || "", 3)
 
     width: cardWidth
@@ -33,20 +34,18 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: (mouse) => {
+            if (mouse.button === Qt.LeftButton && root.playOnLeftPress) {
+                root.playRequested(root.itemData)
+            }
+        }
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton) {
                 const pt = cardMouse.mapToGlobal(mouse.x, mouse.y)
                 root.contextMenuRequested(root.itemData, pt.x, pt.y)
                 return
             }
-            if ((root.itemData.kind || "") === "stations") {
-                root.playRequested(root.itemData)
-                return
-            }
-            if (root.itemData.kind === "music-videos" || root.itemData.kind === "songs" || root.itemData.kind === "uploaded-audios") {
-                root.playRequested(root.itemData)
-                return
-            }
+            if (root.playOnLeftPress) return
             if (root.itemData.route_path) {
                 root.activated(root.itemData.route_path)
             }
@@ -185,7 +184,7 @@ Item {
                     id: playBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.playRequested(root.itemData)
+                    onPressed: root.playRequested(root.itemData)
                 }
             }
 

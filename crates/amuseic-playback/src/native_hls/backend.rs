@@ -16,8 +16,8 @@ use crate::hls::{
 };
 use crate::sing::{DEMUCS_SAMPLE_RATE, SharedSingEngine, SingModeEngine};
 use crate::traits::{
-    AudioFormat, BackendState, BoxFuture, CrossfadeConfig, CrossfadeMode, CrossfadePlan,
-    LoadSource, MediaMetadata, PlaybackBackend, PlaybackError, PlaybackEvent,
+    AudioFormat, AudioQuality, BackendState, BoxFuture, CrossfadeConfig, CrossfadeMode,
+    CrossfadePlan, LoadSource, MediaMetadata, PlaybackBackend, PlaybackError, PlaybackEvent,
 };
 use crate::widevine_cdm::{WidevineCdmManager, default_wvd_config_path};
 use amuseic_apple_auth::AppleMusicStore;
@@ -28,6 +28,29 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
+fn take_cached_prepared_stream(
+    cache: &mut Option<(String, PreparedAudioStream)>,
+    key: &str,
+) -> Option<PreparedAudioStream> {
+    if cache.as_ref().is_some_and(|(stored, _)| stored == key) {
+        cache.take().map(|(_, stream)| stream)
+    } else {
+        *cache = None;
+        None
+    }
+}
+
+/// Stable identity for the prepared-stream cache. Asset URLs carry per-resolve
+/// signatures, so matching on the URL misses the stream prefetched seconds earlier.
+fn prepared_stream_cache_key(source: &LoadSource) -> Option<String> {
+    source
+        .adam_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .or(source.catalog_id.as_deref().filter(|s| !s.is_empty()))
+        .map(str::to_owned)
+}
+
 pub struct NativeHlsBackend {
     http: Client,
     shared: Arc<SharedAudio>,
@@ -35,6 +58,7 @@ pub struct NativeHlsBackend {
     cdm: Arc<WidevineCdmManager>,
     fairplay: Arc<FairPlayCdmManager>,
     apple_store: Arc<AppleMusicStore>,
+    prepared_stream_cache: Mutex<Option<(String, PreparedAudioStream)>>,
 }
 
 impl Drop for NativeHlsBackend {
@@ -72,6 +96,7 @@ impl NativeHlsBackend {
             generation: AtomicU64::new(0),
             out_sample_rate: AtomicU32::new(48_000),
             src_sample_rate: AtomicU32::new(0),
+            src_bit_depth: AtomicU32::new(0),
             rings: [
                 SpscFrameRing::with_capacity(RING_CAPACITY_FRAMES),
                 SpscFrameRing::with_capacity(RING_CAPACITY_FRAMES),
@@ -122,6 +147,7 @@ impl NativeHlsBackend {
             next_allow_tail_overlap: AtomicBool::new(false),
             next_duration_ms: AtomicU64::new(0),
             next_src_sample_rate: AtomicU32::new(0),
+            next_src_bit_depth: AtomicU32::new(0),
             next_format: Mutex::new(AudioFormat::Unknown),
             next_meta: Mutex::new(MediaMetadata::default()),
             next_source: Mutex::new(None),
@@ -285,6 +311,7 @@ impl NativeHlsBackend {
             cdm,
             fairplay,
             apple_store,
+            prepared_stream_cache: Mutex::new(None),
         }
     }
 
@@ -298,6 +325,26 @@ impl NativeHlsBackend {
 
     pub fn apple_store(&self) -> &Arc<AppleMusicStore> {
         &self.apple_store
+    }
+
+    fn take_prepared_stream(&self, url: &str) -> Option<PreparedAudioStream> {
+        let mut cache = self.prepared_stream_cache.lock().ok()?;
+        take_cached_prepared_stream(&mut cache, url)
+    }
+
+    /// Take the prefetched stream for an AAC source, or prepare it now.
+    async fn prepared_stream_or_prepare(
+        &self,
+        source: &LoadSource,
+    ) -> Result<PreparedAudioStream, PlaybackError> {
+        if source.audio_quality == AudioQuality::Aac {
+            if let Some(key) = prepared_stream_cache_key(source) {
+                if let Some(stream) = self.take_prepared_stream(&key) {
+                    return Ok(stream);
+                }
+            }
+        }
+        prepare_audio_stream_with_drm(&self.http, source, &self.cdm, &self.fairplay).await
     }
 
     pub fn set_fairplay_provider(&self, provider: Option<Arc<dyn FairPlayKeyProvider>>) {
@@ -591,7 +638,14 @@ impl PlaybackBackend for NativeHlsBackend {
                 })
             } else {
                 let mut effective_source = source.clone();
-                if !effective_source.metadata.is_preview && self.apple_store.is_signed_in() {
+                // The Store subDownload URL is what unlocks lossless/Hi-Res/Atmos
+                // manifests. For plain AAC the MusicKit URL from resolve_asset is
+                // already playable, and this lookup adds several seconds to startup.
+                let wants_store_manifest = effective_source.audio_quality != AudioQuality::Aac;
+                if wants_store_manifest
+                    && !effective_source.metadata.is_preview
+                    && self.apple_store.is_signed_in()
+                {
                     let numeric_id = effective_source
                         .catalog_id
                         .as_deref()
@@ -631,13 +685,8 @@ impl PlaybackBackend for NativeHlsBackend {
                         }
                     }
                 }
-                prepare_audio_stream_with_drm(
-                    &self.http,
-                    &effective_source,
-                    &self.cdm,
-                    &self.fairplay,
-                )
-                .await
+                let prepared_res = self.prepared_stream_or_prepare(&effective_source).await;
+                prepared_res
             };
             let prepared = match prepared_res
             {
@@ -754,6 +803,7 @@ impl PlaybackBackend for NativeHlsBackend {
                 } => {
                     let summary = DecodedAudioSummary {
                         sample_rate: 44_100,
+                        bit_depth: 0,
                         channels: 2,
                         decoded_frames: 0,
                         duration_ms: 0,
@@ -789,6 +839,9 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared
                 .src_sample_rate
                 .store(summary.sample_rate, Ordering::Relaxed);
+            self.shared
+                .src_bit_depth
+                .store(summary.bit_depth, Ordering::Relaxed);
             if total_dur_ms > 0 {
                 self.shared
                     .duration_ms
@@ -982,6 +1035,10 @@ impl PlaybackBackend for NativeHlsBackend {
         self.shared.src_sample_rate.load(Ordering::Relaxed)
     }
 
+    fn bit_depth(&self) -> u32 {
+        self.shared.src_bit_depth.load(Ordering::Relaxed)
+    }
+
     fn has_drm_cdm(&self) -> bool {
         self.cdm.is_loaded() || self.fairplay.is_loaded()
     }
@@ -1074,8 +1131,7 @@ impl PlaybackBackend for NativeHlsBackend {
                     format: source.metadata.audio_format,
                 }
             } else {
-                prepare_audio_stream_with_drm(&self.http, &source, &self.cdm, &self.fairplay)
-                    .await?
+                self.prepared_stream_or_prepare(&source).await?
             };
             if self.shared.generation.load(Ordering::SeqCst) != active_gen
                 || self.shared.next_gen.load(Ordering::SeqCst) != my_next_gen
@@ -1160,6 +1216,7 @@ impl PlaybackBackend for NativeHlsBackend {
                 } => {
                     let summary = DecodedAudioSummary {
                         sample_rate: 44_100,
+                        bit_depth: 0,
                         channels: 2,
                         decoded_frames: 0,
                         duration_ms: 0,
@@ -1203,6 +1260,9 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared
                 .next_src_sample_rate
                 .store(summary.sample_rate, Ordering::Relaxed);
+            self.shared
+                .next_src_bit_depth
+                .store(summary.bit_depth, Ordering::Relaxed);
             self.shared
                 .next_duration_ms
                 .store(total_dur_ms, Ordering::SeqCst);
@@ -1307,5 +1367,95 @@ impl PlaybackBackend for NativeHlsBackend {
             }
             Ok(())
         })
+    }
+
+    fn prefetch_next_stream(&self, source: LoadSource) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if source.preloaded_bytes.is_some() {
+                return;
+            }
+            if source.audio_quality == AudioQuality::Aac {
+                match prepare_audio_stream_with_drm(
+                    &self.http,
+                    &source,
+                    &self.cdm,
+                    &self.fairplay,
+                )
+                .await
+                {
+                    Ok(stream) => {
+                        eprintln!(
+                            "[amuseic-drm] stream prefetched ({:?})",
+                            source.audio_quality
+                        );
+                        if let Some(key) = prepared_stream_cache_key(&source) {
+                            if let Ok(mut cache) = self.prepared_stream_cache.lock() {
+                                *cache = Some((key, stream));
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("[amuseic-drm] stream prefetch failed: {err}");
+                        let _ = crate::hls::prefetch_audio_drm_keys(
+                            &self.http,
+                            &source,
+                            &self.fairplay,
+                        )
+                        .await;
+                    }
+                }
+            } else {
+                let _ = crate::hls::prefetch_audio_drm_keys(&self.http, &source, &self.fairplay)
+                    .await;
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn progressive_stream() -> PreparedAudioStream {
+        PreparedAudioStream::Progressive {
+            bytes: b"x".to_vec(),
+            format: AudioFormat::Aac,
+        }
+    }
+
+    #[test]
+    fn prepared_stream_cache_key_prefers_adam_id_then_catalog_id() {
+        let mut source = LoadSource {
+            adam_id: Some("1720704575".into()),
+            catalog_id: Some("1720704576".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            prepared_stream_cache_key(&source).as_deref(),
+            Some("1720704575")
+        );
+        source.adam_id = None;
+        assert_eq!(
+            prepared_stream_cache_key(&source).as_deref(),
+            Some("1720704576")
+        );
+        source.catalog_id = Some(String::new());
+        assert_eq!(prepared_stream_cache_key(&source), None);
+    }
+
+    #[test]
+    fn prepared_stream_cache_returns_stream_on_match() {
+        let mut cache = Some(("https://example.test/a.m3u8".to_owned(), progressive_stream()));
+        let stream = take_cached_prepared_stream(&mut cache, "https://example.test/a.m3u8");
+        assert!(matches!(stream, Some(PreparedAudioStream::Progressive { .. })));
+        assert!(cache.is_none());
+    }
+
+    #[test]
+    fn prepared_stream_cache_clears_on_mismatch() {
+        let mut cache = Some(("https://example.test/a.m3u8".to_owned(), progressive_stream()));
+        let stream = take_cached_prepared_stream(&mut cache, "https://example.test/b.m3u8");
+        assert!(stream.is_none());
+        assert!(cache.is_none());
     }
 }

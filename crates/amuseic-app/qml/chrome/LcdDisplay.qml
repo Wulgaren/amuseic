@@ -16,11 +16,13 @@ Item {
     property string albumId: ""
     property string artworkUrl: ""
     property string audioBadge: ""
+    property bool singEnabled: false
     property int positionMs: 0
     property int durationMs: 0
     property real progress: 0.0
     property bool hasTrack: false
     property bool isLoading: false
+    property bool isPlaying: false
     property bool isFavorited: false
 
     signal seekRequested(real fraction)
@@ -36,6 +38,11 @@ Item {
     readonly property color fgQuaternary: darkSurface ? "#26ffffff" : "#1a000000"
     readonly property color fgQuinary: darkSurface ? "#14ffffff" : "#0e000000"
 
+    readonly property bool isLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+    readonly property bool isDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool showSingPill: root.singEnabled || root.audioBadge === "Sing"
+    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !isLosslessAudio && root.audioBadge !== "Sing"
+
     property bool isScrubbing: false
     property real scrubFraction: 0.0
 
@@ -49,6 +56,7 @@ Item {
         return m + ":" + (s < 10 ? "0" : "") + s
     }
 
+    // @slot-height customProgressLoader "Math.max(Theme.lcdHeight, 56)"
     implicitHeight: Theme.lcdHeight
 
     SvgIcon {
@@ -137,13 +145,16 @@ Item {
                     badgeSize: 13
                     badgeBgColor: root.fgTertiary
                     badgeFgColor: root.darkSurface ? "#d9000000" : "#f2ffffff"
+                    showLosslessBadge: root.isLosslessAudio
+                    losslessColor: root.fgSecondary
+                    showSingBadge: root.showSingPill
+                    singBgColor: root.fgQuaternary
+                    singFgColor: root.fgSecondary
                 }
 
                 Rectangle {
                     id: audioBadgePill
-                    visible: root.audioBadge.length > 0
-                    readonly property bool isLosslessBadge: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
-                    readonly property bool isDolbyBadge: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+                    visible: root.showOtherAudioPill
                     Layout.preferredWidth: badgeRow.implicitWidth + 8
                     Layout.preferredHeight: 13
                     Layout.alignment: Qt.AlignVCenter
@@ -156,12 +167,12 @@ Item {
                         spacing: 3
 
                         SvgIcon {
-                            visible: audioBadgePill.isLosslessBadge || audioBadgePill.isDolbyBadge
+                            visible: root.isDolbyAudio
                             Layout.preferredWidth: 11
-                            Layout.preferredHeight: audioBadgePill.isDolbyBadge ? 8 : 7
+                            Layout.preferredHeight: 8
                             iconWidth: 11
-                            iconHeight: audioBadgePill.isDolbyBadge ? 8 : 7
-                            source: audioBadgePill.isDolbyBadge ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                            iconHeight: 8
+                            source: "qrc:/icons/dolby.svg"
                             iconColor: root.fgSecondary
                         }
 
@@ -361,6 +372,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
+                // @slot-height customProgressLoader 20
                 Layout.preferredHeight: 12
                 spacing: 6
 
@@ -373,11 +385,13 @@ Item {
                     color: root.fgTertiary
                 }
 
+                // @slot ProgressSlider id=customProgressLoader selector="PlayerBar Slider" fraction="root.durationMs > 0 ? root.displayedFraction : 0" isPlaying=root.isPlaying isScrubbing=root.isScrubbing pressed=scrubMouse.pressed durationMs=root.durationMs trackHeight=6 handleHeight=18 fixed-metrics inactiveFallback=root.fgQuaternary windowActive="root.Window.window !== null && root.Window.window.visibility !== Window.Minimized" slotHeight=20
                 Item {
                     id: scrubTrackContainer
                     Layout.fillWidth: true
                     Layout.preferredHeight: 12
 
+                    // @style "PlayerBar Slider::track" keep-radius
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
@@ -390,6 +404,7 @@ Item {
                             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                         }
 
+                        // @style "PlayerBar Slider::track:active" keep-radius
                         Rectangle {
                             width: root.durationMs > 0 ? (parent.width * root.displayedFraction) : parent.width
                             height: parent.height

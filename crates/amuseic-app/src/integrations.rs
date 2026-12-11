@@ -52,7 +52,7 @@ fn default_details_fmt() -> String {
     "{title}".to_owned()
 }
 fn default_state_fmt() -> String {
-    "{artist} — {album}".to_owned()
+    "{artist}".to_owned()
 }
 fn default_large_text_fmt() -> String {
     "{album}".to_owned()
@@ -839,6 +839,24 @@ fn md5_hex(input: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::IntegrationConfig;
+
+    #[test]
+    fn discord_state_defaults_to_artist_without_repeating_album() {
+        let track = super::TrackSnapshot {
+            artist: "LCD Soundsystem".into(),
+            album: "x-ray eyes - Single".into(),
+            ..Default::default()
+        };
+        for cfg in [
+            IntegrationConfig::default(),
+            serde_json::from_str("{}").unwrap(),
+        ] {
+            let state = super::format_template(&cfg.discord_state_format, &track);
+            let album = super::format_template(&cfg.discord_large_text_format, &track);
+            assert_eq!(state, "LCD Soundsystem");
+            assert_eq!(album, "x-ray eyes - Single");
+        }
+    }
 
     #[test]
     fn wrapper_url_is_optional_and_reads_legacy_temari_setting() {

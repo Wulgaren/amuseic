@@ -499,7 +499,7 @@ ColumnLayout {
                             id: playBtnMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: root.playRequested(cardRoot.modelData)
+                            onPressed: root.playRequested(cardRoot.modelData)
                         }
                     }
 

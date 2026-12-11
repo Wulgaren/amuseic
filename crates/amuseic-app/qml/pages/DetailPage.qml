@@ -576,6 +576,7 @@ ColumnLayout {
                     }
                 }
 
+                // @style Button.primary hover=artistPlayMouse.containsMouse pressed=artistPlayMouse.pressed morph
                 Rectangle {
                     id: artistPlayBtn
                     width: 56
@@ -590,6 +591,7 @@ ColumnLayout {
                         ? (hasKeyColor ? Qt.lighter(basePlayBg, 1.1) : (root.hasArtistHeroVisual || root.effectiveDark ? "#ffffff" : "#333333"))
                         : basePlayBg
 
+                    // @style Button.primary kind=icon
                     SvgIcon {
                         anchors.centerIn: parent
                         anchors.horizontalCenterOffset: 2
@@ -605,7 +607,7 @@ ColumnLayout {
                         id: artistPlayMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), false)
+                        onPressed: root.playRequested(root.headerPayload(), false)
                     }
                 }
 
@@ -692,9 +694,12 @@ ColumnLayout {
         Item {
             Layout.preferredWidth: root.isMusicVideo ? 320 : 240
             Layout.preferredHeight: root.isMusicVideo ? 180 : 240
+            // @style-prop Card borderRadius
+            readonly property int artRadius: 10
 
+            // @style Card kind=shadow keep-radius
             RectShadow {
-                radius: root.isProfile ? 120 : 10
+                radius: root.isProfile ? 120 : parent.artRadius
                 offsetY: 10
                 blur: 22
                 color: root.effectiveDark ? "#66000000" : "#30000000"
@@ -702,7 +707,7 @@ ColumnLayout {
 
             ArtworkImage {
                 anchors.fill: parent
-                cornerRadius: root.isProfile ? 120 : 10
+                cornerRadius: root.isProfile ? 120 : parent.artRadius
                 circular: root.isProfile
                 verticalAlign: root.isMusicVideo ? 0.5 : 0.0
                 bgColor: root.bgColor || ""
@@ -733,7 +738,7 @@ ColumnLayout {
                     id: mvPosterMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.playRequested(root.headerPayload(), false)
+                    onPressed: root.playRequested(root.headerPayload(), false)
                 }
             }
         }
@@ -1165,6 +1170,7 @@ ColumnLayout {
                 Layout.topMargin: 12
                 spacing: 12
 
+                // @style Button.primary hover=detailPlayMouse.containsMouse pressed=detailPlayMouse.pressed radius-fallback=Button morph
                 Rectangle {
                     visible: !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isConcert && !root.isArtistConcerts
                     width: 130
@@ -1178,6 +1184,7 @@ ColumnLayout {
                         anchors.centerIn: parent
                         spacing: 6
 
+                        // @style Button.primary kind=icon
                         SvgIcon {
                             width: 12
                             height: 12
@@ -1187,6 +1194,7 @@ ColumnLayout {
                             iconColor: root.effectiveDark ? "#000000" : "#ffffff"
                         }
 
+                        // @style Button.primary kind=text
                         Text {
                             text: Strings.t("ASE.Web.Music.Play")
                             font.family: Typography.fontFamily
@@ -1200,7 +1208,7 @@ ColumnLayout {
                         id: detailPlayMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), false)
+                        onPressed: root.playRequested(root.headerPayload(), false)
                     }
                 }
 
@@ -1422,6 +1430,7 @@ ColumnLayout {
                     }
                 }
 
+                // @style Button hover=detailShuffleMouse.containsMouse pressed=detailShuffleMouse.pressed morph
                 Rectangle {
                     visible: !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits && !root.isConcert && !root.isArtistConcerts
                     width: 130
@@ -1435,6 +1444,7 @@ ColumnLayout {
                         anchors.centerIn: parent
                         spacing: 6
 
+                        // @style Button kind=icon
                         SvgIcon {
                             width: 14
                             height: 14
@@ -1444,6 +1454,7 @@ ColumnLayout {
                             iconColor: root.fgPrimary
                         }
 
+                        // @style Button kind=text
                         Text {
                             text: Strings.t("ASE.Web.Music.Shuffle")
                             font.family: Typography.fontFamily
@@ -1457,10 +1468,11 @@ ColumnLayout {
                         id: detailShuffleMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.playRequested(root.headerPayload(), true)
+                        onPressed: root.playRequested(root.headerPayload(), true)
                     }
                 }
 
+                // @style Button.icon hover=detailAddMouse.containsMouse pressed=detailAddMouse.pressed morph
                 Rectangle {
                     visible: !root.resourceKind.startsWith("library-") && !root.isStation
                     width: 36
@@ -1470,6 +1482,7 @@ ColumnLayout {
                         ? (detailAddMouse.containsMouse ? (root.isDarkAmbient ? "#38ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#26ffffff" : Theme.systemQuinary))
                         : (detailAddMouse.containsMouse ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary) : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary))
 
+                    // @style Button.icon kind=icon
                     SvgIcon {
                         anchors.centerIn: parent
                         width: 15
@@ -1494,6 +1507,7 @@ ColumnLayout {
                     }
                 }
 
+                // @style Button.icon hover=detailFavMouse.containsMouse pressed=detailFavMouse.pressed morph
                 Rectangle {
                     width: 36
                     height: 36
@@ -1520,6 +1534,7 @@ ColumnLayout {
                     }
                 }
 
+                // @style Button.icon hover=detailMoreMouse.containsMouse pressed=detailMoreMouse.pressed morph
                 Rectangle {
                     id: detailHeaderMoreBtn
                     width: 36
@@ -1529,6 +1544,7 @@ ColumnLayout {
                         ? (root.isDarkAmbient ? "#33ffffff" : Theme.systemQuaternary)
                         : (root.isDarkAmbient ? "#1affffff" : Theme.systemQuinary)
 
+                    // @style Button.icon kind=icon
                     SvgIcon {
                         anchors.centerIn: parent
                         width: 15

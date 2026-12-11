@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../singletons"
 
+// @style "SettingsModal > .section-title" kind=text
 Text {
     property real topGap: 0
     font.family: Typography.fontFamily

@@ -951,6 +951,47 @@ fn target_kids_from_defaults(defaults: Option<&cenc::TrackEncryptionDefaults>) -
     }
 }
 
+const MAX_PREFETCH_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
+
+/// The media id the FairPlay providers validate against: prefer a numeric Adam ID,
+/// then a numeric catalog ID, then whatever raw id the source carries.
+fn fairplay_media_id(source: &LoadSource) -> &str {
+    source
+        .adam_id
+        .as_deref()
+        .filter(|s| is_numeric_media_id(s))
+        .or_else(|| source.catalog_id.as_deref().filter(|s| is_numeric_media_id(s)))
+        .or(source.adam_id.as_deref())
+        .or(source.catalog_id.as_deref())
+        .unwrap_or("0")
+}
+
+fn fairplay_key_uris(keys: &[HlsKeyEntry], fallback_key_uri: Option<&str>) -> Vec<String> {
+    let mut uris: Vec<String> = Vec::new();
+    for k in keys {
+        let is_fp = k
+            .keyformat
+            .as_deref()
+            .is_some_and(|kf| kf.to_ascii_lowercase().contains(FAIRPLAY_KEYFORMAT))
+            || k.uri
+                .as_deref()
+                .is_some_and(|u| u.to_ascii_lowercase().starts_with("skd://"));
+        if let Some(uri) = k.uri.as_deref() {
+            if is_fp && !uri.contains("P000000000") && !uris.iter().any(|u| u == uri) {
+                uris.push(uri.to_owned());
+            }
+        }
+    }
+    if uris.is_empty() {
+        if let Some(uri) = fallback_key_uri {
+            if uri.to_ascii_lowercase().starts_with("skd://") && !uri.contains("P000000000") {
+                uris.push(uri.to_owned());
+            }
+        }
+    }
+    uris
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn acquire_hls_encryption(
     cdm: &WidevineCdmManager,
@@ -965,24 +1006,8 @@ async fn acquire_hls_encryption(
     bearer_token: Option<&str>,
     user_token: Option<&str>,
 ) -> Result<HlsStreamEncryption, PlaybackError> {
-    let mut non_prefetch_fp_uris: Vec<&str> = Vec::new();
-    for k in keys {
-        let is_fp = k
-            .keyformat
-            .as_deref()
-            .is_some_and(|kf| kf.to_ascii_lowercase().contains(FAIRPLAY_KEYFORMAT))
-            || k.uri
-                .as_deref()
-                .is_some_and(|u| u.to_ascii_lowercase().starts_with("skd://"));
-        if is_fp {
-            if let Some(uri) = k.uri.as_deref() {
-                if !uri.contains("P000000000") && !non_prefetch_fp_uris.contains(&uri) {
-                    non_prefetch_fp_uris.push(uri);
-                }
-            }
-        }
-    }
-    if non_prefetch_fp_uris.len() > 1 {
+    let fp_uris = fairplay_key_uris(keys, None);
+    if fp_uris.len() > 1 {
         return Err(PlaybackError::DrmRequired(
             "FairPlay key rotation is not supported".into(),
         ));
@@ -1056,19 +1081,7 @@ async fn acquire_hls_encryption(
 
     if fairplay.is_loaded() {
         if let Some(fp_uri) = fp_entry.and_then(|k| k.uri.as_deref()) {
-            let adam_id = source
-                .adam_id
-                .as_deref()
-                .filter(|s| is_numeric_media_id(s))
-                .or_else(|| {
-                    source
-                        .catalog_id
-                        .as_deref()
-                        .filter(|s| is_numeric_media_id(s))
-                })
-                .or(source.adam_id.as_deref())
-                .or(source.catalog_id.as_deref())
-                .unwrap_or("0");
+            let adam_id = fairplay_media_id(source);
             match fairplay
                 .acquire_materials_for_uris(
                     client,
@@ -1336,7 +1349,7 @@ pub async fn prepare_audio_stream_with_drm(
     }
 
     let is_m3u8 = effective_url.contains(".m3u8");
-    if !is_m3u8 {
+    let first = if !is_m3u8 {
         // Probe headers first so infinite live ICY/Shoutcast HTTP streams don't block on `.bytes().await`
         let mut req = client
             .get(&effective_url)
@@ -1380,11 +1393,15 @@ pub async fn prepare_audio_stream_with_drm(
                 format: AudioFormat::Aac,
             });
         }
-    }
+        resp.bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| PlaybackError::Io(e.to_string()))?
+    } else {
+        fetch_url_bytes_with_range(client, &effective_url, None, bearer_token, user_token).await?
+    };
 
     let source_url = effective_url.as_str();
-    let first =
-        fetch_url_bytes_with_range(client, source_url, None, bearer_token, user_token).await?;
     if !is_m3u8 && first.len() < 16_384 {
         if let Ok(txt) = std::str::from_utf8(&first) {
             if txt.to_ascii_lowercase().contains("[playlist]") {
@@ -1560,6 +1577,81 @@ pub async fn prepare_audio_stream_with_drm(
         )
         .await
     }
+}
+
+pub async fn prefetch_audio_drm_keys(
+    client: &Client,
+    source: &LoadSource,
+    fairplay: &FairPlayCdmManager,
+) -> Result<(), PlaybackError> {
+    let url = source.url.as_str();
+    if url.is_empty()
+        || url.starts_with("file://")
+        || url.starts_with("offline://")
+        || url.starts_with("cache://")
+        || !url.contains("://")
+        || !url.to_ascii_lowercase().contains(".m3u8")
+    {
+        return Ok(());
+    }
+
+    let bearer_token = source.bearer_token.as_deref();
+    let user_token = source.user_token.as_deref();
+
+    let bytes = fetch_url_bytes_with_range(client, url, None, bearer_token, user_token).await?;
+    if bytes.len() > MAX_PREFETCH_MANIFEST_BYTES {
+        return Ok(());
+    }
+    let text = String::from_utf8(bytes).map_err(|e| PlaybackError::HlsParse(e.to_string()))?;
+    let playlist = match parse_m3u8(url, &text)? {
+        HlsPlaylist::Master { variants, .. } => {
+            let Some(chosen) = select_hls_variant(&variants, source.audio_quality) else {
+                return Ok(());
+            };
+            let chosen_uri = chosen.uri.clone();
+            let bytes =
+                fetch_url_bytes_with_range(client, &chosen_uri, None, bearer_token, user_token)
+                    .await?;
+            if bytes.len() > MAX_PREFETCH_MANIFEST_BYTES {
+                return Ok(());
+            }
+            let text =
+                String::from_utf8(bytes).map_err(|e| PlaybackError::HlsParse(e.to_string()))?;
+            parse_m3u8(&chosen_uri, &text)?
+        }
+        other => other,
+    };
+
+    let HlsPlaylist::Media {
+        is_encrypted,
+        key_uri,
+        keys,
+        ..
+    } = playlist
+    else {
+        return Ok(());
+    };
+    if !is_encrypted {
+        return Ok(());
+    }
+    let uris = fairplay_key_uris(&keys, key_uri.as_deref());
+    if uris.is_empty() {
+        return Ok(());
+    }
+
+    let _ = fairplay
+        .acquire_keys_for_uris(
+            client,
+            &uris,
+            fairplay_media_id(source),
+            source.is_library,
+            source.key_server_url.as_deref(),
+            source.fairplay_cert_url.as_deref(),
+            bearer_token,
+            user_token,
+        )
+        .await?;
+    Ok(())
 }
 
 struct MediaPlaylistParts {
@@ -2714,7 +2806,7 @@ fn decode_id3_encoded_str(enc: u8, bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod timed_metadata_tests {
-    use super::extract_live_timed_metadata;
+    use super::{extract_live_timed_metadata, fairplay_key_uris, HlsKeyEntry};
 
     fn id3_text_frame(id: &[u8; 4], text: &str) -> Vec<u8> {
         let mut body = vec![3u8];
@@ -2797,6 +2889,81 @@ mod timed_metadata_tests {
         assert_eq!(
             meta.artwork_url,
             "https://is1-ssl.mzstatic.com/image/thumb/Music/{w}x{h}bb.jpg"
+        );
+    }
+
+    #[test]
+    fn fairplay_key_uris_collects_skd_dedupes_and_skips_prefetch() {
+        let keys = vec![
+            HlsKeyEntry {
+                method: "SAMPLE-AES".into(),
+                uri: Some("skd://first".into()),
+                keyformat: None,
+                iv: None,
+            },
+            HlsKeyEntry {
+                method: "SAMPLE-AES".into(),
+                uri: Some("skd://first".into()),
+                keyformat: None,
+                iv: None,
+            },
+            HlsKeyEntry {
+                method: "SAMPLE-AES".into(),
+                uri: Some("skd://P000000000".into()),
+                keyformat: None,
+                iv: None,
+            },
+            HlsKeyEntry {
+                method: "SAMPLE-AES".into(),
+                uri: Some("skd://second".into()),
+                keyformat: None,
+                iv: None,
+            },
+        ];
+
+        assert_eq!(
+            fairplay_key_uris(&keys, None),
+            vec!["skd://first".to_string(), "skd://second".to_string()]
+        );
+    }
+
+    #[test]
+    fn fairplay_key_uris_collects_keyformat_match_with_mixed_case() {
+        let keys = vec![HlsKeyEntry {
+            method: "SAMPLE-AES".into(),
+            uri: Some("https://keys.example.com/fairplay".into()),
+            keyformat: Some("Com.Apple.StreamingKeyDelivery".into()),
+            iv: None,
+        }];
+
+        assert_eq!(
+            fairplay_key_uris(&keys, None),
+            vec!["https://keys.example.com/fairplay".to_string()]
+        );
+    }
+
+    #[test]
+    fn fairplay_key_uris_uses_fallback_only_when_no_key_matched() {
+        let unmatched = vec![HlsKeyEntry {
+            method: "NONE".into(),
+            uri: None,
+            keyformat: None,
+            iv: None,
+        }];
+        assert_eq!(
+            fairplay_key_uris(&unmatched, Some("skd://fallback")),
+            vec!["skd://fallback".to_string()]
+        );
+
+        let matched = vec![HlsKeyEntry {
+            method: "SAMPLE-AES".into(),
+            uri: Some("skd://from-key".into()),
+            keyformat: None,
+            iv: None,
+        }];
+        assert_eq!(
+            fairplay_key_uris(&matched, Some("skd://fallback")),
+            vec!["skd://from-key".to_string()]
         );
     }
 }

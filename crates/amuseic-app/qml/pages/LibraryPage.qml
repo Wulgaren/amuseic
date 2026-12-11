@@ -28,6 +28,10 @@ ColumnLayout {
     signal toggleFavoriteRequested(var payload)
     signal selectLibraryArtistRequested(string artistId)
     signal playShuffledRequested(var payload)
+    signal loadMoreSongsRequested()
+
+    property bool moreSongsAvailable: false
+    property bool moreSongsLoading: false
 
     property string selectedArtistJson: ""
     property bool selectedArtistLoading: false
@@ -801,6 +805,20 @@ ColumnLayout {
             }
         }
     }
+
+    readonly property bool nearTracksEnd: root.viewportHeight > 0
+        && (root.scrollY + root.viewportHeight) >= (libraryTracksCol.y + libraryTracksCol.implicitHeight - 1200)
+
+    function maybeLoadMoreSongs() {
+        if (root.currentPath !== "/library/songs") return
+        if (!root.moreSongsAvailable || root.moreSongsLoading) return
+        root.loadMoreSongsRequested()
+    }
+
+    onNearTracksEndChanged: if (nearTracksEnd) root.maybeLoadMoreSongs()
+    onMoreSongsAvailableChanged: if (moreSongsAvailable) Qt.callLater(root.maybeLoadMoreSongs)
+    // Appending a page does not change nearTracksEnd, so re-check when a load finishes.
+    onMoreSongsLoadingChanged: if (!moreSongsLoading) Qt.callLater(root.maybeLoadMoreSongs)
 
     ColumnLayout {
         id: libraryTracksCol

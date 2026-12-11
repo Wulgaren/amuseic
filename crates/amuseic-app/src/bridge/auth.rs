@@ -130,6 +130,7 @@ impl qobject::AuthBridge {
                 let (eff_sf, eff_lang) = current_locale();
                 shared_controller().set_locale(&eff_sf, &eff_lang).await;
                 mark_session_boot_ready();
+                super::state::spawn_library_sync();
 
                 let sf_imm = sf.clone();
                 let _ = qt_thread.queue(move |mut qobj| {
@@ -416,6 +417,9 @@ impl qobject::AuthBridge {
             shared_hls_backend().fairplay_cdm().set_apple_store(None);
             sk.revoke_user_token().await;
             client.set_user_token(None).await;
+            // Invalidate a running sync first so it cannot save after the clear.
+            super::state::reset_library_sync();
+            crate::library_cache::clear_library_snapshots();
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_auth_busy(false);
                 qobj.as_mut().set_is_authenticated(false);
@@ -1300,6 +1304,11 @@ async fn hydrate_after_auth(
     let (_, lang) = current_locale();
     let sf = sk.storefront_country_code().await;
     set_shared_locale(&sf, &lang);
+    // A fresh sign-in may be a different account: drop the cached library and
+    // build this account's snapshot from scratch.
+    super::state::reset_library_sync();
+    crate::library_cache::clear_library_snapshots();
+    super::state::spawn_library_sync();
     sync_storefront_supported_languages(&client).await;
     let (sf, lang) = current_locale();
     shared_controller().set_locale(&sf, &lang).await;

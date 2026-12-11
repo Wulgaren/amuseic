@@ -313,11 +313,12 @@ Item {
                         anchors.centerIn: parent
                         spacing: 8
 
-                        BusyIndicator {
+                        Spinner {
                             running: root.busy && !root.needs2fa
                             visible: root.busy && !root.needs2fa
                             implicitWidth: 16
                             implicitHeight: 16
+                            color: "#ffffff"
                         }
 
                         Text {

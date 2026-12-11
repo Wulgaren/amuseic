@@ -15,6 +15,7 @@ Item {
     opacity: isOpen ? 1.0 : 0.0
 
     property bool isOpen: false
+    property var appBridge: null
     property Item backdropSource: null
     property string currentStorefront: "us"
     property string currentLanguage: "en-GB"
@@ -88,14 +89,19 @@ Item {
         return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
     }
 
+    // @style-prop SettingsModal background
     readonly property color sheetBg: Theme.increasedContrast
         ? (Theme.isDark ? "#242428" : "#f5f5f7")
         : (Theme.isDark ? "#e6242428" : "#f2f5f5f7")
+    // @style-prop "SettingsModal > .sidebar" background
     readonly property color railBg: Theme.increasedContrast
         ? (Theme.isDark ? "#1d1d21" : "#ececf0")
         : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0")
+    // @style-prop "SettingsModal > .group" background
     readonly property color groupBg: Theme.isDark ? "#0dffffff" : "#ffffff"
+    // @style-prop "SettingsModal > .group" borderColor
     readonly property color groupBorder: Theme.isDark ? "#16ffffff" : "#12000000"
+    // @style-prop "SettingsModal > .divider" background
     readonly property color rowDivider: Theme.isDark ? "#12ffffff" : "#0e000000"
 
     function open(section) {
@@ -112,6 +118,7 @@ Item {
         NumberAnimation { duration: Theme.reducedMotion ? 0 : 150; easing.type: Easing.OutQuad }
     }
 
+    // @style SettingsModal::backdrop
     Rectangle {
         anchors.fill: parent
         color: Theme.isDark ? "#88000000" : "#44000000"
@@ -140,22 +147,30 @@ Item {
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
+        // @style-prop SettingsModal borderRadius
+        readonly property int modalRadius: 12
+
         Rectangle {
             id: sheetMask
             anchors.fill: parent
-            radius: 12
+            radius: sheet.modalRadius
             visible: false
             layer.enabled: root.visible
         }
 
+        // @style SettingsModal kind=shadow keep-radius
         RectShadow {
-            radius: 12
+            visible: true
+            radius: sheet.modalRadius
+            offsetX: 0
             offsetY: 10
             blur: 40
+            spread: 0
             color: "#66000000"
             hollow: true
         }
 
+        // @style SettingsModal kind=backdrop blur-default=0.95 keep-radius
         GlassBackdrop {
             anchors.fill: parent
             visible: !Theme.increasedContrast && root.backdropSource !== null
@@ -164,7 +179,7 @@ Item {
             blurStrength: 0.95
             saturation: 1.15
             downscale: 2.0
-            cornerRadius: 12
+            cornerRadius: sheet.modalRadius
             sourceRect: {
                 if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
                 const bw = root.backdropSource.width
@@ -383,9 +398,10 @@ Item {
             }
         }
 
+        // @style SettingsModal keep-radius skip-transparent
         Rectangle {
             anchors.fill: parent
-            radius: 12
+            radius: sheet.modalRadius
             color: "transparent"
             border.width: 1
             border.color: Theme.isDark ? "#26ffffff" : "#1f000000"
@@ -393,6 +409,7 @@ Item {
     }
 
 
+    // @style "SettingsModal > .sidebar > .item" selected=selected hover=tabM.containsMouse radius-cap
     component NavTab: Rectangle {
         property string label: ""
         property string sectionId: ""
@@ -411,6 +428,7 @@ Item {
             anchors.rightMargin: 8
             spacing: 8
 
+            // @style "SettingsModal > .sidebar > .item" kind=icon selected=selected
             SvgIcon {
                 visible: iconSource.length > 0
                 width: 15
@@ -421,6 +439,7 @@ Item {
                 iconColor: selected ? Theme.accentColor : Theme.systemSecondary
             }
 
+            // @style "SettingsModal > .sidebar > .item" kind=text selected=selected
             Text {
                 Layout.fillWidth: true
                 text: label
