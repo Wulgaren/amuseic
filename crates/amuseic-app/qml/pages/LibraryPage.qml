@@ -195,9 +195,7 @@ ColumnLayout {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: root.currentPath.indexOf("favorite-songs") !== -1
-                    ? Strings.t("ASE.Web.Music.Library.FavoriteMix.Unavailable.SignIn")
-                    : Strings.t("ASE.Web.Music.Error.EmptyLibraryState.Header")
+                text: Strings.t("ASE.Web.Music.Error.EmptyLibraryState.Header")
                 font.family: Typography.fontFamily
                 font.pixelSize: Typography.title2Size
                 font.weight: Font.DemiBold

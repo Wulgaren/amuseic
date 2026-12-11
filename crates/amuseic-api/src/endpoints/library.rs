@@ -753,41 +753,6 @@ pub async fn fetch_playlist_suggested_songs_shelf(
     })
 }
 
-pub async fn fetch_library_favorite_songs_mix(
-    client: &AmpClient,
-    lang: &str,
-    id: &str,
-) -> Result<PageData, ApiError> {
-    fetch_library_favorite_songs_mix_for_storefront(client, "us", lang, id).await
-}
-
-pub async fn fetch_library_favorite_songs_mix_for_storefront(
-    client: &AmpClient,
-    sf: &str,
-    lang: &str,
-    id: &str,
-) -> Result<PageData, ApiError> {
-    let q = AmpQuery::new(lang).param("filter[library-mix]", id);
-    let body = client.get_json("/v1/me/library/playlists", &q).await?;
-    let idents = extract_data_identifiers(&body);
-    if let Some(first) = idents.first() {
-        let mut page =
-            fetch_library_playlist_detail_for_storefront(client, sf, lang, &first.id).await?;
-        for tr in &mut page.tracks {
-            tr.is_favorited = true;
-            if tr.rating == 0 {
-                tr.rating = 1;
-            }
-        }
-        return Ok(page);
-    }
-    Ok(PageData {
-        title: "Favourite Songs".into(),
-        subtitle: "You need to favourite songs to get the Favourite Songs playlist".into(),
-        ..Default::default()
-    })
-}
-
 pub async fn fetch_library_music_videos(
     client: &AmpClient,
     lang: &str,
