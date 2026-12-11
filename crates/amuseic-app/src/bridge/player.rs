@@ -115,7 +115,9 @@ impl Default for PlayerBridgeRust {
             sing_download_progress: 0.0,
             sing_status: QString::from("Off"),
             sing_backend: QString::from("onnx_gpu"),
-            sing_model: QString::from(amuseic_playback::SingModelKind::default_for_platform().as_str_key()),
+            sing_model: QString::from(
+                amuseic_playback::SingModelKind::default_for_platform().as_str_key(),
+            ),
             vocal_level: 0.15,
             track_id: QString::default(),
             track_kind: QString::default(),
@@ -249,14 +251,18 @@ fn apply_cast_status_to_qt(
         qobj.as_mut().set_cast_connected(st.connected);
         qobj.as_mut().set_cast_connecting(st.connecting);
         qobj.as_mut().set_cast_scanning(st.scanning);
-        qobj.as_mut().set_cast_device_id(QString::from(&st.device_id));
-        qobj.as_mut().set_cast_device_name(QString::from(&st.device_name));
+        qobj.as_mut()
+            .set_cast_device_id(QString::from(&st.device_id));
+        qobj.as_mut()
+            .set_cast_device_name(QString::from(&st.device_name));
         qobj.as_mut()
             .set_cast_device_protocol(QString::from(&st.protocol));
         qobj.as_mut().set_cast_status_text(QString::from(&st.state));
-        qobj.as_mut().set_cast_stream_url(QString::from(&st.stream_url));
+        qobj.as_mut()
+            .set_cast_stream_url(QString::from(&st.stream_url));
         qobj.as_mut().set_cast_error(QString::from(&st.error));
-        qobj.as_mut().set_cast_tv_visuals_active(st.tv_visuals_active);
+        qobj.as_mut()
+            .set_cast_tv_visuals_active(st.tv_visuals_active);
     });
 }
 
@@ -287,7 +293,8 @@ fn push_snapshot_to_qt(
             let qt_cast = qt_thread.clone();
             shared_runtime().spawn(async move {
                 let prev_tv = cast.is_tv_visuals_active();
-                cast.update_track(meta, direct_source, sing_on, pos_ms).await;
+                cast.update_track(meta, direct_source, sing_on, pos_ms)
+                    .await;
                 cast.set_playing(is_playing).await;
                 if cast.is_tv_visuals_active() != prev_tv {
                     let st = cast.status().await;
@@ -588,7 +595,9 @@ fn spawn_batch_track_downloads(
                 !matches!(
                     t.kind.as_str(),
                     "music-videos" | "library-music-videos" | "uploaded-videos" | "stations"
-                ) && !ctrl.offline_storage().is_track_downloaded(&t.id, &t.catalog_id)
+                ) && !ctrl
+                    .offline_storage()
+                    .is_track_downloaded(&t.id, &t.catalog_id)
             })
             .collect();
 
@@ -650,8 +659,8 @@ fn spawn_batch_track_downloads(
         }
         poll_done.store(true, std::sync::atomic::Ordering::Relaxed);
 
-        let stats_done = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let stats_done =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         let msg = if fail_count == 0 {
             format!("Downloaded {ok_count} song(s)")
         } else if ok_count == 0 {
@@ -728,14 +737,15 @@ impl qobject::PlayerBridge {
             }
         }
         let purged = ctrl.enforce_offline_lease();
-        let initial_stats_json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let initial_stats_json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut()
             .set_offline_stats_json(QString::from(&initial_stats_json));
         if purged > 0 {
-            self.as_mut().set_offline_status_message(QString::from(&format!(
-                "{purged} offline download(s) expired after 30 days offline."
-            )));
+            self.as_mut()
+                .set_offline_status_message(QString::from(&format!(
+                    "{purged} offline download(s) expired after 30 days offline."
+                )));
         }
         let qt_thread_cast = self.qt_thread();
         let ctrl_cast = Arc::clone(&ctrl);
@@ -811,7 +821,11 @@ impl qobject::PlayerBridge {
                 } else {
                     cast.remote_duration_ms()
                 };
-                let clamped = if dur > 0 { remote_ms.min(dur) } else { remote_ms };
+                let clamped = if dur > 0 {
+                    remote_ms.min(dur)
+                } else {
+                    remote_ms
+                };
                 let prog = if dur > 0 {
                     (clamped as f64 / dur as f64).clamp(0.0, 1.0)
                 } else {
@@ -940,8 +954,9 @@ impl qobject::PlayerBridge {
                 .play_tracks(tracks, start_index.max(0) as usize, shuffled, cid)
                 .await
             {
+                let msg = err.to_string();
                 let _ = qt_thread
-                    .queue(move |mut q| q.as_mut().set_playback_error(QString::from(&err)));
+                    .queue(move |mut q| q.as_mut().set_playback_error(QString::from(&msg)));
             }
         });
     }
@@ -958,8 +973,9 @@ impl qobject::PlayerBridge {
             match resolve_tracks_from_payload_json(&raw, &sf, &lang).await {
                 Ok((tracks, cid)) => {
                     if let Err(err) = ctrl.play_tracks(tracks, 0, shuffled, cid).await {
+                        let msg = err.to_string();
                         let _ = qt_thread
-                            .queue(move |mut q| q.as_mut().set_playback_error(QString::from(&err)));
+                            .queue(move |mut q| q.as_mut().set_playback_error(QString::from(&msg)));
                     }
                 }
                 Err(err) => {
@@ -1027,9 +1043,10 @@ impl qobject::PlayerBridge {
                             q.as_mut().set_playback_error(QString::from(&msg));
                         });
                     } else if let Err(err) = ctrl.play_tracks(tracks, 0, false, station_id).await {
-                        log_error("playback", &err);
+                        let msg = err.to_string();
+                        log_error("playback", &msg);
                         let _ = qt_thread.queue(move |mut q| {
-                            q.as_mut().set_playback_error(QString::from(&err));
+                            q.as_mut().set_playback_error(QString::from(&msg));
                         });
                     }
                 }
@@ -1409,14 +1426,12 @@ impl qobject::PlayerBridge {
 
         let cache_dir = sing_cache_dir();
         let (mlmodelc_name, onnx_name) = match model_kind {
-            amuseic_playback::SingModelKind::UvrMdxNet => (
-                SING_UVR_COREML_DIRNAME,
-                SING_UVR_ONNX_FILENAME,
-            ),
-            amuseic_playback::SingModelKind::HtDemucs => (
-                "htdemucs_fp16_v2.mlmodelc",
-                "htdemucs_fp16_v2.onnx",
-            ),
+            amuseic_playback::SingModelKind::UvrMdxNet => {
+                (SING_UVR_COREML_DIRNAME, SING_UVR_ONNX_FILENAME)
+            }
+            amuseic_playback::SingModelKind::HtDemucs => {
+                ("htdemucs_fp16_v2.mlmodelc", "htdemucs_fp16_v2.onnx")
+            }
         };
         let mlmodelc_dir = cache_dir.join(mlmodelc_name);
         let onnx_path = cache_dir.join(onnx_name);
@@ -1520,8 +1535,7 @@ impl qobject::PlayerBridge {
         let next = !eng.is_enabled();
         if !next {
             self.as_mut().set_sing_enabled(false);
-            self.as_mut()
-                .set_sing_status(QString::from("Ready"));
+            self.as_mut().set_sing_status(QString::from("Ready"));
             if self.audio_badge().to_string() == "Sing" {
                 self.as_mut().set_audio_badge(QString::default());
             }
@@ -1609,11 +1623,7 @@ impl qobject::PlayerBridge {
         });
     }
 
-    pub fn sign_in_apple_store(
-        mut self: Pin<&mut Self>,
-        email: &QString,
-        password: &QString,
-    ) {
+    pub fn sign_in_apple_store(mut self: Pin<&mut Self>, email: &QString, password: &QString) {
         let email = email.to_string();
         let password = password.to_string();
         if email.trim().is_empty() || password.is_empty() {
@@ -1661,7 +1671,8 @@ impl qobject::PlayerBridge {
                         qobj.as_mut().set_apple_store_signed_in(true);
                         qobj.as_mut().set_apple_store_needs_2fa(false);
                         qobj.as_mut().set_apple_store_status(QString::from(&label));
-                        qobj.as_mut().set_apple_store_device_info(QString::from(&dev_info));
+                        qobj.as_mut()
+                            .set_apple_store_device_info(QString::from(&dev_info));
                         qobj.as_mut().set_apple_store_has_device(has_dev);
                         qobj.as_mut().set_apple_store_device_limit(false);
                     });
@@ -1674,7 +1685,8 @@ impl qobject::PlayerBridge {
                         qobj.as_mut().set_apple_store_signed_in(false);
                         qobj.as_mut().set_apple_store_needs_2fa(false);
                         qobj.as_mut().set_apple_store_status(QString::from(&msg));
-                        qobj.as_mut().set_apple_store_device_info(QString::from(&dev_info));
+                        qobj.as_mut()
+                            .set_apple_store_device_info(QString::from(&dev_info));
                         qobj.as_mut().set_apple_store_has_device(has_dev);
                     });
                 }
@@ -1708,7 +1720,11 @@ impl qobject::PlayerBridge {
             self.as_mut().set_apple_store_status(QString::from(&label));
         } else {
             self.as_mut().set_apple_store_signed_in(false);
-            if self.apple_store_status().to_string().starts_with("Signed in") {
+            if self
+                .apple_store_status()
+                .to_string()
+                .starts_with("Signed in")
+            {
                 self.as_mut()
                     .set_apple_store_status(QString::from("Not signed in"));
             }
@@ -1773,7 +1789,12 @@ impl qobject::PlayerBridge {
         #[cfg(target_os = "windows")]
         {
             let _ = std::process::Command::new("cmd")
-                .args(["/C", "start", "", "https://finance-app.itunes.apple.com/account/settings"])
+                .args([
+                    "/C",
+                    "start",
+                    "",
+                    "https://finance-app.itunes.apple.com/account/settings",
+                ])
                 .spawn();
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -1784,11 +1805,7 @@ impl qobject::PlayerBridge {
         }
     }
 
-    pub fn start_lastfm_auth(
-        mut self: Pin<&mut Self>,
-        api_key: &QString,
-        api_secret: &QString,
-    ) {
+    pub fn start_lastfm_auth(mut self: Pin<&mut Self>, api_key: &QString, api_secret: &QString) {
         let key = api_key.to_string();
         let secret = api_secret.to_string();
         self.as_mut()
@@ -1802,8 +1819,7 @@ impl qobject::PlayerBridge {
             {
                 Ok((tok, url)) => {
                     let _ = qt_thread.queue(move |mut qobj| {
-                        qobj.as_mut()
-                            .set_lastfm_pending_token(QString::from(&tok));
+                        qobj.as_mut().set_lastfm_pending_token(QString::from(&tok));
                         qobj.as_mut().set_lastfm_auth_url(QString::from(&url));
                         qobj.as_mut().set_lastfm_status(QString::from(
                             "Approve in browser, then click Complete Authorization",
@@ -1843,9 +1859,8 @@ impl qobject::PlayerBridge {
                         qobj.as_mut().set_lastfm_username(QString::from(&user));
                         qobj.as_mut().set_lastfm_pending_token(QString::default());
                         qobj.as_mut().set_lastfm_auth_url(QString::default());
-                        qobj.as_mut().set_lastfm_status(QString::from(&format!(
-                            "Connected as {user}"
-                        )));
+                        qobj.as_mut()
+                            .set_lastfm_status(QString::from(&format!("Connected as {user}")));
                     });
                 }
                 Err(e) => {
@@ -1863,7 +1878,8 @@ impl qobject::PlayerBridge {
         self.as_mut().set_lastfm_username(QString::default());
         self.as_mut().set_lastfm_pending_token(QString::default());
         self.as_mut().set_lastfm_auth_url(QString::default());
-        self.as_mut().set_lastfm_status(QString::from("Disconnected"));
+        self.as_mut()
+            .set_lastfm_status(QString::from("Disconnected"));
     }
 
     pub fn set_playback_transitions(
@@ -1896,8 +1912,8 @@ impl qobject::PlayerBridge {
     pub fn refresh_offline_stats(mut self: Pin<&mut Self>) {
         let ctrl = shared_controller();
         let _ = ctrl.enforce_offline_lease();
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
     }
 
@@ -1905,8 +1921,8 @@ impl qobject::PlayerBridge {
         let clamped_mb = max_mb.max(64) as u64;
         let ctrl = shared_controller();
         ctrl.set_song_cache_config(enabled, clamped_mb.saturating_mul(1024 * 1024));
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         let rev = *self.offline_revision() + 1;
         self.as_mut().set_offline_revision(rev);
@@ -1915,8 +1931,8 @@ impl qobject::PlayerBridge {
     pub fn clear_song_cache(mut self: Pin<&mut Self>) {
         let ctrl = shared_controller();
         ctrl.clear_song_cache();
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         self.as_mut()
             .set_offline_status_message(QString::from("Temporary song cache cleared"));
@@ -1929,9 +1945,8 @@ impl qobject::PlayerBridge {
         let val: serde_json::Value = match serde_json::from_str(&raw) {
             Ok(v) => v,
             Err(e) => {
-                self.as_mut().set_offline_status_message(QString::from(&format!(
-                    "Invalid track data: {e}"
-                )));
+                self.as_mut()
+                    .set_offline_status_message(QString::from(&format!("Invalid track data: {e}")));
                 return;
             }
         };
@@ -1976,10 +1991,7 @@ impl qobject::PlayerBridge {
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_owned(),
-                    duration_ms: val
-                        .get("duration_ms")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0),
+                    duration_ms: val.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0),
                     kind: val
                         .get("kind")
                         .and_then(|v| v.as_str())
@@ -2001,9 +2013,8 @@ impl qobject::PlayerBridge {
         };
 
         let title = track.title.clone();
-        self.as_mut().set_offline_status_message(QString::from(&format!(
-            "Downloading \"{title}\"..."
-        )));
+        self.as_mut()
+            .set_offline_status_message(QString::from(&format!("Downloading \"{title}\"...")));
         let qt_thread = self.qt_thread();
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
@@ -2055,8 +2066,8 @@ impl qobject::PlayerBridge {
         let tid = track_id.to_string();
         let ctrl = shared_controller();
         let removed = ctrl.remove_offline_download(&tid);
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         if removed {
             self.as_mut()
@@ -2069,8 +2080,8 @@ impl qobject::PlayerBridge {
     pub fn clear_all_offline_downloads(mut self: Pin<&mut Self>) {
         let ctrl = shared_controller();
         ctrl.clear_all_offline_downloads();
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         self.as_mut()
             .set_offline_status_message(QString::from("All offline downloads removed"));
@@ -2115,9 +2126,10 @@ impl qobject::PlayerBridge {
         let tracks: Vec<TrackItem> = match serde_json::from_str(&raw) {
             Ok(list) => list,
             Err(e) => {
-                self.as_mut().set_offline_status_message(QString::from(&format!(
-                    "Invalid album track list: {e}"
-                )));
+                self.as_mut()
+                    .set_offline_status_message(QString::from(&format!(
+                        "Invalid album track list: {e}"
+                    )));
                 return;
             }
         };
@@ -2126,10 +2138,11 @@ impl qobject::PlayerBridge {
         }
         let qt_thread = self.qt_thread();
         let ctrl = Arc::clone(shared_controller());
-        self.as_mut().set_offline_status_message(QString::from(&format!(
-            "Downloading {} song(s)...",
-            tracks.len()
-        )));
+        self.as_mut()
+            .set_offline_status_message(QString::from(&format!(
+                "Downloading {} song(s)...",
+                tracks.len()
+            )));
         spawn_batch_track_downloads(qt_thread, ctrl, tracks);
     }
 
@@ -2147,15 +2160,17 @@ impl qobject::PlayerBridge {
                 }
                 Ok(_) => {
                     let _ = qt_thread.queue(move |mut q| {
-                        q.as_mut()
-                            .set_offline_status_message(QString::from("No downloadable songs found"));
+                        q.as_mut().set_offline_status_message(QString::from(
+                            "No downloadable songs found",
+                        ));
                     });
                 }
                 Err(err) => {
                     let _ = qt_thread.queue(move |mut q| {
-                        q.as_mut().set_offline_status_message(QString::from(&format!(
-                            "Download failed: {err}"
-                        )));
+                        q.as_mut()
+                            .set_offline_status_message(QString::from(&format!(
+                                "Download failed: {err}"
+                            )));
                     });
                 }
             }
@@ -2169,7 +2184,13 @@ impl qobject::PlayerBridge {
             .list_downloaded_tracks()
             .into_iter()
             .filter(|t| offline_album_key(t) == key)
-            .map(|t| if !t.catalog_id.is_empty() { t.catalog_id } else { t.id })
+            .map(|t| {
+                if !t.catalog_id.is_empty() {
+                    t.catalog_id
+                } else {
+                    t.id
+                }
+            })
             .collect();
         let mut removed = 0usize;
         for tid in to_remove {
@@ -2177,13 +2198,14 @@ impl qobject::PlayerBridge {
                 removed += 1;
             }
         }
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         if removed > 0 {
-            self.as_mut().set_offline_status_message(QString::from(&format!(
-                "Removed {removed} downloaded song(s)"
-            )));
+            self.as_mut()
+                .set_offline_status_message(QString::from(&format!(
+                    "Removed {removed} downloaded song(s)"
+                )));
         }
         let rev = *self.offline_revision() + 1;
         self.as_mut().set_offline_revision(rev);
@@ -2199,13 +2221,14 @@ impl qobject::PlayerBridge {
                 removed += 1;
             }
         }
-        let json = serde_json::to_string(&ctrl.offline_storage_stats())
-            .unwrap_or_else(|_| "{}".into());
+        let json =
+            serde_json::to_string(&ctrl.offline_storage_stats()).unwrap_or_else(|_| "{}".into());
         self.as_mut().set_offline_stats_json(QString::from(&json));
         if removed > 0 {
-            self.as_mut().set_offline_status_message(QString::from(&format!(
-                "Removed {removed} downloaded song(s)"
-            )));
+            self.as_mut()
+                .set_offline_status_message(QString::from(&format!(
+                    "Removed {removed} downloaded song(s)"
+                )));
         }
         let rev = *self.offline_revision() + 1;
         self.as_mut().set_offline_revision(rev);
@@ -2372,7 +2395,8 @@ pub fn init_sing_model(path: &std::path::Path) {
 const SING_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.onnx";
 #[cfg(target_os = "macos")]
 const SING_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/htdemucs/htdemucs_fp16_v2.mlmodelc.zip";
-const SING_UVR_ONNX_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.onnx";
+const SING_UVR_ONNX_URL: &str =
+    "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.onnx";
 #[cfg(target_os = "macos")]
 const SING_UVR_COREML_ZIP_URL: &str = "https://github.com/ibratabian17/download-mirror/releases/download/uvr/UVR-MDX-NET-Voc_FT.mlmodelc.zip";
 const SING_UVR_ONNX_FILENAME: &str = "UVR-MDX-NET-Voc_FT.onnx";
@@ -2555,6 +2579,3 @@ async fn stream_response_to_file(
     file.flush().map_err(|e| format!("flush file: {e}"))?;
     Ok(())
 }
-
-
-

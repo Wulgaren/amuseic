@@ -6,25 +6,35 @@ use crate::offline::{
     OfflineStorageManager, OfflineStorageStats, OfflineTrackRecord, canonical_track_id,
 };
 use crate::queue::{AdvanceOutcome, QueueManager};
-use crate::resolver::{MKPlayableAssetResolver, ResolverOptions};
+use crate::resolver::{MKPlayableAssetResolver, ResolverError, ResolverOptions};
 use amuseic_api::activity::{
     PlayActivityClient, PlayActivityEndReasonType, PlayActivityEventType, PlayActivityRecord,
     PlayModePayload,
 };
-use amuseic_api::client::AmpClient;
+use amuseic_api::client::{AmpClient, ApiError};
 use amuseic_api::endpoints;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
 use amuseic_core::models::TrackItem;
 use amuseic_playback::{
     AudioFormat, AudioQuality, BackendState, CrossfadeConfig, CrossfadeCurve, CrossfadeMode,
-    CrossfadePlan, LoadSource,
-    MediaMetadata, OsMediaCommand, OsMediaControls, PlaybackBackend, PlaybackEvent, TimedMetadata,
+    CrossfadePlan, LoadSource, MediaMetadata, OsMediaCommand, OsMediaControls, PlaybackBackend,
+    PlaybackEvent, TimedMetadata,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::sync::{Notify, RwLock, Semaphore, broadcast, mpsc};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ControllerError {
+    #[error(transparent)]
+    Api(#[from] ApiError),
+    #[error(transparent)]
+    Resolver(#[from] ResolverError),
+    #[error("{0}")]
+    Playback(String),
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlaybackSnapshot {
@@ -768,9 +778,7 @@ impl MusicKitController {
         let effective_vol = if state.muted { 0.0 } else { volume };
         let _ = self.backend.set_volume(effective_vol).await;
 
-        let valid_idx = state
-            .current_index
-            .filter(|&idx| idx < state.items.len());
+        let valid_idx = state.current_index.filter(|&idx| idx < state.items.len());
         let restored_meta = {
             let mut g = self.inner.write().await;
             g.volume = volume;
@@ -835,7 +843,7 @@ impl MusicKitController {
         start_index: usize,
         shuffled: bool,
         container_id: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), ControllerError> {
         let items: Vec<MediaItem> = tracks
             .iter()
             .map(|t| MediaItem::from_track_item(t, container_id.clone()))
@@ -850,9 +858,11 @@ impl MusicKitController {
         start_index: usize,
         shuffled: bool,
         container_id: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), ControllerError> {
         if items.is_empty() {
-            return Err("No playable tracks in selection".into());
+            return Err(ControllerError::Playback(
+                "No playable tracks in selection".into(),
+            ));
         }
         self.send_play_end_async(PlayActivityEndReasonType::ManuallySelectedDifferentItem)
             .await;
@@ -881,14 +891,17 @@ impl MusicKitController {
         self.start_current_item().await
     }
 
-    pub async fn play_container(&self, kind: &str, id: &str, shuffled: bool) -> Result<(), String> {
+    pub async fn play_container(
+        &self,
+        kind: &str,
+        id: &str,
+        shuffled: bool,
+    ) -> Result<(), ControllerError> {
         let (sf, lang) = {
             let g = self.inner.read().await;
             (g.locale_sf.clone(), g.locale_lang.clone())
         };
-        let tracks = endpoints::fetch_container_tracks(&self.client, &sf, &lang, kind, id)
-            .await
-            .map_err(|e| e.to_string())?;
+        let tracks = endpoints::fetch_container_tracks(&self.client, &sf, &lang, kind, id).await?;
         self.play_tracks(tracks, 0, shuffled, Some(id.to_owned()))
             .await
     }
@@ -972,7 +985,13 @@ impl MusicKitController {
             return None;
         }
         let cache_key = format!("{sf}:{lookup_id}");
-        if let Some(hit) = self.audio_analysis_cache.read().await.get(&cache_key).cloned() {
+        if let Some(hit) = self
+            .audio_analysis_cache
+            .read()
+            .await
+            .get(&cache_key)
+            .cloned()
+        {
             return Some(hit);
         }
         let payload = endpoints::fetch_song_audio_analysis(&self.client, sf, lang, lookup_id)
@@ -1182,9 +1201,9 @@ impl MusicKitController {
         tokio::spawn(async move {
             if !next_item.is_live {
                 let next_cid = next_item.play_params.catalog_id.as_deref().unwrap_or("");
-                if let Some(hit) = ctrl
-                    .offline
-                    .load_local_audio(&next_item.id, next_cid, audio_quality)
+                if let Some(hit) =
+                    ctrl.offline
+                        .load_local_audio(&next_item.id, next_cid, audio_quality)
                 {
                     if !full_prepare {
                         return;
@@ -1361,7 +1380,7 @@ impl MusicKitController {
         });
     }
 
-    async fn start_current_item(&self) -> Result<(), String> {
+    async fn start_current_item(&self) -> Result<(), ControllerError> {
         let my_seq = self.play_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         let _ = self.backend.stop().await;
         let (mut item, lang, cur_idx, resume_pos) = {
@@ -1389,7 +1408,7 @@ impl MusicKitController {
         };
 
         let Some(ref mut media_item) = item else {
-            return Err("Queue is empty".into());
+            return Err(ControllerError::Playback("Queue is empty".into()));
         };
 
         self.instance
@@ -1457,7 +1476,10 @@ impl MusicKitController {
                             c.transition_state(MediaItemState::Playing);
                         }
                     }
-                    self.backend.play().await.map_err(|e| e.to_string())?;
+                    self.backend
+                        .play()
+                        .await
+                        .map_err(|e| ControllerError::Playback(e.to_string()))?;
                     let mut effective_pos = 0u64;
                     if let Some(resume_ms) = resume_pos {
                         if resume_ms > 0 {
@@ -1478,7 +1500,8 @@ impl MusicKitController {
                         let mut g = self.inner.write().await;
                         g.state = PlaybackStates::Playing;
                     }
-                    self.media_controls.update_playback(true, true, effective_pos);
+                    self.media_controls
+                        .update_playback(true, true, effective_pos);
                     self.emit_snapshot().await;
                     self.autoplay_notify.notify_one();
                     return Ok(());
@@ -1526,8 +1549,7 @@ impl MusicKitController {
                 &self.instance.storekit,
                 &lang,
             )
-            .await
-            .map_err(|e| e.to_string())?;
+            .await?;
         self.offline.record_online_checkin();
         if self.play_seq.load(Ordering::SeqCst) != my_seq {
             return Ok(());
@@ -1623,7 +1645,7 @@ impl MusicKitController {
                                 "[amuseic-drm] {} video preview error: {e}",
                                 media_item.title
                             );
-                            e.to_string()
+                            ControllerError::Playback(e.to_string())
                         })?
                     } else {
                         let mut g = self.inner.write().await;
@@ -1634,7 +1656,7 @@ impl MusicKitController {
                         }
                         drop(g);
                         self.emit_snapshot().await;
-                        return Err(err.to_string());
+                        return Err(ControllerError::Playback(err.to_string()));
                     }
                 }
             };
@@ -1694,7 +1716,7 @@ impl MusicKitController {
                             "[amuseic-drm] {} audio preview error: {e}",
                             media_item.title
                         );
-                        e.to_string()
+                        ControllerError::Playback(e.to_string())
                     })?;
                 if self.play_seq.load(Ordering::SeqCst) != my_seq {
                     return Ok(());
@@ -1707,7 +1729,7 @@ impl MusicKitController {
                 }
                 drop(g);
                 self.emit_snapshot().await;
-                return Err(err.to_string());
+                return Err(ControllerError::Playback(err.to_string()));
             }
         }
 
@@ -1730,7 +1752,11 @@ impl MusicKitController {
 
         if !loaded_is_preview && !media_item.is_live && self.offline.is_cache_enabled() {
             let tid = media_item.id.clone();
-            let cid = media_item.play_params.catalog_id.clone().unwrap_or_default();
+            let cid = media_item
+                .play_params
+                .catalog_id
+                .clone()
+                .unwrap_or_default();
             let canon = canonical_track_id(&tid, &cid);
             if !canon.is_empty() && self.offline.try_begin_temp_cache(&canon, audio_quality) {
                 let offline = Arc::clone(&self.offline);
@@ -1778,7 +1804,10 @@ impl MusicKitController {
             }
         }
 
-        self.backend.play().await.map_err(|e| e.to_string())?;
+        self.backend
+            .play()
+            .await
+            .map_err(|e| ControllerError::Playback(e.to_string()))?;
         let mut effective_pos = 0u64;
         if let Some(resume_ms) = resume_pos {
             if resume_ms > 0 && !media_item.is_live {
@@ -1857,14 +1886,15 @@ impl MusicKitController {
             let mut g = self.inner.write().await;
             g.state = PlaybackStates::Playing;
         }
-        self.media_controls.update_playback(true, true, effective_pos);
+        self.media_controls
+            .update_playback(true, true, effective_pos);
         self.send_play_start_async().await;
         self.emit_snapshot().await;
         self.autoplay_notify.notify_one();
         Ok(())
     }
 
-    pub async fn play(&self) -> Result<(), String> {
+    pub async fn play(&self) -> Result<(), ControllerError> {
         if self.inner.read().await.queue.current_item().is_none() {
             return Ok(());
         }
@@ -1882,7 +1912,10 @@ impl MusicKitController {
             return self.start_current_item().await;
         }
         if !is_video {
-            self.backend.play().await.map_err(|e| e.to_string())?;
+            self.backend
+                .play()
+                .await
+                .map_err(|e| ControllerError::Playback(e.to_string()))?;
         }
         let needs_play_start = state != PlaybackStates::Playing;
         let pos = {
@@ -1905,10 +1938,13 @@ impl MusicKitController {
         Ok(())
     }
 
-    pub async fn pause(&self) -> Result<(), String> {
+    pub async fn pause(&self) -> Result<(), ControllerError> {
         let is_video = self.inner.read().await.is_video;
         if !is_video {
-            self.backend.pause().await.map_err(|e| e.to_string())?;
+            self.backend
+                .pause()
+                .await
+                .map_err(|e| ControllerError::Playback(e.to_string()))?;
         }
         let (pos, has) = {
             let mut g = self.inner.write().await;
@@ -2036,10 +2072,13 @@ impl MusicKitController {
         }
     }
 
-    pub async fn stop(&self) -> Result<(), String> {
+    pub async fn stop(&self) -> Result<(), ControllerError> {
         self.send_play_end_async(PlayActivityEndReasonType::Stopped)
             .await;
-        self.backend.stop().await.map_err(|e| e.to_string())?;
+        self.backend
+            .stop()
+            .await
+            .map_err(|e| ControllerError::Playback(e.to_string()))?;
         {
             let mut g = self.inner.write().await;
             g.state = PlaybackStates::Stopped;
@@ -2056,7 +2095,7 @@ impl MusicKitController {
         Ok(())
     }
 
-    pub async fn toggle_play(&self) -> Result<(), String> {
+    pub async fn toggle_play(&self) -> Result<(), ControllerError> {
         let is_playing = self.inner.read().await.state == PlaybackStates::Playing;
         if is_playing {
             self.pause().await
@@ -2065,7 +2104,7 @@ impl MusicKitController {
         }
     }
 
-    pub async fn next(&self) -> Result<(), String> {
+    pub async fn next(&self) -> Result<(), ControllerError> {
         self.send_play_end_async(PlayActivityEndReasonType::TrackSkipped)
             .await;
         let outcome = {
@@ -2088,7 +2127,7 @@ impl MusicKitController {
         }
     }
 
-    pub async fn previous(&self) -> Result<(), String> {
+    pub async fn previous(&self) -> Result<(), ControllerError> {
         let pos = self.inner.read().await.position_ms;
         if pos > 3000 {
             return self.seek_ms(0).await;
@@ -2107,7 +2146,7 @@ impl MusicKitController {
         }
     }
 
-    pub async fn seek_ms(&self, position_ms: u64) -> Result<(), String> {
+    pub async fn seek_ms(&self, position_ms: u64) -> Result<(), ControllerError> {
         let (clamped_ms, had_active, is_video, is_stopped) = {
             let g = self.inner.read().await;
             let d = g.duration_ms;
@@ -2131,7 +2170,7 @@ impl MusicKitController {
             self.backend
                 .seek(clamped_ms)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| ControllerError::Playback(e.to_string()))?;
         }
         let (dur, progress, is_playing) = {
             let mut g = self.inner.write().await;
@@ -2167,7 +2206,7 @@ impl MusicKitController {
         Ok(())
     }
 
-    pub async fn set_volume(&self, volume: f32) -> Result<(), String> {
+    pub async fn set_volume(&self, volume: f32) -> Result<(), ControllerError> {
         let clamped = volume.clamp(0.0, 1.0);
         {
             let mut g = self.inner.write().await;
@@ -2185,12 +2224,12 @@ impl MusicKitController {
         self.backend
             .set_volume(eff)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| ControllerError::Playback(e.to_string()))?;
         self.emit_snapshot().await;
         Ok(())
     }
 
-    pub async fn toggle_mute(&self) -> Result<(), String> {
+    pub async fn toggle_mute(&self) -> Result<(), ControllerError> {
         let effective = {
             let mut g = self.inner.write().await;
             g.muted = !g.muted;
@@ -2212,7 +2251,7 @@ impl MusicKitController {
         self.backend
             .set_volume(effective)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| ControllerError::Playback(e.to_string()))?;
         self.emit_snapshot().await;
         Ok(())
     }
@@ -2269,7 +2308,7 @@ impl MusicKitController {
         }
     }
 
-    pub async fn play_queue_index(&self, index: usize) -> Result<(), String> {
+    pub async fn play_queue_index(&self, index: usize) -> Result<(), ControllerError> {
         let valid = {
             let mut g = self.inner.write().await;
             if index < g.queue.items.len() {
@@ -2496,13 +2535,17 @@ impl MusicKitController {
     pub async fn download_track_for_offline(
         &self,
         track: TrackItem,
-    ) -> Result<OfflineTrackRecord, String> {
+    ) -> Result<OfflineTrackRecord, ControllerError> {
         let canon = canonical_track_id(&track.id, &track.catalog_id);
         if canon.is_empty() {
-            return Err("Track has no valid identifier".into());
+            return Err(ControllerError::Playback(
+                "Track has no valid identifier".into(),
+            ));
         }
         if !self.offline.begin_download_task(&canon, &track) {
-            return Err("Download already in progress".into());
+            return Err(ControllerError::Playback(
+                "Download already in progress".into(),
+            ));
         }
         struct DownloadTaskGuard<'a> {
             offline: &'a OfflineStorageManager,
@@ -2525,7 +2568,7 @@ impl MusicKitController {
         &self,
         canon: &str,
         track: TrackItem,
-    ) -> Result<OfflineTrackRecord, String> {
+    ) -> Result<OfflineTrackRecord, ControllerError> {
         let (sf, lang, audio_quality) = {
             let g = self.inner.read().await;
             (g.locale_sf.clone(), g.locale_lang.clone(), g.audio_quality)
@@ -2537,7 +2580,9 @@ impl MusicKitController {
                 "music-videos" | "library-music-videos" | "uploaded-videos" | "stations"
             )
         {
-            return Err("Only songs can be downloaded for offline playback".into());
+            return Err(ControllerError::Playback(
+                "Only songs can be downloaded for offline playback".into(),
+            ));
         }
 
         let dev_tok = self.client.developer_token(false).await.ok();
@@ -2576,16 +2621,15 @@ impl MusicKitController {
                 &self.instance.storekit,
                 &lang,
             )
-            .await
-            .map_err(|e| e.to_string())?;
+            .await?;
 
         self.offline.record_online_checkin();
 
         if resolved.is_preview {
-            return Err(
+            return Err(ControllerError::Playback(
                 "Sign in with an active Apple Music subscription and Widevine CDM to download full songs for offline playback."
                     .into(),
-            );
+            ));
         }
 
         let user_tok = self.instance.storekit.user_token().await;
@@ -2629,7 +2673,7 @@ impl MusicKitController {
             .backend
             .fetch_full_audio(load_source)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| ControllerError::Playback(e.to_string()))?;
         let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
             fetched_fmt
         } else {
@@ -2642,11 +2686,18 @@ impl MusicKitController {
         let cid = track.catalog_id.clone();
         let rec = self
             .offline
-            .store_offline_download(track, audio_quality, eff_fmt, &bytes)?;
+            .store_offline_download(track, audio_quality, eff_fmt, &bytes)
+            .map_err(ControllerError::Playback)?;
 
-        let lyrics_id = if !cid.is_empty() { cid.as_str() } else { tid.as_str() };
+        let lyrics_id = if !cid.is_empty() {
+            cid.as_str()
+        } else {
+            tid.as_str()
+        };
         if !lyrics_id.is_empty() {
-            if let Ok(payload) = endpoints::fetch_song_lyrics(&self.client, &sf, &lang, lyrics_id).await {
+            if let Ok(payload) =
+                endpoints::fetch_song_lyrics(&self.client, &sf, &lang, lyrics_id).await
+            {
                 if !payload.ttml.trim().is_empty() {
                     let _ = self.offline.store_offline_lyrics(
                         &tid,
@@ -2797,9 +2848,7 @@ impl MusicKitController {
                     client
                         .invalidate_cache_containing("/v1/me/recent/played")
                         .await;
-                    client
-                        .invalidate_cache_containing("/v1/me/history")
-                        .await;
+                    client.invalidate_cache_containing("/v1/me/history").await;
                 }
                 Err(err) => {
                     tracing::warn!("PlayActivity telemetry failed: {err}");
