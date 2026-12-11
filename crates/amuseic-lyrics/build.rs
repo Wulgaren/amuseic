@@ -75,6 +75,30 @@ fn main() {
         PathBuf::from(tool_exe)
     }
 
+    // Runs qsb unless dst is already newer than src; an unconditional bake
+    // rewrites the .qsb on every build and dirties the build script.
+    fn bake_shader(qsb: &Path, src: &Path, dst: &Path) {
+        let up_to_date = match (dst.metadata().and_then(|m| m.modified()), src.metadata().and_then(|m| m.modified())) {
+            (Ok(d), Ok(s)) => d >= s,
+            _ => false,
+        };
+        if up_to_date {
+            return;
+        }
+        let status = Command::new(qsb)
+            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
+            .arg(dst)
+            .arg(src)
+            .status()
+            .unwrap_or_else(|e| panic!("Failed to invoke qsb for {}: {e}", src.display()));
+        assert!(
+            status.success(),
+            "qsb failed with exit code {:?} while compiling {}",
+            status.code(),
+            src.display()
+        );
+    }
+
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
@@ -99,26 +123,7 @@ fn main() {
         let qsb_name = format!("{name}.qsb");
         let dst = shaders_out_dir.join(&qsb_name);
 
-        let status = Command::new(&qsb)
-            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
-            .arg(&dst)
-            .arg(&src)
-            .status()
-            .unwrap_or_else(|e| {
-                panic!(
-                    "Failed to invoke Qt Shader Baker (`{}`) for {}: {e}. \
-                     Install Qt 6.7+ Shader Tools or set QSB_PATH.",
-                    qsb.display(),
-                    src.display()
-                )
-            });
-
-        assert!(
-            status.success(),
-            "qsb failed with exit code {:?} while compiling {}",
-            status.code(),
-            src.display()
-        );
+        bake_shader(&qsb, &src, &dst);
         qrc.push_str(&format!(
             "        <file alias=\"{qsb_name}\">{}</file>\n",
             dst.display()
@@ -166,18 +171,7 @@ fn main() {
         println!("cargo::rerun-if-changed={}", src.display());
         let qsb_name = format!("{name}.qsb");
         let dst = official_shaders_out.join(&qsb_name);
-        let status = Command::new(&qsb)
-            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
-            .arg(&dst)
-            .arg(&src)
-            .status()
-            .unwrap_or_else(|e| panic!("Failed to invoke qsb for {}: {e}", src.display()));
-        assert!(
-            status.success(),
-            "qsb failed with exit code {:?} while compiling {}",
-            status.code(),
-            src.display()
-        );
+        bake_shader(&qsb, &src, &dst);
         qrc.push_str(&format!(
             "        <file alias=\"{qsb_name}\">{}</file>\n",
             dst.display()
@@ -198,7 +192,14 @@ fn main() {
     qrc.push_str("    </qresource>\n</RCC>\n");
 
     let qrc_path = out_dir.join("amuseic_lyrics_resources.qrc");
-    std::fs::write(&qrc_path, qrc).expect("write amuseic_lyrics_resources.qrc");
+    // Only rewrite when content changed: cxx-qt-build tracks this file, so an
+    // unconditional write makes every build dirty and recompile the app.
+    let qrc_changed = std::fs::read_to_string(&qrc_path)
+        .map(|existing| existing != qrc)
+        .unwrap_or(true);
+    if qrc_changed {
+        std::fs::write(&qrc_path, qrc).expect("write amuseic_lyrics_resources.qrc");
+    }
 
     println!("cargo::rerun-if-changed=src/text_layout_metrics.h");
     println!("cargo::rerun-if-changed=src/text_layout_metrics.cpp");

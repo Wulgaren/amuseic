@@ -112,30 +112,45 @@ fn compile_shaders(manifest_dir: &Path, out_dir: &Path) -> Vec<(String, PathBuf)
         let qsb_name = format!("{name}.qsb");
         let dst = shaders_out_dir.join(&qsb_name);
 
-        let status = Command::new(&qsb)
-            .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
-            .arg(&dst)
-            .arg(&src)
-            .status()
-            .unwrap_or_else(|e| {
-                panic!(
-                    "Failed to invoke Qt Shader Baker (`{}`) for {}: {e}. \
-                     Install Qt 6.7+ Shader Tools or set QSB_PATH.",
-                    qsb.display(),
-                    src.display()
-                )
-            });
-
-        assert!(
-            status.success(),
-            "qsb failed with exit code {:?} while compiling {}",
-            status.code(),
-            src.display()
-        );
+        bake_shader(&qsb, &src, &dst);
         compiled.push((qsb_name, dst));
     }
 
     compiled
+}
+
+// Runs qsb unless dst is already newer than src; an unconditional bake
+// rewrites the .qsb on every build and dirties the build script.
+fn bake_shader(qsb: &Path, src: &Path, dst: &Path) {
+    if is_newer_or_equal(dst, src) {
+        return;
+    }
+    let status = Command::new(qsb)
+        .args(["--glsl", "300es,330", "--hlsl", "50", "--msl", "12", "-o"])
+        .arg(dst)
+        .arg(src)
+        .status()
+        .unwrap_or_else(|e| {
+            panic!(
+                "Failed to invoke Qt Shader Baker (`{}`) for {}: {e}. \
+                 Install Qt 6.7+ Shader Tools or set QSB_PATH.",
+                qsb.display(),
+                src.display()
+            )
+        });
+    assert!(
+        status.success(),
+        "qsb failed with exit code {:?} while compiling {}",
+        status.code(),
+        src.display()
+    );
+}
+
+fn is_newer_or_equal(dst: &Path, src: &Path) -> bool {
+    match (dst.metadata().and_then(|m| m.modified()), src.metadata().and_then(|m| m.modified())) {
+        (Ok(d), Ok(s)) => d >= s,
+        _ => false,
+    }
 }
 
 fn main() {
@@ -189,7 +204,9 @@ fn main() {
                 svg = svg.replacen("<svg ", "<svg fill=\"#ffffff\" ", 1);
             }
             let dest = processed_icons_dir.join(name.as_ref());
-            std::fs::write(&dest, svg).expect("write processed svg");
+            if std::fs::read_to_string(&dest).map(|existing| existing != svg).unwrap_or(true) {
+                std::fs::write(&dest, svg).expect("write processed svg");
+            }
             qrc.push_str(&format!(
                 "        <file alias=\"{name}\">{}</file>\n",
                 dest.display()
@@ -320,7 +337,14 @@ fn main() {
         ));
     }
     qrc.push_str("    </qresource>\n</RCC>\n");
-    std::fs::write(&qrc_path, qrc).expect("write generated qrc");
+    // Only rewrite when content changed: cxx-qt-build tracks this file, so an
+    // unconditional write makes every build dirty and recompile the app.
+    let qrc_changed = std::fs::read_to_string(&qrc_path)
+        .map(|existing| existing != qrc)
+        .unwrap_or(true);
+    if qrc_changed {
+        std::fs::write(&qrc_path, qrc).expect("write generated qrc");
+    }
 
     let qml_module = QmlModule::new("com.amuseic.app")
         .version(1, 0)
