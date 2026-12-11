@@ -1,3 +1,5 @@
+mod build_qml_preprocess;
+
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -146,9 +148,14 @@ fn main() {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let qrc_path = out_dir.join("amuseic_resources.qrc");
+    println!("cargo::rerun-if-changed=build_qml_preprocess.rs");
     println!("cargo::rerun-if-changed={}", icons_dir.display());
+    println!("cargo::rerun-if-changed={}", qmldir_path.display());
 
     let compiled_shaders = compile_shaders(&manifest_dir, &out_dir);
+
+    let preprocessed_qml_dir = out_dir.join("preprocessed_qml");
+    std::fs::create_dir_all(&preprocessed_qml_dir).expect("create preprocessed_qml dir");
 
     let mut qrc = String::from("<RCC>\n    <qresource prefix=\"/qt/qml/com/amuseic/app\">\n");
     qrc.push_str(&format!(
@@ -211,8 +218,7 @@ fn main() {
             app_icon_ico.display()
         ));
     }
-    qrc.push_str("    </qresource>\n</RCC>\n");
-    std::fs::write(&qrc_path, qrc).expect("write generated qrc");
+    qrc.push_str("    </qresource>\n    <qresource prefix=\"/qt/qml/com/amuseic/app\">\n");
 
     const QML_FILES: &[&str] = &[
         "qml/Main.qml",
@@ -238,6 +244,7 @@ fn main() {
         "qml/components/FrostedPillBackdrop.qml",
         "qml/components/GlassBackdrop.qml",
         "qml/components/RectShadow.qml",
+        "qml/components/CssGradientLayer.qml",
         "qml/components/YouLyDynamicBkg.qml",
         "qml/components/ArtistViewportBackdrop.qml",
         "qml/components/SeeAllShelfView.qml",
@@ -249,6 +256,7 @@ fn main() {
         "qml/overlays/AuthOAuthModal.qml",
         "qml/overlays/LocaleSwitcherModal.qml",
         "qml/overlays/SettingsModal.qml",
+        "qml/overlays/ThemeInspectorOverlay.qml",
         "qml/overlays/settings/SettingsInsetGroup.qml",
         "qml/overlays/settings/SettingsRowSep.qml",
         "qml/overlays/settings/SettingsSectionTitle.qml",
@@ -288,13 +296,34 @@ fn main() {
         "qml/chrome/LyricsDrawer.qml",
         "qml/chrome/LinuxWindowControls.qml",
     ];
-    let mut qml_module = QmlModule::new("com.amuseic.app")
-        .version(1, 0)
-        .depend("com.amuseic.lyrics");
     for qml in QML_FILES {
         println!("cargo::rerun-if-changed={qml}");
-        qml_module = qml_module.qml_file(*qml);
+        let src_path = manifest_dir.join(qml);
+        let raw = std::fs::read_to_string(&src_path)
+            .unwrap_or_else(|e| panic!("Failed to read {qml}: {e}"));
+        let processed = build_qml_preprocess::preprocess_qml(&raw);
+        let dest_path = preprocessed_qml_dir.join(qml);
+        if let Some(parent) = dest_path.parent() {
+            std::fs::create_dir_all(parent).expect("create preprocessed qml parent dir");
+        }
+        let should_write = std::fs::read_to_string(&dest_path)
+            .map(|existing| existing != processed)
+            .unwrap_or(true);
+        if should_write {
+            std::fs::write(&dest_path, &processed)
+                .unwrap_or_else(|e| panic!("Failed to write preprocessed {qml}: {e}"));
+        }
+        qrc.push_str(&format!(
+            "        <file alias=\"{qml}\">{}</file>\n",
+            dest_path.display()
+        ));
     }
+    qrc.push_str("    </qresource>\n</RCC>\n");
+    std::fs::write(&qrc_path, qrc).expect("write generated qrc");
+
+    let qml_module = QmlModule::new("com.amuseic.app")
+        .version(1, 0)
+        .depend("com.amuseic.lyrics");
 
     let mut builder = CxxQtBuilder::new_qml_module(qml_module)
     .qrc(&qrc_path)

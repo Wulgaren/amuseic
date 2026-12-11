@@ -847,6 +847,14 @@
     "description": "Section heading in Appearance settings grouping contrast and motion accessibility toggles.",
     "value": "Dostopnost"
   },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlots": {
+    "description": "Toggle title in Appearance settings to allow custom QML layout slots from installed themes.",
+    "value": "Dovoli reže QML po meri"
+  },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlotsDesc": {
+    "description": "Helper description warning users to enable custom QML slots only for themes they trust.",
+    "value": "Nameščenim temam omogoči zamenjavo vgrajenih elementov vmesnika z datotekami QML po meri. Omogočite samo za zaupanja vredne teme."
+  },
   "Amuseic.Settings.Appearance.AmbientTint": {
     "description": "Toggle title in Appearance settings to tint artist and album pages with colors from their artwork.",
     "value": "Okoliško niansiranje strani"
@@ -859,9 +867,25 @@
     "description": "Segmented button option in Appearance settings to follow the operating system's light/dark theme.",
     "value": "Samodejno"
   },
+  "Amuseic.Settings.Appearance.CommunityThemesSection": {
+    "description": "Section heading in Appearance settings for installing community themes from GitHub.",
+    "value": "Teme skupnosti (GitHub)"
+  },
+  "Amuseic.Settings.Appearance.CustomThemesSection": {
+    "description": "Section heading in Appearance settings for selecting and managing custom themes.",
+    "value": "Teme po meri"
+  },
   "Amuseic.Settings.Appearance.Dark": {
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "Temno"
+  },
+  "Amuseic.Settings.Appearance.GitHubInstallDesc": {
+    "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
+    "value": "Namestite temo skupnosti iz repozitorija GitHub (owner/repo, owner/repo@branch ali celoten URL GitHub)."
+  },
+  "Amuseic.Settings.Appearance.GitHubPlaceholder": {
+    "description": "Placeholder text inside the GitHub repository input field for installing a theme.",
+    "value": "owner/repo ali https://github.com/owner/repo"
   },
   "Amuseic.Settings.Appearance.IncreaseContrast": {
     "description": "Toggle title in Appearance settings to reduce translucency and increase text contrast.",
@@ -871,9 +895,21 @@
     "description": "Helper description for the Increase Contrast accessibility toggle.",
     "value": "Zmanjšaj prosojnost in okrepi kontrast besedila"
   },
+  "Amuseic.Settings.Appearance.InstallTheme": {
+    "description": "Button label in Appearance settings to install a community theme from GitHub.",
+    "value": "Namesti"
+  },
+  "Amuseic.Settings.Appearance.InstallingTheme": {
+    "description": "Status button label shown while a GitHub community theme is being downloaded and installed.",
+    "value": "Nameščanje..."
+  },
   "Amuseic.Settings.Appearance.Light": {
     "description": "Segmented button option in Appearance settings to always use Light Mode.",
     "value": "Svetlo"
+  },
+  "Amuseic.Settings.Appearance.OpenThemesFolder": {
+    "description": "Button label in Appearance settings to open the local themes directory in the file manager.",
+    "value": "Odpri mapo s temami"
   },
   "Amuseic.Settings.Appearance.ReduceMotion": {
     "description": "Toggle title in Appearance settings to minimize animations and transitions.",
@@ -883,9 +919,21 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "Zmanjšaj animacije in prehode zaslona"
   },
+  "Amuseic.Settings.Appearance.ReloadThemes": {
+    "description": "Button label in Appearance settings to reload themes from disk.",
+    "value": "Znova naloži"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptions": {
+    "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
+    "value": "Ponastavi možnosti teme"
+  },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
     "value": "Videz"
+  },
+  "Amuseic.Settings.Appearance.ThemeOptionsSection": {
+    "description": "Section heading in Appearance settings for configuring options defined by the active theme.",
+    "value": "Možnosti teme"
   },
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
@@ -1784,12 +1832,12 @@
     "value": "Uporabi nežnejše drsenje za sinhronizirana besedila"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Izrisovalnik besedil",
-    "description": "Lyrics renderer engine selector label"
+    "description": "Lyrics renderer engine selector label",
+    "value": "Izrisovalnik besedil"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Izberite med YouLyPlus (slog Android) in yourLyrics (slog naprav Apple / iOS).",
-    "description": "Lyrics renderer engine selector description"
+    "description": "Lyrics renderer engine selector description",
+    "value": "Izberite med YouLyPlus (slog Android) in yourLyrics (slog naprav Apple / iOS)."
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

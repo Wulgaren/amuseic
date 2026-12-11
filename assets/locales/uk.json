@@ -847,6 +847,14 @@
     "description": "Section heading in Appearance settings grouping contrast and motion accessibility toggles.",
     "value": "Доступність"
   },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlots": {
+    "description": "Toggle title in Appearance settings to allow custom QML layout slots from installed themes.",
+    "value": "Дозволити власні слоти QML"
+  },
+  "Amuseic.Settings.Appearance.AllowCustomQmlSlotsDesc": {
+    "description": "Helper description warning users to enable custom QML slots only for themes they trust.",
+    "value": "Дозволяє встановленим темам замінювати вбудовані компоненти інтерфейсу власними файлами QML. Вмикайте лише для надійних тем."
+  },
   "Amuseic.Settings.Appearance.AmbientTint": {
     "description": "Toggle title in Appearance settings to tint artist and album pages with colors from their artwork.",
     "value": "Фонове тонування сторінки"
@@ -859,9 +867,25 @@
     "description": "Segmented button option in Appearance settings to follow the operating system's light/dark theme.",
     "value": "Автоматично"
   },
+  "Amuseic.Settings.Appearance.CommunityThemesSection": {
+    "description": "Section heading in Appearance settings for installing community themes from GitHub.",
+    "value": "Теми спільноти (GitHub)"
+  },
+  "Amuseic.Settings.Appearance.CustomThemesSection": {
+    "description": "Section heading in Appearance settings for selecting and managing custom themes.",
+    "value": "Власні теми"
+  },
   "Amuseic.Settings.Appearance.Dark": {
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "Темний"
+  },
+  "Amuseic.Settings.Appearance.GitHubInstallDesc": {
+    "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
+    "value": "Встановіть тему спільноти з репозиторію GitHub (owner/repo, owner/repo@branch або повна URL-адреса GitHub)."
+  },
+  "Amuseic.Settings.Appearance.GitHubPlaceholder": {
+    "description": "Placeholder text inside the GitHub repository input field for installing a theme.",
+    "value": "owner/repo або https://github.com/owner/repo"
   },
   "Amuseic.Settings.Appearance.IncreaseContrast": {
     "description": "Toggle title in Appearance settings to reduce translucency and increase text contrast.",
@@ -871,9 +895,21 @@
     "description": "Helper description for the Increase Contrast accessibility toggle.",
     "value": "Зменшити прозорість і підсилити контрастність тексту"
   },
+  "Amuseic.Settings.Appearance.InstallTheme": {
+    "description": "Button label in Appearance settings to install a community theme from GitHub.",
+    "value": "Встановити"
+  },
+  "Amuseic.Settings.Appearance.InstallingTheme": {
+    "description": "Status button label shown while a GitHub community theme is being downloaded and installed.",
+    "value": "Встановлення..."
+  },
   "Amuseic.Settings.Appearance.Light": {
     "description": "Segmented button option in Appearance settings to always use Light Mode.",
     "value": "Світлий"
+  },
+  "Amuseic.Settings.Appearance.OpenThemesFolder": {
+    "description": "Button label in Appearance settings to open the local themes directory in the file manager.",
+    "value": "Відкрити теку тем"
   },
   "Amuseic.Settings.Appearance.ReduceMotion": {
     "description": "Toggle title in Appearance settings to minimize animations and transitions.",
@@ -883,9 +919,21 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "Зменшити анімації та переходи екранів"
   },
+  "Amuseic.Settings.Appearance.ReloadThemes": {
+    "description": "Button label in Appearance settings to reload themes from disk.",
+    "value": "Перезавантажити"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptions": {
+    "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
+    "value": "Скинути параметри теми"
+  },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
     "value": "Вигляд"
+  },
+  "Amuseic.Settings.Appearance.ThemeOptionsSection": {
+    "description": "Section heading in Appearance settings for configuring options defined by the active theme.",
+    "value": "Параметри теми"
   },
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
@@ -1784,12 +1832,12 @@
     "value": "Використовувати м’якше прокручування для синхронізованих текстів"
   },
   "Amuseic.Settings.Lyrics.Renderer": {
-    "value": "Рендерер текстів",
-    "description": "Lyrics renderer engine selector label"
+    "description": "Lyrics renderer engine selector label",
+    "value": "Рендерер текстів"
   },
   "Amuseic.Settings.Lyrics.RendererDesc": {
-    "value": "Виберіть між YouLyPlus (стиль Android) та yourLyrics (стиль пристроїв Apple / iOS).",
-    "description": "Lyrics renderer engine selector description"
+    "description": "Lyrics renderer engine selector description",
+    "value": "Виберіть між YouLyPlus (стиль Android) та yourLyrics (стиль пристроїв Apple / iOS)."
   },
   "Amuseic.Settings.Lyrics.Romanization": {
     "description": "Segmented button option in Larger Text settings to display pronunciation larger than original lyrics.",

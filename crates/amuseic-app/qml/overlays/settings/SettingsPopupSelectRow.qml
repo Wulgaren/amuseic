@@ -47,6 +47,7 @@ RowLayout {
         }
     }
 
+    // @style "SettingsModal Button" hover=popM.containsMouse pressed=popM.pressed radius-cap height=min:26,max:36 morph morph-ms=160
     Rectangle {
         id: popBtn
         Layout.preferredWidth: popLbl.implicitWidth + 30
@@ -56,6 +57,7 @@ RowLayout {
         border.width: 1
         border.color: Theme.isDark ? "#16ffffff" : "#12000000"
 
+        // @style "SettingsModal Button" kind=text hover=popM.containsMouse hover-fallback-base
         Text {
             id: popLbl
             anchors.left: parent.left
@@ -67,6 +69,7 @@ RowLayout {
             color: Theme.systemPrimary
         }
 
+        // @style "SettingsModal Button" kind=text hover=popM.containsMouse hover-fallback-base
         Text {
             anchors.right: parent.right
             anchors.rightMargin: 8

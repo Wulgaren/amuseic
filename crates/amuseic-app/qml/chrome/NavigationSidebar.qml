@@ -24,6 +24,9 @@ Rectangle {
     property bool canGoBack: false
     property bool canGoForward: false
     property bool hasLeftTrafficLights: Qt.platform.os === "osx"
+    property string dockSide: Theme.layoutSidebarDock
+    property bool floatingCard: Theme.layoutSidebarFloating
+    property int cardRadius: Theme.layoutSidebarRadius
 
     signal itemActivated()
     signal searchEdited(string term)
@@ -38,19 +41,26 @@ Rectangle {
 
     property Item backdropSource: null
     readonly property bool hasAmbientBg: ambientBgColor.length > 0
+    // @style-prop NavigationSidebar color
     readonly property color fg: hasAmbientBg ? (ambientIsDark ? "#f2ffffff" : "#e8141417") : Theme.systemPrimary
+    // @style-prop "NavigationSidebar > .section-title" color
     readonly property color fgSecondary: hasAmbientBg ? (ambientIsDark ? "#a8ffffff" : "#99141417") : Theme.systemSecondary
 
     color: "transparent"
+    // @style-prop NavigationSidebar opacity
+    opacity: 1.0
+    radius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
 
+    // @style NavigationSidebar kind=backdrop keep-radius
     GlassBackdrop {
         anchors.fill: parent
         visible: !root.mobileDrawerMode && root.backdropSource !== null && !Theme.increasedContrast
         sourceItem: root.backdropSource
         live: !root.mobileDrawerMode && root.visible && root.backdropSource !== null && !Theme.increasedContrast
-        blurStrength: Theme.glassBlurStrength
-        saturation: Theme.glassSaturation
+        blurStrength: Theme.effectiveGlassBlurStrength
+        saturation: Theme.effectiveGlassSaturation
         downscale: 2.0
+        cornerRadius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -61,19 +71,21 @@ Rectangle {
         }
     }
 
+    // @style NavigationSidebar gradient keep-radius gradient-radius="(!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0" gradient-visible="!root.mobileDrawerMode" gradient-fallback=Theme.sidebarSurface
     Rectangle {
         anchors.fill: parent
-        color: root.mobileDrawerMode
-            ? Theme.pageBg
-            : Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+        radius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
+        color: root.mobileDrawerMode ? Theme.pageBg : Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+        border.width: (!root.mobileDrawerMode && root.floatingCard) ? 1 : 0
+        border.color: Theme.navigationBorderColor
     }
 
     Rectangle {
-        visible: !root.mobileDrawerMode
+        visible: !root.mobileDrawerMode && !root.floatingCard
+        x: root.dockSide === "right" ? 0 : (parent.width - 1)
+        y: 0
         width: 1
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
+        height: parent.height
         color: Theme.navigationBorderColor
     }
 
@@ -93,7 +105,7 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.mobileDrawerMode ? 56 : (root.hasLeftTrafficLights ? 52 : 48)
+            Layout.preferredHeight: root.mobileDrawerMode ? 56 : ((root.hasLeftTrafficLights && root.dockSide !== "right") ? 52 : 48)
 
             DragHandler {
                 enabled: !root.mobileDrawerMode
@@ -104,7 +116,7 @@ Rectangle {
             RowLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.leftMargin: root.mobileDrawerMode ? 16 : (root.hasLeftTrafficLights ? 92 : 16)
+                anchors.leftMargin: root.mobileDrawerMode ? 16 : ((root.hasLeftTrafficLights && root.dockSide !== "right") ? 92 : 16)
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
@@ -947,6 +959,7 @@ Rectangle {
         Layout.preferredHeight: 30
         Layout.topMargin: 12
 
+        // @style "NavigationSidebar > .section-title" kind=text font-size letter-spacing transform
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -975,6 +988,7 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: root.mobileDrawerMode ? Theme.navItemHeightMobile : Theme.navItemHeight
 
+        // @style "NavigationSidebar > .item" selected=isSelected hover=rowMouse.containsMouse pressed=rowMouse.pressed radius-cap morph
         Rectangle {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -996,6 +1010,7 @@ Rectangle {
                 anchors.rightMargin: 8
                 spacing: 11
 
+                // @style "NavigationSidebar > .item" kind=icon selected=isSelected
                 SvgIcon {
                     iconWidth: 20
                     iconHeight: 20
@@ -1005,13 +1020,15 @@ Rectangle {
                     iconColor: Theme.accentColor
                 }
 
+                // @style "NavigationSidebar > .item" kind=text selected=isSelected
                 Text {
                     Layout.fillWidth: true
                     text: label
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
-                    font.weight: isSelected ? Font.DemiBold : Font.Normal
+                    font.letterSpacing: Typography.letterSpacing
+                    font.weight: isSelected ? Font.DemiBold : Typography.bodyWeight
                     color: root.fg
                 }
             }

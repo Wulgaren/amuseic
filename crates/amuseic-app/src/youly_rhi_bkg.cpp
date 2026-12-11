@@ -1,6 +1,8 @@
 #include "youly_rhi_bkg.h"
 #include "cast_tv_encoder.h"
+#include <QQmlAbstractUrlInterceptor>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlNetworkAccessManagerFactory>
 
@@ -12,8 +14,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QHash>
+#include <QSet>
 #include <QImageReader>
 #include <QNetworkDiskCache>
 #include <QNetworkRequest>
@@ -3370,8 +3374,148 @@ extern "C" void youly_register_rhi_qml_types() {
     qmlRegisterType<CastTvEncoder>("com.amuseic.rhi", 1, 0, "CastTvEncoder");
 }
 
+class ThemeQmlUrlInterceptor : public QQmlAbstractUrlInterceptor {
+public:
+    void setOverrides(const QString &compiledRoot, const QStringList &relPaths) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_overrides.clear();
+        m_compiledRootPrefix.clear();
+        if (compiledRoot.isEmpty() || relPaths.isEmpty()) {
+            return;
+        }
+        QString rootClean = QDir::cleanPath(compiledRoot);
+        if (!rootClean.endsWith(QLatin1Char('/'))) {
+            rootClean.append(QLatin1Char('/'));
+        }
+        m_compiledRootPrefix = rootClean;
+        for (const QString &raw : relPaths) {
+            const QString rel = raw.trimmed();
+            if (rel.isEmpty() || rel == QLatin1String("Main.qml") || rel == QLatin1String("singletons/Theme.qml")) {
+                continue;
+            }
+            m_overrides.insert(rel, QUrl::fromLocalFile(rootClean + rel));
+        }
+    }
+
+    QUrl intercept(const QUrl &path, DataType type) override {
+        if (type != DataType::QmlFile && type != DataType::JavaScriptFile && type != DataType::QmldirFile) {
+            return path;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_overrides.isEmpty()) {
+            return path;
+        }
+        static const QString kQrcPrefix = QStringLiteral("/qt/qml/com/amuseic/app/qml/");
+        if (path.scheme() == QLatin1String("qrc")) {
+            const QString p = path.path();
+            if (p.startsWith(kQrcPrefix)) {
+                const QString rel = p.mid(kQrcPrefix.size());
+                const auto it = m_overrides.constFind(rel);
+                if (it != m_overrides.constEnd()) {
+                    return it.value();
+                }
+            }
+            return path;
+        }
+        if (path.isLocalFile() && !m_compiledRootPrefix.isEmpty()) {
+            const QString local = QDir::cleanPath(path.toLocalFile());
+            if (local.startsWith(m_compiledRootPrefix)) {
+                const QString rel = local.mid(m_compiledRootPrefix.size());
+                if (m_overrides.contains(rel)) {
+                    return path;
+                }
+                return QUrl(QStringLiteral("qrc:/qt/qml/com/amuseic/app/qml/") + rel);
+            }
+        }
+        return path;
+    }
+
+    QList<QUrl> overrideQrcUrls() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        QList<QUrl> urls;
+        urls.reserve(m_overrides.size());
+        for (auto it = m_overrides.constBegin(); it != m_overrides.constEnd(); ++it) {
+            if (it.key().endsWith(QLatin1String(".qml"), Qt::CaseInsensitive)) {
+                urls.append(QUrl(QStringLiteral("qrc:/qt/qml/com/amuseic/app/qml/") + it.key()));
+            }
+        }
+        return urls;
+    }
+
+private:
+    std::mutex m_mutex;
+    QString m_compiledRootPrefix;
+    QHash<QString, QUrl> m_overrides;
+};
+
+static QPointer<QQmlApplicationEngine> g_amuseicQmlEngine;
+static ThemeQmlUrlInterceptor g_themeQmlUrlInterceptor;
+
+extern "C" void amuseic_set_theme_qml_overrides(const char *compiled_root_utf8, const char *rel_paths_newline_utf8) {
+    const QString root = (compiled_root_utf8 && *compiled_root_utf8)
+        ? QString::fromUtf8(compiled_root_utf8)
+        : QString();
+    QStringList rels;
+    if (rel_paths_newline_utf8 && *rel_paths_newline_utf8) {
+        rels = QString::fromUtf8(rel_paths_newline_utf8).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    }
+    g_themeQmlUrlInterceptor.setOverrides(root, rels);
+}
+
+extern "C" int amuseic_validate_theme_qml_overrides() {
+    if (!g_amuseicQmlEngine || QThread::currentThread() != g_amuseicQmlEngine->thread()) {
+        return 1;
+    }
+    const QList<QUrl> urls = g_themeQmlUrlInterceptor.overrideQrcUrls();
+    for (const QUrl &url : urls) {
+        QQmlComponent comp(g_amuseicQmlEngine.data(), url, QQmlComponent::PreferSynchronous);
+        if (comp.isError()) {
+            qWarning("[amuseic-theme] QML override validation failed for %s: %s",
+                     qPrintable(url.toString()),
+                     qPrintable(comp.errorString()));
+            return 0;
+        }
+    }
+    return 1;
+}
+
+extern "C" int amuseic_qml_has_root_objects() {
+    return (g_amuseicQmlEngine && !g_amuseicQmlEngine->rootObjects().isEmpty()) ? 1 : 0;
+}
+
+extern "C" int amuseic_read_qrc_qml(const char *rel_path_utf8, char **out_buf, size_t *out_len) {
+    if (!rel_path_utf8 || !*rel_path_utf8 || !out_buf || !out_len) {
+        return 0;
+    }
+    *out_buf = nullptr;
+    *out_len = 0;
+    const QString qrcPath = QStringLiteral(":/qt/qml/com/amuseic/app/qml/") + QString::fromUtf8(rel_path_utf8);
+    QFile f(qrcPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return 0;
+    }
+    const QByteArray bytes = f.readAll();
+    char *buf = static_cast<char *>(std::malloc(static_cast<size_t>(bytes.size()) + 1));
+    if (!buf) {
+        return 0;
+    }
+    if (!bytes.isEmpty()) {
+        std::memcpy(buf, bytes.constData(), static_cast<size_t>(bytes.size()));
+    }
+    buf[bytes.size()] = '\0';
+    *out_buf = buf;
+    *out_len = static_cast<size_t>(bytes.size());
+    return 1;
+}
+
+extern "C" void amuseic_free_buffer(char *buf) {
+    std::free(buf);
+}
+
 extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
     if (auto *engine = static_cast<QQmlApplicationEngine *>(qml_engine)) {
+        g_amuseicQmlEngine = engine;
+        engine->addUrlInterceptor(&g_themeQmlUrlInterceptor);
         engine->setNetworkAccessManagerFactory(new AmuseicNetworkAccessManagerFactory());
     }
     static std::atomic<bool> stateHookInstalled{false};
@@ -3386,6 +3530,39 @@ extern "C" void amuseic_install_image_disk_cache(void *qml_engine) {
         }
     }
     artworkDiskCache().schedulePrune();
+}
+
+extern "C" void amuseic_clear_qml_component_cache() {
+    if (!g_amuseicQmlEngine) {
+        return;
+    }
+    if (QThread::currentThread() == g_amuseicQmlEngine->thread()) {
+        g_amuseicQmlEngine->clearComponentCache();
+    } else {
+        QMetaObject::invokeMethod(g_amuseicQmlEngine.data(), []() {
+            if (g_amuseicQmlEngine) {
+                g_amuseicQmlEngine->clearComponentCache();
+            }
+        }, Qt::QueuedConnection);
+    }
+}
+
+extern "C" int amuseic_register_font_file(const char *path_utf8) {
+    if (!path_utf8 || !*path_utf8) {
+        return -1;
+    }
+    static std::mutex s_fontMutex;
+    static QSet<QString> s_loadedFonts;
+    const QString path = QString::fromUtf8(path_utf8);
+    std::lock_guard<std::mutex> lock(s_fontMutex);
+    if (s_loadedFonts.contains(path)) {
+        return 0;
+    }
+    const int id = QFontDatabase::addApplicationFont(path);
+    if (id >= 0) {
+        s_loadedFonts.insert(path);
+    }
+    return id;
 }
 
 extern "C" void amuseic_clear_image_cache() {
