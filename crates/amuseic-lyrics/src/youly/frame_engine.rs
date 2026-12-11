@@ -1253,39 +1253,39 @@ impl YouLyFrameEngine {
                 {
                     self.current_primary_idx = Some(p_idx);
                 } else {
-                let effective_scroll_dur_ms = if had_expired_gap_close
-                    && prev_primary == desired_primary
-                    && !is_force_scroll
-                {
-                    300.0
-                } else {
-                    tick.scroll_duration_ms
-                };
-                let plan = plan_animate_scroll(
-                    &self.line_geoms,
-                    &snap,
-                    &self.spring_config,
-                    effective_scroll_dur_ms,
-                    is_relax_scroll,
-                    is_lightweight,
-                    is_force_scroll,
-                    wall_time_ms < self.pending_seek_until_wall_ms,
-                    tick.scroll_gap_t,
-                    self.sync_state.last_active_index,
-                    self.sync_state.last_active_group_end_index,
-                    &shifts_vec,
-                );
-                self.last_scroll_duration_ms = if plan.scroll_duration_ms > 0.0 {
-                    plan.scroll_duration_ms
-                } else {
-                    400.0
-                };
-                self.last_scroll_easing = plan.spring_easing.clone();
-                self.current_primary_idx = Some(p_idx);
-                self.active_scroll_plan = Some(plan);
-                self.scroll_anim_t0_ms = wall_time_ms;
-                self.scroll_lock_until_ms = wall_time_ms + SCROLL_UNLOCK_BASE_DURATION_MS;
-                scroll_triggered = true;
+                    let effective_scroll_dur_ms = if had_expired_gap_close
+                        && prev_primary == desired_primary
+                        && !is_force_scroll
+                    {
+                        300.0
+                    } else {
+                        tick.scroll_duration_ms
+                    };
+                    let plan = plan_animate_scroll(
+                        &self.line_geoms,
+                        &snap,
+                        &self.spring_config,
+                        effective_scroll_dur_ms,
+                        is_relax_scroll,
+                        is_lightweight,
+                        is_force_scroll,
+                        wall_time_ms < self.pending_seek_until_wall_ms,
+                        tick.scroll_gap_t,
+                        self.sync_state.last_active_index,
+                        self.sync_state.last_active_group_end_index,
+                        &shifts_vec,
+                    );
+                    self.last_scroll_duration_ms = if plan.scroll_duration_ms > 0.0 {
+                        plan.scroll_duration_ms
+                    } else {
+                        400.0
+                    };
+                    self.last_scroll_easing = plan.spring_easing.clone();
+                    self.current_primary_idx = Some(p_idx);
+                    self.active_scroll_plan = Some(plan);
+                    self.scroll_anim_t0_ms = wall_time_ms;
+                    self.scroll_lock_until_ms = wall_time_ms + SCROLL_UNLOCK_BASE_DURATION_MS;
+                    scroll_triggered = true;
                 }
             }
         } else if let Some(p_idx) = desired_primary {
@@ -1397,8 +1397,7 @@ impl YouLyFrameEngine {
             .gap_exit_wall_ms
             .iter()
             .filter(|&(idx, t0)| {
-                !active_set.contains(idx)
-                    && (wall_time_ms - *t0) >= GAP_ENDED_ANIM_DURATION_MS
+                !active_set.contains(idx) && (wall_time_ms - *t0) >= GAP_ENDED_ANIM_DURATION_MS
             })
             .map(|(&idx, _)| idx)
             .collect();
@@ -1454,11 +1453,7 @@ impl YouLyFrameEngine {
                     } else {
                         dots.iter().map(|d| d.alpha).collect()
                     };
-                    let paused_loop = self
-                        .gap_paused_loop_scale
-                        .get(&i)
-                        .copied()
-                        .unwrap_or(1.0);
+                    let paused_loop = self.gap_paused_loop_scale.get(&i).copied().unwrap_or(1.0);
                     let loop_sc = if is_active {
                         eval_gap_loop_scale((word_clock_ms - line.start_time_ms).max(0.0))
                     } else if is_exiting {
@@ -1481,11 +1476,7 @@ impl YouLyFrameEngine {
                             .unwrap_or(wall_time_ms);
                         Self::eval_gap_enter_opacity(t0, wall_time_ms)
                     } else if let Some(&exit_t0) = self.gap_exit_wall_ms.get(&i) {
-                        let start_op = self
-                            .gap_exit_start_opacity
-                            .get(&i)
-                            .copied()
-                            .unwrap_or(1.0);
+                        let start_op = self.gap_exit_start_opacity.get(&i).copied().unwrap_or(1.0);
                         let el = (wall_time_ms - exit_t0).max(0.0);
                         if el <= 500.0 {
                             start_op
@@ -1860,5 +1851,120 @@ impl YouLyFrameEngine {
             CSS_LYRICS_ELEVATION_EM,
         );
         serde_json::to_string(&sample).unwrap_or_else(|_| "{}".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup_engine() -> YouLyFrameEngine {
+        let mut engine = YouLyFrameEngine::new();
+        let input_json = serde_json::json!({
+            "lines": [
+                {
+                    "time": 5.0,
+                    "duration": 2.0,
+                    "text": "First line"
+                },
+                {
+                    "time": 7.5,
+                    "duration": 2.0,
+                    "text": "Second line"
+                },
+                {
+                    "time": 10.0,
+                    "duration": 2.0,
+                    "text": "Third line"
+                }
+            ],
+            "word_by_word": false,
+            "bkg_overlap": false
+        })
+        .to_string();
+        let loaded = engine.load_lyrics_json(&input_json).expect("load lyrics");
+        let assembled: crate::youly::model::AssembledLyrics =
+            serde_json::from_str(&loaded.assembled_json).expect("assembled json");
+
+        let line_geoms: Vec<LineGeomPayload> = assembled
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(i, l)| LineGeomPayload {
+                offset_top: i as f64 * 64.0,
+                offset_height: if l.is_gap { 0.0 } else { 52.0 },
+                bg_height: 0.0,
+            })
+            .collect();
+        let scroll_height = line_geoms.len() as f64 * 64.0 + 300.0;
+        engine.set_measured_geometry(
+            Vec::new(),
+            &line_geoms,
+            scroll_height,
+            360.0,
+            0.0,
+            90.0,
+            24.0,
+        );
+        engine
+    }
+
+    #[test]
+    fn tick_playback_unloaded_returns_none() {
+        let mut engine = YouLyFrameEngine::new();
+        assert!(
+            engine
+                .tick_playback(1000.0, 100.0, 0.0, false, false, false)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn tick_playback_progression_delta_and_force_seek_snapshot() {
+        let mut engine = setup_engine();
+
+        // 1. Initial tick during intro gap (position 1000ms)
+        let t1 = engine
+            .tick_playback(1000.0, 100.0, 0.0, false, false, false)
+            .expect("t1");
+        assert!(t1.has_frame_update);
+        assert_eq!(t1.primary_active_index, 0);
+        let snap1: FrameSnapshot = serde_json::from_str(&t1.frame_json).expect("snap1");
+        assert!(!snap1.is_delta);
+        assert_eq!(snap1.primary_active_index, 0);
+
+        // 2. Advance to first lyric line (position 5100ms, wall 1000ms)
+        let t2 = engine
+            .tick_playback(5100.0, 1000.0, t1.target_scroll_top, false, false, false)
+            .expect("t2");
+        assert!(t2.has_frame_update);
+        let snap2: FrameSnapshot = serde_json::from_str(&t2.frame_json).expect("snap2");
+        assert!(snap2.is_delta);
+        assert_eq!(snap2.primary_active_index, 0);
+
+        // 3. Steady tick on same line with no state change
+        let t3 = engine
+            .tick_playback(5200.0, 1050.0, t2.target_scroll_top, false, false, false)
+            .expect("t3");
+        assert_eq!(t3.primary_active_index, 0);
+        assert_eq!(t3.target_scroll_top, t2.target_scroll_top);
+
+        // 4. Force seek to third line (position 10200ms, wall 2000ms)
+        let t4 = engine
+            .tick_playback(10200.0, 2000.0, t3.target_scroll_top, true, false, false)
+            .expect("t4");
+        assert!(t4.has_frame_update);
+        let snap4: FrameSnapshot = serde_json::from_str(&t4.frame_json).expect("snap4");
+        assert_eq!(snap4.primary_active_index, 2);
+        assert_eq!(snap4.scroll_mode, "native-smooth");
+        assert!(t4.target_scroll_top > t2.target_scroll_top);
+
+        // 5. Lightweight mode uses native-smooth on normal line advance
+        let t5 = engine
+            .tick_playback(7600.0, 3000.0, t4.target_scroll_top, false, false, true)
+            .expect("t5");
+        let snap5: FrameSnapshot = serde_json::from_str(&t5.frame_json).expect("snap5");
+        assert_eq!(snap5.primary_active_index, 1);
+        assert_eq!(snap5.scroll_mode, "native-smooth");
     }
 }
