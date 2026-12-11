@@ -841,13 +841,24 @@ fn decrypt_sample_payload(
                     if pos + enc_len > sample.len() {
                         break;
                     }
-                    decrypt_cbcs_range(
-                        &mut sample[pos..pos + enc_len],
-                        key,
-                        &mut iv16,
-                        crypt_blocks,
-                        skip_blocks,
-                    );
+                    if scheme == EncryptionScheme::Cbcs {
+                        let mut sub_iv = iv16;
+                        decrypt_cbcs_range(
+                            &mut sample[pos..pos + enc_len],
+                            key,
+                            &mut sub_iv,
+                            crypt_blocks,
+                            skip_blocks,
+                        );
+                    } else {
+                        decrypt_cbcs_range(
+                            &mut sample[pos..pos + enc_len],
+                            key,
+                            &mut iv16,
+                            crypt_blocks,
+                            skip_blocks,
+                        );
+                    }
                     pos += enc_len;
                 }
             }
