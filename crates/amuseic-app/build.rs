@@ -245,6 +245,7 @@ fn main() {
         "qml/components/GlassBackdrop.qml",
         "qml/components/RectShadow.qml",
         "qml/components/CssGradientLayer.qml",
+        "qml/components/Spinner.qml",
         "qml/components/YouLyDynamicBkg.qml",
         "qml/components/ArtistViewportBackdrop.qml",
         "qml/components/SeeAllShelfView.qml",

@@ -717,6 +717,10 @@ async fn fetch_library_search_filters_songs_by_all_query_tokens() {
 
     let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
     client.set_developer_token(Some("dev-tok".into())).await;
+    // Search reads songs from the sync's snapshot instead of traversing.
+    warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
     let page = fetch_library_search(&client, "en-us", "  SoMeThInG   NIRVANA ")
         .await
         .unwrap();
@@ -803,6 +807,9 @@ async fn fetch_library_search_requires_all_tokens_across_title_and_album() {
 
     let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
     client.set_developer_token(Some("dev-tok".into())).await;
+    warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
     let page = fetch_library_search(&client, "en-us", "something nevermind")
         .await
         .unwrap();
@@ -1115,6 +1122,106 @@ async fn fetch_library_songs_propagates_next_page_failure() {
 }
 
 #[tokio::test]
+async fn fetch_library_songs_window_serves_the_snapshot_without_page_requests() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_gets = Arc::new(AtomicUsize::new(0));
+    let gets = songs_gets.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let gets = gets.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let body = if first.contains("/v1/me/library/songs?") {
+                    gets.fetch_add(1, Ordering::SeqCst);
+                    b"{\"data\":[]}".to_vec()
+                } else if first.contains("/v1/me/library?") {
+                    serde_json::to_vec(&serde_json::json!({
+                        "resources": {
+                            "library-songs": {
+                                "i.150": {
+                                    "id": "i.150",
+                                    "type": "library-songs",
+                                    "attributes": { "personalRating": 1 }
+                                }
+                            }
+                        }
+                    }))
+                    .unwrap()
+                } else {
+                    b"{\"data\":[]}".to_vec()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_user_token(Some("user-tok".into())).await;
+    let tracks: Vec<amuseic_core::models::TrackItem> = (0..200u32)
+        .map(|n| amuseic_core::models::TrackItem {
+            id: format!("i.{n}"),
+            title: format!("Track {n}"),
+            track_number: n + 1,
+            ..Default::default()
+        })
+        .collect();
+    client
+        .install_library_song_snapshot(
+            "en-us",
+            None,
+            tracks,
+            std::time::Instant::now() + std::time::Duration::from_secs(3600),
+        )
+        .await;
+
+    let window = fetch_library_songs_window(&client, "en-us", None, 100, 100)
+        .await
+        .unwrap();
+    let ids: Vec<&str> = window.iter().map(|t| t.id.as_str()).collect();
+    let expected_ids: Vec<String> = (100..200u32).map(|n| format!("i.{n}")).collect();
+    assert_eq!(
+        ids,
+        expected_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        "the window must be the snapshot slice for that offset"
+    );
+    assert!(
+        window.iter().all(|t| !t.is_favorited),
+        "the window renders before its ratings are fetched"
+    );
+    let window_ids: Vec<String> = window.iter().map(|t| t.id.clone()).collect();
+    let ratings = fetch_library_song_ratings(&client, "en-us", &window_ids).await;
+    assert_eq!(ratings.get("i.150"), Some(&1));
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        0,
+        "a warm snapshot must serve the window without another page request"
+    );
+
+    let past_end = fetch_library_songs_window(&client, "en-us", None, 200, 100)
+        .await
+        .unwrap();
+    assert!(past_end.is_empty());
+    assert_eq!(songs_gets.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn fetch_library_songs_window_requests_its_offset_and_rates_only_that_window() {
     use std::sync::Arc;
     use std::sync::Mutex;
@@ -1229,15 +1336,16 @@ async fn fetch_library_songs_window_requests_its_offset_and_rates_only_that_wind
     let expected_numbers: Vec<u32> = ((WINDOW + 1)..=(WINDOW * 2)).map(|n| n as u32).collect();
     assert_eq!(numbers, expected_numbers);
 
-    let favorited: Vec<&str> = window
-        .iter()
-        .filter(|t| t.is_favorited)
-        .map(|t| t.id.as_str())
-        .collect();
+    assert!(
+        window.iter().all(|t| !t.is_favorited),
+        "the window must render before its ratings are fetched"
+    );
+    let window_ids: Vec<String> = window.iter().map(|t| t.id.clone()).collect();
+    let ratings = fetch_library_song_ratings(&client, "en-us", &window_ids).await;
     assert_eq!(
-        favorited,
-        vec!["i.150"],
-        "only the rated id inside the window must be favorited"
+        ratings.get("i.150"),
+        Some(&1),
+        "ratings cover the requested window only"
     );
 
     let requests = songs_requests.lock().unwrap();
@@ -1634,7 +1742,7 @@ async fn fetch_library_search_reuses_snapshot_beyond_page_cache_limit() {
 }
 
 #[tokio::test]
-async fn library_song_snapshot_reloads_after_token_and_mutation() {
+async fn library_song_snapshot_survives_mutation_and_drops_on_account_change() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1730,14 +1838,7 @@ async fn library_song_snapshot_reloads_after_token_and_mutation() {
         "search must reuse the library page snapshot"
     );
 
-    client.set_user_token(Some("user-b".into())).await;
-    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
-    assert_eq!(
-        songs_gets.load(Ordering::SeqCst),
-        4,
-        "token change must reload the full snapshot"
-    );
-
+    // A rating or playlist edit must not throw away the traversal.
     client
         .post_json(
             "/v1/me/library",
@@ -1746,16 +1847,30 @@ async fn library_song_snapshot_reloads_after_token_and_mutation() {
         )
         .await
         .unwrap();
-    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    let page = fetch_library_search(&client, "en-us", "beta").await.unwrap();
     assert_eq!(
         songs_gets.load(Ordering::SeqCst),
-        6,
-        "library mutation must reload the full snapshot"
+        2,
+        "library mutation must not reload the full snapshot"
     );
+    assert!(
+        page.shelves.iter().any(|s| s.id == "library-search-songs"),
+        "the snapshot must still answer searches after a mutation"
+    );
+
+    // A new account drops it; search reports building instead of blocking.
+    client.set_user_token(Some("user-b".into())).await;
+    let page = fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert_eq!(
+        songs_gets.load(Ordering::SeqCst),
+        2,
+        "search must not start a traversal on a snapshot miss"
+    );
+    assert!(page.library_songs_building);
 }
 
 #[tokio::test]
-async fn library_song_snapshot_skips_no_store_pages() {
+async fn library_song_snapshot_keeps_no_store_pages_for_search() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1847,14 +1962,24 @@ async fn library_song_snapshot_skips_no_store_pages() {
     fetch_library_songs(&client, "en-us", None).await.unwrap();
     assert_eq!(songs_gets.load(Ordering::SeqCst), 2);
 
-    fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    // Apple marks per-user pages `no-store`, but the completed traversal is the
+    // only list search has; it is kept with a short TTL instead of discarded.
+    let page = fetch_library_search(&client, "en-us", "alpha").await.unwrap();
+    assert!(
+        !page.library_songs_building,
+        "a completed traversal must populate search even with no-store pages"
+    );
+    assert!(
+        page.shelves.iter().any(|s| s.kind == "song_grid"),
+        "search should show a Songs shelf from the snapshot"
+    );
     assert_eq!(
         songs_gets.load(Ordering::SeqCst),
-        4,
-        "no-store pages must not populate a reusable snapshot"
+        2,
+        "search must not re-traverse after a completed traversal"
     );
     fetch_library_search(&client, "en-us", "beta").await.unwrap();
-    assert_eq!(songs_gets.load(Ordering::SeqCst), 6);
+    assert_eq!(songs_gets.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -1918,10 +2043,10 @@ async fn fetch_library_search_rejects_pending_old_account_and_reloads_new_accoun
     client.set_developer_token(Some("test-dev".into())).await;
     client.set_user_token(Some("old".into())).await;
     let old_client = client.clone();
-    let old_request =
-        tokio::spawn(
-            async move { fetch_library_search(&old_client, "en-us", "shared artist").await },
-        );
+    // The traversal (not search) is what runs long enough to be superseded.
+    let old_request = tokio::spawn(async move {
+        warm_library_song_snapshot(&old_client, "en-us", None).await
+    });
     tokio::time::timeout(std::time::Duration::from_secs(5), started_rx)
         .await
         .unwrap()
@@ -1932,6 +2057,9 @@ async fn fetch_library_search_rejects_pending_old_account_and_reloads_new_accoun
         old_request.await.unwrap().is_err(),
         "superseded load must fail"
     );
+    warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
     let page = fetch_library_search(&client, "en-us", "shared artist")
         .await
         .unwrap();
@@ -2723,5 +2851,20 @@ async fn library_song_snapshot_total_matches_short_circuits_when_total_is_unchan
             .await
             .unwrap(),
         "differing meta.total must not short-circuit the warm"
+    );
+
+    // Entries without a resource payload are counted by the server but skipped
+    // by the traversal; a one-song gap must not force a full re-download.
+    let addr = spawn_songs_total_mock(2, 3).await;
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
+    assert!(
+        library_song_snapshot_total_matches(&client, "en-us", None)
+            .await
+            .unwrap(),
+        "a one-song gap must still short-circuit the warm"
     );
 }

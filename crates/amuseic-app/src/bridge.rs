@@ -112,6 +112,11 @@ pub mod qobject {
         #[qsignal]
         fn menu_action(self: Pin<&mut AppBridge>, action_id: QString);
 
+        /// Emitted by the opt-in debug channel so an agent can navigate
+        /// without pointer input. QML routes it through `Router.navigate`.
+        #[qsignal]
+        fn debug_navigate(self: Pin<&mut AppBridge>, path: QString);
+
         #[qinvokable]
         fn load_settings_json(self: &AppBridge) -> QString;
 
@@ -424,6 +429,7 @@ pub mod qobject {
         #[qproperty(QString, concert_date_preset)]
         #[qproperty(QString, shelves_json)]
         #[qproperty(QString, tracks_json)]
+        #[qproperty(bool, library_songs_building)]
         #[qproperty(QString, suggestions_json)]
         #[qproperty(QString, selected_artist_json)]
         #[qproperty(bool, selected_artist_loading)]
@@ -909,6 +915,7 @@ pub mod qobject {
 
 mod app;
 mod auth;
+pub(crate) mod debug_server;
 mod lyrics;
 mod page;
 mod player;

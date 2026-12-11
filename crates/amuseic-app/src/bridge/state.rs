@@ -506,14 +506,14 @@ pub(super) fn spawn_library_sync() {
     if LIBRARY_SYNC_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    LIBRARY_SYNC_STATE.store(1, std::sync::atomic::Ordering::Release);
     shared_runtime().spawn(async move {
-        wait_for_session_boot().await;
         let client = shared_client();
         if !client.has_user_token().await {
             LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+            LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
+        LIBRARY_SYNC_STATE.store(1, std::sync::atomic::Ordering::Release);
         let (_, lang) = current_locale();
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -525,8 +525,12 @@ pub(super) fn spawn_library_sync() {
         let mut fresh = false;
         if let Some((tracks, saved_at_unix)) = crate::library_cache::load_library_snapshot(&lang, None)
         {
-            fresh = now_unix.saturating_sub(saved_at_unix) < 24 * 3600;
-            log_info("library-sync", "loaded cached songs");
+            let age_secs = now_unix.saturating_sub(saved_at_unix);
+            fresh = age_secs < 24 * 3600;
+            log_info(
+                "library-sync",
+                &format!("installed disk snapshot: {} songs, {age_secs}s old", tracks.len()),
+            );
             client
                 .install_library_song_snapshot(
                     &lang,
@@ -536,7 +540,12 @@ pub(super) fn spawn_library_sync() {
                 )
                 .await;
             installed = true;
+        } else {
+            log_info("library-sync", "no disk snapshot yet");
         }
+        // The traversal needs the session's developer token; the disk snapshot
+        // above already serves views while that boot completes.
+        wait_for_session_boot().await;
         if installed && fresh {
             match endpoints::library_song_snapshot_total_matches(&client, &lang, None).await {
                 Ok(true) => {
@@ -544,23 +553,57 @@ pub(super) fn spawn_library_sync() {
                     LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
                     return;
                 }
-                Ok(false) => {}
+                Ok(false) => log_info("library-sync", "library changed since last snapshot"),
                 Err(err) => log_error("library-sync", &err.to_string()),
             }
         }
-        match endpoints::warm_library_song_snapshot(&client, &lang, None).await {
-            Ok(tracks) => {
-                if crate::library_cache::save_library_snapshot(&tracks, &lang, None) {
-                    log_info("library-sync", "saved cached songs");
+        // A failed traversal used to leave the app with no snapshot and no
+        // retry. Back off (30s, 60s, 120s) instead, then give up for this
+        // process so a later sign-in can start over.
+        let started = std::time::Instant::now();
+        for attempt in 0u32..4 {
+            log_info(
+                "library-sync",
+                &format!("song traversal attempt {}", attempt + 1),
+            );
+            match endpoints::warm_library_song_snapshot(&client, &lang, None).await {
+                Ok(tracks) => {
+                    let saved = crate::library_cache::save_library_snapshot(&tracks, &lang, None);
+                    log_info(
+                        "library-sync",
+                        &format!(
+                            "song traversal finished: {} songs in {}s (saved on disk: {saved})",
+                            tracks.len(),
+                            started.elapsed().as_secs()
+                        ),
+                    );
+                    LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
+                    return;
                 }
-                LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
-            }
-            Err(err) => {
-                log_error("library-sync", &err.to_string());
-                LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
-                LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
+                Err(err) => {
+                    log_error(
+                        "library-sync",
+                        &format!(
+                            "attempt {} failed after {}s: {err}",
+                            attempt + 1,
+                            started.elapsed().as_secs()
+                        ),
+                    );
+                    if attempt == 3 {
+                        log_error("library-sync", "giving up on library sync for this launch");
+                        break;
+                    }
+                    if !client.has_user_token().await {
+                        log_info("library-sync", "stopped retrying after sign-out");
+                        break;
+                    }
+                    let delay = std::time::Duration::from_secs(30u64 << attempt);
+                    tokio::time::sleep(delay).await;
+                }
             }
         }
+        LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+        LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
     });
 }
 
@@ -595,12 +638,12 @@ pub(super) fn save_persisted_playback_state(state: &PersistedPlaybackState) {
 
 pub(super) fn log_error(scope: &str, msg: &str) {
     tracing::error!(target: "amuseic", scope = scope, "{msg}");
-    eprintln!("[amuseic][ERROR][{scope}] {msg}");
+    amuseic_core::logging::error(scope, msg);
 }
 
 pub(super) fn log_info(scope: &str, msg: &str) {
     tracing::info!(target: "amuseic", scope = scope, "{msg}");
-    eprintln!("[amuseic][INFO][{scope}] {msg}");
+    amuseic_core::logging::info(scope, msg);
 }
 
 

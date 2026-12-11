@@ -450,8 +450,12 @@ impl qobject::AuthBridge {
         } else {
             lang
         };
+        let (prev_sf, prev_lang) = current_locale();
         set_shared_locale(&sf, &effective_lang);
         let (eff_sf, eff_lang) = current_locale();
+        // Startup always re-applies the stored locale; only a real change
+        // needs the cached responses thrown away.
+        let locale_changed = prev_sf != eff_sf || prev_lang != eff_lang;
         self.as_mut().set_storefront(QString::from(&eff_sf));
         self.as_mut().set_language(QString::from(&eff_lang));
 
@@ -460,7 +464,10 @@ impl qobject::AuthBridge {
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
             sk.set_storefront_country_code(&eff_sf).await;
-            client.clear_cache().await;
+            if locale_changed {
+                // Keeps the song snapshot and its generation intact.
+                client.clear_http_cache().await;
+            }
             ctrl.set_locale(&eff_sf, &eff_lang).await;
         });
     }
