@@ -11,6 +11,27 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
 
+#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub struct MacosMenuState {
+    pub has_track: bool,
+    pub is_playing: bool,
+    pub is_shuffled: bool,
+    pub repeat_mode: i32,
+    pub autoplay_enabled: bool,
+    pub is_muted: bool,
+    pub lyrics_open: bool,
+    pub queue_open: bool,
+    pub miniplayer_open: bool,
+    pub track_is_favorited: bool,
+    pub has_album: bool,
+    pub has_artist: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub is_authenticated: bool,
+    pub user_display_name: String,
+}
+
 pub struct AppBridgeRust {
     pub(super) app_title: QString,
     pub(super) is_playing: bool,
@@ -159,12 +180,16 @@ impl qobject::AppBridge {
                 let has_tiling_sock = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
                     || std::env::var_os("SWAYSOCK").is_some()
                     || std::env::var_os("I3SOCK").is_some();
-                let desktop = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]
-                    .iter()
-                    .filter_map(|k| std::env::var(k).ok())
-                    .collect::<Vec<_>>()
-                    .join(":")
-                    .to_ascii_lowercase();
+                let desktop = [
+                    "XDG_CURRENT_DESKTOP",
+                    "XDG_SESSION_DESKTOP",
+                    "DESKTOP_SESSION",
+                ]
+                .iter()
+                .filter_map(|k| std::env::var(k).ok())
+                .collect::<Vec<_>>()
+                .join(":")
+                .to_ascii_lowercase();
                 let is_tiling_wm = has_tiling_sock
                     || [
                         "hyprland",
@@ -226,43 +251,27 @@ impl qobject::AppBridge {
         qobject::amuseic_set_keep_awake(enabled);
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_macos_menu_state(
-        &self,
-        has_track: bool,
-        is_playing: bool,
-        is_shuffled: bool,
-        repeat_mode: i32,
-        autoplay_enabled: bool,
-        is_muted: bool,
-        lyrics_open: bool,
-        queue_open: bool,
-        miniplayer_open: bool,
-        track_is_favorited: bool,
-        has_album: bool,
-        has_artist: bool,
-        can_go_back: bool,
-        can_go_forward: bool,
-        is_authenticated: bool,
-        user_display_name: &QString,
-    ) {
+    pub fn update_macos_menu_state(&self, state_json: &QString) {
+        let raw = state_json.to_string();
+        let state: MacosMenuState = serde_json::from_str(&raw).unwrap_or_default();
+        let display_name = QString::from(&state.user_display_name);
         qobject::amuseic_update_macos_menu_state(
-            has_track,
-            is_playing,
-            is_shuffled,
-            repeat_mode,
-            autoplay_enabled,
-            is_muted,
-            lyrics_open,
-            queue_open,
-            miniplayer_open,
-            track_is_favorited,
-            has_album,
-            has_artist,
-            can_go_back,
-            can_go_forward,
-            is_authenticated,
-            user_display_name,
+            state.has_track,
+            state.is_playing,
+            state.is_shuffled,
+            state.repeat_mode,
+            state.autoplay_enabled,
+            state.is_muted,
+            state.lyrics_open,
+            state.queue_open,
+            state.miniplayer_open,
+            state.track_is_favorited,
+            state.has_album,
+            state.has_artist,
+            state.can_go_back,
+            state.can_go_forward,
+            state.is_authenticated,
+            &display_name,
         );
     }
 
@@ -378,7 +387,8 @@ impl qobject::AppBridge {
         let spec = repo_spec.to_string();
         self.as_mut().set_theme_install_busy(true);
         self.as_mut().set_theme_install_error(QString::from(""));
-        self.as_mut().set_theme_install_status(QString::from("Downloading theme from GitHub..."));
+        self.as_mut()
+            .set_theme_install_status(QString::from("Downloading theme from GitHub..."));
         let qt_thread = self.qt_thread();
         shared_runtime().spawn(async move {
             let res = crate::theme_manager::install_github_theme(&spec).await;
@@ -388,8 +398,12 @@ impl qobject::AppBridge {
                     Ok(theme_id) => {
                         crate::theme_manager::clear_qml_cache();
                         qobj.as_mut().set_theme_install_error(QString::from(""));
-                        qobj.as_mut().set_theme_install_status(QString::from(&format!("Installed {theme_id}")));
-                        qobj.as_mut().set_last_installed_theme_id(QString::from(&theme_id));
+                        qobj.as_mut()
+                            .set_theme_install_status(QString::from(&format!(
+                                "Installed {theme_id}"
+                            )));
+                        qobj.as_mut()
+                            .set_last_installed_theme_id(QString::from(&theme_id));
                         let next = *qobj.themes_revision() + 1;
                         qobj.as_mut().set_themes_revision(next);
                     }
@@ -419,7 +433,8 @@ impl qobject::AppBridge {
                 match res {
                     Ok(json) => {
                         qobj.as_mut().set_theme_browser_error(QString::from(""));
-                        qobj.as_mut().set_theme_browser_results_json(QString::from(&json));
+                        qobj.as_mut()
+                            .set_theme_browser_results_json(QString::from(&json));
                     }
                     Err(err) => {
                         qobj.as_mut().set_theme_browser_error(QString::from(&err));
@@ -453,7 +468,11 @@ impl qobject::AppBridge {
         ok
     }
 
-    pub fn create_theme_from_css(mut self: Pin<&mut Self>, name: &QString, css: &QString) -> QString {
+    pub fn create_theme_from_css(
+        mut self: Pin<&mut Self>,
+        name: &QString,
+        css: &QString,
+    ) -> QString {
         let slug = crate::theme_manager::create_theme_from_css(&name.to_string(), &css.to_string());
         if !slug.is_empty() {
             crate::theme_manager::clear_qml_cache();
@@ -463,4 +482,3 @@ impl qobject::AppBridge {
         QString::from(&slug)
     }
 }
-

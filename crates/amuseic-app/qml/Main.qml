@@ -491,24 +491,24 @@ ApplicationWindow {
 
     function _flushMacMenuState() {
         _macMenuSyncPending = false
-        bridge.update_macos_menu_state(
-            playerBridge.has_track,
-            playerBridge.is_playing,
-            playerBridge.is_shuffled,
-            playerBridge.repeat_mode,
-            playerBridge.autoplay_enabled,
-            playerBridge.is_muted,
-            playerBridge.lyrics_open,
-            playerBridge.queue_open,
-            Boolean(root.miniPlayerWindow && root.miniPlayerWindow.visible),
-            playerBridge.track_is_favorited,
-            (playerBridge.track_album_id || "").length > 0,
-            (playerBridge.track_artist_id || "").length > 0,
-            Router.canGoBack,
-            Router.canGoForward,
-            authBridge.is_authenticated,
-            authBridge.user_display_name || ""
-        )
+        bridge.update_macos_menu_state(JSON.stringify({
+            has_track: playerBridge.has_track,
+            is_playing: playerBridge.is_playing,
+            is_shuffled: playerBridge.is_shuffled,
+            repeat_mode: playerBridge.repeat_mode,
+            autoplay_enabled: playerBridge.autoplay_enabled,
+            is_muted: playerBridge.is_muted,
+            lyrics_open: playerBridge.lyrics_open,
+            queue_open: playerBridge.queue_open,
+            miniplayer_open: Boolean(root.miniPlayerWindow && root.miniPlayerWindow.visible),
+            track_is_favorited: playerBridge.track_is_favorited,
+            has_album: (playerBridge.track_album_id || "").length > 0,
+            has_artist: (playerBridge.track_artist_id || "").length > 0,
+            can_go_back: Router.canGoBack,
+            can_go_forward: Router.canGoForward,
+            is_authenticated: authBridge.is_authenticated,
+            user_display_name: authBridge.user_display_name || ""
+        }))
     }
 
     function handleMacMenuAction(actionId) {

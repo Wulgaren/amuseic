@@ -89,25 +89,7 @@ pub mod qobject {
         fn window_chrome_mode(self: &AppBridge) -> QString;
 
         #[qinvokable]
-        fn update_macos_menu_state(
-            self: &AppBridge,
-            has_track: bool,
-            is_playing: bool,
-            is_shuffled: bool,
-            repeat_mode: i32,
-            autoplay_enabled: bool,
-            is_muted: bool,
-            lyrics_open: bool,
-            queue_open: bool,
-            miniplayer_open: bool,
-            track_is_favorited: bool,
-            has_album: bool,
-            has_artist: bool,
-            can_go_back: bool,
-            can_go_forward: bool,
-            is_authenticated: bool,
-            user_display_name: &QString,
-        );
+        fn update_macos_menu_state(self: &AppBridge, state_json: &QString);
 
         #[qsignal]
         fn menu_action(self: Pin<&mut AppBridge>, action_id: QString);
@@ -132,12 +114,16 @@ pub mod qobject {
 
         #[qinvokable]
         fn library_sync_state(self: &AppBridge) -> QString;
-      
+
         #[qinvokable]
         fn list_themes_json(self: &AppBridge) -> QString;
 
         #[qinvokable]
-        fn load_theme_json(self: &AppBridge, theme_id: &QString, config_overrides_json: &QString) -> QString;
+        fn load_theme_json(
+            self: &AppBridge,
+            theme_id: &QString,
+            config_overrides_json: &QString,
+        ) -> QString;
 
         #[qinvokable]
         fn reload_themes(self: Pin<&mut AppBridge>);
@@ -164,7 +150,11 @@ pub mod qobject {
         fn save_theme_css(self: Pin<&mut AppBridge>, theme_id: &QString, css: &QString) -> bool;
 
         #[qinvokable]
-        fn create_theme_from_css(self: Pin<&mut AppBridge>, name: &QString, css: &QString) -> QString;
+        fn create_theme_from_css(
+            self: Pin<&mut AppBridge>,
+            name: &QString,
+            css: &QString,
+        ) -> QString;
     }
 
     impl cxx_qt::Threading for AppBridge {}
@@ -713,11 +703,7 @@ pub mod qobject {
         fn update_integrations_config(self: Pin<&mut PlayerBridge>, config_json: &QString);
 
         #[qinvokable]
-        fn sign_in_apple_store(
-            self: Pin<&mut PlayerBridge>,
-            email: &QString,
-            password: &QString,
-        );
+        fn sign_in_apple_store(self: Pin<&mut PlayerBridge>, email: &QString, password: &QString);
 
         #[qinvokable]
         fn submit_apple_store_2fa(self: Pin<&mut PlayerBridge>, code: &QString);
@@ -735,11 +721,7 @@ pub mod qobject {
         fn open_apple_manage_devices(self: &PlayerBridge);
 
         #[qinvokable]
-        fn start_lastfm_auth(
-            self: Pin<&mut PlayerBridge>,
-            api_key: &QString,
-            api_secret: &QString,
-        );
+        fn start_lastfm_auth(self: Pin<&mut PlayerBridge>, api_key: &QString, api_secret: &QString);
 
         #[qinvokable]
         fn complete_lastfm_auth(
@@ -809,7 +791,13 @@ pub mod qobject {
         fn set_cast_tv_visuals(self: Pin<&mut PlayerBridge>, enabled: bool);
 
         #[qinvokable]
-        fn set_cast_tv_video_config(self: Pin<&mut PlayerBridge>, width: i32, height: i32, fps: i32, bitrate_kbps: i32);
+        fn set_cast_tv_video_config(
+            self: Pin<&mut PlayerBridge>,
+            width: i32,
+            height: i32,
+            fps: i32,
+            bitrate_kbps: i32,
+        );
     }
 
     impl cxx_qt::Threading for PlayerBridge {}
