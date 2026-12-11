@@ -346,6 +346,7 @@ Item {
                 albumId: root.playerBridge ? root.playerBridge.track_album_id : ""
                 artworkUrl: root.playerBridge ? root.playerBridge.track_artwork_url : ""
                 audioBadge: root.playerBridge ? root.playerBridge.audio_badge : ""
+                singEnabled: root.playerBridge ? !!root.playerBridge.sing_enabled : false
                 positionMs: root.playerBridge ? root.playerBridge.position_ms : 0
                 durationMs: root.playerBridge ? root.playerBridge.duration_ms : 0
                 progress: root.playerBridge ? root.playerBridge.progress : 0.0

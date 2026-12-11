@@ -14,9 +14,16 @@ Item {
     property int badgeSize: Math.max(12, Math.round(fontSize * 0.92))
     property color badgeBgColor: Theme.systemTertiary
     property color badgeFgColor: Theme.isDark ? "#d9000000" : "#f2ffffff"
+    property bool showLosslessBadge: false
+    property int losslessWidth: 15
+    property int losslessHeight: 9
+    property color losslessColor: Theme.systemSecondary
+    property bool showSingBadge: false
+    property color singBgColor: Theme.isDark ? "#26ffffff" : "#1a000000"
+    property color singFgColor: Theme.systemSecondary
 
     implicitWidth: contentCopy1.implicitWidth
-    implicitHeight: Math.max(label.implicitHeight, showExplicitBadge ? badgeSize : 0)
+    implicitHeight: Math.max(label.implicitHeight, (showExplicitBadge || showSingBadge) ? badgeSize : 0, showLosslessBadge ? losslessHeight : 0)
 
     readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
     readonly property bool overflows: contentCopy1.implicitWidth > root.width + 2
@@ -78,6 +85,36 @@ Item {
                         color: root.badgeFgColor
                     }
                 }
+
+                SvgIcon {
+                    visible: root.showLosslessBadge && root.text.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.losslessWidth
+                    height: root.losslessHeight
+                    iconWidth: root.losslessWidth
+                    iconHeight: root.losslessHeight
+                    source: "qrc:/icons/lossless.svg"
+                    iconColor: root.losslessColor
+                }
+
+                Rectangle {
+                    visible: root.showSingBadge && root.text.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: singLbl1.implicitWidth + 8
+                    height: root.badgeSize
+                    radius: 3
+                    color: root.singBgColor
+
+                    Text {
+                        id: singLbl1
+                        anchors.centerIn: parent
+                        text: "Sing"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 8
+                        font.weight: Font.Bold
+                        color: root.singFgColor
+                    }
+                }
             }
 
             Row {
@@ -110,6 +147,36 @@ Item {
                         color: root.badgeFgColor
                     }
                 }
+
+                SvgIcon {
+                    visible: root.showLosslessBadge && root.text.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.losslessWidth
+                    height: root.losslessHeight
+                    iconWidth: root.losslessWidth
+                    iconHeight: root.losslessHeight
+                    source: "qrc:/icons/lossless.svg"
+                    iconColor: root.losslessColor
+                }
+
+                Rectangle {
+                    visible: root.showSingBadge && root.text.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: singLbl2.implicitWidth + 8
+                    height: root.badgeSize
+                    radius: 3
+                    color: root.singBgColor
+
+                    Text {
+                        id: singLbl2
+                        anchors.centerIn: parent
+                        text: "Sing"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 8
+                        font.weight: Font.Bold
+                        color: root.singFgColor
+                    }
+                }
             }
 
             SequentialAnimation on x {
@@ -135,6 +202,8 @@ Item {
     }
     onTextChanged: _resetTrackX()
     onShowExplicitBadgeChanged: _resetTrackX()
+    onShowLosslessBadgeChanged: _resetTrackX()
+    onShowSingBadgeChanged: _resetTrackX()
     onOverflowsChanged: if (!overflows) _resetTrackX()
 
     MouseArea {

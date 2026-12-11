@@ -16,6 +16,7 @@ Item {
     property string albumId: ""
     property string artworkUrl: ""
     property string audioBadge: ""
+    property bool singEnabled: false
     property int positionMs: 0
     property int durationMs: 0
     property real progress: 0.0
@@ -36,6 +37,11 @@ Item {
     readonly property color fgTertiary: darkSurface ? "#78ffffff" : "#66141417"
     readonly property color fgQuaternary: darkSurface ? "#26ffffff" : "#1a000000"
     readonly property color fgQuinary: darkSurface ? "#14ffffff" : "#0e000000"
+
+    readonly property bool isLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+    readonly property bool isDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool showSingPill: root.singEnabled || root.audioBadge === "Sing"
+    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !isLosslessAudio && root.audioBadge !== "Sing"
 
     property bool isScrubbing: false
     property real scrubFraction: 0.0
@@ -139,13 +145,16 @@ Item {
                     badgeSize: 13
                     badgeBgColor: root.fgTertiary
                     badgeFgColor: root.darkSurface ? "#d9000000" : "#f2ffffff"
+                    showLosslessBadge: root.isLosslessAudio
+                    losslessColor: root.fgSecondary
+                    showSingBadge: root.showSingPill
+                    singBgColor: root.fgQuaternary
+                    singFgColor: root.fgSecondary
                 }
 
                 Rectangle {
                     id: audioBadgePill
-                    visible: root.audioBadge.length > 0
-                    readonly property bool isLosslessBadge: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
-                    readonly property bool isDolbyBadge: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+                    visible: root.showOtherAudioPill
                     Layout.preferredWidth: badgeRow.implicitWidth + 8
                     Layout.preferredHeight: 13
                     Layout.alignment: Qt.AlignVCenter
@@ -158,12 +167,12 @@ Item {
                         spacing: 3
 
                         SvgIcon {
-                            visible: audioBadgePill.isLosslessBadge || audioBadgePill.isDolbyBadge
+                            visible: root.isDolbyAudio
                             Layout.preferredWidth: 11
-                            Layout.preferredHeight: audioBadgePill.isDolbyBadge ? 8 : 7
+                            Layout.preferredHeight: 8
                             iconWidth: 11
-                            iconHeight: audioBadgePill.isDolbyBadge ? 8 : 7
-                            source: audioBadgePill.isDolbyBadge ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                            iconHeight: 8
+                            source: "qrc:/icons/dolby.svg"
                             iconColor: root.fgSecondary
                         }
 
