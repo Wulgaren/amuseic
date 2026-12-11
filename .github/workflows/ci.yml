@@ -75,7 +75,8 @@ jobs:
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env
         with:
-          qt: "false"
+          qt: "true"
+          qt-version: ${{ env.QT_VERSION }}
           cache-prefix: ci-test
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
@@ -86,7 +87,8 @@ jobs:
             -p amuseic-api \
             -p amuseic-lyrics \
             -p amuseic-musickit \
-            -p amuseic-playback
+            -p amuseic-playback \
+            -p amuseic-app
 
   build:
     name: Desktop (${{ matrix.name }})
