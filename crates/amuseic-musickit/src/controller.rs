@@ -1379,7 +1379,49 @@ impl MusicKitController {
             let _ = ctrl.backend.prepare_next(src, plan).await;
         });
     }
+}
 
+enum PlaySource {
+    LocalAudio(LoadSource),
+    RemoteVideo {
+        load_source: LoadSource,
+        meta: MediaMetadata,
+        fallback_preview_url: Option<String>,
+        dev_tok: Option<String>,
+        user_tok: Option<String>,
+        audio_format: AudioFormat,
+        is_preview: bool,
+        notice: String,
+        drm_ready: bool,
+        is_auth: bool,
+    },
+    RemoteAudio {
+        load_source: LoadSource,
+        meta: MediaMetadata,
+        fallback_preview_url: Option<String>,
+        dev_tok: Option<String>,
+        user_tok: Option<String>,
+        audio_quality: AudioQuality,
+        is_preview: bool,
+        notice: String,
+        drm_ready: bool,
+        is_auth: bool,
+    },
+}
+
+enum LoadOutcome {
+    Preempted,
+    VideoReady,
+    LocalFailed,
+    AudioReady {
+        be_dur: u64,
+        bg_cache_source: Option<LoadSource>,
+        audio_quality: AudioQuality,
+        is_preview: bool,
+    },
+}
+
+impl MusicKitController {
     async fn start_current_item(&self) -> Result<(), ControllerError> {
         let my_seq = self.play_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         let _ = self.backend.stop().await;
@@ -1424,91 +1466,108 @@ impl MusicKitController {
         );
         let audio_quality = { self.inner.read().await.audio_quality };
 
-        if !is_video_item && !media_item.is_live {
-            let cid = media_item.play_params.catalog_id.as_deref().unwrap_or("");
-            if let Some(hit) = self
-                .offline
-                .load_local_audio(&media_item.id, cid, audio_quality)
-            {
-                let meta = MediaMetadata {
-                    title: media_item.title.clone(),
-                    artist: media_item.artist_name.clone(),
-                    album: media_item.album_name.clone(),
-                    artwork_url: media_item.artwork_url_for(300, 300, 2.0),
-                    duration_ms: media_item.duration_ms,
-                    is_preview: false,
-                    audio_format: hit.format,
-                };
-                self.media_controls.update_metadata(&meta);
-                let local_source = LoadSource {
-                    url: if hit.is_offline_download {
-                        format!("offline://{}", media_item.id)
-                    } else {
-                        format!("cache://{}", media_item.id)
-                    },
-                    metadata: meta,
+        if let Some(local_src) = self.resolve_local_source(media_item, is_video_item, audio_quality)
+        {
+            match self.load(local_src, media_item, my_seq).await? {
+                LoadOutcome::Preempted => return Ok(()),
+                LoadOutcome::AudioReady {
+                    be_dur,
+                    bg_cache_source,
                     audio_quality,
-                    adam_id: (!media_item.id.is_empty()).then(|| media_item.id.clone()),
-                    catalog_id: media_item.play_params.catalog_id.clone(),
-                    is_library: media_item.is_library_item(),
-                    preloaded_bytes: Some(hit.bytes),
-                    ..Default::default()
-                };
-                let load_res = self.backend.load(local_source).await;
-                if self.play_seq.load(Ordering::SeqCst) != my_seq
-                    || load_res
-                        .as_ref()
-                        .is_err_and(|e| e.to_string().contains("preempted"))
-                {
-                    return Ok(());
+                    is_preview,
+                } => {
+                    return self
+                        .post_start_tasks(
+                            media_item,
+                            resume_pos,
+                            be_dur,
+                            bg_cache_source,
+                            audio_quality,
+                            is_preview,
+                            true,
+                        )
+                        .await;
                 }
-                if load_res.is_ok() {
-                    let be_dur = self.backend.duration_ms();
-                    {
-                        let mut g = self.inner.write().await;
-                        g.is_preview = false;
-                        g.audio_format = self.backend.current_format();
-                        if be_dur > 0 {
-                            g.duration_ms = be_dur;
-                        }
-                        g.active_play_started_ms = Some(0);
-                        if let Some(c) = g.queue.current_item_mut() {
-                            c.transition_state(MediaItemState::Playing);
-                        }
-                    }
-                    self.backend
-                        .play()
-                        .await
-                        .map_err(|e| ControllerError::Playback(e.to_string()))?;
-                    let mut effective_pos = 0u64;
-                    if let Some(resume_ms) = resume_pos {
-                        if resume_ms > 0 {
-                            let target = if be_dur > 0 {
-                                resume_ms.min(be_dur.saturating_sub(1000))
-                            } else {
-                                resume_ms
-                            };
-                            if target > 0 && self.backend.seek(target).await.is_ok() {
-                                effective_pos = target;
-                                let mut g = self.inner.write().await;
-                                g.position_ms = target;
-                                g.active_play_started_ms = Some(target);
-                            }
-                        }
-                    }
-                    {
-                        let mut g = self.inner.write().await;
-                        g.state = PlaybackStates::Playing;
-                    }
-                    self.media_controls
-                        .update_playback(true, true, effective_pos);
-                    self.emit_snapshot().await;
-                    self.autoplay_notify.notify_one();
-                    return Ok(());
-                }
+                LoadOutcome::LocalFailed | LoadOutcome::VideoReady => {}
             }
         }
 
+        let Some(remote_src) = self
+            .resolve_source(media_item, &lang, is_video_item, audio_quality, my_seq)
+            .await?
+        else {
+            return Ok(());
+        };
+
+        match self.load(remote_src, media_item, my_seq).await? {
+            LoadOutcome::Preempted | LoadOutcome::VideoReady | LoadOutcome::LocalFailed => Ok(()),
+            LoadOutcome::AudioReady {
+                be_dur,
+                bg_cache_source,
+                audio_quality,
+                is_preview,
+            } => {
+                self.post_start_tasks(
+                    media_item,
+                    resume_pos,
+                    be_dur,
+                    bg_cache_source,
+                    audio_quality,
+                    is_preview,
+                    false,
+                )
+                .await
+            }
+        }
+    }
+
+    fn resolve_local_source(
+        &self,
+        media_item: &MediaItem,
+        is_video_item: bool,
+        audio_quality: AudioQuality,
+    ) -> Option<PlaySource> {
+        if is_video_item || media_item.is_live {
+            return None;
+        }
+        let cid = media_item.play_params.catalog_id.as_deref().unwrap_or("");
+        let hit = self
+            .offline
+            .load_local_audio(&media_item.id, cid, audio_quality)?;
+        let meta = MediaMetadata {
+            title: media_item.title.clone(),
+            artist: media_item.artist_name.clone(),
+            album: media_item.album_name.clone(),
+            artwork_url: media_item.artwork_url_for(300, 300, 2.0),
+            duration_ms: media_item.duration_ms,
+            is_preview: false,
+            audio_format: hit.format,
+        };
+        self.media_controls.update_metadata(&meta);
+        Some(PlaySource::LocalAudio(LoadSource {
+            url: if hit.is_offline_download {
+                format!("offline://{}", media_item.id)
+            } else {
+                format!("cache://{}", media_item.id)
+            },
+            metadata: meta,
+            audio_quality,
+            adam_id: (!media_item.id.is_empty()).then(|| media_item.id.clone()),
+            catalog_id: media_item.play_params.catalog_id.clone(),
+            is_library: media_item.is_library_item(),
+            preloaded_bytes: Some(hit.bytes),
+            ..Default::default()
+        }))
+    }
+
+    async fn resolve_source(
+        &self,
+        media_item: &mut MediaItem,
+        lang: &str,
+        is_video_item: bool,
+        audio_quality: AudioQuality,
+        my_seq: u64,
+    ) -> Result<Option<PlaySource>, ControllerError> {
         let dev_tok = self.client.developer_token(false).await.ok();
         if let Some(ref dev) = dev_tok {
             if self.instance.storekit.developer_token().await.is_empty() {
@@ -1547,12 +1606,12 @@ impl MusicKitController {
                 &opts,
                 &self.client,
                 &self.instance.storekit,
-                &lang,
+                lang,
             )
             .await?;
         self.offline.record_online_checkin();
         if self.play_seq.load(Ordering::SeqCst) != my_seq {
-            return Ok(());
+            return Ok(None);
         }
         if resolved.is_preview {
             eprintln!(
@@ -1578,9 +1637,7 @@ impl MusicKitController {
         self.media_controls.update_metadata(&meta);
 
         let user_tok = self.instance.storekit.user_token().await;
-
-        let mut notice = resolved.fallback_reason.clone().unwrap_or_default();
-        let mut loaded_is_preview = resolved.is_preview;
+        let notice = resolved.fallback_reason.clone().unwrap_or_default();
         let eff_adam_id = resolved
             .resolved_adam_id
             .clone()
@@ -1607,49 +1664,216 @@ impl MusicKitController {
         };
 
         if is_video_item {
-            {
-                let mut g = self.inner.write().await;
-                g.loading_video = true;
+            Ok(Some(PlaySource::RemoteVideo {
+                load_source,
+                meta,
+                fallback_preview_url: resolved.fallback_preview_url,
+                dev_tok,
+                user_tok,
+                audio_format: resolved.audio_format,
+                is_preview: resolved.is_preview,
+                notice,
+                drm_ready,
+                is_auth,
+            }))
+        } else {
+            Ok(Some(PlaySource::RemoteAudio {
+                load_source,
+                meta,
+                fallback_preview_url: resolved.fallback_preview_url,
+                dev_tok,
+                user_tok,
+                audio_quality,
+                is_preview: resolved.is_preview,
+                notice,
+                drm_ready,
+                is_auth,
+            }))
+        }
+    }
+
+    async fn load(
+        &self,
+        source: PlaySource,
+        media_item: &MediaItem,
+        my_seq: u64,
+    ) -> Result<LoadOutcome, ControllerError> {
+        match source {
+            PlaySource::LocalAudio(local_source) => {
+                let audio_quality = local_source.audio_quality;
+                let load_res = self.backend.load(local_source).await;
+                if self.play_seq.load(Ordering::SeqCst) != my_seq
+                    || load_res
+                        .as_ref()
+                        .is_err_and(|e| e.to_string().contains("preempted"))
+                {
+                    return Ok(LoadOutcome::Preempted);
+                }
+                if load_res.is_err() {
+                    return Ok(LoadOutcome::LocalFailed);
+                }
+                let be_dur = self.backend.duration_ms();
+                {
+                    let mut g = self.inner.write().await;
+                    g.is_preview = false;
+                    g.audio_format = self.backend.current_format();
+                    if be_dur > 0 {
+                        g.duration_ms = be_dur;
+                    }
+                    g.active_play_started_ms = Some(0);
+                    if let Some(c) = g.queue.current_item_mut() {
+                        c.transition_state(MediaItemState::Playing);
+                    }
+                }
+                Ok(LoadOutcome::AudioReady {
+                    be_dur,
+                    bg_cache_source: None,
+                    audio_quality,
+                    is_preview: false,
+                })
             }
-            let _ = self.backend.stop().await;
-            let video_res = self.backend.prepare_video(load_source).await;
-            if self.play_seq.load(Ordering::SeqCst) != my_seq
-                || video_res
-                    .as_ref()
-                    .is_err_and(|e| e.to_string().contains("preempted"))
-            {
-                return Ok(());
+            PlaySource::RemoteVideo {
+                load_source,
+                meta,
+                fallback_preview_url,
+                dev_tok,
+                user_tok,
+                audio_format,
+                is_preview,
+                mut notice,
+                drm_ready,
+                is_auth,
+            } => {
+                {
+                    let mut g = self.inner.write().await;
+                    g.loading_video = true;
+                }
+                let _ = self.backend.stop().await;
+                let video_res = self.backend.prepare_video(load_source).await;
+                if self.play_seq.load(Ordering::SeqCst) != my_seq
+                    || video_res
+                        .as_ref()
+                        .is_err_and(|e| e.to_string().contains("preempted"))
+                {
+                    return Ok(LoadOutcome::Preempted);
+                }
+                let mut loaded_is_preview = is_preview;
+                let vid = match video_res {
+                    Ok(v) => v,
+                    Err(err) => {
+                        eprintln!("[amuseic-drm] {} video load error: {err}", media_item.title);
+                        if let Some(prev_url) = fallback_preview_url {
+                            notice = format!("DRM fallback to preview: {err}");
+                            loaded_is_preview = true;
+                            let prev_res = self
+                                .backend
+                                .prepare_video(LoadSource {
+                                    url: prev_url,
+                                    metadata: meta,
+                                    bearer_token: dev_tok,
+                                    user_token: user_tok,
+                                    ..Default::default()
+                                })
+                                .await;
+                            if self.play_seq.load(Ordering::SeqCst) != my_seq {
+                                return Ok(LoadOutcome::Preempted);
+                            }
+                            prev_res.map_err(|e| {
+                                eprintln!(
+                                    "[amuseic-drm] {} video preview error: {e}",
+                                    media_item.title
+                                );
+                                ControllerError::Playback(e.to_string())
+                            })?
+                        } else {
+                            let mut g = self.inner.write().await;
+                            g.loading_video = false;
+                            g.state = PlaybackStates::Stopped;
+                            if let Some(c) = g.queue.current_item_mut() {
+                                c.transition_state(MediaItemState::Error);
+                            }
+                            drop(g);
+                            self.emit_snapshot().await;
+                            return Err(ControllerError::Playback(err.to_string()));
+                        }
+                    }
+                };
+                let subs_json =
+                    serde_json::to_string(&vid.subtitles).unwrap_or_else(|_| "[]".into());
+                {
+                    let mut g = self.inner.write().await;
+                    g.loading_video = false;
+                    g.is_video = true;
+                    g.video_url = vid.play_url;
+                    g.video_subtitles_json = subs_json;
+                    g.video_server = vid.server;
+                    g.is_preview = loaded_is_preview;
+                    g.audio_format = audio_format;
+                    g.active_play_started_ms = Some(0);
+                    g.state = PlaybackStates::Playing;
+                    if drm_ready && is_auth && !notice.is_empty() {
+                        g.status_notice = notice;
+                    }
+                    if let Some(c) = g.queue.current_item_mut() {
+                        c.transition_state(MediaItemState::Playing);
+                    }
+                }
+                self.media_controls.update_playback(true, true, 0);
+                self.send_play_start_async().await;
+                self.emit_snapshot().await;
+                Ok(LoadOutcome::VideoReady)
             }
-            let vid = match video_res {
-                Ok(v) => v,
-                Err(err) => {
-                    eprintln!("[amuseic-drm] {} video load error: {err}", media_item.title);
-                    if let Some(prev_url) = resolved.fallback_preview_url {
-                        notice = format!("DRM fallback to preview: {err}");
+            PlaySource::RemoteAudio {
+                load_source,
+                meta,
+                fallback_preview_url,
+                dev_tok,
+                user_tok,
+                audio_quality,
+                is_preview,
+                mut notice,
+                drm_ready,
+                is_auth,
+            } => {
+                let mut loaded_is_preview = is_preview;
+                let bg_cache_source = load_source.clone();
+                let load_res = self.backend.load(load_source).await;
+                if self.play_seq.load(Ordering::SeqCst) != my_seq
+                    || load_res
+                        .as_ref()
+                        .is_err_and(|e| e.to_string().contains("preempted"))
+                {
+                    return Ok(LoadOutcome::Preempted);
+                }
+
+                if let Err(err) = load_res {
+                    eprintln!("[amuseic-drm] {} audio load error: {err}", media_item.title);
+                    if let Some(prev_url) = fallback_preview_url {
+                        let err_msg = format!("DRM fallback to preview: {err}");
+                        eprintln!("[amuseic-drm] {}: {err_msg}", media_item.title);
+                        notice = err_msg;
                         loaded_is_preview = true;
-                        let prev_res = self
-                            .backend
-                            .prepare_video(LoadSource {
+                        self.backend
+                            .load(LoadSource {
                                 url: prev_url,
                                 metadata: meta,
                                 bearer_token: dev_tok,
                                 user_token: user_tok,
                                 ..Default::default()
                             })
-                            .await;
+                            .await
+                            .map_err(|e| {
+                                eprintln!(
+                                    "[amuseic-drm] {} audio preview error: {e}",
+                                    media_item.title
+                                );
+                                ControllerError::Playback(e.to_string())
+                            })?;
                         if self.play_seq.load(Ordering::SeqCst) != my_seq {
-                            return Ok(());
+                            return Ok(LoadOutcome::Preempted);
                         }
-                        prev_res.map_err(|e| {
-                            eprintln!(
-                                "[amuseic-drm] {} video preview error: {e}",
-                                media_item.title
-                            );
-                            ControllerError::Playback(e.to_string())
-                        })?
                     } else {
                         let mut g = self.inner.write().await;
-                        g.loading_video = false;
                         g.state = PlaybackStates::Stopped;
                         if let Some(c) = g.queue.current_item_mut() {
                             c.transition_state(MediaItemState::Error);
@@ -1659,148 +1883,98 @@ impl MusicKitController {
                         return Err(ControllerError::Playback(err.to_string()));
                     }
                 }
-            };
-            let subs_json = serde_json::to_string(&vid.subtitles).unwrap_or_else(|_| "[]".into());
-            {
-                let mut g = self.inner.write().await;
-                g.loading_video = false;
-                g.is_video = true;
-                g.video_url = vid.play_url;
-                g.video_subtitles_json = subs_json;
-                g.video_server = vid.server;
-                g.is_preview = loaded_is_preview;
-                g.audio_format = resolved.audio_format;
-                g.active_play_started_ms = Some(0);
-                g.state = PlaybackStates::Playing;
-                if drm_ready && is_auth && !notice.is_empty() {
-                    g.status_notice = notice;
-                }
-                if let Some(c) = g.queue.current_item_mut() {
-                    c.transition_state(MediaItemState::Playing);
-                }
-            }
-            self.media_controls.update_playback(true, true, 0);
-            self.send_play_start_async().await;
-            self.emit_snapshot().await;
-            return Ok(());
-        }
 
-        let bg_cache_source = load_source.clone();
-        let load_res = self.backend.load(load_source).await;
-        if self.play_seq.load(Ordering::SeqCst) != my_seq
-            || load_res
-                .as_ref()
-                .is_err_and(|e| e.to_string().contains("preempted"))
-        {
-            return Ok(());
-        }
-
-        if let Err(err) = load_res {
-            eprintln!("[amuseic-drm] {} audio load error: {err}", media_item.title);
-            if let Some(prev_url) = resolved.fallback_preview_url {
-                let err_msg = format!("DRM fallback to preview: {err}");
-                eprintln!("[amuseic-drm] {}: {err_msg}", media_item.title);
-                notice = err_msg;
-                loaded_is_preview = true;
-                self.backend
-                    .load(LoadSource {
-                        url: prev_url,
-                        metadata: meta,
-                        bearer_token: dev_tok,
-                        user_token: user_tok,
-                        ..Default::default()
-                    })
-                    .await
-                    .map_err(|e| {
-                        eprintln!(
-                            "[amuseic-drm] {} audio preview error: {e}",
-                            media_item.title
-                        );
-                        ControllerError::Playback(e.to_string())
-                    })?;
-                if self.play_seq.load(Ordering::SeqCst) != my_seq {
-                    return Ok(());
-                }
-            } else {
-                let mut g = self.inner.write().await;
-                g.state = PlaybackStates::Stopped;
-                if let Some(c) = g.queue.current_item_mut() {
-                    c.transition_state(MediaItemState::Error);
-                }
-                drop(g);
-                self.emit_snapshot().await;
-                return Err(ControllerError::Playback(err.to_string()));
-            }
-        }
-
-        let be_dur = self.backend.duration_ms();
-        {
-            let mut g = self.inner.write().await;
-            g.is_preview = loaded_is_preview;
-            g.audio_format = self.backend.current_format();
-            if be_dur > 0 {
-                g.duration_ms = be_dur;
-            }
-            g.active_play_started_ms = Some(0);
-            if drm_ready && is_auth && !notice.is_empty() {
-                g.status_notice = notice;
-            }
-            if let Some(c) = g.queue.current_item_mut() {
-                c.transition_state(MediaItemState::Playing);
-            }
-        }
-
-        if !loaded_is_preview && !media_item.is_live && self.offline.is_cache_enabled() {
-            let tid = media_item.id.clone();
-            let cid = media_item
-                .play_params
-                .catalog_id
-                .clone()
-                .unwrap_or_default();
-            let canon = canonical_track_id(&tid, &cid);
-            if !canon.is_empty() && self.offline.try_begin_temp_cache(&canon, audio_quality) {
-                let offline = Arc::clone(&self.offline);
-                let backend = Arc::clone(&self.backend);
-                let sem = Arc::clone(&self.temp_cache_sem);
-                let detected_fmt = self.backend.current_format();
-                let dur_ms = be_dur.max(media_item.duration_ms);
-                tokio::spawn(async move {
-                    struct TempCacheGuard {
-                        offline: Arc<OfflineStorageManager>,
-                        canon: String,
-                        quality: AudioQuality,
+                let be_dur = self.backend.duration_ms();
+                {
+                    let mut g = self.inner.write().await;
+                    g.is_preview = loaded_is_preview;
+                    g.audio_format = self.backend.current_format();
+                    if be_dur > 0 {
+                        g.duration_ms = be_dur;
                     }
-                    impl Drop for TempCacheGuard {
-                        fn drop(&mut self) {
-                            self.offline.finish_temp_cache(&self.canon, self.quality);
+                    g.active_play_started_ms = Some(0);
+                    if drm_ready && is_auth && !notice.is_empty() {
+                        g.status_notice = notice;
+                    }
+                    if let Some(c) = g.queue.current_item_mut() {
+                        c.transition_state(MediaItemState::Playing);
+                    }
+                }
+
+                Ok(LoadOutcome::AudioReady {
+                    be_dur,
+                    bg_cache_source: Some(bg_cache_source),
+                    audio_quality,
+                    is_preview: loaded_is_preview,
+                })
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn post_start_tasks(
+        &self,
+        media_item: &MediaItem,
+        resume_pos: Option<u64>,
+        be_dur: u64,
+        bg_cache_source: Option<LoadSource>,
+        audio_quality: AudioQuality,
+        loaded_is_preview: bool,
+        is_local: bool,
+    ) -> Result<(), ControllerError> {
+        if let Some(bg_cache_source) = bg_cache_source {
+            if !loaded_is_preview && !media_item.is_live && self.offline.is_cache_enabled() {
+                let tid = media_item.id.clone();
+                let cid = media_item
+                    .play_params
+                    .catalog_id
+                    .clone()
+                    .unwrap_or_default();
+                let canon = canonical_track_id(&tid, &cid);
+                if !canon.is_empty() && self.offline.try_begin_temp_cache(&canon, audio_quality) {
+                    let offline = Arc::clone(&self.offline);
+                    let backend = Arc::clone(&self.backend);
+                    let sem = Arc::clone(&self.temp_cache_sem);
+                    let detected_fmt = self.backend.current_format();
+                    let dur_ms = be_dur.max(media_item.duration_ms);
+                    tokio::spawn(async move {
+                        struct TempCacheGuard {
+                            offline: Arc<OfflineStorageManager>,
+                            canon: String,
+                            quality: AudioQuality,
                         }
-                    }
-                    let _guard = TempCacheGuard {
-                        offline: Arc::clone(&offline),
-                        canon,
-                        quality: audio_quality,
-                    };
-                    let Ok(_permit) = sem.acquire_owned().await else {
-                        return;
-                    };
-                    if let Ok((bytes, fetched_fmt)) =
-                        backend.fetch_full_audio(bg_cache_source).await
-                    {
-                        let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
-                            fetched_fmt
-                        } else {
-                            detected_fmt
+                        impl Drop for TempCacheGuard {
+                            fn drop(&mut self) {
+                                self.offline.finish_temp_cache(&self.canon, self.quality);
+                            }
+                        }
+                        let _guard = TempCacheGuard {
+                            offline: Arc::clone(&offline),
+                            canon,
+                            quality: audio_quality,
                         };
-                        let _ = offline.store_temp_cache(
-                            &tid,
-                            &cid,
-                            audio_quality,
-                            eff_fmt,
-                            dur_ms,
-                            &bytes,
-                        );
-                    }
-                });
+                        let Ok(_permit) = sem.acquire_owned().await else {
+                            return;
+                        };
+                        if let Ok((bytes, fetched_fmt)) =
+                            backend.fetch_full_audio(bg_cache_source).await
+                        {
+                            let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
+                                fetched_fmt
+                            } else {
+                                detected_fmt
+                            };
+                            let _ = offline.store_temp_cache(
+                                &tid,
+                                &cid,
+                                audio_quality,
+                                eff_fmt,
+                                dur_ms,
+                                &bytes,
+                            );
+                        }
+                    });
+                }
             }
         }
 
@@ -1810,7 +1984,7 @@ impl MusicKitController {
             .map_err(|e| ControllerError::Playback(e.to_string()))?;
         let mut effective_pos = 0u64;
         if let Some(resume_ms) = resume_pos {
-            if resume_ms > 0 && !media_item.is_live {
+            if resume_ms > 0 && (is_local || !media_item.is_live) {
                 let target = if be_dur > 0 {
                     resume_ms.min(be_dur.saturating_sub(1000))
                 } else {
@@ -1824,71 +1998,78 @@ impl MusicKitController {
                 }
             }
         }
-        let (need_analysis, sf, lang) = {
-            let g = self.inner.read().await;
-            let want = (self.sound_check_enabled.load(Ordering::Relaxed)
-                || g.crossfade_config.mode == CrossfadeMode::Automatic)
-                && (!media_item.id.is_empty() || media_item.play_params.catalog_id.is_some());
-            (want, g.locale_sf.clone(), g.locale_lang.clone())
-        };
-        if need_analysis {
-            let client = self.client.clone();
-            let backend = Arc::clone(&self.backend);
-            let inner = Arc::clone(&self.inner);
-            let cache = Arc::clone(&self.audio_analysis_cache);
-            let sound_check_on = self.sound_check_enabled.load(Ordering::Relaxed);
-            let song_id = media_item.id.clone();
-            let lookup_id = media_item
-                .play_params
-                .catalog_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && !s.starts_with("i."))
-                .unwrap_or_else(|| song_id.trim())
-                .to_owned();
-            tokio::spawn(async move {
-                let cache_key = format!("{sf}:{lookup_id}");
-                let cached = cache.read().await.get(&cache_key).cloned();
-                let analysis_opt = match cached {
-                    Some(hit) => Some(hit),
-                    None => {
-                        if let Ok(a) =
-                            endpoints::fetch_song_audio_analysis(&client, &sf, &lang, &lookup_id)
-                                .await
-                        {
-                            let mut cg = cache.write().await;
-                            if cg.len() >= 64 {
-                                cg.clear();
-                            }
-                            cg.insert(cache_key, a.clone());
-                            Some(a)
-                        } else {
-                            None
-                        }
-                    }
-                };
-                if sound_check_on {
-                    if let Some(loudness_db) = analysis_opt.and_then(|a| a.loudness_db) {
-                        let still_current = inner
-                            .read()
+
+        if !is_local {
+            let (need_analysis, sf, lang) = {
+                let g = self.inner.read().await;
+                let want = (self.sound_check_enabled.load(Ordering::Relaxed)
+                    || g.crossfade_config.mode == CrossfadeMode::Automatic)
+                    && (!media_item.id.is_empty() || media_item.play_params.catalog_id.is_some());
+                (want, g.locale_sf.clone(), g.locale_lang.clone())
+            };
+            if need_analysis {
+                let client = self.client.clone();
+                let backend = Arc::clone(&self.backend);
+                let inner = Arc::clone(&self.inner);
+                let cache = Arc::clone(&self.audio_analysis_cache);
+                let sound_check_on = self.sound_check_enabled.load(Ordering::Relaxed);
+                let song_id = media_item.id.clone();
+                let lookup_id = media_item
+                    .play_params
+                    .catalog_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && !s.starts_with("i."))
+                    .unwrap_or_else(|| song_id.trim())
+                    .to_owned();
+                tokio::spawn(async move {
+                    let cache_key = format!("{sf}:{lookup_id}");
+                    let cached = cache.read().await.get(&cache_key).cloned();
+                    let analysis_opt = match cached {
+                        Some(hit) => Some(hit),
+                        None => {
+                            if let Ok(a) = endpoints::fetch_song_audio_analysis(
+                                &client, &sf, &lang, &lookup_id,
+                            )
                             .await
-                            .queue
-                            .current_item()
-                            .is_some_and(|c| c.id == song_id);
-                        if still_current {
-                            backend.set_current_loudness_db(Some(loudness_db));
+                            {
+                                let mut cg = cache.write().await;
+                                if cg.len() >= 64 {
+                                    cg.clear();
+                                }
+                                cg.insert(cache_key, a.clone());
+                                Some(a)
+                            } else {
+                                None
+                            }
+                        }
+                    };
+                    if sound_check_on {
+                        if let Some(loudness_db) = analysis_opt.and_then(|a| a.loudness_db) {
+                            let still_current = inner
+                                .read()
+                                .await
+                                .queue
+                                .current_item()
+                                .is_some_and(|c| c.id == song_id);
+                            if still_current {
+                                backend.set_current_loudness_db(Some(loudness_db));
+                            }
                         }
                     }
-                }
-            });
+                });
+            }
         }
+
         {
             let mut g = self.inner.write().await;
             g.state = PlaybackStates::Playing;
         }
         self.media_controls
             .update_playback(true, true, effective_pos);
-        self.send_play_start_async().await;
+        if !is_local {
+            self.send_play_start_async().await;
+        }
         self.emit_snapshot().await;
         self.autoplay_notify.notify_one();
         Ok(())
