@@ -1,7 +1,7 @@
+use super::tls::AcceptAnyCastCert;
 use super::{CastRemoteEvent, CastTrackMetadata};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+use rustls::ClientConfig;
+use rustls::pki_types::ServerName;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -19,47 +19,6 @@ const NS_MEDIA: &str = "urn:x-cast:com.google.cast.media";
 const DEFAULT_MEDIA_RECEIVER_APP_ID: &str = "CC1AD845";
 const SENDER_ID: &str = "sender-0";
 const RECEIVER_ID: &str = "receiver-0";
-
-/// Chromecast devices present self-signed device certificates on TCP port 8009.
-#[derive(Debug)]
-struct AcceptAnyCastCert;
-
-impl ServerCertVerifier for AcceptAnyCastCert {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        Ok(ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
 
 #[derive(Debug, Clone)]
 struct CastMessage {
@@ -205,7 +164,10 @@ impl RemotePlaybackClock {
         }
         if self.is_playing {
             let elapsed = (self.updated_at.elapsed().as_millis() as f64) * self.playback_rate;
-            Some(self.position_ms.saturating_add(elapsed.max(0.0).round() as u64))
+            Some(
+                self.position_ms
+                    .saturating_add(elapsed.max(0.0).round() as u64),
+            )
         } else {
             Some(self.position_ms)
         }
@@ -521,7 +483,9 @@ impl ChromecastSession {
 
         session.send_json(&tid, NS_CONNECTION, json!({ "type": "CONNECT" }))?;
 
-        session.load_media(stream_url, content_type, is_live, start_pos_ms, meta).await?;
+        session
+            .load_media(stream_url, content_type, is_live, start_pos_ms, meta)
+            .await?;
 
         Ok(session)
     }

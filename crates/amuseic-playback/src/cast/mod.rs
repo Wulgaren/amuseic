@@ -4,9 +4,13 @@ pub mod chromecast;
 pub mod discovery;
 pub mod dlna;
 pub mod mirroring;
+mod tls;
 pub mod tv_ffmpeg;
 
-pub use audio_server::{CastAudioServer, CastAudioTap, CastDirectSource, CastHlsSource, CastVideoTap, ResolvedCastMedia, detect_lan_ipv4};
+pub use audio_server::{
+    CastAudioServer, CastAudioTap, CastDirectSource, CastHlsSource, CastVideoTap,
+    ResolvedCastMedia, detect_lan_ipv4,
+};
 pub use tv_ffmpeg::is_ffmpeg_available;
 
 use airplay::AirPlaySession;
@@ -156,8 +160,14 @@ impl ActiveSession {
     ) -> Result<(), String> {
         match self {
             Self::Chromecast(s) => {
-                s.load_media(&media.url, &media.content_type, media.is_live, start_pos_ms, meta)
-                    .await
+                s.load_media(
+                    &media.url,
+                    &media.content_type,
+                    media.is_live,
+                    start_pos_ms,
+                    meta,
+                )
+                .await
             }
             Self::ChromecastMirroring(_) => Ok(()),
             Self::AirPlay(s) => s.load_media(&media.url).await,
@@ -368,10 +378,7 @@ impl CastManager {
     }
 
     pub fn tv_video_config(&self) -> CastVideoConfig {
-        self.tv_video_config
-            .lock()
-            .map(|g| *g)
-            .unwrap_or_default()
+        self.tv_video_config.lock().map(|g| *g).unwrap_or_default()
     }
 
     pub fn is_tv_visuals_active(&self) -> bool {
@@ -395,7 +402,11 @@ impl CastManager {
     fn start_tv_pipeline(&self) -> bool {
         self.stop_tv_pipeline();
         self.video_tap.set_active(true);
-        match tv_ffmpeg::TvFfmpegPipeline::start(Arc::clone(&self.tap), Arc::clone(&self.video_tap), self.tv_video_config()) {
+        match tv_ffmpeg::TvFfmpegPipeline::start(
+            Arc::clone(&self.tap),
+            Arc::clone(&self.video_tap),
+            self.tv_video_config(),
+        ) {
             Ok(pipe) => {
                 if let Ok(mut guard) = self.tv_pipeline.lock() {
                     *guard = Some(pipe);
@@ -445,10 +456,10 @@ impl CastManager {
         if !self.is_active() || self.live_tap_mode.load(Ordering::Relaxed) {
             return None;
         }
-        self.remote_clock
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().and_then(|c| c.lock().ok()?.estimated_position_ms()))
+        self.remote_clock.lock().ok().and_then(|g| {
+            g.as_ref()
+                .and_then(|c| c.lock().ok()?.estimated_position_ms())
+        })
     }
 
     /// Synchronizes the in-app playback clock (progress bar + lyrics) to the Cast device.
@@ -456,11 +467,10 @@ impl CastManager {
         if !self.is_active() {
             return local_pos_ms;
         }
-        let remote_ms = self
-            .remote_clock
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().and_then(|c| c.lock().ok()?.estimated_position_ms()));
+        let remote_ms = self.remote_clock.lock().ok().and_then(|g| {
+            g.as_ref()
+                .and_then(|c| c.lock().ok()?.estimated_position_ms())
+        });
 
         if self.is_tv_visuals_active() {
             return local_pos_ms;
@@ -500,14 +510,17 @@ impl CastManager {
     ) -> Result<ResolvedCastMedia, String> {
         let mut guard = self.server.lock().await;
         if guard.is_none() {
-            let srv = CastAudioServer::start(Arc::clone(&self.tap), Arc::clone(&self.video_tap)).await?;
+            let srv =
+                CastAudioServer::start(Arc::clone(&self.tap), Arc::clone(&self.video_tap)).await?;
             *guard = Some(srv);
         }
         let srv = guard.as_ref().unwrap();
         srv.set_proxy_source(direct_source).await;
         let seq = self.session_seq.fetch_add(1, Ordering::Relaxed);
         let token = format!("amuseic-{seq}");
-        Ok(srv.resolve_media(protocol, &token, force_live_tap, use_tv_video).await)
+        Ok(srv
+            .resolve_media(protocol, &token, force_live_tap, use_tv_video)
+            .await)
     }
 
     pub async fn discover(&self, timeout_ms: u64) -> Vec<CastDevice> {
@@ -516,7 +529,11 @@ impl CastManager {
             st.scanning = true;
             st.error.clear();
         }
-        let found = discovery::discover_all(&self.http, Duration::from_millis(timeout_ms.clamp(800, 8000))).await;
+        let found = discovery::discover_all(
+            &self.http,
+            Duration::from_millis(timeout_ms.clamp(800, 8000)),
+        )
+        .await;
         *self.devices.write().await = found.clone();
         {
             let mut st = self.status.write().await;
@@ -605,7 +622,8 @@ impl CastManager {
             }
         }
 
-        self.connect_device(device, meta, direct_source, force_live_tap, start_pos_ms).await
+        self.connect_device(device, meta, direct_source, force_live_tap, start_pos_ms)
+            .await
     }
 
     pub async fn connect_device(
@@ -667,7 +685,9 @@ impl CastManager {
                     return Ok(st.clone());
                 }
                 Err(err) => {
-                    eprintln!("[amuseic-cast-mirroring] 0F5096E8 failed ({err}), falling back to standard Cast");
+                    eprintln!(
+                        "[amuseic-cast-mirroring] 0F5096E8 failed ({err}), falling back to standard Cast"
+                    );
                     self.stop_tv_pipeline();
                 }
             }
@@ -697,34 +717,31 @@ impl CastManager {
             }
         };
 
-        self.live_tap_mode.store(media.uses_live_tap, Ordering::SeqCst);
+        self.live_tap_mode
+            .store(media.uses_live_tap, Ordering::SeqCst);
         self.tap.set_mode(true, media.uses_live_tap);
 
         let session_res = match device.protocol {
-            CastProtocol::Chromecast => {
-                ChromecastSession::connect_and_load(
-                    &device.host,
-                    device.port,
-                    &media.url,
-                    &media.content_type,
-                    media.is_live,
-                    start_pos_ms,
-                    &meta,
-                    self.remote_events.clone(),
-                )
-                .await
-                .map(ActiveSession::Chromecast)
-            }
-            CastProtocol::AirPlay => {
-                AirPlaySession::connect_and_load(
-                    self.http.clone(),
-                    &device.host,
-                    device.port,
-                    &media.url,
-                )
-                .await
-                .map(ActiveSession::AirPlay)
-            }
+            CastProtocol::Chromecast => ChromecastSession::connect_and_load(
+                &device.host,
+                device.port,
+                &media.url,
+                &media.content_type,
+                media.is_live,
+                start_pos_ms,
+                &meta,
+                self.remote_events.clone(),
+            )
+            .await
+            .map(ActiveSession::Chromecast),
+            CastProtocol::AirPlay => AirPlaySession::connect_and_load(
+                self.http.clone(),
+                &device.host,
+                device.port,
+                &media.url,
+            )
+            .await
+            .map(ActiveSession::AirPlay),
             CastProtocol::Dlna => {
                 let ctrl_url = device
                     .control_url
@@ -755,7 +772,8 @@ impl CastManager {
                 if let Ok(mut g) = self.remote_clock.lock() {
                     *g = clk_opt;
                 }
-                self.live_tap_mode.store(media.uses_live_tap, Ordering::SeqCst);
+                self.live_tap_mode
+                    .store(media.uses_live_tap, Ordering::SeqCst);
                 *self.active.lock().await = Some(sess);
                 *self.active_protocol.lock().await = Some(device.protocol);
                 *self.active_device_model.lock().await = device.model.clone();

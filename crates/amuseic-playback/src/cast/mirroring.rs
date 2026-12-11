@@ -1,12 +1,12 @@
 use super::CastVideoConfig;
 use super::audio_server::CastAudioTap;
-use aes::Aes128;
-use aes::cipher::{KeyIvInit, StreamCipher};
+use super::tls::AcceptAnyCastCert;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use super::tv_ffmpeg::{detect_best_h264_encoder, find_ffmpeg};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+use aes::Aes128;
+use aes::cipher::{KeyIvInit, StreamCipher};
+use rustls::ClientConfig;
+use rustls::pki_types::ServerName;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -137,48 +137,7 @@ const VIDEO_SSRC: u32 = 600_001;
 const AUDIO_PT: u8 = 127;
 const VIDEO_PT: u8 = 96;
 
-
 const MAX_VIDEO_CHUNK: usize = 1200;
-
-#[derive(Debug)]
-struct AcceptAnyCastCert;
-
-impl ServerCertVerifier for AcceptAnyCastCert {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        Ok(ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
 
 #[derive(Debug, Clone)]
 struct CastMsg {
@@ -402,9 +361,8 @@ fn build_cast_rtp_packet(
     pkt.extend_from_slice(&rtp_ts.to_be_bytes());
     pkt.extend_from_slice(&ssrc.to_be_bytes());
 
-    let flags = (if is_key { 0x80 } else { 0x00 })
-        | 0x40
-        | (if include_latency_ext { 0x01 } else { 0x00 });
+    let flags =
+        (if is_key { 0x80 } else { 0x00 }) | 0x40 | (if include_latency_ext { 0x01 } else { 0x00 });
     pkt.push(flags);
     pkt.push(frame_id);
     pkt.extend_from_slice(&packet_id.to_be_bytes());
@@ -613,7 +571,11 @@ impl RetransmitBuffer {
     fn resend(&self, udp: &UdpSocket, truncated_fid: u8, packet_id: u16, bitmask: u8) -> u32 {
         let mut sent = 0u32;
         if let Ok(q) = self.frames.lock() {
-            if let Some((_, pkts)) = q.iter().rev().find(|(fid, _)| (*fid & 0xFF) as u8 == truncated_fid) {
+            if let Some((_, pkts)) = q
+                .iter()
+                .rev()
+                .find(|(fid, _)| (*fid & 0xFF) as u8 == truncated_fid)
+            {
                 if packet_id == ALL_PACKETS_LOST {
                     for pkt in pkts {
                         if udp.send(pkt).is_ok() {
@@ -808,9 +770,7 @@ impl CastMirroringSession {
                                 .unwrap_or("unknown")
                         ));
                     }
-                    if let Some(apps) = v
-                        .pointer("/status/applications")
-                        .and_then(|a| a.as_array())
+                    if let Some(apps) = v.pointer("/status/applications").and_then(|a| a.as_array())
                     {
                         for app in apps {
                             if app.get("appId").and_then(|a| a.as_str()) == Some(MIRRORING_APP_ID) {
@@ -909,7 +869,9 @@ impl CastMirroringSession {
                     if v.get("type").and_then(|t| t.as_str()) == Some("ANSWER") {
                         if let Some(p) = v.pointer("/answer/udpPort").and_then(|u| u.as_u64()) {
                             udp_port = p as u16;
-                            eprintln!("[amuseic-cast-mirroring] ANSWER accepted, udpPort={udp_port}, raw={v}");
+                            eprintln!(
+                                "[amuseic-cast-mirroring] ANSWER accepted, udpPort={udp_port}, raw={v}"
+                            );
                             break;
                         }
                         if v.get("result").and_then(|r| r.as_str()) == Some("error") {
@@ -1064,10 +1026,12 @@ impl CastMirroringSession {
                                 )
                             };
                             if encoded_len > 0 {
-                                let now_ts = ((a_start.elapsed().as_micros() as u64)
-                                    .saturating_mul(48_000)
-                                    / 1_000_000) as u32;
-                                let lead = (AAC_PRIMING_FRAMES + remaining_frames - extra_offset_frames).max(0) as u32;
+                                let now_ts =
+                                    ((a_start.elapsed().as_micros() as u64).saturating_mul(48_000)
+                                        / 1_000_000) as u32;
+                                let lead = (AAC_PRIMING_FRAMES + remaining_frames
+                                    - extra_offset_frames)
+                                    .max(0) as u32;
                                 let target_ts = now_ts.wrapping_sub(lead);
                                 if !initialized_ts {
                                     initialized_ts = true;
@@ -1081,21 +1045,16 @@ impl CastMirroringSession {
                                     }
                                 }
                                 let mut payload = out_buf[..encoded_len as usize].to_vec();
-                                encrypt_cast_frame(&audio_key, &audio_iv_mask, frame_id, &mut payload);
+                                encrypt_cast_frame(
+                                    &audio_key,
+                                    &audio_iv_mask,
+                                    frame_id,
+                                    &mut payload,
+                                );
                                 let fid = (frame_id & 0xFF) as u8;
                                 let pkt = build_cast_rtp_packet(
-                                    AUDIO_PT,
-                                    true,
-                                    seq_num,
-                                    rtp_ts,
-                                    AUDIO_SSRC,
-                                    true,
-                                    fid,
-                                    0,
-                                    0,
-                                    fid,
-                                    true,
-                                    &payload,
+                                    AUDIO_PT, true, seq_num, rtp_ts, AUDIO_SSRC, true, fid, 0, 0,
+                                    fid, true, &payload,
                                 );
                                 let sent_rtp_ts = rtp_ts;
                                 let audio_cap_us = (u64::from(target_ts) * 1_000_000) / 48_000;
@@ -1146,7 +1105,9 @@ impl CastMirroringSession {
                         )
                     };
                     if enc.is_null() {
-                        eprintln!("[amuseic-cast-mirroring] failed to create native OS H.264 encoder");
+                        eprintln!(
+                            "[amuseic-cast-mirroring] failed to create native OS H.264 encoder"
+                        );
                         return;
                     }
 
@@ -1176,7 +1137,11 @@ impl CastMirroringSession {
                             .unwrap_or(now_us)
                             .saturating_sub(16_000)
                             .max(0);
-                        let base_us = if (now_us - cap_us) <= 80_000 { cap_us } else { now_us };
+                        let base_us = if (now_us - cap_us) <= 80_000 {
+                            cap_us
+                        } else {
+                            now_us
+                        };
                         let mut pts_us = (base_us + video_delay_us).max(0);
                         if pts_us <= last_pts_us {
                             pts_us = last_pts_us + (1_000_000 / i64::from(tv_fps));
@@ -1207,401 +1172,401 @@ impl CastMirroringSession {
 
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
-        {
-            let mut cmd = Command::new(ffmpeg);
-            cmd.args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-fflags",
-                "nobuffer",
-                "-f",
-                "s16le",
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                "-i",
-                "pipe:0",
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                "-c:a",
-                "libopus",
-                "-frame_duration",
-                "20",
-                "-application",
-                "audio",
-                "-b:a",
-                "160k",
-                "-f",
-                "ogg",
-                "-page_duration",
-                "20000",
-                "-flush_packets",
-                "1",
-                "pipe:1",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
-            #[cfg(target_os = "windows")]
-            cmd.creation_flags(0x08000000);
+            {
+                let mut cmd = Command::new(ffmpeg);
+                cmd.args([
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-fflags",
+                    "nobuffer",
+                    "-f",
+                    "s16le",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    "-i",
+                    "pipe:0",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    "-c:a",
+                    "libopus",
+                    "-frame_duration",
+                    "20",
+                    "-application",
+                    "audio",
+                    "-b:a",
+                    "160k",
+                    "-f",
+                    "ogg",
+                    "-page_duration",
+                    "20000",
+                    "-flush_packets",
+                    "1",
+                    "pipe:1",
+                ])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit());
+                #[cfg(target_os = "windows")]
+                cmd.creation_flags(0x08000000);
 
-            let mut child = cmd
-                .spawn()
-                .map_err(|e| format!("failed to spawn opus ffmpeg for mirroring: {e}"))?;
-            let mut a_in = child.stdin.take().unwrap();
-            let mut a_out = child.stdout.take().unwrap();
-            if let Ok(mut g) = children.lock() {
-                g.push(child);
-            }
+                let mut child = cmd
+                    .spawn()
+                    .map_err(|e| format!("failed to spawn opus ffmpeg for mirroring: {e}"))?;
+                let mut a_in = child.stdin.take().unwrap();
+                let mut a_out = child.stdout.take().unwrap();
+                if let Ok(mut g) = children.lock() {
+                    g.push(child);
+                }
 
-            let a_stop = Arc::clone(&stop);
-            let a_tap = Arc::clone(&tap);
-            std::thread::Builder::new()
-                .name("amuseic-mirror-audio-in".to_owned())
-                .spawn(move || {
-                    let mut raw_i16 = Vec::with_capacity(8192);
-                    let mut pcm48 = Vec::with_capacity(16_384);
-                    let mut resampler = StereoResampler48k::new();
-                    let tick = Duration::from_millis(15);
-                    let silence = vec![0u8; 960 * 4];
-                    let mut empty_ticks: u32 = 0;
-                    while !a_stop.load(Ordering::Relaxed) {
-                        raw_i16.clear();
-                        let sr = a_tap.sample_rate().max(8_000);
-                        let n = a_tap.drain_i16(&mut raw_i16, 8192);
-                        if n > 0 {
-                            empty_ticks = 0;
-                            pcm48.clear();
-                            resampler.resample_to_le_bytes(&raw_i16, sr, &mut pcm48);
-                            if a_in.write_all(&pcm48).is_err() {
+                let a_stop = Arc::clone(&stop);
+                let a_tap = Arc::clone(&tap);
+                std::thread::Builder::new()
+                    .name("amuseic-mirror-audio-in".to_owned())
+                    .spawn(move || {
+                        let mut raw_i16 = Vec::with_capacity(8192);
+                        let mut pcm48 = Vec::with_capacity(16_384);
+                        let mut resampler = StereoResampler48k::new();
+                        let tick = Duration::from_millis(15);
+                        let silence = vec![0u8; 960 * 4];
+                        let mut empty_ticks: u32 = 0;
+                        while !a_stop.load(Ordering::Relaxed) {
+                            raw_i16.clear();
+                            let sr = a_tap.sample_rate().max(8_000);
+                            let n = a_tap.drain_i16(&mut raw_i16, 8192);
+                            if n > 0 {
+                                empty_ticks = 0;
+                                pcm48.clear();
+                                resampler.resample_to_le_bytes(&raw_i16, sr, &mut pcm48);
+                                if a_in.write_all(&pcm48).is_err() {
+                                    break;
+                                }
+                                a_tap.add_live_bytes_sent((n * 2) as u64);
+                            } else {
+                                empty_ticks = empty_ticks.saturating_add(1);
+                                if empty_ticks >= 8 && (empty_ticks % 2 == 0) {
+                                    if a_in.write_all(&silence).is_err() {
+                                        break;
+                                    }
+                                }
+                            }
+                            std::thread::sleep(tick);
+                        }
+                    })
+                    .ok();
+
+                let r_stop = Arc::clone(&stop);
+                let r_udp = Arc::clone(&udp);
+                let r_stats = Arc::clone(&audio_stats);
+                let r_ring = Arc::clone(&audio_ring);
+                let r_start = session_start;
+                std::thread::Builder::new()
+                    .name("amuseic-mirror-audio-rtp".to_owned())
+                    .spawn(move || {
+                        let mut seq_num: u16 = 0;
+                        let mut frame_id: u32 = 0;
+                        let mut rtp_ts: u32 = 0;
+                        let mut initialized_ts = false;
+                        let mut opus_packets_seen: u64 = 0;
+                        let mut cur_pkt = Vec::with_capacity(512);
+                        let mut hdr = [0u8; 27];
+
+                        while !r_stop.load(Ordering::Relaxed) {
+                            if a_out.read_exact(&mut hdr).is_err() {
                                 break;
                             }
-                            a_tap.add_live_bytes_sent((n * 2) as u64);
-                        } else {
-                            empty_ticks = empty_ticks.saturating_add(1);
-                            if empty_ticks >= 8 && (empty_ticks % 2 == 0) {
-                                if a_in.write_all(&silence).is_err() {
-                                    break;
+                            if &hdr[0..4] != b"OggS" {
+                                break;
+                            }
+                            let num_segs = hdr[26] as usize;
+                            let mut seg_table = vec![0u8; num_segs];
+                            if a_out.read_exact(&mut seg_table).is_err() {
+                                break;
+                            }
+                            let page_body_len: usize = seg_table.iter().map(|&b| b as usize).sum();
+                            let mut body = vec![0u8; page_body_len];
+                            if a_out.read_exact(&mut body).is_err() {
+                                break;
+                            }
+                            let mut off = 0usize;
+                            for &seg_len in &seg_table {
+                                let sl = seg_len as usize;
+                                cur_pkt.extend_from_slice(&body[off..off + sl]);
+                                off += sl;
+                                if seg_len < 255 {
+                                    opus_packets_seen += 1;
+                                    if opus_packets_seen > 2 && !cur_pkt.is_empty() {
+                                        if !initialized_ts {
+                                            initialized_ts = true;
+                                            let us = r_start.elapsed().as_micros() as u64;
+                                            rtp_ts =
+                                                ((us.saturating_mul(48_000)) / 1_000_000) as u32;
+                                        }
+                                        encrypt_cast_frame(
+                                            &audio_key,
+                                            &audio_iv_mask,
+                                            frame_id,
+                                            &mut cur_pkt,
+                                        );
+                                        let fid = (frame_id & 0xFF) as u8;
+                                        let pkt = build_cast_rtp_packet(
+                                            AUDIO_PT, true, seq_num, rtp_ts, AUDIO_SSRC, true, fid,
+                                            0, 0, fid, true, &cur_pkt,
+                                        );
+                                        let _ = r_udp.send(&pkt);
+                                        r_ring.record_frame(frame_id, vec![pkt]);
+                                        seq_num = seq_num.wrapping_add(1);
+                                        frame_id = frame_id.wrapping_add(1);
+                                        rtp_ts = rtp_ts.wrapping_add(960);
+                                        r_stats.rtp_ts.store(rtp_ts, Ordering::Relaxed);
+                                        r_stats.pkt_count.fetch_add(1, Ordering::Relaxed);
+                                        r_stats
+                                            .octet_count
+                                            .fetch_add(cur_pkt.len() as u32, Ordering::Relaxed);
+                                    }
+                                    cur_pkt.clear();
                                 }
                             }
                         }
-                        std::thread::sleep(tick);
+                    })
+                    .ok();
+            }
+
+            {
+                let encoder = detect_best_h264_encoder(ffmpeg);
+                eprintln!("[amuseic-cast-mirroring] using H.264 video encoder: {encoder}");
+                let mut cmd = Command::new(ffmpeg);
+                cmd.args([
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-fflags",
+                    "nobuffer",
+                    "-flags",
+                    "low_delay",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgba",
+                    "-video_size",
+                    &format!("{tv_width}x{tv_height}"),
+                    "-framerate",
+                    &tv_fps.to_string(),
+                    "-i",
+                    "pipe:0",
+                    "-c:v",
+                    encoder,
+                ]);
+                let bitrate_arg = format!("{bitrate_kbps}k");
+                let maxrate_arg = format!("{}k", (bitrate_kbps * 12) / 10);
+                let bufsize_arg = format!("{}k", (bitrate_kbps / 4).max(800));
+                match encoder {
+                    "h264_videotoolbox" => {
+                        cmd.args([
+                            "-realtime",
+                            "true",
+                            "-profile:v",
+                            "high",
+                            "-bf",
+                            "0",
+                            "-b:v",
+                            &bitrate_arg,
+                            "-maxrate",
+                            &maxrate_arg,
+                        ]);
                     }
-                })
-                .ok();
+                    "h264_nvenc" => {
+                        cmd.args([
+                            "-preset",
+                            "p4",
+                            "-tune",
+                            "ll",
+                            "-profile:v",
+                            "high",
+                            "-bf",
+                            "0",
+                            "-b:v",
+                            &bitrate_arg,
+                            "-maxrate",
+                            &maxrate_arg,
+                            "-bufsize",
+                            &bufsize_arg,
+                        ]);
+                    }
+                    "libx264" => {
+                        let preset = if tv_width >= 1920 && tv_fps >= 60 {
+                            "ultrafast"
+                        } else {
+                            "veryfast"
+                        };
+                        cmd.args([
+                            "-preset",
+                            preset,
+                            "-tune",
+                            "zerolatency",
+                            "-profile:v",
+                            "high",
+                            "-bf",
+                            "0",
+                            "-b:v",
+                            &bitrate_arg,
+                            "-maxrate",
+                            &maxrate_arg,
+                            "-bufsize",
+                            &bufsize_arg,
+                        ]);
+                    }
+                    _ => {
+                        cmd.args(["-bf", "0", "-b:v", &bitrate_arg, "-maxrate", &maxrate_arg]);
+                    }
+                }
+                cmd.args([
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-g",
+                    &tv_fps.to_string(),
+                    "-bsf:v",
+                    "h264_metadata=aud=insert",
+                    "-f",
+                    "h264",
+                    "-flush_packets",
+                    "1",
+                    "pipe:1",
+                ])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit());
+                #[cfg(target_os = "windows")]
+                cmd.creation_flags(0x08000000);
 
-            let r_stop = Arc::clone(&stop);
-            let r_udp = Arc::clone(&udp);
-            let r_stats = Arc::clone(&audio_stats);
-            let r_ring = Arc::clone(&audio_ring);
-            let r_start = session_start;
-            std::thread::Builder::new()
-                .name("amuseic-mirror-audio-rtp".to_owned())
-                .spawn(move || {
-                    let mut seq_num: u16 = 0;
-                    let mut frame_id: u32 = 0;
-                    let mut rtp_ts: u32 = 0;
-                    let mut initialized_ts = false;
-                    let mut opus_packets_seen: u64 = 0;
-                    let mut cur_pkt = Vec::with_capacity(512);
-                    let mut hdr = [0u8; 27];
+                let mut child = cmd
+                    .spawn()
+                    .map_err(|e| format!("failed to spawn h264 ffmpeg for mirroring: {e}"))?;
+                let mut v_in = child.stdin.take().unwrap();
+                let mut v_out = child.stdout.take().unwrap();
+                if let Ok(mut g) = children.lock() {
+                    g.push(child);
+                }
 
-                    while !r_stop.load(Ordering::Relaxed) {
-                        if a_out.read_exact(&mut hdr).is_err() {
-                            break;
+                let v_stop = Arc::clone(&stop);
+                let v_latest = Arc::clone(&latest_frame);
+                std::thread::Builder::new()
+                    .name("amuseic-mirror-video-in".to_owned())
+                    .spawn(move || {
+                        let frame_period = Duration::from_micros(1_000_000 / u64::from(tv_fps));
+                        let mut next_tick = Instant::now();
+                        let mut scratch = vec![0u8; frame_bytes];
+                        while !v_stop.load(Ordering::Relaxed) {
+                            if let Ok(guard) = v_latest.lock() {
+                                if guard.0.len() == frame_bytes {
+                                    scratch.copy_from_slice(&guard.0);
+                                }
+                            }
+                            if v_in.write_all(&scratch).is_err() {
+                                break;
+                            }
+                            next_tick += frame_period;
+                            let now = Instant::now();
+                            if next_tick > now {
+                                std::thread::sleep(next_tick - now);
+                            } else {
+                                next_tick = now;
+                            }
                         }
-                        if &hdr[0..4] != b"OggS" {
-                            break;
-                        }
-                        let num_segs = hdr[26] as usize;
-                        let mut seg_table = vec![0u8; num_segs];
-                        if a_out.read_exact(&mut seg_table).is_err() {
-                            break;
-                        }
-                        let page_body_len: usize = seg_table.iter().map(|&b| b as usize).sum();
-                        let mut body = vec![0u8; page_body_len];
-                        if a_out.read_exact(&mut body).is_err() {
-                            break;
-                        }
-                        let mut off = 0usize;
-                        for &seg_len in &seg_table {
-                            let sl = seg_len as usize;
-                            cur_pkt.extend_from_slice(&body[off..off + sl]);
-                            off += sl;
-                            if seg_len < 255 {
-                                opus_packets_seen += 1;
-                                if opus_packets_seen > 2 && !cur_pkt.is_empty() {
-                                    if !initialized_ts {
-                                        initialized_ts = true;
-                                        let us = r_start.elapsed().as_micros() as u64;
-                                        rtp_ts = ((us.saturating_mul(48_000)) / 1_000_000) as u32;
-                                    }
-                                    encrypt_cast_frame(&audio_key, &audio_iv_mask, frame_id, &mut cur_pkt);
-                                    let fid = (frame_id & 0xFF) as u8;
+                    })
+                    .ok();
+
+                let r_stop = Arc::clone(&stop);
+                let r_udp = Arc::clone(&udp);
+                let r_stats = Arc::clone(&video_stats);
+                let r_ring = Arc::clone(&video_ring);
+                let r_start = session_start;
+                std::thread::Builder::new()
+                    .name("amuseic-mirror-video-rtp".to_owned())
+                    .spawn(move || {
+                        let mut seq_num: u16 = 0;
+                        let mut frame_id: u32 = 0;
+                        let mut au_buf: Vec<u8> = Vec::with_capacity(256 * 1024);
+                        let mut read_tmp = [0u8; 32_768];
+
+                        while !r_stop.load(Ordering::Relaxed) {
+                            let n = match v_out.read(&mut read_tmp) {
+                                Ok(0) => break,
+                                Ok(n) => n,
+                                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                                Err(_) => break,
+                            };
+                            au_buf.extend_from_slice(&read_tmp[..n]);
+
+                            let Some(first_aud) = find_aud_start(&au_buf, 0) else {
+                                if au_buf.len() > 2 * 1024 * 1024 {
+                                    au_buf.clear();
+                                }
+                                continue;
+                            };
+                            if first_aud > 0 {
+                                au_buf.drain(..first_aud);
+                            }
+
+                            while let Some(next_aud) = find_aud_start(&au_buf, 5) {
+                                let mut h264: Vec<u8> = au_buf.drain(..next_aud).collect();
+                                if h264.is_empty() {
+                                    continue;
+                                }
+                                let is_key = is_h264_idr(&h264);
+                                let us = r_start.elapsed().as_micros() as u64;
+                                let rtp_ts = ((us.saturating_mul(90_000)) / 1_000_000) as u32;
+
+                                encrypt_cast_frame(&video_key, &video_iv_mask, frame_id, &mut h264);
+                                let fid = (frame_id & 0xFF) as u8;
+                                let ref_fid = if is_key || frame_id == 0 {
+                                    fid
+                                } else {
+                                    ((frame_id - 1) & 0xFF) as u8
+                                };
+
+                                let num_chunks =
+                                    (h264.len() + MAX_VIDEO_CHUNK - 1) / MAX_VIDEO_CHUNK;
+                                let max_pkt_id = num_chunks.saturating_sub(1) as u16;
+
+                                let mut sent_pkts = Vec::with_capacity(num_chunks);
+                                for (idx, chunk) in h264.chunks(MAX_VIDEO_CHUNK).enumerate() {
+                                    let pkt_id = idx as u16;
+                                    let is_last = pkt_id == max_pkt_id;
                                     let pkt = build_cast_rtp_packet(
-                                        AUDIO_PT,
-                                        true,
+                                        VIDEO_PT,
+                                        is_last,
                                         seq_num,
                                         rtp_ts,
-                                        AUDIO_SSRC,
-                                        true,
+                                        VIDEO_SSRC,
+                                        is_key,
                                         fid,
-                                        0,
-                                        0,
-                                        fid,
-                                        true,
-                                        &cur_pkt,
+                                        pkt_id,
+                                        max_pkt_id,
+                                        ref_fid,
+                                        is_key && pkt_id == 0,
+                                        chunk,
                                     );
                                     let _ = r_udp.send(&pkt);
-                                    r_ring.record_frame(frame_id, vec![pkt]);
+                                    sent_pkts.push(pkt);
                                     seq_num = seq_num.wrapping_add(1);
-                                    frame_id = frame_id.wrapping_add(1);
-                                    rtp_ts = rtp_ts.wrapping_add(960);
-                                    r_stats.rtp_ts.store(rtp_ts, Ordering::Relaxed);
                                     r_stats.pkt_count.fetch_add(1, Ordering::Relaxed);
                                     r_stats
                                         .octet_count
-                                        .fetch_add(cur_pkt.len() as u32, Ordering::Relaxed);
+                                        .fetch_add(chunk.len() as u32, Ordering::Relaxed);
                                 }
-                                cur_pkt.clear();
+                                r_ring.record_frame(frame_id, sent_pkts);
+                                frame_id = frame_id.wrapping_add(1);
+                                r_stats.rtp_ts.store(rtp_ts, Ordering::Relaxed);
                             }
                         }
-                    }
-                })
-                .ok();
-        }
-
-        {
-            let encoder = detect_best_h264_encoder(ffmpeg);
-            eprintln!("[amuseic-cast-mirroring] using H.264 video encoder: {encoder}");
-            let mut cmd = Command::new(ffmpeg);
-            cmd.args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-fflags",
-                "nobuffer",
-                "-flags",
-                "low_delay",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "-video_size",
-                &format!("{tv_width}x{tv_height}"),
-                "-framerate",
-                &tv_fps.to_string(),
-                "-i",
-                "pipe:0",
-                "-c:v",
-                encoder,
-            ]);
-            let bitrate_arg = format!("{bitrate_kbps}k");
-            let maxrate_arg = format!("{}k", (bitrate_kbps * 12) / 10);
-            let bufsize_arg = format!("{}k", (bitrate_kbps / 4).max(800));
-            match encoder {
-                "h264_videotoolbox" => {
-                    cmd.args([
-                        "-realtime",
-                        "true",
-                        "-profile:v",
-                        "high",
-                        "-bf",
-                        "0",
-                        "-b:v",
-                        &bitrate_arg,
-                        "-maxrate",
-                        &maxrate_arg,
-                    ]);
-                }
-                "h264_nvenc" => {
-                    cmd.args([
-                        "-preset",
-                        "p4",
-                        "-tune",
-                        "ll",
-                        "-profile:v",
-                        "high",
-                        "-bf",
-                        "0",
-                        "-b:v",
-                        &bitrate_arg,
-                        "-maxrate",
-                        &maxrate_arg,
-                        "-bufsize",
-                        &bufsize_arg,
-                    ]);
-                }
-                "libx264" => {
-                    let preset = if tv_width >= 1920 && tv_fps >= 60 { "ultrafast" } else { "veryfast" };
-                    cmd.args([
-                        "-preset",
-                        preset,
-                        "-tune",
-                        "zerolatency",
-                        "-profile:v",
-                        "high",
-                        "-bf",
-                        "0",
-                        "-b:v",
-                        &bitrate_arg,
-                        "-maxrate",
-                        &maxrate_arg,
-                        "-bufsize",
-                        &bufsize_arg,
-                    ]);
-                }
-                _ => {
-                    cmd.args(["-bf", "0", "-b:v", &bitrate_arg, "-maxrate", &maxrate_arg]);
-                }
+                    })
+                    .ok();
             }
-            cmd.args([
-                "-pix_fmt",
-                "yuv420p",
-                "-g",
-                &tv_fps.to_string(),
-                "-bsf:v",
-                "h264_metadata=aud=insert",
-                "-f",
-                "h264",
-                "-flush_packets",
-                "1",
-                "pipe:1",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
-            #[cfg(target_os = "windows")]
-            cmd.creation_flags(0x08000000);
-
-            let mut child = cmd
-                .spawn()
-                .map_err(|e| format!("failed to spawn h264 ffmpeg for mirroring: {e}"))?;
-            let mut v_in = child.stdin.take().unwrap();
-            let mut v_out = child.stdout.take().unwrap();
-            if let Ok(mut g) = children.lock() {
-                g.push(child);
-            }
-
-            let v_stop = Arc::clone(&stop);
-            let v_latest = Arc::clone(&latest_frame);
-            std::thread::Builder::new()
-                .name("amuseic-mirror-video-in".to_owned())
-                .spawn(move || {
-                    let frame_period = Duration::from_micros(1_000_000 / u64::from(tv_fps));
-                    let mut next_tick = Instant::now();
-                    let mut scratch = vec![0u8; frame_bytes];
-                    while !v_stop.load(Ordering::Relaxed) {
-                        if let Ok(guard) = v_latest.lock() {
-                            if guard.0.len() == frame_bytes {
-                                scratch.copy_from_slice(&guard.0);
-                            }
-                        }
-                        if v_in.write_all(&scratch).is_err() {
-                            break;
-                        }
-                        next_tick += frame_period;
-                        let now = Instant::now();
-                        if next_tick > now {
-                            std::thread::sleep(next_tick - now);
-                        } else {
-                            next_tick = now;
-                        }
-                    }
-                })
-                .ok();
-
-            let r_stop = Arc::clone(&stop);
-            let r_udp = Arc::clone(&udp);
-            let r_stats = Arc::clone(&video_stats);
-            let r_ring = Arc::clone(&video_ring);
-            let r_start = session_start;
-            std::thread::Builder::new()
-                .name("amuseic-mirror-video-rtp".to_owned())
-                .spawn(move || {
-                    let mut seq_num: u16 = 0;
-                    let mut frame_id: u32 = 0;
-                    let mut au_buf: Vec<u8> = Vec::with_capacity(256 * 1024);
-                    let mut read_tmp = [0u8; 32_768];
-
-                    while !r_stop.load(Ordering::Relaxed) {
-                        let n = match v_out.read(&mut read_tmp) {
-                            Ok(0) => break,
-                            Ok(n) => n,
-                            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                            Err(_) => break,
-                        };
-                        au_buf.extend_from_slice(&read_tmp[..n]);
-
-                        let Some(first_aud) = find_aud_start(&au_buf, 0) else {
-                            if au_buf.len() > 2 * 1024 * 1024 {
-                                au_buf.clear();
-                            }
-                            continue;
-                        };
-                        if first_aud > 0 {
-                            au_buf.drain(..first_aud);
-                        }
-
-                        while let Some(next_aud) = find_aud_start(&au_buf, 5) {
-                            let mut h264: Vec<u8> = au_buf.drain(..next_aud).collect();
-                            if h264.is_empty() {
-                                continue;
-                            }
-                            let is_key = is_h264_idr(&h264);
-                            let us = r_start.elapsed().as_micros() as u64;
-                            let rtp_ts = ((us.saturating_mul(90_000)) / 1_000_000) as u32;
-
-                            encrypt_cast_frame(&video_key, &video_iv_mask, frame_id, &mut h264);
-                            let fid = (frame_id & 0xFF) as u8;
-                            let ref_fid = if is_key || frame_id == 0 {
-                                fid
-                            } else {
-                                ((frame_id - 1) & 0xFF) as u8
-                            };
-
-                            let num_chunks = (h264.len() + MAX_VIDEO_CHUNK - 1) / MAX_VIDEO_CHUNK;
-                            let max_pkt_id = num_chunks.saturating_sub(1) as u16;
-
-                            let mut sent_pkts = Vec::with_capacity(num_chunks);
-                            for (idx, chunk) in h264.chunks(MAX_VIDEO_CHUNK).enumerate() {
-                                let pkt_id = idx as u16;
-                                let is_last = pkt_id == max_pkt_id;
-                                let pkt = build_cast_rtp_packet(
-                                    VIDEO_PT,
-                                    is_last,
-                                    seq_num,
-                                    rtp_ts,
-                                    VIDEO_SSRC,
-                                    is_key,
-                                    fid,
-                                    pkt_id,
-                                    max_pkt_id,
-                                    ref_fid,
-                                    is_key && pkt_id == 0,
-                                    chunk,
-                                );
-                                let _ = r_udp.send(&pkt);
-                                sent_pkts.push(pkt);
-                                seq_num = seq_num.wrapping_add(1);
-                                r_stats.pkt_count.fetch_add(1, Ordering::Relaxed);
-                                r_stats
-                                    .octet_count
-                                    .fetch_add(chunk.len() as u32, Ordering::Relaxed);
-                            }
-                            r_ring.record_frame(frame_id, sent_pkts);
-                            frame_id = frame_id.wrapping_add(1);
-                            r_stats.rtp_ts.store(rtp_ts, Ordering::Relaxed);
-                        }
-                    }
-                })
-                .ok();
-        }
-
         }
 
         {
