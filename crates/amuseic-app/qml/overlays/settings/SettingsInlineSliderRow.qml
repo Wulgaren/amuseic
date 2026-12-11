@@ -26,6 +26,7 @@ RowLayout {
         color: Theme.systemPrimary
     }
 
+    // @slot Slider id=customSliderLoader selector="SettingsModal Slider" fraction=ctrl.frac pressed=sliderMouse.pressed hovered=sliderMouse.containsMouse trackHeight=16 handleHeight=24 slotHeight=24
     Item {
         id: ctrl
         Layout.preferredWidth: 136
@@ -34,6 +35,7 @@ RowLayout {
             ? Math.max(0.0, Math.min(1.0, (sRow.value - sRow.from) / (sRow.to - sRow.from)))
             : 0.0
 
+        // @style "SettingsModal Slider::track" keep-radius
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
@@ -42,6 +44,7 @@ RowLayout {
             radius: 2
             color: Theme.isDark ? "#28ffffff" : "#20000000"
 
+            // @style "SettingsModal Slider::track:active" keep-radius
             Rectangle {
                 width: ctrl.frac * parent.width
                 height: parent.height
@@ -50,6 +53,7 @@ RowLayout {
             }
         }
 
+        // @style "SettingsModal Slider::thumb" keep-radius
         Rectangle {
             x: ctrl.frac * (parent.width - width)
             anchors.verticalCenter: parent.verticalCenter
@@ -62,7 +66,9 @@ RowLayout {
         }
 
         MouseArea {
+            id: sliderMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             function updateFromX(mx) {
                 const f = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))

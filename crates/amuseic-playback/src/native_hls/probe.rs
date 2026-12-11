@@ -14,6 +14,7 @@ use symphonia::core::probe::Hint;
 #[derive(Debug, Clone)]
 pub struct DecodedAudioSummary {
     pub sample_rate: u32,
+    pub bit_depth: u32,
     pub channels: usize,
     pub decoded_frames: u64,
     pub duration_ms: u64,
@@ -61,9 +62,16 @@ pub(super) fn decode_audio_bytes_internal(
     };
     let track_id = track.id;
     let mut params = track.codec_params.clone();
+    let mut bit_depth = params
+        .bits_per_sample
+        .or(params.bits_per_coded_sample)
+        .unwrap_or(0);
     if params.codec == CODEC_TYPE_ALAC {
         if let Some(cfg) = crate::alac::extract_alac_config_from_init(bytes) {
             params.sample_rate = Some(cfg.sample_rate);
+            if cfg.bit_depth > 0 {
+                bit_depth = u32::from(cfg.bit_depth);
+            }
         }
     }
     let sample_rate = params.sample_rate.unwrap_or(44_100);
@@ -124,6 +132,7 @@ pub(super) fn decode_audio_bytes_internal(
 
     Ok(DecodedAudioSummary {
         sample_rate,
+        bit_depth,
         channels,
         decoded_frames,
         duration_ms: actual_duration_ms,
@@ -158,6 +167,7 @@ fn decode_eac3_summary(
     }
     Ok(DecodedAudioSummary {
         sample_rate,
+        bit_depth: 0,
         channels: 2,
         decoded_frames,
         duration_ms: (decoded_frames * 1000) / u64::from(sample_rate.max(1)),

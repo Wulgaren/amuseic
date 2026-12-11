@@ -591,6 +591,10 @@ pub(super) fn spawn_library_sync() {
 }
 
 
+pub fn settings_dir_path() -> Option<std::path::PathBuf> {
+    settings_file_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+}
+
 fn playback_state_file_path() -> Option<std::path::PathBuf> {
     settings_file_path().map(|p| p.with_file_name("playback_state.json"))
 }

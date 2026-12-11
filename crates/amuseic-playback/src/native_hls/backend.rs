@@ -96,6 +96,7 @@ impl NativeHlsBackend {
             generation: AtomicU64::new(0),
             out_sample_rate: AtomicU32::new(48_000),
             src_sample_rate: AtomicU32::new(0),
+            src_bit_depth: AtomicU32::new(0),
             rings: [
                 SpscFrameRing::with_capacity(RING_CAPACITY_FRAMES),
                 SpscFrameRing::with_capacity(RING_CAPACITY_FRAMES),
@@ -146,6 +147,7 @@ impl NativeHlsBackend {
             next_allow_tail_overlap: AtomicBool::new(false),
             next_duration_ms: AtomicU64::new(0),
             next_src_sample_rate: AtomicU32::new(0),
+            next_src_bit_depth: AtomicU32::new(0),
             next_format: Mutex::new(AudioFormat::Unknown),
             next_meta: Mutex::new(MediaMetadata::default()),
             next_source: Mutex::new(None),
@@ -801,6 +803,7 @@ impl PlaybackBackend for NativeHlsBackend {
                 } => {
                     let summary = DecodedAudioSummary {
                         sample_rate: 44_100,
+                        bit_depth: 0,
                         channels: 2,
                         decoded_frames: 0,
                         duration_ms: 0,
@@ -836,6 +839,9 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared
                 .src_sample_rate
                 .store(summary.sample_rate, Ordering::Relaxed);
+            self.shared
+                .src_bit_depth
+                .store(summary.bit_depth, Ordering::Relaxed);
             if total_dur_ms > 0 {
                 self.shared
                     .duration_ms
@@ -1029,6 +1035,10 @@ impl PlaybackBackend for NativeHlsBackend {
         self.shared.src_sample_rate.load(Ordering::Relaxed)
     }
 
+    fn bit_depth(&self) -> u32 {
+        self.shared.src_bit_depth.load(Ordering::Relaxed)
+    }
+
     fn has_drm_cdm(&self) -> bool {
         self.cdm.is_loaded() || self.fairplay.is_loaded()
     }
@@ -1206,6 +1216,7 @@ impl PlaybackBackend for NativeHlsBackend {
                 } => {
                     let summary = DecodedAudioSummary {
                         sample_rate: 44_100,
+                        bit_depth: 0,
                         channels: 2,
                         decoded_frames: 0,
                         duration_ms: 0,
@@ -1249,6 +1260,9 @@ impl PlaybackBackend for NativeHlsBackend {
             self.shared
                 .next_src_sample_rate
                 .store(summary.sample_rate, Ordering::Relaxed);
+            self.shared
+                .next_src_bit_depth
+                .store(summary.bit_depth, Ordering::Relaxed);
             self.shared
                 .next_duration_ms
                 .store(total_dur_ms, Ordering::SeqCst);

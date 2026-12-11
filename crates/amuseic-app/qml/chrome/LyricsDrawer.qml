@@ -31,26 +31,33 @@ Item {
         ? (root.ambientIsDark ? "#f2ffffff" : "#e8141417")
         : Theme.systemPrimary
 
+    // @style-prop LyricsDrawer borderRadius
+    readonly property int panelRadius: Theme.radiusLg
+
     onVisibleChanged: if (!visible) { langMenuOpen = false; optionsMenuOpen = false }
 
+    // @style LyricsDrawer kind=shadow keep-radius
     RectShadow {
         visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
-        radius: Theme.radiusLg
+        radius: root.panelRadius
+        offsetX: 0
         offsetY: 10
         blur: 40
+        spread: 0
         color: Theme.glassMaterialShadowColor
         hollow: true
     }
 
+    // @style LyricsDrawer kind=backdrop keep-radius
     GlassBackdrop {
         anchors.fill: parent
         visible: !Theme.increasedContrast && root.backdropSource !== null
         sourceItem: root.backdropSource
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.glassBlurStrength
-        saturation: Theme.glassSaturation
+        blurStrength: Theme.effectiveGlassBlurStrength
+        saturation: Theme.effectiveGlassSaturation
         downscale: 2.0
-        cornerRadius: root.docked ? 0 : Theme.radiusLg
+        cornerRadius: root.docked ? 0 : root.panelRadius
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -63,9 +70,10 @@ Item {
         }
     }
 
+    // @style LyricsDrawer keep-radius
     Rectangle {
         anchors.fill: parent
-        radius: root.docked ? 0 : Theme.radiusLg
+        radius: root.docked ? 0 : root.panelRadius
         color: root.docked
             ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
             : (Theme.increasedContrast

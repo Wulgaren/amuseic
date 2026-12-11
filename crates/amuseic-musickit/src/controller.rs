@@ -371,6 +371,7 @@ impl MusicKitController {
         };
 
         let sr_hz = self.backend.sample_rate_hz();
+        let bit_depth = self.backend.bit_depth();
         let format_khz = if sr_hz > 0 {
             if sr_hz % 1000 == 0 {
                 format!("{} kHz", sr_hz / 1000)
@@ -379,6 +380,12 @@ impl MusicKitController {
             }
         } else {
             String::new()
+        };
+        let lossless_spec = |codec: &str| match (bit_depth > 0, !format_khz.is_empty()) {
+            (true, true) => format!("{bit_depth}-bit/{format_khz} {codec}"),
+            (true, false) => format!("{bit_depth}-bit {codec}"),
+            (false, true) => format!("{format_khz} {codec}"),
+            (false, false) => codec.to_owned(),
         };
         let audio_badge = if g.is_preview {
             "PREVIEW".into()
@@ -391,20 +398,8 @@ impl MusicKitController {
             "Preview AAC".into()
         } else {
             match g.audio_format {
-                AudioFormat::Alac => {
-                    if format_khz.is_empty() {
-                        "ALAC".into()
-                    } else {
-                        format!("{format_khz} ALAC")
-                    }
-                }
-                AudioFormat::Flac => {
-                    if format_khz.is_empty() {
-                        "FLAC".into()
-                    } else {
-                        format!("{format_khz} FLAC")
-                    }
-                }
+                AudioFormat::Alac => lossless_spec("ALAC"),
+                AudioFormat::Flac => lossless_spec("FLAC"),
                 AudioFormat::Atmos => "Dolby Atmos".into(),
                 AudioFormat::Ec3 => {
                     if format_khz.is_empty() {

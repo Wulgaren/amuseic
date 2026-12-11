@@ -508,9 +508,11 @@ fn slider_to_vocal_gain(slider: f32) -> f32 {
                         let next_dur = cb_shared.next_duration_ms.load(Ordering::Relaxed);
                         let next_eof = cb_shared.next_decode_eof.load(Ordering::Relaxed);
                         let next_sr = cb_shared.next_src_sample_rate.load(Ordering::Relaxed);
+                        let next_bd = cb_shared.next_src_bit_depth.load(Ordering::Relaxed);
                         cb_shared.duration_ms.store(next_dur, Ordering::Relaxed);
                         cb_shared.decode_eof.store(next_eof, Ordering::Relaxed);
                         cb_shared.src_sample_rate.store(next_sr, Ordering::Relaxed);
+                        cb_shared.src_bit_depth.store(next_bd, Ordering::Relaxed);
                         cb_shared.reset_clock(elapsed_ms);
                         cb_shared.next_ready.store(false, Ordering::Release);
                         cb_shared.crossfade_active.store(false, Ordering::Relaxed);
