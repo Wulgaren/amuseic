@@ -11,6 +11,8 @@ use cxx_qt_lib::QString;
 use std::pin::Pin;
 use std::sync::Arc;
 
+const LIBRARY_SONGS_WINDOW: usize = 100;
+
 pub struct PageModelRust {
     pub(super) loading: bool,
     pub(super) error_message: QString,
@@ -59,6 +61,8 @@ pub struct PageModelRust {
     pub(super) suggestions_json: QString,
     pub(super) selected_artist_json: QString,
     pub(super) selected_artist_loading: bool,
+    pub(super) library_more_available: bool,
+    pub(super) loading_more: bool,
     pub(super) active_request_id: u64,
     pub(super) active_suggestion_id: u64,
     pub(super) active_artist_detail_req_id: u64,
@@ -114,6 +118,8 @@ impl Default for PageModelRust {
             suggestions_json: QString::from("[]"),
             selected_artist_json: QString::default(),
             selected_artist_loading: false,
+            library_more_available: false,
+            loading_more: false,
             active_request_id: 0,
             active_suggestion_id: 0,
             active_artist_detail_req_id: 0,
@@ -219,6 +225,7 @@ impl qobject::PageModel {
             let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
             let has_user = client.has_user_token().await;
 
+            let is_library_songs = matches!(route, Route::LibrarySongs);
             let res: Result<PageData, String> = match route {
                 Route::Home => {
                     if is_mock {
@@ -436,9 +443,20 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_songs_page())
                     } else if has_user {
-                        endpoints::fetch_library_songs(&client, &lang, None)
-                            .await
-                            .map_err(|e| e.to_string())
+                        endpoints::fetch_library_songs_window(
+                            &client,
+                            &lang,
+                            None,
+                            0,
+                            LIBRARY_SONGS_WINDOW,
+                        )
+                        .await
+                        .map(|tracks| PageData {
+                            title: "Songs".into(),
+                            tracks,
+                            ..Default::default()
+                        })
+                        .map_err(|e| e.to_string())
                     } else {
                         Ok(unauthenticated_library_page("Songs"))
                     }
@@ -621,12 +639,17 @@ impl qobject::PageModel {
                 match prepared {
                     Ok((data, shelves, tracks)) => {
                         apply_page_data_to_qt(qobj.as_mut(), &data, &shelves, &tracks);
+                        let more_available =
+                            is_library_songs && data.tracks.len() >= LIBRARY_SONGS_WINDOW;
+                        qobj.as_mut().set_library_more_available(more_available);
                     }
                     Err(err) => {
                         log_error("page", &err);
                         qobj.as_mut().set_error_message(QString::from(&err));
+                        qobj.as_mut().set_library_more_available(false);
                     }
                 }
+                qobj.as_mut().set_loading_more(false);
                 qobj.as_mut().set_loading(false);
             });
         });
@@ -668,6 +691,35 @@ impl qobject::PageModel {
     pub fn apply_playlist_tracks_json(mut self: Pin<&mut Self>, tracks_json: &QString) {
         let raw = tracks_json.to_string();
         self.as_mut().set_tracks_json(QString::from(&raw));
+    }
+
+    /// Appends the next Songs window; the Songs list calls this when scrolled near its end.
+    pub fn load_more_library_songs(mut self: Pin<&mut Self>) {
+        if *self.loading_more() || !*self.library_more_available() || self.route_kind().to_string() != "library" {
+            return;
+        }
+        let all: Vec<TrackItem> = serde_json::from_str(&self.tracks_json().to_string()).unwrap_or_default();
+        let offset = all.len();
+        self.as_mut().set_loading_more(true);
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (_, lang) = current_locale();
+            let result = endpoints::fetch_library_songs_window(&client, &lang, None, offset, LIBRARY_SONGS_WINDOW).await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_loading_more(false);
+                let Ok(mut more) = result else { return };
+                let mut current: Vec<TrackItem> = serde_json::from_str(&qobj.as_ref().tracks_json().to_string()).unwrap_or_default();
+                // Only append to the list this load started from.
+                if current.len() != offset { return; }
+                let seen: std::collections::HashSet<&str> = current.iter().map(|t| t.id.as_str()).collect();
+                more.retain(|t| !seen.contains(t.id.as_str()));
+                let more_available = more.len() >= LIBRARY_SONGS_WINDOW;
+                current.extend(more);
+                qobj.as_mut().set_tracks_json(QString::from(serde_json::to_string(&current).unwrap_or_else(|_| "[]".into())));
+                qobj.as_mut().set_library_more_available(more_available);
+            });
+        });
     }
 
     pub fn refresh_playlist_suggestions(self: Pin<&mut Self>, playlist_id: &QString) {

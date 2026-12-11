@@ -949,6 +949,102 @@ async fn fetch_library_songs_follows_next_past_one_thousand_tracks() {
     assert_eq!(page.tracks[TOTAL - 1].title, format!("Track {}", TOTAL - 1));
 }
 
+/// Apple's `next` cursor omits `limit`, and the server then falls back to 25
+/// per page; following it verbatim turns a 4k-song library into 160 requests.
+#[tokio::test]
+async fn fetch_library_songs_requests_full_pages_when_cursor_omits_limit() {
+    const TOTAL: usize = 250;
+    const PAGE: usize = 100;
+    const DEFAULT_PAGE: usize = 25;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+
+    let seen = requests.clone();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                seen.lock().unwrap().push(first.clone());
+                let offset = first
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let limit = if first.contains("limit=100") {
+                    PAGE
+                } else {
+                    DEFAULT_PAGE
+                };
+                let end = (offset + limit).min(TOTAL);
+                let mut data = Vec::new();
+                let mut resources = serde_json::Map::new();
+                for i in offset..end {
+                    let id = format!("i.{i}");
+                    data.push(serde_json::json!({ "id": id, "type": "library-songs" }));
+                    resources.insert(
+                        id.clone(),
+                        serde_json::json!({
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": { "name": format!("Track {i}"), "artistName": "Artist", "albumName": "Album" }
+                        }),
+                    );
+                }
+                let mut body = serde_json::json!({
+                    "data": data,
+                    "resources": { "library-songs": resources }
+                });
+                if end < TOTAL {
+                    body["next"] = serde_json::json!(format!(
+                        "/v1/me/library/songs?l=en-us&offset={end}"
+                    ));
+                }
+                let body_bytes = serde_json::to_vec(&body).unwrap();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body_bytes.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body_bytes).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        fetch_library_songs(&client, "en-us", None),
+    )
+    .await
+    .expect("fetch_library_songs timed out")
+    .unwrap();
+
+    assert_eq!(page.tracks.len(), TOTAL);
+    let requests = requests.lock().unwrap();
+    assert!(
+        requests.len() >= TOTAL.div_ceil(PAGE) && requests.len() <= TOTAL.div_ceil(PAGE) + 7,
+        "each page must be fetched at the full limit, got {:?}",
+        *requests
+    );
+    for req in requests.iter() {
+        assert!(
+            req.contains("limit=100"),
+            "page request dropped the limit: {req}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn fetch_library_songs_propagates_next_page_failure() {
     let first_page = serde_json::json!({
@@ -1005,7 +1101,7 @@ async fn fetch_library_songs_propagates_next_page_failure() {
     let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
     client.set_developer_token(Some("dev-tok".into())).await;
     let result = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
+        std::time::Duration::from_secs(15),
         fetch_library_songs(&client, "en-us", None),
     )
     .await
@@ -1015,6 +1111,197 @@ async fn fetch_library_songs_propagates_next_page_failure() {
         result.is_err(),
         "expected next-page failure to propagate, got {:?}",
         result.map(|p| p.tracks.len())
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_songs_window_requests_its_offset_and_rates_only_that_window() {
+    use std::sync::Arc;
+    use std::sync::Mutex;
+
+    const WINDOW: usize = 100;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_requests = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen = songs_requests.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                let body = if first.contains("/v1/me/library/songs?") {
+                    seen.lock().unwrap().push(first.clone());
+                    let offset = first
+                        .split("offset=")
+                        .nth(1)
+                        .and_then(|s| s.split('&').next())
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(0);
+                    let mut data = Vec::new();
+                    let mut resources = serde_json::Map::new();
+                    for k in 0..WINDOW {
+                        let num = offset + k;
+                        let id = format!("i.{num}");
+                        data.push(serde_json::json!({ "id": id, "type": "library-songs" }));
+                        resources.insert(
+                            id.clone(),
+                            serde_json::json!({
+                                "id": id,
+                                "type": "library-songs",
+                                "attributes": {
+                                    "name": format!("Track {num}"),
+                                    "artistName": "Artist",
+                                    "albumName": "Album"
+                                }
+                            }),
+                        );
+                    }
+                    serde_json::to_vec(&serde_json::json!({
+                        "data": data,
+                        "resources": { "library-songs": resources }
+                    }))
+                    .unwrap()
+                } else if first.contains("/v1/me/library?") {
+                    // AmpQuery percent-encodes the bracket key and the comma
+                    // between ids: ids%5Blibrary-songs%5D=i.100%2Ci.101,…
+                    let ids = first
+                        .split("ids%5Blibrary-songs%5D=")
+                        .nth(1)
+                        .and_then(|s| s.split('&').next())
+                        .unwrap_or("");
+                    let mut resources = serde_json::Map::new();
+                    for id in ids.split("%2C").filter(|s| !s.is_empty()) {
+                        let rating = if id == "i.150" { 1 } else { 0 };
+                        resources.insert(
+                            id.to_owned(),
+                            serde_json::json!({
+                                "id": id,
+                                "type": "library-songs",
+                                "attributes": { "personalRating": rating }
+                            }),
+                        );
+                    }
+                    serde_json::to_vec(&serde_json::json!({
+                        "resources": { "library-songs": resources }
+                    }))
+                    .unwrap()
+                } else {
+                    b"{\"data\":[]}".to_vec()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+
+    let first = fetch_library_songs_window(&client, "en-us", None, 0, WINDOW)
+        .await
+        .unwrap();
+    assert_eq!(first.len(), WINDOW);
+
+    let window = fetch_library_songs_window(&client, "en-us", None, WINDOW, WINDOW)
+        .await
+        .unwrap();
+
+    let ids: Vec<&str> = window.iter().map(|t| t.id.as_str()).collect();
+    let expected_ids: Vec<String> = (WINDOW..WINDOW * 2).map(|n| format!("i.{n}")).collect();
+    assert_eq!(
+        ids,
+        expected_ids.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    let numbers: Vec<u32> = window.iter().map(|t| t.track_number).collect();
+    let expected_numbers: Vec<u32> = ((WINDOW + 1)..=(WINDOW * 2)).map(|n| n as u32).collect();
+    assert_eq!(numbers, expected_numbers);
+
+    let favorited: Vec<&str> = window
+        .iter()
+        .filter(|t| t.is_favorited)
+        .map(|t| t.id.as_str())
+        .collect();
+    assert_eq!(
+        favorited,
+        vec!["i.150"],
+        "only the rated id inside the window must be favorited"
+    );
+
+    let requests = songs_requests.lock().unwrap();
+    assert_eq!(
+        requests.len(),
+        2,
+        "expected exactly two songs window requests, got {requests:?}"
+    );
+    assert!(
+        requests[1].contains("offset=100") && requests[1].contains("limit=100"),
+        "second window must request its own offset: {}",
+        requests[1]
+    );
+}
+
+#[tokio::test]
+async fn fetch_library_songs_window_clamps_limit_to_one_hundred() {
+    use std::sync::Arc;
+    use std::sync::Mutex;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let songs_requests = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen = songs_requests.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                if first.contains("/v1/me/library/songs?") {
+                    seen.lock().unwrap().push(first);
+                }
+                let body = b"{\"data\":[]}";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+
+    fetch_library_songs_window(&client, "en-us", None, 0, 500)
+        .await
+        .unwrap();
+
+    let requests = songs_requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0].contains("limit=100"),
+        "limit must be clamped to 100: {}",
+        requests[0]
     );
 }
 
@@ -2246,4 +2533,195 @@ async fn fetch_container_tracks_non_live_station_uses_next_tracks_without_live_f
     assert_ne!(tracks[0].album_name, "Live Radio");
     let req_str = next_req.lock().unwrap().clone();
     assert!(!req_str.contains("include%5Bsongs%5D"));
+}
+
+/// Library songs page body carrying one track, with an optional `next` cursor.
+fn library_songs_page_body(index: usize, next: Option<String>) -> Vec<u8> {
+    let id = format!("i.{index}");
+    let mut resources = serde_json::Map::new();
+    resources.insert(
+        id.clone(),
+        serde_json::json!({
+            "id": id,
+            "type": "library-songs",
+            "attributes": {
+                "name": format!("Track {index}"),
+                "artistName": "Artist",
+                "albumName": "Album"
+            }
+        }),
+    );
+    let mut body = serde_json::json!({
+        "data": [{ "id": id, "type": "library-songs" }],
+        "resources": { "library-songs": resources }
+    });
+    if let Some(next) = next {
+        body["next"] = serde_json::json!(next);
+    }
+    serde_json::to_vec(&body).unwrap()
+}
+
+#[tokio::test]
+async fn library_songs_page_retries_transient_500() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const OFFSET: usize = 100;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let attempts = std::sync::Arc::new(AtomicUsize::new(0));
+    let attempts_c = attempts.clone();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let attempts_c = attempts_c.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let offset = first
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+
+                if offset == OFFSET && attempts_c.fetch_add(1, Ordering::SeqCst) == 0 {
+                    let body = br#"{"errors":[{"code":"50001"}]}"#;
+                    let resp = format!(
+                        "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.write_all(body).await;
+                    return;
+                }
+
+                let body = if offset == 0 {
+                    library_songs_page_body(
+                        0,
+                        Some(format!("/v1/me/library/songs?offset={OFFSET}&limit=100")),
+                    )
+                } else if offset == OFFSET {
+                    library_songs_page_body(OFFSET, None)
+                } else {
+                    serde_json::to_vec(&serde_json::json!({ "data": [] })).unwrap()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let tracks = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        warm_library_song_snapshot(&client, "en-us", None),
+    )
+    .await
+    .expect("warm_library_song_snapshot timed out")
+    .unwrap();
+
+    assert_eq!(tracks.len(), 2);
+    assert!(
+        tracks.iter().any(|t| t.title == format!("Track {OFFSET}")),
+        "retried page must be included, got {:?}",
+        tracks.iter().map(|t| &t.title).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        attempts.load(Ordering::SeqCst),
+        2,
+        "the 500 page must be requested once and retried once"
+    );
+}
+
+async fn spawn_songs_total_mock(
+    track_count: usize,
+    reported_total: u64,
+) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let mut data = Vec::new();
+                let mut resources = serde_json::Map::new();
+                for i in 0..track_count {
+                    let id = format!("i.{i}");
+                    data.push(serde_json::json!({ "id": id, "type": "library-songs" }));
+                    resources.insert(
+                        id.clone(),
+                        serde_json::json!({
+                            "id": id,
+                            "type": "library-songs",
+                            "attributes": {
+                                "name": format!("Track {i}"),
+                                "artistName": "Artist",
+                                "albumName": "Album"
+                            }
+                        }),
+                    );
+                }
+                let body = serde_json::to_vec(&serde_json::json!({
+                    "data": data,
+                    "resources": { "library-songs": resources },
+                    "meta": { "total": reported_total }
+                }))
+                .unwrap();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+    addr
+}
+
+#[tokio::test]
+async fn library_song_snapshot_total_matches_short_circuits_when_total_is_unchanged() {
+    let addr = spawn_songs_total_mock(2, 2).await;
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let tracks = warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert!(
+        library_song_snapshot_total_matches(&client, "en-us", None)
+            .await
+            .unwrap(),
+        "equal meta.total must short-circuit the warm"
+    );
+
+    let addr = spawn_songs_total_mock(2, 5).await;
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let tracks = warm_library_song_snapshot(&client, "en-us", None)
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert!(
+        !library_song_snapshot_total_matches(&client, "en-us", None)
+            .await
+            .unwrap(),
+        "differing meta.total must not short-circuit the warm"
+    );
 }

@@ -38,6 +38,7 @@ ApplicationWindow {
     readonly property var pageModel: activeEntry ? activeEntry.model : fallbackPageModel
     readonly property var pageFlickable: activeEntry ? activeEntry.flickable : fallbackFlickable
     readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
+    property string librarySyncState: ""
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
     property var activeSeeAllShelf: null
@@ -58,6 +59,15 @@ ApplicationWindow {
     property var castLocalWindow: null
     property bool localCastActive: false
     readonly property bool castTvActive: playerBridge.cast_ffmpeg_available && Theme.castTvVisuals && (playerBridge.cast_connecting || (playerBridge.cast_connected && playerBridge.cast_tv_visuals_active))
+
+    Component.onCompleted: root.librarySyncState = bridge.library_sync_state()
+
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.librarySyncState !== "ready" && authBridge.is_authenticated
+        onTriggered: root.librarySyncState = bridge.library_sync_state()
+    }
 
     onLocalCastActiveChanged: {
         if (localCastActive && playerBridge.cast_local_screen_enabled) {
@@ -1696,6 +1706,17 @@ ApplicationWindow {
                                     onActiveChanged: if (active) root.startSystemMove()
                                 }
                             }
+
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Theme.bodyGutterFor(root.width)
+                                visible: entryHost.routePath === "/library/songs" && root.librarySyncState === "building"
+                                text: "Building your library…"
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.subheadSize
+                                color: Theme.systemSecondary
+                                elide: Text.ElideRight
+                            }
                         }
                     }
 
@@ -2066,7 +2087,10 @@ ApplicationWindow {
                         isPlaying: playerBridge.is_playing
                         selectedArtistJson: pageModel.selected_artist_json
                         selectedArtistLoading: pageModel.selected_artist_loading
+                        moreSongsAvailable: pageModel.library_more_available
+                        moreSongsLoading: pageModel.loading_more
                         onSelectLibraryArtistRequested: (aid) => pageModel.load_library_artist_detail(aid)
+                        onLoadMoreSongsRequested: pageModel.load_more_library_songs()
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onSignInRequested: authModal.open()
                         onPlayRequested: (payload) => playerBridge.play_payload_json(JSON.stringify(payload), false)

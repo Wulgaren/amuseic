@@ -131,6 +131,9 @@ pub mod qobject {
         fn cached_video_url(self: &AppBridge, url: &QString) -> QString;
 
         #[qinvokable]
+        fn library_sync_state(self: &AppBridge) -> QString;
+      
+        #[qinvokable]
         fn list_themes_json(self: &AppBridge) -> QString;
 
         #[qinvokable]
@@ -424,6 +427,8 @@ pub mod qobject {
         #[qproperty(QString, suggestions_json)]
         #[qproperty(QString, selected_artist_json)]
         #[qproperty(bool, selected_artist_loading)]
+        #[qproperty(bool, library_more_available)]
+        #[qproperty(bool, loading_more)]
         type PageModel = super::PageModelRust;
 
         #[qinvokable]
@@ -457,6 +462,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn apply_playlist_tracks_json(self: Pin<&mut PageModel>, tracks_json: &QString);
+
+        #[qinvokable]
+        fn load_more_library_songs(self: Pin<&mut PageModel>);
 
         #[qinvokable]
         fn refresh_playlist_suggestions(self: Pin<&mut PageModel>, playlist_id: &QString);
@@ -905,7 +913,7 @@ mod lyrics;
 mod page;
 mod player;
 mod router;
-mod state;
+pub(crate) mod state;
 
 pub use app::AppBridgeRust;
 pub use auth::AuthBridgeRust;
