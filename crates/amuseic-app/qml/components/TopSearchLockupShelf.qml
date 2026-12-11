@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../singletons"
+import "../js/ShelfScroll.js" as ShelfScroll
 
 ColumnLayout {
     id: root
@@ -109,13 +110,7 @@ ColumnLayout {
         }
 
         function smoothScrollBy(delta) {
-            const minX = topGridList.originX
-            const maxX = Math.max(minX, topGridList.originX + topGridList.contentWidth + topGridList.leftMargin + topGridList.rightMargin - topGridList.width)
-            const target = Math.max(minX, Math.min(maxX, topGridList.contentX + delta))
-            topGridScrollAnim.stop()
-            topGridScrollAnim.from = topGridList.contentX
-            topGridScrollAnim.to = target
-            topGridScrollAnim.start()
+            ShelfScroll.smoothScrollBy(topGridList, topGridScrollAnim, delta)
         }
 
         ListView {

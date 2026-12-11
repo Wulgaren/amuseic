@@ -319,6 +319,15 @@ fn main() {
             dest_path.display()
         ));
     }
+    const JS_FILES: &[&str] = &["qml/js/ShelfScroll.js"];
+    for js in JS_FILES {
+        println!("cargo::rerun-if-changed={js}");
+        let src_path = manifest_dir.join(js);
+        qrc.push_str(&format!(
+            "        <file alias=\"{js}\">{}</file>\n",
+            src_path.display()
+        ));
+    }
     qrc.push_str("    </qresource>\n</RCC>\n");
     std::fs::write(&qrc_path, qrc).expect("write generated qrc");
 
@@ -327,14 +336,14 @@ fn main() {
         .depend("com.amuseic.lyrics");
 
     let mut builder = CxxQtBuilder::new_qml_module(qml_module)
-    .qrc(&qrc_path)
-    .qt_module("Gui")
-    .qt_module("Network")
-    .qt_module("Multimedia")
-    .qt_module("Quick")
-    .qt_module("QuickControls2")
-    .qt_module("Svg")
-    .files(["src/bridge.rs"]);
+        .qrc(&qrc_path)
+        .qt_module("Gui")
+        .qt_module("Network")
+        .qt_module("Multimedia")
+        .qt_module("Quick")
+        .qt_module("QuickControls2")
+        .qt_module("Svg")
+        .files(["src/bridge.rs"]);
 
     if target_os == "linux" {
         builder = builder.qt_module("DBus");
@@ -365,8 +374,14 @@ fn main() {
         }
     } else if target_os == "windows" {
         println!("cargo::rustc-link-lib=user32");
-        let win_rc = workspace_dir.join("bundle").join("windows").join("amuseic.rc");
-        let win_ico = workspace_dir.join("bundle").join("windows").join("Amuseic.ico");
+        let win_rc = workspace_dir
+            .join("bundle")
+            .join("windows")
+            .join("amuseic.rc");
+        let win_ico = workspace_dir
+            .join("bundle")
+            .join("windows")
+            .join("Amuseic.ico");
         println!("cargo::rerun-if-changed={}", win_rc.display());
         println!("cargo::rerun-if-changed={}", win_ico.display());
         if win_rc.exists() && win_ico.exists() {
@@ -394,7 +409,10 @@ fn main() {
         .arg(&moc_cast_out)
         .status()
         .unwrap_or_else(|e| panic!("Failed to run Qt moc (`{}`): {e}", moc.display()));
-    assert!(moc_cast_status.success(), "moc failed on src/cast_tv_encoder.h");
+    assert!(
+        moc_cast_status.success(),
+        "moc failed on src/cast_tv_encoder.h"
+    );
 
     let mut private_includes = Vec::new();
     if let Some(qt_ver) = qmake_query("QT_VERSION") {
@@ -504,7 +522,9 @@ fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
             assert!(status.success(), "rc.exe failed on {}", rc_path.display());
             println!("cargo::rustc-link-arg={}", res_out.display());
         } else {
-            println!("cargo::warning=rc.exe not found; Windows executable icon/version resource was not embedded.");
+            println!(
+                "cargo::warning=rc.exe not found; Windows executable icon/version resource was not embedded."
+            );
         }
     } else {
         let res_out = out_dir.join("amuseic_res.o");
@@ -526,7 +546,9 @@ fn compile_windows_resources(rc_path: &Path, out_dir: &Path, target_env: &str) {
                 println!("cargo::rustc-link-arg={}", res_out.display());
             }
             _ => {
-                println!("cargo::warning={windres} not found or failed; Windows executable icon/version resource was not embedded.");
+                println!(
+                    "cargo::warning={windres} not found or failed; Windows executable icon/version resource was not embedded."
+                );
             }
         }
     }
