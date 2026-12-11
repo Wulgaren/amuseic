@@ -967,5 +967,17 @@ ColumnLayout {
                 }
             }
         }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.topMargin: 16
+            Layout.bottomMargin: 16
+            visible: root.moreSongsLoading
+            horizontalAlignment: Text.AlignHCenter
+            text: "Loading songs…"
+            font.family: Typography.fontFamily
+            font.pixelSize: Typography.subheadSize
+            color: Theme.systemSecondary
+        }
     }
 }

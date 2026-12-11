@@ -1,7 +1,7 @@
 use super::qobject;
 use super::state::{
     current_locale, log_error, log_info, mock_auth_state, shared_client, shared_controller,
-    shared_runtime, wait_for_session_boot,
+    shared_runtime, spawn_library_sync, wait_for_session_boot,
 };
 use amuseic_api::endpoints;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
@@ -58,6 +58,7 @@ pub struct PageModelRust {
     pub(super) concert_date_preset: QString,
     pub(super) shelves_json: QString,
     pub(super) tracks_json: QString,
+    pub(super) library_songs_building: bool,
     pub(super) suggestions_json: QString,
     pub(super) selected_artist_json: QString,
     pub(super) selected_artist_loading: bool,
@@ -115,6 +116,7 @@ impl Default for PageModelRust {
             concert_date_preset: QString::from("all"),
             shelves_json: QString::from("[]"),
             tracks_json: QString::from("[]"),
+            library_songs_building: false,
             suggestions_json: QString::from("[]"),
             selected_artist_json: QString::default(),
             selected_artist_loading: false,
@@ -200,6 +202,31 @@ fn apply_page_data_to_qt(
     ));
     qobj.as_mut().set_shelves_json(QString::from(shelves));
     qobj.as_mut().set_tracks_json(QString::from(tracks));
+    qobj.as_mut()
+        .set_library_songs_building(data.library_songs_building);
+}
+
+/// Copies the current Qt page state into the debug channel's mirror, so
+/// `GET /state` can report what the UI is showing without touching QObjects
+/// off the GUI thread.
+fn mirror_page(qobj: Pin<&qobject::PageModel>) {
+    let count = |json: &QString| -> usize {
+        serde_json::from_str::<Vec<serde_json::Value>>(&json.to_string())
+            .map(|items| items.len())
+            .unwrap_or(0)
+    };
+    let shelves = count(qobj.shelves_json());
+    let tracks = count(qobj.tracks_json());
+    super::debug_server::update_page(|page| {
+        page.route_kind = qobj.route_kind().to_string();
+        page.title = qobj.title().to_string();
+        page.subtitle = qobj.subtitle().to_string();
+        page.loading = *qobj.loading();
+        page.error_message = qobj.error_message().to_string();
+        page.shelves = shelves;
+        page.tracks = tracks;
+        page.library_songs_building = *qobj.library_songs_building();
+    });
 }
 
 impl qobject::PageModel {
@@ -216,6 +243,8 @@ impl qobject::PageModel {
             .set_route_kind(QString::from(route_kind_name(&route)));
 
         self.as_mut().set_loading(true);
+        super::debug_server::update_page(|page| page.path = path_str);
+        mirror_page(self.as_ref());
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
 
@@ -357,6 +386,15 @@ impl qobject::PageModel {
                         if is_mock {
                             Ok(mock_library_search_page(&term))
                         } else if has_user {
+                            // Search serves songs from the sync's snapshot; make
+                            // sure that sync is running when it is not cached.
+                            if client
+                                .cached_library_song_snapshot(&lang, None)
+                                .await
+                                .is_none()
+                            {
+                                spawn_library_sync();
+                            }
                             endpoints::fetch_library_search(&client, &lang, &term)
                                 .await
                                 .map_err(|e| e.to_string())
@@ -630,7 +668,16 @@ impl qobject::PageModel {
                 }
             };
 
+            let mut rating_ids: Vec<String> = Vec::new();
             let prepared = res.map(|data| {
+                if is_library_songs {
+                    rating_ids.extend(
+                        data.tracks
+                            .iter()
+                            .filter(|track| track.id.starts_with("i."))
+                            .map(|track| track.id.clone()),
+                    );
+                }
                 let shelves = serde_json::to_string(&data.shelves).unwrap_or_else(|_| "[]".into());
                 let tracks = serde_json::to_string(&data.tracks).unwrap_or_else(|_| "[]".into());
                 (data, shelves, tracks)
@@ -659,7 +706,14 @@ impl qobject::PageModel {
                 }
                 qobj.as_mut().set_loading_more(false);
                 qobj.as_mut().set_loading(false);
+                mirror_page(qobj.as_ref());
             });
+            Self::spawn_song_rating_hydration(
+                qt_thread.clone(),
+                Arc::clone(&client),
+                lang.clone(),
+                rating_ids,
+            );
         });
     }
 
@@ -701,7 +755,44 @@ impl qobject::PageModel {
         self.as_mut().set_tracks_json(QString::from(&raw));
     }
 
-    /// Appends the next Songs window; the Songs list calls this when scrolled near its end.
+    /// Fetches favourite state for the given song ids and applies it to the tracks
+/// already in the model, so the list renders before ratings arrive.
+fn spawn_song_rating_hydration(
+    qt_thread: cxx_qt::CxxQtThread<qobject::PageModel>,
+    client: Arc<amuseic_api::client::AmpClient>,
+    lang: String,
+    ids: Vec<String>,
+) {
+    if ids.is_empty() {
+        return;
+    }
+    shared_runtime().spawn(async move {
+        let ratings = endpoints::fetch_library_song_ratings(&client, &lang, &ids).await;
+        if ratings.is_empty() {
+            return;
+        }
+        let _ = qt_thread.queue(move |mut qobj| {
+            let raw = qobj.as_ref().tracks_json().to_string();
+            let mut tracks: Vec<TrackItem> = serde_json::from_str(&raw).unwrap_or_default();
+            let mut changed = false;
+            for track in &mut tracks {
+                if let Some(&rating) = ratings.get(&track.id) {
+                    track.rating = rating;
+                    track.is_favorited = rating == 1;
+                    changed = true;
+                }
+            }
+            if !changed {
+                return;
+            }
+            let json = serde_json::to_string(&tracks).unwrap_or_else(|_| "[]".into());
+            qobj.as_mut().set_tracks_json(QString::from(json));
+            mirror_page(qobj.as_ref());
+        });
+    });
+}
+
+/// Appends the next Songs window; the Songs list calls this when scrolled near its end.
     pub fn load_more_library_songs(mut self: Pin<&mut Self>) {
         if *self.loading_more() || !*self.library_more_available() || self.route_kind().to_string() != "library" {
             return;
@@ -710,6 +801,7 @@ impl qobject::PageModel {
         let offset = all.len();
         self.as_mut().set_loading_more(true);
         let qt_thread = self.qt_thread();
+        let qt_for_ratings = qt_thread.clone();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
@@ -726,6 +818,18 @@ impl qobject::PageModel {
                 current.extend(more);
                 qobj.as_mut().set_tracks_json(QString::from(serde_json::to_string(&current).unwrap_or_else(|_| "[]".into())));
                 qobj.as_mut().set_library_more_available(more_available);
+                let added: Vec<String> = current
+                    .iter()
+                    .skip(offset)
+                    .filter(|track| track.id.starts_with("i."))
+                    .map(|track| track.id.clone())
+                    .collect();
+                Self::spawn_song_rating_hydration(
+                    qt_for_ratings,
+                    Arc::clone(&client),
+                    lang.clone(),
+                    added,
+                );
             });
         });
     }

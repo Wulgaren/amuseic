@@ -74,13 +74,17 @@ impl qobject::AppBridge {
         };
         if let Ok(catalog) = I18nCatalog::for_locale(&target) {
             let resolved = catalog.locale().to_owned();
-            let (sf, _) = current_locale();
-            set_shared_locale(&sf, &resolved);
+            let (prev_sf, prev_lang) = current_locale();
+            set_shared_locale(&prev_sf, &resolved);
             let (eff_sf, eff_lang) = current_locale();
+            let locale_changed = prev_sf != eff_sf || prev_lang != eff_lang;
             let client = Arc::clone(shared_client());
             let ctrl = Arc::clone(shared_controller());
             shared_runtime().spawn(async move {
-                client.clear_cache().await;
+                if locale_changed {
+                    // Only request formatting changed; keep the song snapshot.
+                    client.clear_http_cache().await;
+                }
                 ctrl.set_locale(&eff_sf, &eff_lang).await;
             });
             self.as_mut().rust_mut().i18n = catalog;
@@ -216,6 +220,7 @@ impl qobject::AppBridge {
         }
 
         let _ = MENU_THREAD.set(self.qt_thread());
+        super::debug_server::set_navigation_thread(self.qt_thread());
         MENU_CB_REGISTERED.call_once(|| unsafe {
             amuseic_set_menu_action_callback(on_macos_menu_action);
         });

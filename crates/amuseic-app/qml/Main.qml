@@ -62,6 +62,27 @@ ApplicationWindow {
 
     Component.onCompleted: root.librarySyncState = bridge.library_sync_state()
 
+    Connections {
+        target: bridge
+        function onDebug_navigate(path) {
+            Router.navigate(path, pageFlickable.contentY)
+        }
+    }
+
+    // A library search issued while the snapshot was still building has no
+    // song shelf; reload it once the sync finishes.
+    onLibrarySyncStateChanged: {
+        if (librarySyncState !== "ready")
+            return
+        const entry = root.activeEntry
+        if (!entry)
+            return
+        const path = entry.routePath
+        if (path.indexOf("/search?term=") !== 0 || path.indexOf("scope=library") < 0)
+            return
+        entry.model.load_route(path)
+    }
+
     Timer {
         interval: 2000
         repeat: true
@@ -1723,8 +1744,7 @@ ApplicationWindow {
                     Spinner {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 40
-                        running: pageModel.loading && pageModel.route_kind !== "search"
-                        visible: running
+                        visible: pageModel.loading && pageModel.route_kind !== "search"
                     }
 
                     Rectangle {
@@ -1862,6 +1882,7 @@ ApplicationWindow {
                         visible: root.activeSeeAllShelf === null && pageModel.error_message.length === 0
                                  && pageModel.route_kind === "search"
                         loading: pageModel.loading
+                        librarySongsBuilding: pageModel.library_songs_building
                         isAuthenticated: authBridge.is_authenticated
                         appBridge: bridge
                         isActiveEntry: entryHost.isActive

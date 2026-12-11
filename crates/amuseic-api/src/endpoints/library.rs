@@ -411,6 +411,13 @@ pub async fn warm_library_song_snapshot(
     traverse_library_song_tracks(client, lang, sort).await
 }
 
+/// `meta/total` counts every library entry, while a traversal skips entries
+/// whose resource payload is missing, so the two can differ by a few songs.
+/// One per thousand tolerates that without hiding real additions.
+fn library_count_tolerance(total: u64) -> u64 {
+    (total / 1000).max(1)
+}
+
 /// True when the cached snapshot already holds every song in the library, so a
 /// full re-traversal would only rewrite the same list.
 pub async fn library_song_snapshot_total_matches(
@@ -430,7 +437,13 @@ pub async fn library_song_snapshot_total_matches(
         .body
         .pointer("/meta/total")
         .and_then(serde_json::Value::as_u64);
-    Ok(total == Some(snapshot.len() as u64))
+    amuseic_core::logging::info(
+        "library-sync",
+        &format!("library total {total:?} vs snapshot {}", snapshot.len()),
+    );
+    Ok(total.is_some_and(|total| {
+        total.abs_diff(snapshot.len() as u64) <= library_count_tolerance(total)
+    }))
 }
 
 pub async fn fetch_library_made_for_you(
@@ -870,21 +883,29 @@ pub async fn fetch_library_search(
     let mapper = ResourceMapper::from_response(&body);
     let mut shelves = Vec::new();
 
+    // Song matching needs the whole library list. Serving it from the
+    // background sync's snapshot keeps search responsive; a miss marks the
+    // page as still building instead of blocking here for every page.
+    let mut library_songs_building = false;
     if !tokens.is_empty() {
-        let tracks = fetch_library_song_tracks(client, lang, None).await?;
-        let song_tracks: Vec<TrackItem> = tracks
-            .into_iter()
-            .filter(|track| track_matches_query_tokens(track, &tokens))
-            .collect();
-        if !song_tracks.is_empty() {
-            shelves.push(ShelfSection {
-                id: "library-search-songs".into(),
-                title: "Songs".into(),
-                kind: "song_grid".into(),
-                items: Vec::new(),
-                tracks: song_tracks,
-                ..Default::default()
-            });
+        match client.cached_library_song_snapshot(lang, None).await {
+            Some(tracks) => {
+                let song_tracks: Vec<TrackItem> = tracks
+                    .into_iter()
+                    .filter(|track| track_matches_query_tokens(track, &tokens))
+                    .collect();
+                if !song_tracks.is_empty() {
+                    shelves.push(ShelfSection {
+                        id: "library-search-songs".into(),
+                        title: "Songs".into(),
+                        kind: "song_grid".into(),
+                        items: Vec::new(),
+                        tracks: song_tracks,
+                        ..Default::default()
+                    });
+                }
+            }
+            None => library_songs_building = true,
         }
     }
 
@@ -929,11 +950,15 @@ pub async fn fetch_library_search(
         title: format!("Results for “{term}”"),
         subtitle: "Your Library".into(),
         shelves,
+        library_songs_building,
         ..Default::default()
     })
 }
 
-fn track_matches_query_tokens(track: &TrackItem, tokens: &[String]) -> bool {
+/// True when every whitespace-separated `term` token appears in the track's
+/// title, artist, or album (case-insensitive). Shared with the debug channel's
+/// library lookup so it answers exactly what search would.
+pub fn track_matches_query_tokens(track: &TrackItem, tokens: &[String]) -> bool {
     let fields = [
         track.title.to_lowercase(),
         track.artist_name.to_lowercase(),
@@ -957,28 +982,48 @@ async fn collect_paginated_library_items(
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned);
-    for _ in 0..max_pages {
-        let Some(href) = next_href.take() else {
-            break;
-        };
-        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
-            client,
-            crate::client::AmpHost::Default,
-            &href,
-            lang,
-        )
-        .await
-        else {
-            break;
-        };
-        items.extend(map_library_items(&next_body));
-        next_href = next_body
-            .get("next")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|u| !u.is_empty())
-            .map(str::to_owned);
+    // The cursor pages are independent requests keyed by offset; following them
+    // one at a time took eight seconds for a large library. A cursor without an
+    // offset falls back to the first page only.
+    let Some(href) = next_href.take() else {
+        return items;
+    };
+    let Some(first_offset) = next_offset(&href) else {
+        return items;
+    };
+    let offset_key = format!("offset={first_offset}");
+    let mut handles = Vec::with_capacity(max_pages);
+    for page in 1..=max_pages {
+        let target = first_offset * page;
+        let page_href = href.replacen(&offset_key, &format!("offset={target}"), 1);
+        let task_client = client.clone();
+        let task_lang = lang.to_owned();
+        handles.push(tokio::spawn(async move {
+            crate::extended_endpoints::fetch_next_cursor(
+                &task_client,
+                crate::client::AmpHost::Default,
+                &page_href,
+                &task_lang,
+            )
+            .await
+        }));
     }
+    let mut seen: std::collections::HashSet<String> =
+        items.iter().map(|item| item.id.clone()).collect();
+    for handle in handles {
+        let Ok(Ok(body)) = handle.await else {
+            continue;
+        };
+        for item in map_library_items(&body) {
+            if seen.insert(item.id.clone()) {
+                items.push(item);
+            }
+        }
+    }
+    amuseic_core::logging::info(
+        "library-list",
+        &format!("collected {} items", items.len()),
+    );
     items
 }
 
@@ -1088,16 +1133,12 @@ fn absorb_library_song_page(
     resp: &AmpResponse,
     tracks: &mut Vec<TrackItem>,
     earliest_expiry: &mut Option<Instant>,
-    all_pages_cacheable: &mut bool,
 ) -> Option<String> {
-    match resp.expiration_unix_ms.and_then(unix_ms_to_instant) {
-        Some(expiry) => {
-            *earliest_expiry = Some(match *earliest_expiry {
-                Some(current) => current.min(expiry),
-                None => expiry,
-            });
-        }
-        None => *all_pages_cacheable = false,
+    if let Some(expiry) = resp.expiration_unix_ms.and_then(unix_ms_to_instant) {
+        *earliest_expiry = Some(match *earliest_expiry {
+            Some(current) => current.min(expiry),
+            None => expiry,
+        });
     }
     let mapper = ResourceMapper::from_response(&resp.body);
     for ident in extract_data_identifiers(&resp.body) {
@@ -1151,14 +1192,8 @@ async fn traverse_library_song_tracks(
     let mut offset = 0usize;
     let mut tracks = Vec::new();
     let mut earliest_expiry: Option<Instant> = None;
-    let mut all_pages_cacheable = true;
     let first = fetch_library_song_page(client, lang, sort, offset).await?;
-    let mut next = absorb_library_song_page(
-        &first,
-        &mut tracks,
-        &mut earliest_expiry,
-        &mut all_pages_cacheable,
-    );
+    let mut next = absorb_library_song_page(&first, &mut tracks, &mut earliest_expiry);
     // Only a full page cursor can be prefetched: a cursor that advances by any
     // other step has to be followed one page at a time.
     let mut sequential = next.as_deref().and_then(next_offset) != Some(offset + LIBRARY_SONGS_PAGE);
@@ -1166,12 +1201,7 @@ async fn traverse_library_song_tracks(
         if sequential {
             offset = next_offset(&href).unwrap_or(offset + LIBRARY_SONGS_PAGE);
             let resp = fetch_library_song_page(client, lang, sort, offset).await?;
-            next = absorb_library_song_page(
-                &resp,
-                &mut tracks,
-                &mut earliest_expiry,
-                &mut all_pages_cacheable,
-            );
+            next = absorb_library_song_page(&resp, &mut tracks, &mut earliest_expiry);
             continue;
         }
 
@@ -1204,12 +1234,7 @@ async fn traverse_library_song_tracks(
                 .await
                 .map_err(|err| ApiError::Http(format!("library songs page task failed: {err}")))?;
             let resp = resp?;
-            let page_next = absorb_library_song_page(
-                &resp,
-                &mut tracks,
-                &mut earliest_expiry,
-                &mut all_pages_cacheable,
-            );
+            let page_next = absorb_library_song_page(&resp, &mut tracks, &mut earliest_expiry);
             offset = page_offset;
             let Some(href) = page_next else {
                 break 'traversal;
@@ -1222,15 +1247,21 @@ async fn traverse_library_song_tracks(
             }
         }
         next = round_next;
+        // One line per 1,000 songs, so a long traversal is visible in the log.
+        if offset / LIBRARY_SONGS_PAGE % 10 == 0 {
+            amuseic_core::logging::info(
+                "library-sync",
+                &format!("fetched {} songs (offset {offset})", tracks.len()),
+            );
+        }
     }
 
-    let snapshot_expiry = if all_pages_cacheable {
-        earliest_expiry
-    } else {
-        None
-    };
+    // Apple marks per-user pages `no-store` or `max-age=0`, so the earliest
+    // page expiry is usually missing or already past by the time a large
+    // library finishes. The completed list is still the freshest one we have,
+    // so the client keeps it for `MIN_LIBRARY_SNAPSHOT_TTL` in that case.
     client
-        .finish_library_song_snapshot(generation, lang, sort, &tracks, snapshot_expiry)
+        .finish_library_song_snapshot(generation, lang, sort, &tracks, earliest_expiry)
         .await?;
     Ok(tracks)
 }
@@ -1498,8 +1529,21 @@ pub async fn fetch_library_songs_page(
     })
 }
 
-/// One window of the Songs list: tracks plus their personal ratings, and the
-/// raw number of identifiers the API page reported before any were dropped.
+/// Personal ratings for a window of library songs, keyed by track id. The
+/// window is shown unrated first and updated when this returns, so the list
+/// does not wait on a second round trip.
+pub async fn fetch_library_song_ratings(
+    client: &AmpClient,
+    lang: &str,
+    ids: &[String],
+) -> std::collections::HashMap<String, i8> {
+    let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+    fetch_library_user_states(client, lang, "library-songs", &refs).await
+}
+
+/// One window of the Songs list: tracks plus the raw number of identifiers the
+/// API page reported before any were dropped. Ratings are not included; hydrate
+/// them with [`fetch_library_song_ratings`] after the window is rendered.
 pub async fn fetch_library_songs_window(
     client: &AmpClient,
     lang: &str,
@@ -1508,42 +1552,34 @@ pub async fn fetch_library_songs_window(
     limit: usize,
 ) -> Result<(Vec<TrackItem>, usize), ApiError> {
     let limit = limit.clamp(1, LIBRARY_SONGS_PAGE);
-    let q = library_songs_query_with_limit(
-        lang,
-        sort.filter(|s| !s.is_empty()),
-        offset,
-        limit,
-    );
-    let body = client.get_json("/v1/me/library/songs", &q).await?;
-    let mapper = ResourceMapper::from_response(&body);
-    let identifiers = extract_data_identifiers(&body);
-    let raw_count = identifiers.len();
-    let mut tracks: Vec<TrackItem> = identifiers
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, ident)| {
-            let res = mapper.resource(&ident.id, &ident.resource_type)?;
-            Some(track_with_catalog_fallback(
-                &mapper,
-                res,
-                (offset + i + 1) as u32,
-            ))
-        })
-        .collect();
-
-    let lib_ids: Vec<String> = tracks
-        .iter()
-        .filter(|t| t.id.starts_with("i."))
-        .map(|t| t.id.clone())
-        .collect();
-    let lib_refs: Vec<&str> = lib_ids.iter().map(String::as_str).collect();
-    let ratings = fetch_library_user_states(client, lang, "library-songs", &lib_refs).await;
-    for tr in &mut tracks {
-        if let Some(&r) = ratings.get(&tr.id) {
-            tr.rating = r;
-            tr.is_favorited = r == 1;
-        }
-    }
+    let sort = sort.filter(|s| !s.is_empty());
+    // The background sync's snapshot already holds every song, so a window can
+    // come from memory instead of another round trip.
+    let (tracks, raw_count) = if let Some(window) =
+        client.cached_library_song_window(lang, sort, offset, limit).await
+    {
+        let raw_count = window.len();
+        (window, raw_count)
+    } else {
+        let q = library_songs_query_with_limit(lang, sort, offset, limit);
+        let body = client.get_json("/v1/me/library/songs", &q).await?;
+        let mapper = ResourceMapper::from_response(&body);
+        let identifiers = extract_data_identifiers(&body);
+        let raw_count = identifiers.len();
+        let tracks: Vec<TrackItem> = identifiers
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, ident)| {
+                let res = mapper.resource(&ident.id, &ident.resource_type)?;
+                Some(track_with_catalog_fallback(
+                    &mapper,
+                    res,
+                    (offset + i + 1) as u32,
+                ))
+            })
+            .collect();
+        (tracks, raw_count)
+    };
     Ok((tracks, raw_count))
 }
 
@@ -1584,5 +1620,60 @@ pub async fn fetch_library_albums_page(
         shelves,
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn library_search_without_snapshot_marks_building_without_traversing() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let song_page_gets = Arc::new(AtomicUsize::new(0));
+        let counter = song_page_gets.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let counter = counter.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let read = sock.read(&mut buf).await.unwrap_or(0);
+                    let request = String::from_utf8_lossy(&buf[..read]);
+                    if request.contains("/v1/me/library/songs") {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let body = b"{\"data\":[]}";
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = sock.write_all(response.as_bytes()).await;
+                    let _ = sock.write_all(body).await;
+                });
+            }
+        });
+
+        let client = AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+        client.set_developer_token(Some("dev".into())).await;
+        let page = fetch_library_search(&client, "en-us", "scaredy cat")
+            .await
+            .unwrap();
+
+        assert!(page.library_songs_building);
+        assert!(page.shelves.iter().all(|s| s.id != "library-search-songs"));
+        assert_eq!(
+            song_page_gets.load(Ordering::SeqCst),
+            0,
+            "search must not start a full song traversal"
+        );
+    }
 }
 
