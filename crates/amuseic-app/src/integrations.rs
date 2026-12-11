@@ -1,6 +1,6 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -52,7 +52,7 @@ fn default_details_fmt() -> String {
     "{title}".to_owned()
 }
 fn default_state_fmt() -> String {
-    "{artist} — {album}".to_owned()
+    "{artist}".to_owned()
 }
 fn default_large_text_fmt() -> String {
     "{album}".to_owned()
@@ -132,6 +132,8 @@ pub struct IntegrationManager {
     last_track: Mutex<TrackSnapshot>,
     discord: Mutex<DiscordState>,
     lastfm_track: Mutex<LastFmTrackState>,
+    /// Cover lookups keyed by artist and album; `None` caches a miss.
+    cover_cache: Mutex<HashMap<String, Option<String>>>,
     http: reqwest::Client,
 }
 
@@ -149,9 +151,87 @@ pub fn shared_integrations() -> &'static Arc<IntegrationManager> {
             last_track: Mutex::new(TrackSnapshot::default()),
             discord: Mutex::new(DiscordState::default()),
             lastfm_track: Mutex::new(LastFmTrackState::default()),
+            cover_cache: Mutex::new(HashMap::new()),
             http,
         })
     })
+}
+
+/// Apple Music button for a catalog track. Library uploads (`i.` IDs) have no
+/// catalog page, so they get no button.
+fn discord_button_url(track: &TrackSnapshot) -> Option<String> {
+    let id = track.track_id.trim();
+    if id.is_empty() || id.starts_with("i.") {
+        return None;
+    }
+    let sf = if track.storefront.is_empty() {
+        "us"
+    } else {
+        track.storefront.as_str()
+    };
+    Some(format!("https://music.apple.com/{sf}/song/{id}"))
+}
+
+/// Artwork URL Discord accepts as `large_image`. Discord rejects the whole
+/// activity when the URL is over 300 characters, so longer URLs are dropped.
+fn discord_artwork_url(url: &str) -> Option<&str> {
+    (url.starts_with("http") && url.len() <= 300).then_some(url)
+}
+
+/// Lucene query for the MusicBrainz release search. Escapes `"` and `\\` so a
+/// name cannot end the phrase early.
+fn musicbrainz_query(artist: &str, album: &str) -> String {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("release:\"{}\" AND artist:\"{}\"", esc(album), esc(artist))
+}
+
+/// Release ID of the first MusicBrainz search hit, only when MusicBrainz scores it 90 or more.
+fn musicbrainz_release_id(search: &Value) -> Option<String> {
+    let best = search.get("releases")?.get(0)?;
+    if best.get("score")?.as_u64()? < 90 {
+        return None;
+    }
+    best.get("id")?.as_str().map(str::to_owned)
+}
+
+/// 500px front-cover URL from a Cover Art Archive release listing.
+fn cover_art_url(release_id: &str, cover: &Value) -> Option<String> {
+    let front = cover.get("images")?.as_array()?.iter().find(|img| {
+        img.get("front").and_then(Value::as_bool) == Some(true)
+    })?;
+    let image_id = front.get("id")?.as_u64()?;
+    Some(format!(
+        "https://coverartarchive.org/release/{release_id}/{image_id}-500.jpg"
+    ))
+}
+
+/// Returns the error payload when a Discord IPC reply body is an `ERROR` event.
+fn discord_reply_error(body: &[u8]) -> Option<String> {
+    let reply: Value = serde_json::from_slice(body).ok()?;
+    if reply.get("evt").and_then(Value::as_str) != Some("ERROR") {
+        return None;
+    }
+    let data = reply.get("data").cloned().unwrap_or(Value::Null);
+    Some(data.to_string())
+}
+
+/// Reads the single reply frame Discord sends after a command and logs any error.
+fn drain_reply<R: Read>(reader: &mut R) {
+    let mut hdr = [0u8; 8];
+    if reader.read_exact(&mut hdr).is_err() {
+        return;
+    }
+    let len = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
+    if len == 0 || len >= 65_536 {
+        return;
+    }
+    let mut body = vec![0u8; len];
+    if reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    if let Some(err) = discord_reply_error(&body) {
+        eprintln!("[amuseic-discord] Discord rejected activity: {err}");
+    }
 }
 
 fn unix_now_secs() -> u64 {
@@ -244,15 +324,7 @@ impl DiscordState {
         if let Some(s) = self.stream.as_mut() {
             s.write_all(&buf)?;
             s.flush()?;
-            // Drain single response frame best-effort
-            let mut hdr = [0u8; 8];
-            if s.read_exact(&mut hdr).is_ok() {
-                let len = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
-                if len > 0 && len < 65_536 {
-                    let mut sink = vec![0u8; len];
-                    let _ = s.read_exact(&mut sink);
-                }
-            }
+            drain_reply(s);
             return Ok(());
         }
 
@@ -260,14 +332,7 @@ impl DiscordState {
         if let Some(p) = self.pipe.as_mut() {
             p.write_all(&buf)?;
             p.flush()?;
-            let mut hdr = [0u8; 8];
-            if p.read_exact(&mut hdr).is_ok() {
-                let len = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
-                if len > 0 && len < 65_536 {
-                    let mut sink = vec![0u8; len];
-                    let _ = p.read_exact(&mut sink);
-                }
-            }
+            drain_reply(p);
             return Ok(());
         }
 
@@ -496,28 +561,26 @@ impl IntegrationManager {
                 }),
             );
         }
-        if cfg.discord_show_artwork && track.artwork_url.starts_with("http") {
-            let mut assets = serde_json::Map::new();
-            assets.insert("large_image".into(), json!(track.artwork_url));
-            if !large_text.is_empty() {
-                assets.insert("large_text".into(), json!(large_text));
+        if cfg.discord_show_artwork {
+            if let Some(artwork) = discord_artwork_url(&track.artwork_url) {
+                let mut assets = serde_json::Map::new();
+                assets.insert("large_image".into(), json!(artwork));
+                if !large_text.is_empty() {
+                    assets.insert("large_text".into(), json!(large_text));
+                }
+                activity.insert("assets".into(), Value::Object(assets));
             }
-            activity.insert("assets".into(), Value::Object(assets));
         }
-        if cfg.discord_show_button && !track.track_id.is_empty() {
-            let sf = if track.storefront.is_empty() {
-                "us"
-            } else {
-                track.storefront.as_str()
-            };
-            let url = format!("https://music.apple.com/{sf}/song/{}", track.track_id);
-            activity.insert(
-                "buttons".into(),
-                json!([{
-                    "label": "Listen on Apple Music",
-                    "url": url,
-                }]),
-            );
+        if cfg.discord_show_button {
+            if let Some(url) = discord_button_url(track) {
+                activity.insert(
+                    "buttons".into(),
+                    json!([{
+                        "label": "Listen on Apple Music",
+                        "url": url,
+                    }]),
+                );
+            }
         }
 
         let frame = json!({
@@ -550,7 +613,13 @@ impl IntegrationManager {
         let discord_status = if cfg.discord_rpc_enabled {
             let mgr = Arc::clone(shared_integrations());
             let cfg_c = cfg.clone();
-            let track_c = track.clone();
+            let mut track_c = track.clone();
+            if cfg.discord_show_artwork && discord_artwork_url(&track.artwork_url).is_none() {
+                track_c.artwork_url = self
+                    .musicbrainz_cover(&track.artist, &track.album)
+                    .await
+                    .unwrap_or_default();
+            }
             tokio::task::spawn_blocking(move || mgr.sync_discord_now(&cfg_c, &track_c, false))
                 .await
                 .ok()
@@ -572,6 +641,48 @@ impl IntegrationManager {
         };
 
         (discord_status, lastfm_status)
+    }
+
+    /// Cover for a track whose own artwork Discord cannot show (library uploads),
+    /// found on MusicBrainz and cached per artist and album, misses included.
+    async fn musicbrainz_cover(&self, artist: &str, album: &str) -> Option<String> {
+        if album.trim().is_empty() {
+            return None;
+        }
+        let key = format!("{artist}\u{1f}{album}");
+        if let Some(hit) = self.cover_cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+            return hit;
+        }
+        let found = self.fetch_musicbrainz_cover(artist, album).await;
+        if let Ok(mut cache) = self.cover_cache.lock() {
+            cache.insert(key, found.clone());
+        }
+        found
+    }
+
+    async fn fetch_musicbrainz_cover(&self, artist: &str, album: &str) -> Option<String> {
+        let query = musicbrainz_query(artist, album);
+        let search: Value = self
+            .http
+            .get("https://musicbrainz.org/ws/2/release/")
+            .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "1")])
+            .send()
+            .await
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        let release_id = musicbrainz_release_id(&search)?;
+        let cover: Value = self
+            .http
+            .get(format!("https://coverartarchive.org/release/{release_id}"))
+            .send()
+            .await
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        cover_art_url(&release_id, &cover)
     }
 
     async fn process_lastfm_tick(
@@ -839,6 +950,96 @@ fn md5_hex(input: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::IntegrationConfig;
+
+    #[test]
+    fn discord_state_defaults_to_artist_without_repeating_album() {
+        let track = super::TrackSnapshot {
+            artist: "LCD Soundsystem".into(),
+            album: "x-ray eyes - Single".into(),
+            ..Default::default()
+        };
+        for cfg in [
+            IntegrationConfig::default(),
+            serde_json::from_str("{}").unwrap(),
+        ] {
+            let state = super::format_template(&cfg.discord_state_format, &track);
+            let album = super::format_template(&cfg.discord_large_text_format, &track);
+            assert_eq!(state, "LCD Soundsystem");
+            assert_eq!(album, "x-ray eyes - Single");
+        }
+    }
+
+    #[test]
+    fn discord_artwork_skips_urls_discord_rejects() {
+        let short = format!("https://example.com/{}", "a".repeat(200));
+        let long = format!("https://example.com/{}", "a".repeat(300));
+        assert_eq!(super::discord_artwork_url(&short), Some(short.as_str()));
+        assert_eq!(super::discord_artwork_url(&long), None);
+        assert_eq!(super::discord_artwork_url("ftp://x"), None);
+        assert_eq!(super::discord_artwork_url(""), None);
+    }
+
+    #[test]
+    fn musicbrainz_cover_lookup_matches_only_confident_releases() {
+        let query = super::musicbrainz_query("Pink \"Floyd\"", "The Wall");
+        assert_eq!(query, r#"release:"The Wall" AND artist:"Pink \"Floyd\"""#);
+
+        let search = serde_json::json!({
+            "releases": [{ "id": "mbid-1", "score": 100 }, { "id": "mbid-2", "score": 100 }]
+        });
+        assert_eq!(super::musicbrainz_release_id(&search).as_deref(), Some("mbid-1"));
+
+        let weak = serde_json::json!({ "releases": [{ "id": "mbid-1", "score": 60 }] });
+        assert_eq!(super::musicbrainz_release_id(&weak), None);
+        assert_eq!(super::musicbrainz_release_id(&serde_json::json!({})), None);
+
+        let cover = serde_json::json!({
+            "images": [
+                { "front": false, "id": 1 },
+                { "front": true, "id": 2 }
+            ]
+        });
+        assert_eq!(
+            super::cover_art_url("mbid-1", &cover).as_deref(),
+            Some("https://coverartarchive.org/release/mbid-1/2-500.jpg")
+        );
+        assert_eq!(super::cover_art_url("mbid-1", &serde_json::json!({ "images": [] })), None);
+    }
+
+    #[test]
+    fn discord_button_only_links_catalog_tracks() {
+        let catalog = super::TrackSnapshot {
+            track_id: "1506824657".into(),
+            storefront: "pl".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            super::discord_button_url(&catalog).as_deref(),
+            Some("https://music.apple.com/pl/song/1506824657")
+        );
+
+        let upload = super::TrackSnapshot {
+            track_id: "i.AbC123".into(),
+            ..Default::default()
+        };
+        assert_eq!(super::discord_button_url(&upload), None);
+
+        let unknown = super::TrackSnapshot::default();
+        assert_eq!(super::discord_button_url(&unknown), None);
+    }
+
+    #[test]
+    fn discord_reply_error_is_reported_only_for_error_events() {
+        let rejected = br#"{"cmd":"SET_ACTIVITY","evt":"ERROR","data":{"code":4000,"message":"bad"}}"#;
+        assert_eq!(
+            super::discord_reply_error(rejected).as_deref(),
+            Some(r#"{"code":4000,"message":"bad"}"#)
+        );
+
+        let accepted = br#"{"cmd":"SET_ACTIVITY","evt":null,"data":{}}"#;
+        assert_eq!(super::discord_reply_error(accepted), None);
+        assert_eq!(super::discord_reply_error(b"not json"), None);
+    }
 
     #[test]
     fn wrapper_url_is_optional_and_reads_legacy_temari_setting() {
