@@ -195,7 +195,7 @@ ColumnLayout {
                 Basic.TextField {
                     Layout.fillWidth: true
                     text: Theme.discordStateFormat
-                    placeholderText: "{artist} — {album}"
+                    placeholderText: "{artist}"
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.calloutSize
                     color: Theme.systemPrimary
