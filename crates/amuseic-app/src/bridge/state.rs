@@ -488,6 +488,14 @@ static LIBRARY_SYNC_STARTED: std::sync::atomic::AtomicBool =
 pub(crate) static LIBRARY_SYNC_STATE: std::sync::atomic::AtomicU8 =
     std::sync::atomic::AtomicU8::new(0);
 
+/// Bumped on sign-out so a sync started by the previous account stops writing
+/// its snapshot and state after the session has moved on.
+static LIBRARY_SYNC_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn library_sync_is_current(epoch: u64) -> bool {
+    LIBRARY_SYNC_EPOCH.load(std::sync::atomic::Ordering::Acquire) == epoch
+}
+
 pub(crate) fn library_sync_state() -> &'static str {
     match LIBRARY_SYNC_STATE.load(std::sync::atomic::Ordering::Acquire) {
         1 => "building",
@@ -498,6 +506,7 @@ pub(crate) fn library_sync_state() -> &'static str {
 
 /// Allows the next sign-in to start its own library sync.
 pub(super) fn reset_library_sync() {
+    LIBRARY_SYNC_EPOCH.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
     LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
 }
@@ -507,11 +516,17 @@ pub(super) fn spawn_library_sync() {
         return;
     }
     LIBRARY_SYNC_STATE.store(1, std::sync::atomic::Ordering::Release);
+    let epoch = LIBRARY_SYNC_EPOCH.load(std::sync::atomic::Ordering::Acquire);
     shared_runtime().spawn(async move {
         wait_for_session_boot().await;
+        if !library_sync_is_current(epoch) {
+            return;
+        }
         let client = shared_client();
         if !client.has_user_token().await {
-            LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+            if library_sync_is_current(epoch) {
+                LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
+            }
             return;
         }
         let (_, lang) = current_locale();
@@ -526,6 +541,9 @@ pub(super) fn spawn_library_sync() {
         if let Some((tracks, saved_at_unix)) = crate::library_cache::load_library_snapshot(&lang, None)
         {
             fresh = now_unix.saturating_sub(saved_at_unix) < 24 * 3600;
+            if !library_sync_is_current(epoch) {
+                return;
+            }
             log_info("library-sync", "loaded cached songs");
             client
                 .install_library_song_snapshot(
@@ -541,7 +559,9 @@ pub(super) fn spawn_library_sync() {
             match endpoints::library_song_snapshot_total_matches(&client, &lang, None).await {
                 Ok(true) => {
                     log_info("library-sync", "library unchanged");
-                    LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
+                    if library_sync_is_current(epoch) {
+                        LIBRARY_SYNC_STATE.store(2, std::sync::atomic::Ordering::Release);
+                    }
                     return;
                 }
                 Ok(false) => {}
@@ -550,6 +570,9 @@ pub(super) fn spawn_library_sync() {
         }
         match endpoints::warm_library_song_snapshot(&client, &lang, None).await {
             Ok(tracks) => {
+                if !library_sync_is_current(epoch) {
+                    return;
+                }
                 if crate::library_cache::save_library_snapshot(&tracks, &lang, None) {
                     log_info("library-sync", "saved cached songs");
                 }
@@ -557,6 +580,9 @@ pub(super) fn spawn_library_sync() {
             }
             Err(err) => {
                 log_error("library-sync", &err.to_string());
+                if !library_sync_is_current(epoch) {
+                    return;
+                }
                 LIBRARY_SYNC_STATE.store(0, std::sync::atomic::Ordering::Release);
                 LIBRARY_SYNC_STARTED.store(false, std::sync::atomic::Ordering::Release);
             }

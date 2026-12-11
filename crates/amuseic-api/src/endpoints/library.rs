@@ -1463,14 +1463,15 @@ pub async fn fetch_library_songs_page(
     })
 }
 
-/// One window of the Songs list: tracks plus their personal ratings.
+/// One window of the Songs list: tracks plus their personal ratings, and the
+/// raw number of identifiers the API page reported before any were dropped.
 pub async fn fetch_library_songs_window(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
     offset: usize,
     limit: usize,
-) -> Result<Vec<TrackItem>, ApiError> {
+) -> Result<(Vec<TrackItem>, usize), ApiError> {
     let limit = limit.clamp(1, LIBRARY_SONGS_PAGE);
     let q = library_songs_query_with_limit(
         lang,
@@ -1480,7 +1481,9 @@ pub async fn fetch_library_songs_window(
     );
     let body = client.get_json("/v1/me/library/songs", &q).await?;
     let mapper = ResourceMapper::from_response(&body);
-    let mut tracks: Vec<TrackItem> = extract_data_identifiers(&body)
+    let identifiers = extract_data_identifiers(&body);
+    let raw_count = identifiers.len();
+    let mut tracks: Vec<TrackItem> = identifiers
         .into_iter()
         .enumerate()
         .filter_map(|(i, ident)| {
@@ -1506,7 +1509,7 @@ pub async fn fetch_library_songs_window(
             tr.is_favorited = r == 1;
         }
     }
-    Ok(tracks)
+    Ok((tracks, raw_count))
 }
 
 pub async fn fetch_library_albums_page(

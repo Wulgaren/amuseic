@@ -226,6 +226,7 @@ impl qobject::PageModel {
             let has_user = client.has_user_token().await;
 
             let is_library_songs = matches!(route, Route::LibrarySongs);
+            let mut library_songs_raw_count: Option<usize> = None;
             let res: Result<PageData, String> = match route {
                 Route::Home => {
                     if is_mock {
@@ -451,10 +452,13 @@ impl qobject::PageModel {
                             LIBRARY_SONGS_WINDOW,
                         )
                         .await
-                        .map(|tracks| PageData {
-                            title: "Songs".into(),
-                            tracks,
-                            ..Default::default()
+                        .map(|(tracks, raw_count)| {
+                            library_songs_raw_count = Some(raw_count);
+                            PageData {
+                                title: "Songs".into(),
+                                tracks,
+                                ..Default::default()
+                            }
                         })
                         .map_err(|e| e.to_string())
                     } else {
@@ -628,8 +632,12 @@ impl qobject::PageModel {
                 match prepared {
                     Ok((data, shelves, tracks)) => {
                         apply_page_data_to_qt(qobj.as_mut(), &data, &shelves, &tracks);
-                        let more_available =
-                            is_library_songs && data.tracks.len() >= LIBRARY_SONGS_WINDOW;
+                        let more_available = if is_library_songs {
+                            library_songs_raw_count
+                                .is_some_and(|raw| raw >= LIBRARY_SONGS_WINDOW)
+                        } else {
+                            false
+                        };
                         qobj.as_mut().set_library_more_available(more_available);
                     }
                     Err(err) => {
@@ -697,13 +705,13 @@ impl qobject::PageModel {
             let result = endpoints::fetch_library_songs_window(&client, &lang, None, offset, LIBRARY_SONGS_WINDOW).await;
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_loading_more(false);
-                let Ok(mut more) = result else { return };
+                let Ok((mut more, raw_count)) = result else { return };
                 let mut current: Vec<TrackItem> = serde_json::from_str(&qobj.as_ref().tracks_json().to_string()).unwrap_or_default();
                 // Only append to the list this load started from.
                 if current.len() != offset { return; }
                 let seen: std::collections::HashSet<&str> = current.iter().map(|t| t.id.as_str()).collect();
                 more.retain(|t| !seen.contains(t.id.as_str()));
-                let more_available = more.len() >= LIBRARY_SONGS_WINDOW;
+                let more_available = raw_count >= LIBRARY_SONGS_WINDOW;
                 current.extend(more);
                 qobj.as_mut().set_tracks_json(QString::from(serde_json::to_string(&current).unwrap_or_else(|_| "[]".into())));
                 qobj.as_mut().set_library_more_available(more_available);

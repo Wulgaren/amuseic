@@ -1210,14 +1210,16 @@ async fn fetch_library_songs_window_requests_its_offset_and_rates_only_that_wind
     client.set_developer_token(Some("dev-tok".into())).await;
     client.set_user_token(Some("user-tok".into())).await;
 
-    let first = fetch_library_songs_window(&client, "en-us", None, 0, WINDOW)
+    let (first, first_count) = fetch_library_songs_window(&client, "en-us", None, 0, WINDOW)
         .await
         .unwrap();
     assert_eq!(first.len(), WINDOW);
+    assert_eq!(first_count, WINDOW);
 
-    let window = fetch_library_songs_window(&client, "en-us", None, WINDOW, WINDOW)
+    let (window, window_count) = fetch_library_songs_window(&client, "en-us", None, WINDOW, WINDOW)
         .await
         .unwrap();
+    assert_eq!(window_count, WINDOW);
 
     let ids: Vec<&str> = window.iter().map(|t| t.id.as_str()).collect();
     let expected_ids: Vec<String> = (WINDOW..WINDOW * 2).map(|n| format!("i.{n}")).collect();
@@ -1292,9 +1294,11 @@ async fn fetch_library_songs_window_clamps_limit_to_one_hundred() {
     let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
     client.set_developer_token(Some("dev-tok".into())).await;
 
-    fetch_library_songs_window(&client, "en-us", None, 0, 500)
+    let (tracks, raw_count) = fetch_library_songs_window(&client, "en-us", None, 0, 500)
         .await
         .unwrap();
+    assert!(tracks.is_empty());
+    assert_eq!(raw_count, 0);
 
     let requests = songs_requests.lock().unwrap();
     assert_eq!(requests.len(), 1);
@@ -1303,6 +1307,81 @@ async fn fetch_library_songs_window_clamps_limit_to_one_hundred() {
         "limit must be clamped to 100: {}",
         requests[0]
     );
+}
+
+#[tokio::test]
+async fn fetch_library_songs_window_reports_raw_identifier_count_when_a_resource_is_missing() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("").to_owned();
+                let body = if first.contains("/v1/me/library/songs?") {
+                    serde_json::to_vec(&serde_json::json!({
+                        "data": [
+                            { "id": "i.1", "type": "library-songs" },
+                            { "id": "i.2", "type": "library-songs" },
+                            { "id": "i.3", "type": "library-songs" }
+                        ],
+                        "resources": {
+                            "library-songs": {
+                                "i.1": {
+                                    "id": "i.1",
+                                    "type": "library-songs",
+                                    "attributes": {
+                                        "name": "Track 1",
+                                        "artistName": "Artist",
+                                        "albumName": "Album"
+                                    }
+                                },
+                                "i.3": {
+                                    "id": "i.3",
+                                    "type": "library-songs",
+                                    "attributes": {
+                                        "name": "Track 3",
+                                        "artistName": "Artist",
+                                        "albumName": "Album"
+                                    }
+                                }
+                            }
+                        }
+                    }))
+                    .unwrap()
+                } else {
+                    b"{\"resources\":{\"library-songs\":{}}}".to_vec()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    client.set_user_token(Some("user-tok".into())).await;
+
+    let (tracks, raw_count) = fetch_library_songs_window(&client, "en-us", None, 0, 100)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        raw_count, 3,
+        "raw count must include the identifier with no resource"
+    );
+    assert_eq!(tracks.len(), 2);
 }
 
 #[tokio::test]

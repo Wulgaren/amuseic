@@ -811,12 +811,14 @@ ColumnLayout {
 
     function maybeLoadMoreSongs() {
         if (root.currentPath !== "/library/songs") return
-        if (!root.moreSongsAvailable || root.moreSongsLoading) return
+        if (!root.nearTracksEnd || !root.moreSongsAvailable || root.moreSongsLoading) return
         root.loadMoreSongsRequested()
     }
 
     onNearTracksEndChanged: if (nearTracksEnd) root.maybeLoadMoreSongs()
     onMoreSongsAvailableChanged: if (moreSongsAvailable) Qt.callLater(root.maybeLoadMoreSongs)
+    // Appending a page does not change nearTracksEnd, so re-check when a load finishes.
+    onMoreSongsLoadingChanged: if (!moreSongsLoading) Qt.callLater(root.maybeLoadMoreSongs)
 
     ColumnLayout {
         id: libraryTracksCol
