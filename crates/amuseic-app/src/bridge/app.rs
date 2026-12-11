@@ -22,6 +22,14 @@ pub struct AppBridgeRust {
     pub(super) queue_open: bool,
     pub(super) i18n_revision: i32,
     pub(super) active_locale: QString,
+    pub(super) themes_revision: i32,
+    pub(super) theme_install_busy: bool,
+    pub(super) theme_install_status: QString,
+    pub(super) theme_install_error: QString,
+    pub(super) last_installed_theme_id: QString,
+    pub(super) theme_browser_busy: bool,
+    pub(super) theme_browser_results_json: QString,
+    pub(super) theme_browser_error: QString,
     pub(super) i18n: I18nCatalog,
 }
 
@@ -42,6 +50,14 @@ impl Default for AppBridgeRust {
             queue_open: false,
             i18n_revision: 0,
             active_locale: QString::from(&active_locale),
+            themes_revision: 0,
+            theme_install_busy: false,
+            theme_install_status: QString::from(""),
+            theme_install_error: QString::from(""),
+            last_installed_theme_id: QString::from(""),
+            theme_browser_busy: false,
+            theme_browser_results_json: QString::from("[]"),
+            theme_browser_error: QString::from(""),
             i18n,
         }
     }
@@ -324,6 +340,127 @@ impl qobject::AppBridge {
     pub fn toggle_mute(self: Pin<&mut Self>) {
         let next = !*self.is_muted();
         self.set_is_muted(next);
+    }
+
+    pub fn list_themes_json(&self) -> QString {
+        QString::from(&crate::theme_manager::list_themes_json())
+    }
+
+    pub fn load_theme_json(&self, theme_id: &QString, config_overrides_json: &QString) -> QString {
+        QString::from(&crate::theme_manager::load_theme_json(
+            &theme_id.to_string(),
+            &config_overrides_json.to_string(),
+        ))
+    }
+
+    pub fn reload_themes(mut self: Pin<&mut Self>) {
+        crate::theme_manager::clear_qml_cache();
+        let next = *self.themes_revision() + 1;
+        self.as_mut().set_themes_revision(next);
+    }
+
+    pub fn open_themes_folder(&self) {
+        crate::theme_manager::open_themes_folder();
+    }
+
+    pub fn themes_dir_path(&self) -> QString {
+        let p = crate::theme_manager::themes_dir_path()
+            .map(|d| d.to_string_lossy().to_string())
+            .unwrap_or_default();
+        QString::from(&p)
+    }
+
+    pub fn install_github_theme(mut self: Pin<&mut Self>, repo_spec: &QString) {
+        use cxx_qt::Threading;
+        if *self.theme_install_busy() {
+            return;
+        }
+        let spec = repo_spec.to_string();
+        self.as_mut().set_theme_install_busy(true);
+        self.as_mut().set_theme_install_error(QString::from(""));
+        self.as_mut().set_theme_install_status(QString::from("Downloading theme from GitHub..."));
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn(async move {
+            let res = crate::theme_manager::install_github_theme(&spec).await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_theme_install_busy(false);
+                match res {
+                    Ok(theme_id) => {
+                        crate::theme_manager::clear_qml_cache();
+                        qobj.as_mut().set_theme_install_error(QString::from(""));
+                        qobj.as_mut().set_theme_install_status(QString::from(&format!("Installed {theme_id}")));
+                        qobj.as_mut().set_last_installed_theme_id(QString::from(&theme_id));
+                        let next = *qobj.themes_revision() + 1;
+                        qobj.as_mut().set_themes_revision(next);
+                    }
+                    Err(err) => {
+                        qobj.as_mut().set_theme_install_status(QString::from(""));
+                        qobj.as_mut().set_theme_install_error(QString::from(&err));
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn search_github_themes(mut self: Pin<&mut Self>, query: &QString, sort: &QString) {
+        use cxx_qt::Threading;
+        if *self.theme_browser_busy() {
+            return;
+        }
+        let q = query.to_string();
+        let s = sort.to_string();
+        self.as_mut().set_theme_browser_busy(true);
+        self.as_mut().set_theme_browser_error(QString::from(""));
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn(async move {
+            let res = crate::theme_manager::search_github_themes(&q, &s).await;
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_theme_browser_busy(false);
+                match res {
+                    Ok(json) => {
+                        qobj.as_mut().set_theme_browser_error(QString::from(""));
+                        qobj.as_mut().set_theme_browser_results_json(QString::from(&json));
+                    }
+                    Err(err) => {
+                        qobj.as_mut().set_theme_browser_error(QString::from(&err));
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn delete_user_theme(mut self: Pin<&mut Self>, theme_id: &QString) -> bool {
+        let ok = crate::theme_manager::delete_user_theme(&theme_id.to_string());
+        if ok {
+            crate::theme_manager::clear_qml_cache();
+            let next = *self.themes_revision() + 1;
+            self.as_mut().set_themes_revision(next);
+        }
+        ok
+    }
+
+    pub fn read_theme_css(&self, theme_id: &QString) -> QString {
+        QString::from(&crate::theme_manager::read_theme_css(&theme_id.to_string()))
+    }
+
+    pub fn save_theme_css(mut self: Pin<&mut Self>, theme_id: &QString, css: &QString) -> bool {
+        let ok = crate::theme_manager::save_theme_css(&theme_id.to_string(), &css.to_string());
+        if ok {
+            crate::theme_manager::clear_qml_cache();
+            let next = *self.themes_revision() + 1;
+            self.as_mut().set_themes_revision(next);
+        }
+        ok
+    }
+
+    pub fn create_theme_from_css(mut self: Pin<&mut Self>, name: &QString, css: &QString) -> QString {
+        let slug = crate::theme_manager::create_theme_from_css(&name.to_string(), &css.to_string());
+        if !slug.is_empty() {
+            crate::theme_manager::clear_qml_cache();
+            let next = *self.themes_revision() + 1;
+            self.as_mut().set_themes_revision(next);
+        }
+        QString::from(&slug)
     }
 }
 

@@ -41,6 +41,14 @@ pub mod qobject {
         #[qproperty(bool, queue_open)]
         #[qproperty(i32, i18n_revision)]
         #[qproperty(QString, active_locale)]
+        #[qproperty(i32, themes_revision)]
+        #[qproperty(bool, theme_install_busy)]
+        #[qproperty(QString, theme_install_status)]
+        #[qproperty(QString, theme_install_error)]
+        #[qproperty(QString, last_installed_theme_id)]
+        #[qproperty(bool, theme_browser_busy)]
+        #[qproperty(QString, theme_browser_results_json)]
+        #[qproperty(QString, theme_browser_error)]
         type AppBridge = super::AppBridgeRust;
 
         #[qinvokable]
@@ -124,6 +132,39 @@ pub mod qobject {
 
         #[qinvokable]
         fn library_sync_state(self: &AppBridge) -> QString;
+      
+        #[qinvokable]
+        fn list_themes_json(self: &AppBridge) -> QString;
+
+        #[qinvokable]
+        fn load_theme_json(self: &AppBridge, theme_id: &QString, config_overrides_json: &QString) -> QString;
+
+        #[qinvokable]
+        fn reload_themes(self: Pin<&mut AppBridge>);
+
+        #[qinvokable]
+        fn open_themes_folder(self: &AppBridge);
+
+        #[qinvokable]
+        fn themes_dir_path(self: &AppBridge) -> QString;
+
+        #[qinvokable]
+        fn install_github_theme(self: Pin<&mut AppBridge>, repo_spec: &QString);
+
+        #[qinvokable]
+        fn search_github_themes(self: Pin<&mut AppBridge>, query: &QString, sort: &QString);
+
+        #[qinvokable]
+        fn delete_user_theme(self: Pin<&mut AppBridge>, theme_id: &QString) -> bool;
+
+        #[qinvokable]
+        fn read_theme_css(self: &AppBridge, theme_id: &QString) -> QString;
+
+        #[qinvokable]
+        fn save_theme_css(self: Pin<&mut AppBridge>, theme_id: &QString, css: &QString) -> bool;
+
+        #[qinvokable]
+        fn create_theme_from_css(self: Pin<&mut AppBridge>, name: &QString, css: &QString) -> QString;
     }
 
     impl cxx_qt::Threading for AppBridge {}
@@ -880,4 +921,4 @@ pub use lyrics::LyricsBridgeRust;
 pub use page::PageModelRust;
 pub use player::{PlayerBridgeRust, init_sing_model};
 pub use router::RouterBridgeRust;
-pub use state::set_local_cast_flag;
+pub use state::{set_local_cast_flag, settings_dir_path};

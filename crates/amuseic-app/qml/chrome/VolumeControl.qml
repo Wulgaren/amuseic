@@ -65,11 +65,13 @@ RowLayout {
         }
     }
 
+    // @slot Slider id=customVolSlider selector="PlayerBar Slider" fraction=root.effectiveVolume pressed=volSliderMouse.pressed hovered=volSliderMouse.containsMouse trackHeight=12 handleHeight=20 inactiveFallback=root.fgQuaternary slotHeight=24
     Item {
         visible: !root.compact
         Layout.preferredWidth: 76
         Layout.preferredHeight: 22
 
+        // @style "PlayerBar Slider::track" keep-radius
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
@@ -82,6 +84,7 @@ RowLayout {
                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
             }
 
+            // @style "PlayerBar Slider::track:active" keep-radius
             Rectangle {
                 width: parent.width * root.effectiveVolume
                 height: parent.height

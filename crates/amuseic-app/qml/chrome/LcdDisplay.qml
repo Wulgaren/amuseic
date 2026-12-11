@@ -21,6 +21,7 @@ Item {
     property real progress: 0.0
     property bool hasTrack: false
     property bool isLoading: false
+    property bool isPlaying: false
     property bool isFavorited: false
 
     signal seekRequested(real fraction)
@@ -49,6 +50,7 @@ Item {
         return m + ":" + (s < 10 ? "0" : "") + s
     }
 
+    // @slot-height customProgressLoader "Math.max(Theme.lcdHeight, 56)"
     implicitHeight: Theme.lcdHeight
 
     SvgIcon {
@@ -361,6 +363,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
+                // @slot-height customProgressLoader 20
                 Layout.preferredHeight: 12
                 spacing: 6
 
@@ -373,11 +376,13 @@ Item {
                     color: root.fgTertiary
                 }
 
+                // @slot ProgressSlider id=customProgressLoader selector="PlayerBar Slider" fraction="root.durationMs > 0 ? root.displayedFraction : 0" isPlaying=root.isPlaying isScrubbing=root.isScrubbing pressed=scrubMouse.pressed durationMs=root.durationMs trackHeight=6 handleHeight=18 fixed-metrics inactiveFallback=root.fgQuaternary windowActive="root.Window.window !== null && root.Window.window.visibility !== Window.Minimized" slotHeight=20
                 Item {
                     id: scrubTrackContainer
                     Layout.fillWidth: true
                     Layout.preferredHeight: 12
 
+                    // @style "PlayerBar Slider::track" keep-radius
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
@@ -390,6 +395,7 @@ Item {
                             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                         }
 
+                        // @style "PlayerBar Slider::track:active" keep-radius
                         Rectangle {
                             width: root.durationMs > 0 ? (parent.width * root.displayedFraction) : parent.width
                             height: parent.height

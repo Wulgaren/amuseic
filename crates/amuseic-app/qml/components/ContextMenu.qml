@@ -342,17 +342,20 @@ Item {
             height: menuCol.implicitHeight + 12
             x: Math.max(12, Math.min(root.anchorX, root.width - width - 12))
             y: Math.max(12, Math.min(root.anchorY, root.height - height - 12))
+            // @style-prop ContextMenu borderRadius
             radius: 10
             color: "transparent"
 
+            // @style ContextMenu kind=shadow keep-radius
             RectShadow {
-                radius: 10
+                radius: menuCard.radius
                 offsetY: 8
                 blur: 24
                 color: "#44000000"
                 hollow: true
             }
 
+            // @style ContextMenu kind=backdrop keep-radius
             GlassBackdrop {
                 anchors.fill: parent
                 visible: root.visible && !Theme.increasedContrast && root.backdropSource !== null
@@ -360,7 +363,7 @@ Item {
                 live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
                 blurStrength: Theme.glassBlurStrength
                 saturation: Theme.glassSaturation
-                cornerRadius: 10
+                cornerRadius: menuCard.radius
                 sourceRect: {
                     const _deps = root.anchorX + root.anchorY + root.width + root.height + menuCard.x + menuCard.y + menuCard.width + menuCard.height
                     if (!root.backdropSource || root.backdropSource.width <= 0 || root.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
@@ -369,9 +372,10 @@ Item {
                 }
             }
 
+            // @style ContextMenu keep-radius
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: menuCard.radius
                 color: Theme.increasedContrast
                     ? Theme.glassMaterialBackground
                     : (Theme.isDark ? "#c428282a" : "#d8f8f8fa")
@@ -432,6 +436,7 @@ Item {
                             color: Theme.navigationBorderColor
                         }
 
+                        // @style "ContextMenu > .item" hover="rowMouse.containsMouse || root.highlightedIndex === index"
                         Rectangle {
                             visible: !modelData.separator
                             anchors.fill: parent
@@ -513,17 +518,20 @@ Item {
                 ? (menuCard.x + menuCard.width + 4)
                 : Math.max(12, menuCard.x - width - 4)
             y: Math.max(12, Math.min(menuCard.y + 88, root.height - height - 12))
+            // @style-prop ContextMenu borderRadius
             radius: 10
             color: "transparent"
 
+            // @style ContextMenu kind=shadow keep-radius
             RectShadow {
-                radius: 10
+                radius: subMenuCard.radius
                 offsetY: 8
                 blur: 24
                 color: "#44000000"
                 hollow: true
             }
 
+            // @style ContextMenu kind=backdrop keep-radius
             GlassBackdrop {
                 anchors.fill: parent
                 visible: subMenuCard.visible && !Theme.increasedContrast && root.backdropSource !== null
@@ -531,7 +539,7 @@ Item {
                 live: subMenuCard.visible && !Theme.increasedContrast && root.backdropSource !== null
                 blurStrength: Theme.glassBlurStrength
                 saturation: Theme.glassSaturation
-                cornerRadius: 10
+                cornerRadius: subMenuCard.radius
                 sourceRect: {
                     const _deps = subMenuCard.x + subMenuCard.y + subMenuCard.width + subMenuCard.height + root.width + root.height
                     if (!root.backdropSource || root.backdropSource.width <= 0 || root.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
@@ -540,9 +548,10 @@ Item {
                 }
             }
 
+            // @style ContextMenu keep-radius
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: subMenuCard.radius
                 color: Theme.increasedContrast
                     ? Theme.glassMaterialBackground
                     : (Theme.isDark ? "#c428282a" : "#d8f8f8fa")

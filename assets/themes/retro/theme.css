@@ -1,0 +1,220 @@
+/*
+ * @name Retro
+ * @author AMuseic
+ * @version 1.2.0
+ * @description Classic desktop player layout with a top-docked transport bar, crisp metallic surfaces, and configurable presets.
+ */
+
+@config style {
+  label: "Color Palette";
+  description: "Choose a classic metallic surface preset.";
+  type: select;
+  default: classic-metal;
+  options: classic-metal "Classic Metal", aqua-blue "Aqua Blue", dark-graphite "Dark Graphite";
+}
+
+@config player-dock {
+  label: "Player Bar Position";
+  description: "Dock the transport bar to the top, bottom, or keep it floating.";
+  type: select;
+  default: top-docked;
+  options: top-docked "Top Bar", bottom-docked "Bottom Docked", bottom-floating "Floating Pill";
+}
+
+@config sidebar-side {
+  label: "Sidebar Position";
+  description: "Place the navigation sidebar on the left or right edge.";
+  type: select;
+  default: left;
+  options: left "Left", right "Right";
+}
+
+@config compact-radius {
+  label: "Crisp Classic Corners";
+  description: "Use tighter desktop corner radii across cards and controls.";
+  type: bool;
+  default: true;
+}
+
+@config glass-opacity {
+  label: "Surface Opacity";
+  description: "Adjust translucency of the sidebar and transport bar.";
+  type: range;
+  min: 0.50;
+  max: 0.96;
+  step: 0.02;
+  default: 0.88;
+}
+
+:root {
+  --preview-bg: #d4d7dc;
+  --preview-surface: #bfc4cc;
+  --preview-accent: #2c6be0;
+  --glass-tint-opacity: var(--cfg-glass-opacity);
+  --glass-blur-strength: 0.45;
+  --glass-saturation: 1.15;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --artwork-radius: 4px;
+  --nav-item-height: 30px;
+}
+
+:root[config="compact-radius:false"] {
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --artwork-radius: 8px;
+}
+
+:root[mode="light"] {
+  --page-bg: #e7e9ed;
+  --shelf-bg: rgba(0, 0, 0, 0.05);
+  --sidebar-surface: #d6dae2;
+  --nav-sidebar-selected: rgba(44, 107, 224, 0.18);
+  --navigation-border: rgba(0, 0, 0, 0.18);
+  --player-background: #cfd4dd;
+  --glass-background: #d8dce3;
+  --glass-stroke: rgba(0, 0, 0, 0.22);
+  --accent: #2c6be0;
+  --text-primary: #181a1f;
+  --text-secondary: #4a505c;
+  --tracklist-hover: rgba(44, 107, 224, 0.10);
+}
+
+:root[mode="dark"] {
+  --page-bg: #1e2024;
+  --shelf-bg: rgba(255, 255, 255, 0.05);
+  --sidebar-surface: #262930;
+  --nav-sidebar-selected: rgba(94, 155, 255, 0.22);
+  --navigation-border: rgba(255, 255, 255, 0.14);
+  --player-background: #2b2f37;
+  --glass-background: #252830;
+  --glass-stroke: rgba(255, 255, 255, 0.18);
+  --accent: #5e9bff;
+  --text-primary: #f0f2f6;
+  --text-secondary: #adb4c2;
+  --tracklist-hover: rgba(94, 155, 255, 0.12);
+}
+
+:root[config="style:aqua-blue"] {
+  --preview-bg: #d9e4f2;
+  --preview-surface: #c5d6eb;
+  --preview-accent: #1c78f2;
+}
+
+:root[mode="light"][config="style:aqua-blue"] {
+  --page-bg: #eef3fa;
+  --sidebar-surface: #d7e3f4;
+  --player-background: #cfe0f5;
+  --accent: #1c78f2;
+}
+
+:root[mode="dark"][config="style:aqua-blue"] {
+  --page-bg: #141c29;
+  --sidebar-surface: #1b273a;
+  --player-background: #1f2e45;
+  --accent: #4aa3ff;
+}
+
+:root[config="style:dark-graphite"] {
+  --preview-bg: #18191c;
+  --preview-surface: #25272d;
+  --preview-accent: #8e96a8;
+}
+
+:root[mode="light"][config="style:dark-graphite"] {
+  --page-bg: #dfe1e5;
+  --sidebar-surface: #c9ccd2;
+  --player-background: #c1c5cc;
+  --accent: #5a6270;
+}
+
+:root[mode="dark"][config="style:dark-graphite"] {
+  --page-bg: #17181b;
+  --sidebar-surface: #202227;
+  --player-background: #262930;
+  --accent: #9aa3b5;
+}
+
+PlayerBar {
+  dock: var(--cfg-player-dock);
+  height: 58px;
+  max-width: 960px;
+  margin: 12px;
+  border-radius: var(--radius-md);
+}
+
+NavigationSidebar {
+  dock: var(--cfg-sidebar-side);
+  width: 236px;
+
+  > .item {
+    border-radius: var(--radius-sm);
+
+    &:selected {
+      background: var(--nav-sidebar-selected);
+    }
+  }
+}
+
+SidePanel {
+  dock: right;
+  width: 310px;
+
+  &[config="sidebar-side:right"] {
+    dock: left;
+  }
+}
+
+Card {
+  border-radius: var(--artwork-radius);
+}
+
+TrackRow {
+  border-radius: var(--radius-sm);
+
+  &:hover {
+    background: var(--tracklist-hover);
+  }
+
+  &:selected {
+    background: var(--nav-sidebar-selected);
+  }
+}
+
+ContextMenu {
+  background: var(--glass-background);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--radius-md);
+
+  > .item {
+    border-radius: var(--radius-sm);
+
+    &:hover {
+      background: var(--nav-sidebar-selected);
+    }
+  }
+}
+
+SettingsModal {
+  border-radius: var(--radius-md);
+
+  > .sidebar {
+    > .item {
+      border-radius: var(--radius-sm);
+
+      &:selected {
+        background: var(--nav-sidebar-selected);
+      }
+    }
+  }
+
+  > .group {
+    border-radius: var(--radius-md);
+  }
+}
+
+Input {
+  border-radius: var(--radius-md);
+}
