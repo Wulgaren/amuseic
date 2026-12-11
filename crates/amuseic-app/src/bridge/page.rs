@@ -572,17 +572,6 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Playlist"))
                     }
                 }
-                Route::LibraryMix { id } => {
-                    if is_mock {
-                        Ok(mock_library_songs_page())
-                    } else if has_user {
-                        endpoints::fetch_library_favorite_songs_mix_for_storefront(&client, &sf, &lang, &id)
-                            .await
-                            .map_err(|e| e.to_string())
-                    } else {
-                        Ok(unauthenticated_library_page("Favourite Songs"))
-                    }
-                }
                 Route::LibraryMusicVideos => {
                     if is_mock {
                         Ok(unauthenticated_library_page("Music Videos"))
@@ -901,9 +890,7 @@ fn route_kind_name(r: &Route) -> &'static str {
         | Route::LibraryAlbum { .. }
         | Route::LibraryDownloadedAlbum { .. }
         | Route::Song { .. } => "album",
-        Route::Playlist { .. } | Route::LibraryPlaylist { .. } | Route::LibraryMix { .. } => {
-            "playlist"
-        }
+        Route::Playlist { .. } | Route::LibraryPlaylist { .. } => "playlist",
         Route::LiveRadioSchedule { .. } => "station",
         Route::MusicVideo { .. } => "music-video",
         Route::Artist { id } if id != "all" => "artist",

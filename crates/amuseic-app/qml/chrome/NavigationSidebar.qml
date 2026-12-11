@@ -440,12 +440,6 @@ Rectangle {
                     iconSource: "qrc:/icons/library-all-playlists.svg"
                     routePath: "/library/all-playlists/"
                 }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("Amuseic.Routes.FavoriteSongs")
-                    iconSource: "qrc:/icons/favorite.svg"
-                    routePath: "/library-mix/favorite-songs/fav"
-                }
 
                 Repeater {
                     model: root.isAuthenticated ? root.playlistsList : []

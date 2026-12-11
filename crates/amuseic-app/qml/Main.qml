@@ -2915,7 +2915,6 @@ ApplicationWindow {
         if (path === "/library/music-videos") return Strings.t("ASE.Web.Music.SideBar.MusicVideos")
         if (path.startsWith("/library/made-for-you")) return Strings.t("ASE.Web.Music.MadeForYou")
         if (path.startsWith("/library/all-playlists")) return Strings.t("ASE.Web.Music.AllPlaylists.Pageheader")
-        if (path.startsWith("/library-mix/favorite-songs")) return Strings.t("Amuseic.Routes.FavoriteSongs")
         if (path.startsWith("/charts") || path.startsWith("/top-charts")) return Strings.t("FUSE.TopCharts.SectionTitle")
         if (path.startsWith("/replay")) return "Replay"
         if (path.startsWith("/concerts")) return Strings.t("Amuseic.Routes.Concerts")

@@ -99,9 +99,6 @@ pub enum Route {
     LibraryMadeForYou {
         sort: Option<String>,
     },
-    LibraryMix {
-        id: String,
-    },
     LibraryRecentlyAdded,
     JoinSharePlay {
         p: String,
@@ -348,9 +345,6 @@ impl Route {
                     id: (*id).to_owned(),
                 }
             }
-            ["personal-mix", id] | ["personal-mix", _, id] => Self::LibraryMix {
-                id: (*id).to_owned(),
-            },
             ["credits", id]
             | ["song", _, id, "credits"]
             | ["song", id, "credits"]
@@ -441,9 +435,6 @@ impl Route {
             },
             ["library", "made-for-you"] => Self::LibraryMadeForYou {
                 sort: query.get("sort").cloned(),
-            },
-            ["library-mix", "favorite-songs", id] => Self::LibraryMix {
-                id: (*id).to_owned(),
             },
             ["library", "recently-added"] => Self::LibraryRecentlyAdded,
             ["join"] => match query.get("p") {
@@ -553,7 +544,6 @@ impl Route {
             Self::LibraryPlaylistFolder { id } => format!("/library/playlist-folder/{id}"),
             Self::LibraryMadeForYou { sort: Some(s) } => format!("/library/made-for-you?sort={s}"),
             Self::LibraryMadeForYou { sort: None } => "/library/made-for-you".into(),
-            Self::LibraryMix { id } => format!("/library-mix/favorite-songs/{id}"),
             Self::LibraryRecentlyAdded => "/library/recently-added".into(),
             Self::JoinSharePlay { p, .. } => format!("/join?p={p}"),
             Self::TransferMusic => "/transfer-music".into(),
