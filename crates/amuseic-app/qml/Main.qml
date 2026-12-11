@@ -356,10 +356,10 @@ ApplicationWindow {
     readonly property int contentBottomInset: bottomPlayerBarDocked ? Theme.chromePlayerHeight : 0
     readonly property real contentLeftInset: (isMobileLayout ? 0 : (sidebarDock === "left" ? sidebarWidth : 0)) + ((dockedSidePanel && sidePanelDock === "left") ? dockedRightInset : 0)
     readonly property real contentRightInset: (isMobileLayout ? 0 : (sidebarDock === "right" ? sidebarWidth : 0)) + ((dockedSidePanel && sidePanelDock !== "left") ? dockedRightInset : 0)
-    readonly property bool useCustomPlayerBarSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar) && customPlayerBarLoader.status === Loader.Ready
-    readonly property bool useCustomSidebarSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar) && customSidebarLoader.status === Loader.Ready
-    readonly property bool useCustomUpNextSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer) && customUpNextLoader.status === Loader.Ready
-    readonly property bool useCustomLyricsSlot: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer) && customLyricsLoader.status === Loader.Ready
+    readonly property bool useCustomPlayerBarSlot: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar) && customPlayerBarLoader.status === Loader.Ready
+    readonly property bool useCustomSidebarSlot: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar) && customSidebarLoader.status === Loader.Ready
+    readonly property bool useCustomUpNextSlot: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer) && customUpNextLoader.status === Loader.Ready
+    readonly property bool useCustomLyricsSlot: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer) && customLyricsLoader.status === Loader.Ready
     property bool mobileDrawerOpen: false
 
     readonly property var parsedShelves: activeEntry ? activeEntry.parsedShelves : []
@@ -1149,7 +1149,8 @@ ApplicationWindow {
     Shortcut {
         sequence: "Escape"
         onActivated: {
-            if (contextMenu.isOpen) contextMenu.close()
+            if (Theme.themeDebugPickerActive) Theme.themeDebugPickerActive = false
+            else if (contextMenu.isOpen) contextMenu.close()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.artistBioOpen) root.artistBioOpen = false
@@ -1170,6 +1171,11 @@ ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.Preferences, "Ctrl+,"]
         onActivated: settingsModal.isOpen ? settingsModal.close() : settingsModal.open("")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        enabled: Theme.themeDebugEnabled
+        onActivated: Theme.themeDebugPickerActive = !Theme.themeDebugPickerActive
     }
 
     Binding {
@@ -1446,8 +1452,8 @@ ApplicationWindow {
                     readonly property var parsedShelves: root.safeJsonArray(pageModel.shelves_json)
                     readonly property var parsedTracks: root.safeJsonArray(pageModel.tracks_json)
                     readonly property var parsedSuggestions: root.safeJsonArray(pageModel.suggestions_json)
-                    readonly property string effectiveBgHex: (Theme.ambientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
-                    readonly property bool effectiveDarkAmbient: Theme.ambientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
+                    readonly property string effectiveBgHex: (Theme.effectiveAmbientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
+                    readonly property bool effectiveDarkAmbient: Theme.effectiveAmbientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
                     readonly property bool artistHeroFlush: !root.isMobileLayout && root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0 && pageModel.route_kind === "artist"
 
                     visible: isActive || isPeeking
@@ -1558,15 +1564,13 @@ ApplicationWindow {
                     padding: 2
                     background: Item {}
                     contentItem: Rectangle {
-                        readonly property int baseW: Theme.styleInt("ScrollBar", "width", 6)
+                        readonly property int baseW: 6
                         implicitWidth: (mainVScrollBar.hovered || mainVScrollBar.pressed) ? (baseW + 2) : baseW
                         implicitHeight: 40
-                        radius: Theme.styleInt("ScrollBar", "borderRadius", Math.round(width * 0.5))
-                        color: Theme.hasStyle("ScrollBar", "color")
-                            ? ((mainVScrollBar.hovered || mainVScrollBar.pressed) ? Theme.styleColor("ScrollBar", "hoverColor", Theme.styleColor("ScrollBar", "color", "#52ffffff")) : Theme.styleColor("ScrollBar", "color", "#52ffffff"))
-                            : (mainVScrollBar.sbDark
-                                ? (mainVScrollBar.pressed ? "#a6ffffff" : (mainVScrollBar.hovered ? "#7affffff" : "#52ffffff"))
-                                : (mainVScrollBar.pressed ? "#8c000000" : (mainVScrollBar.hovered ? "#66000000" : "#40000000")))
+                        radius: Math.round(width * 0.5)
+                        color: mainVScrollBar.sbDark
+                            ? (mainVScrollBar.pressed ? "#a6ffffff" : (mainVScrollBar.hovered ? "#7affffff" : "#52ffffff"))
+                            : (mainVScrollBar.pressed ? "#8c000000" : (mainVScrollBar.hovered ? "#66000000" : "#40000000"))
                         opacity: (mainVScrollBar.active || mainVScrollBar.hovered || mainVScrollBar.pressed) ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                         Behavior on implicitWidth { NumberAnimation { duration: 120 } }
@@ -2301,7 +2305,7 @@ ApplicationWindow {
 
         PlayerBar {
             id: playerBar
-            visible: (!root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen) && !root.useCustomPlayerBarSlot && Theme.styleBool("PlayerBar", "visible", true)
+            visible: (!root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen) && !root.useCustomPlayerBarSlot
             fullscreen: root.fullscreenCoversMain
             dockMode: root.playerBarDock
             hasLeftTrafficLights: root.showMacTrafficLights
@@ -2335,9 +2339,42 @@ ApplicationWindow {
         }
 
         Loader {
+            id: customDynamicPaletteLoader
+            width: 0
+            height: 0
+            readonly property string slotUrl: (Theme.slotsEnabled && Theme.activeThemeSlots && Theme.activeThemeSlots.DynamicPalette) ? String(Theme.activeThemeSlots.DynamicPalette) : ""
+            active: slotUrl.length > 0
+            source: active ? slotUrl : ""
+            onActiveChanged: {
+                if (!active) Theme.clearDynamicPalette()
+            }
+            onLoaded: {
+                if (!item) return
+                if (item.hasOwnProperty("artworkUrl")) item.artworkUrl = Qt.binding(() => playerBridge.track_artwork_url || "")
+                if (item.hasOwnProperty("isDark")) item.isDark = Qt.binding(() => Theme.isDark)
+                if (item.hasOwnProperty("themeConfig")) item.themeConfig = Qt.binding(() => Theme.themeConfigFor(Theme.activeThemeId))
+                if (item.hasOwnProperty("baseThemeRevision")) item.baseThemeRevision = Qt.binding(() => Theme.baseThemeRevision)
+                if (item.paletteReady) item.paletteReady.connect((tokens, styles) => Theme.setDynamicPalette(tokens, styles))
+                if (item.paletteCleared) item.paletteCleared.connect(() => Theme.clearDynamicPalette())
+            }
+            onStatusChanged: {
+                if (status === Loader.Error) Theme.customSlotError = "DynamicPalette.qml failed to load"
+            }
+        }
+
+        Loader {
             id: customPlayerBarLoader
-            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar)
-            source: active ? (Theme.activeThemeSlots.PlayerBar + "?r=" + Theme.activeThemeRevision) : ""
+            active: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar)
+            source: active ? Theme.activeThemeSlots.PlayerBar : ""
+            Connections {
+                target: Theme
+                function onActiveThemeRevisionChanged() {
+                    if (customPlayerBarLoader.active && Theme.activeThemeSlots && Theme.activeThemeSlots.PlayerBar) {
+                        customPlayerBarLoader.source = ""
+                        customPlayerBarLoader.source = Qt.binding(() => customPlayerBarLoader.active ? Theme.activeThemeSlots.PlayerBar : "")
+                    }
+                }
+            }
             visible: status === Loader.Ready && !root.fullscreenCoversMain
             x: root.topPlayerBarDocked ? 0 : root.contentLeftInset
             y: root.topPlayerBarDocked
@@ -2402,8 +2439,17 @@ ApplicationWindow {
 
         Loader {
             id: customUpNextLoader
-            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer)
-            source: active ? (Theme.activeThemeSlots.UpNextDrawer + "?r=" + Theme.activeThemeRevision) : ""
+            active: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer)
+            source: active ? Theme.activeThemeSlots.UpNextDrawer : ""
+            Connections {
+                target: Theme
+                function onActiveThemeRevisionChanged() {
+                    if (customUpNextLoader.active && Theme.activeThemeSlots && Theme.activeThemeSlots.UpNextDrawer) {
+                        customUpNextLoader.source = ""
+                        customUpNextLoader.source = Qt.binding(() => customUpNextLoader.active ? Theme.activeThemeSlots.UpNextDrawer : "")
+                    }
+                }
+            }
             visible: status === Loader.Ready && playerBridge.queue_open && !root.fullscreenCoversMain
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(340, parent.width - 24)
             x: (root.dockedSidePanel && root.sidePanelDock === "left")
@@ -2422,7 +2468,7 @@ ApplicationWindow {
 
         NavigationSidebar {
             id: sidebar
-            visible: !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden" && !root.useCustomSidebarSlot && Theme.styleBool("NavigationSidebar", "visible", true)
+            visible: !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden" && !root.useCustomSidebarSlot
             dockSide: root.sidebarDock
             floatingCard: Theme.layoutSidebarFloating
             cardRadius: Theme.layoutSidebarRadius
@@ -2466,8 +2512,17 @@ ApplicationWindow {
 
         Loader {
             id: customSidebarLoader
-            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar)
-            source: active ? (Theme.activeThemeSlots.NavigationSidebar + "?r=" + Theme.activeThemeRevision) : ""
+            active: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar)
+            source: active ? Theme.activeThemeSlots.NavigationSidebar : ""
+            Connections {
+                target: Theme
+                function onActiveThemeRevisionChanged() {
+                    if (customSidebarLoader.active && Theme.activeThemeSlots && Theme.activeThemeSlots.NavigationSidebar) {
+                        customSidebarLoader.source = ""
+                        customSidebarLoader.source = Qt.binding(() => customSidebarLoader.active ? Theme.activeThemeSlots.NavigationSidebar : "")
+                    }
+                }
+            }
             visible: status === Loader.Ready && !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden"
             width: root.sidebarWidth
             x: root.sidebarDock === "right" ? (parent.width - width) : 0
@@ -2530,8 +2585,17 @@ ApplicationWindow {
 
         Loader {
             id: customLyricsLoader
-            active: Theme.allowCustomQmlSlots && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer)
-            source: active ? (Theme.activeThemeSlots.LyricsDrawer + "?r=" + Theme.activeThemeRevision) : ""
+            active: Theme.slotsEnabled && Boolean(Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer)
+            source: active ? Theme.activeThemeSlots.LyricsDrawer : ""
+            Connections {
+                target: Theme
+                function onActiveThemeRevisionChanged() {
+                    if (customLyricsLoader.active && Theme.activeThemeSlots && Theme.activeThemeSlots.LyricsDrawer) {
+                        customLyricsLoader.source = ""
+                        customLyricsLoader.source = Qt.binding(() => customLyricsLoader.active ? Theme.activeThemeSlots.LyricsDrawer : "")
+                    }
+                }
+            }
             visible: status === Loader.Ready && playerBridge.lyrics_open && !root.fullscreenCoversMain
             width: root.dockedSidePanel ? root.rightPanelWidth : Math.min(390, parent.width - 24)
             x: (root.dockedSidePanel && root.sidePanelDock === "left")
@@ -2837,6 +2901,468 @@ ApplicationWindow {
         MaxPinsModal {
             isOpen: authBridge.max_pins_reached
             onClosed: authBridge.clear_max_pins_warning()
+        }
+
+        Item {
+            visible: Theme.themeDebugEnabled && Theme.themeDebugShowBounds
+            anchors.fill: parent
+            z: Theme.zModal + 5
+
+            Repeater {
+                model: [
+                    { name: "FullscreenPlayer", target: fullscreenPlayer, accent: "#f472b6" },
+                    { name: "PlayerBar", target: playerBar, accent: "#38bdf8" },
+                    { name: "NavigationSidebar", target: sidebar, accent: "#a78bfa" },
+                    { name: "UpNextDrawer", target: upNextDrawer, accent: "#34d399" },
+                    { name: "LyricsDrawer", target: lyricsDrawer, accent: "#fbbf24" }
+                ]
+
+                Rectangle {
+                    required property var modelData
+                    readonly property var t: modelData.target
+                    visible: Boolean(t && t.visible && t.opacity > 0.01 && t.width > 0 && t.height > 0)
+                    x: t ? t.x : 0
+                    y: t ? t.y : 0
+                    width: t ? t.width : 0
+                    height: t ? t.height : 0
+                    color: "transparent"
+                    border.width: 2
+                    border.color: modelData.accent
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        width: boundLbl.implicitWidth + 10
+                        height: 18
+                        color: modelData.accent
+
+                        Text {
+                            id: boundLbl
+                            anchors.centerIn: parent
+                            text: modelData.name + " (" + Math.round(parent.parent.width) + "×" + Math.round(parent.parent.height) + ")"
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: "#0b0d12"
+                        }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: themeDebugPickerOverlay
+            visible: Theme.themeDebugEnabled && Theme.themeDebugPickerActive
+            anchors.fill: parent
+            z: Theme.zModal + 8
+
+            property var hoveredInfo: null
+            onVisibleChanged: if (!visible) hoveredInfo = null
+
+            function itemRect(it) {
+                if (!it) return null
+                const p = it.mapToItem(mainRoot, 0, 0)
+                return {
+                    x: Math.round(p.x),
+                    y: Math.round(p.y),
+                    width: Math.round(it.width),
+                    height: Math.round(it.height)
+                }
+            }
+
+            function containsPt(it, mx, my) {
+                if (!it || !it.visible || it.opacity <= 0.01 || it.width <= 0 || it.height <= 0) return false
+                const r = itemRect(it)
+                return mx >= r.x && mx <= r.x + r.width && my >= r.y && my <= r.y + r.height
+            }
+
+            function shortTypeName(it) {
+                const raw = String(it || "")
+                const idx = raw.indexOf("(")
+                const head = idx > 0 ? raw.slice(0, idx) : raw
+                const qIdx = head.indexOf("_QMLTYPE_")
+                if (qIdx > 0) return head.slice(0, qIdx)
+                const qmlIdx = head.indexOf("_QML_")
+                if (qmlIdx > 0) return head.slice(0, qmlIdx)
+                return head
+            }
+
+            function isIgnoredHelper(tName) {
+                return tName === "QQuickMouseArea"
+                    || tName === "QQuickMultiPointTouchArea"
+                    || tName === "QQuickDropArea"
+                    || tName === "QQuickPinchArea"
+                    || tName === "QQuickRepeater"
+                    || tName === "QQuickShaderEffectSource"
+                    || tName === "QQuickHoverHandler"
+                    || tName === "QQuickTapHandler"
+                    || tName === "QQuickDragHandler"
+                    || tName === "QQuickPointHandler"
+                    || tName === "QQuickWheelHandler"
+            }
+
+            function isVisualCandidate(it, tName) {
+                if (!it || it.width <= 0 || it.height <= 0) return false
+                if (tName === "QQuickText" || tName === "QQuickTextInput" || tName === "QQuickTextEdit"
+                    || tName === "QQuickImage" || tName === "QQuickBorderImage" || tName === "QQuickAnimatedImage"
+                    || tName === "QQuickCanvasItem" || tName === "QQuickShape" || tName === "SvgIcon") {
+                    return true
+                }
+                if (tName === "QQuickRectangle") {
+                    const hasFill = it.color !== undefined && it.color.a > 0.01
+                    const hasBorder = it.border !== undefined && it.border.width > 0
+                    return hasFill || hasBorder
+                }
+                if (tName.indexOf("QQuick") !== 0 && tName !== "Item") {
+                    return true
+                }
+                if (tName.indexOf("Slider") !== -1 || tName.indexOf("Button") !== -1
+                    || tName.indexOf("ScrollBar") !== -1 || tName.indexOf("TextField") !== -1
+                    || tName.indexOf("Switch") !== -1 || tName.indexOf("ComboBox") !== -1) {
+                    return true
+                }
+                return false
+            }
+
+            function classifyType(name, it, regionLabel) {
+                if (!name) return ""
+                if (regionLabel === "FullscreenPlayer") {
+                    if (name.indexOf("Slider") !== -1 || name.indexOf("SeekBar") !== -1) return "Slider"
+                    if (name.indexOf("Lyrics") !== -1) return "FullscreenLyrics"
+                    if (name.indexOf("Artwork") !== -1 || (name === "QQuickImage" && it && it.width >= 120 && it.height >= 120)) return "FullscreenArtwork"
+                    if (name.indexOf("Button") !== -1 || name.indexOf("Control") !== -1) return "FullscreenControls"
+                    if (name === "QQuickText" || name.indexOf("Label") !== -1) return "Typography"
+                    return ""
+                }
+                if (name.indexOf("Slider") !== -1 || name.indexOf("SeekBar") !== -1) return "Slider"
+                if (name.indexOf("TextField") !== -1 || name.indexOf("TextInput") !== -1 || name.indexOf("TextEdit") !== -1 || name.indexOf("SearchBar") !== -1) return "Input"
+                if (name.indexOf("ScrollBar") !== -1) return "ScrollBar"
+                if (name.indexOf("TrackRow") !== -1 || name.indexOf("SongRow") !== -1 || name.indexOf("QueueRow") !== -1) return "TrackRow"
+                if (name.indexOf("Card") !== -1 || name.indexOf("Lockup") !== -1 || name.indexOf("Artwork") !== -1) return "Card"
+                if (name.indexOf("Button") !== -1 || name.indexOf("Switch") !== -1 || name.indexOf("Dropdown") !== -1) return "Button"
+                if (name === "QQuickText" || name.indexOf("Label") !== -1) return "Typography"
+                return ""
+            }
+
+            function hitTestDeepest(node, mx, my, depth) {
+                if (!node || depth > 28) return null
+                if (!node.visible || node.opacity <= 0.01) return null
+                const tName = shortTypeName(node)
+                if (isIgnoredHelper(tName)) return null
+                const inNode = containsPt(node, mx, my)
+                if (node.clip && !inNode) return null
+
+                const candidates = []
+                if (node.children && node.children.length > 0) {
+                    for (let i = 0; i < node.children.length; i++) {
+                        const ch = node.children[i]
+                        if (ch && ch.visible && ch.opacity > 0.01) {
+                            candidates.push({ item: ch, z: Number(ch.z || 0), idx: i })
+                        }
+                    }
+                }
+                if (node.contentItem && node.contentItem !== node && node.contentItem.visible && node.contentItem.opacity > 0.01) {
+                    let already = false
+                    for (let i = 0; i < candidates.length; i++) {
+                        if (candidates[i].item === node.contentItem) { already = true; break }
+                    }
+                    if (!already) {
+                        candidates.push({ item: node.contentItem, z: Number(node.contentItem.z || 0), idx: candidates.length })
+                    }
+                }
+
+                if (candidates.length > 1) {
+                    candidates.sort(function(a, b) {
+                        if (b.z !== a.z) return b.z - a.z
+                        return b.idx - a.idx
+                    })
+                }
+
+                for (let i = 0; i < candidates.length; i++) {
+                    const hit = hitTestDeepest(candidates[i].item, mx, my, depth + 1)
+                    if (hit && hit.length > 0) {
+                        hit.push(node)
+                        return hit
+                    }
+                }
+
+                if (inNode && (isVisualCandidate(node, tName) || depth === 0)) {
+                    return [node]
+                }
+                return null
+            }
+
+            function inferSelectorForChain(chain, fallbackSelector, regionLabel, container) {
+                for (let i = 0; i < chain.length; i++) {
+                    const it = chain[i]
+                    const tName = shortTypeName(it)
+                    const cls = classifyType(tName, it, regionLabel)
+                    if (cls.length > 0) return cls
+                    if (regionLabel === "NavigationSidebar" && container && it !== container
+                        && it.height >= 24 && it.height <= 46 && it.width >= 90 && it.width <= container.width + 2) {
+                        if (tName.indexOf("Rectangle") !== -1 || tName.indexOf("Sidebar") !== -1 || tName.indexOf("Item") !== -1) {
+                            return "NavigationSidebarItem"
+                        }
+                    }
+                }
+                return fallbackSelector
+            }
+
+            function buildBreadcrumbs(chain, fallbackSelector, regionLabel, container) {
+                const crumbs = []
+                for (let i = chain.length - 1; i >= 0; i--) {
+                    const it = chain[i]
+                    const tName = shortTypeName(it)
+                    if (i > 0 && i < chain.length - 1 && (tName === "QQuickItem" || tName === "QQuickLoader")) {
+                        continue
+                    }
+                    const r = itemRect(it)
+                    const cls = classifyType(tName, it, regionLabel)
+                    const sel = cls.length > 0 ? cls : (i === chain.length - 1 ? fallbackSelector : inferSelectorForChain(chain.slice(i), fallbackSelector, regionLabel, container))
+                    const label = (i === chain.length - 1) ? regionLabel : tName
+                    crumbs.push({
+                        label: label,
+                        typeName: tName,
+                        selector: sel,
+                        item: it,
+                        x: r.x,
+                        y: r.y,
+                        width: r.width,
+                        height: r.height,
+                        detail: tName + " · " + regionLabel
+                    })
+                }
+                if (crumbs.length > 8) {
+                    return [crumbs[0]].concat(crumbs.slice(crumbs.length - 7))
+                }
+                return crumbs
+            }
+
+            function pickFromContainer(container, fallbackSelector, regionLabel, mx, my) {
+                const chain = hitTestDeepest(container, mx, my, 0) || [container]
+                const target = chain[0]
+                const tName = shortTypeName(target)
+                const sel = inferSelectorForChain(chain, fallbackSelector, regionLabel, container)
+                const r = itemRect(target)
+                const crumbs = buildBreadcrumbs(chain, fallbackSelector, regionLabel, container)
+                return {
+                    targetItem: target,
+                    selector: sel,
+                    typeName: tName,
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                    detail: tName + " · " + regionLabel,
+                    regionLabel: regionLabel,
+                    breadcrumbs: crumbs
+                }
+            }
+
+            function resolveTargetAt(mx, my) {
+                if (settingsModal.isOpen && containsPt(settingsModal, mx, my)) {
+                    return pickFromContainer(settingsModal, "Modal", "SettingsModal", mx, my)
+                }
+                if (authModal.isOpen && containsPt(authModal, mx, my)) {
+                    return pickFromContainer(authModal, "Modal", "AuthModal", mx, my)
+                }
+                if (localeModal.isOpen && containsPt(localeModal, mx, my)) {
+                    return pickFromContainer(localeModal, "Modal", "LocaleModal", mx, my)
+                }
+                if (castPickerModal.isOpen && containsPt(castPickerModal, mx, my)) {
+                    return pickFromContainer(castPickerModal, "Modal", "CastPickerModal", mx, my)
+                }
+                if (fullscreenPlayer.isOpen && containsPt(fullscreenPlayer, mx, my)) {
+                    return pickFromContainer(fullscreenPlayer, "FullscreenPlayer", "FullscreenPlayer", mx, my)
+                }
+                const activePlayer = root.useCustomPlayerBarSlot ? customPlayerBarLoader : playerBar
+                if (containsPt(activePlayer, mx, my)) {
+                    return pickFromContainer(activePlayer, "PlayerBar", "PlayerBar", mx, my)
+                }
+                const activeUpNext = root.useCustomUpNextSlot ? customUpNextLoader : upNextDrawer
+                if (containsPt(activeUpNext, mx, my)) {
+                    return pickFromContainer(activeUpNext, "UpNextDrawer", "UpNextDrawer", mx, my)
+                }
+                const activeLyrics = root.useCustomLyricsSlot ? customLyricsLoader : lyricsDrawer
+                if (containsPt(activeLyrics, mx, my)) {
+                    return pickFromContainer(activeLyrics, "LyricsDrawer", "LyricsDrawer", mx, my)
+                }
+                const activeSidebar = root.useCustomSidebarSlot ? customSidebarLoader : sidebar
+                if (containsPt(activeSidebar, mx, my)) {
+                    return pickFromContainer(activeSidebar, "NavigationSidebar", "NavigationSidebar", mx, my)
+                }
+                if (containsPt(searchBarOverlay, mx, my)) {
+                    return pickFromContainer(searchBarOverlay, "Input", "SearchBarOverlay", mx, my)
+                }
+                if (containsPt(mobileHeader, mx, my)) {
+                    return pickFromContainer(mobileHeader, "Window", "TopMobileHeader", mx, my)
+                }
+                if (containsPt(scrollViewportContainer, mx, my)) {
+                    return pickFromContainer(scrollViewportContainer, "Window", "MainViewport", mx, my)
+                }
+                return {
+                    targetItem: mainRoot,
+                    selector: "Window",
+                    typeName: "ApplicationWindow",
+                    x: 0,
+                    y: 0,
+                    width: Math.round(mainRoot.width),
+                    height: Math.round(mainRoot.height),
+                    detail: "ApplicationWindow",
+                    regionLabel: "Window",
+                    breadcrumbs: [{
+                        label: "Window",
+                        typeName: "ApplicationWindow",
+                        selector: "Window",
+                        item: mainRoot,
+                        x: 0,
+                        y: 0,
+                        width: Math.round(mainRoot.width),
+                        height: Math.round(mainRoot.height),
+                        detail: "ApplicationWindow"
+                    }]
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.CrossCursor
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPositionChanged: (mouse) => {
+                    themeDebugPickerOverlay.hoveredInfo = themeDebugPickerOverlay.resolveTargetAt(mouse.x, mouse.y)
+                }
+                onExited: themeDebugPickerOverlay.hoveredInfo = null
+                onClicked: (mouse) => {
+                    if (mouse.button === Qt.RightButton) {
+                        Theme.themeDebugPickerActive = false
+                        return
+                    }
+                    const info = themeDebugPickerOverlay.resolveTargetAt(mouse.x, mouse.y)
+                    if (info) themeInspectorOverlay.inspectElement(info)
+                    Theme.themeDebugPickerActive = false
+                }
+            }
+
+            Rectangle {
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                x: 0
+                y: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.y : 0
+                width: parent.width
+                height: 1
+                color: "#5538bdf8"
+            }
+            Rectangle {
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                x: 0
+                y: themeDebugPickerOverlay.hoveredInfo ? (themeDebugPickerOverlay.hoveredInfo.y + themeDebugPickerOverlay.hoveredInfo.height) : 0
+                width: parent.width
+                height: 1
+                color: "#5538bdf8"
+            }
+            Rectangle {
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                x: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.x : 0
+                y: 0
+                width: 1
+                height: parent.height
+                color: "#5538bdf8"
+            }
+            Rectangle {
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                x: themeDebugPickerOverlay.hoveredInfo ? (themeDebugPickerOverlay.hoveredInfo.x + themeDebugPickerOverlay.hoveredInfo.width) : 0
+                y: 0
+                width: 1
+                height: parent.height
+                color: "#5538bdf8"
+            }
+
+            Rectangle {
+                id: pickerHighlightBox
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                x: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.x : 0
+                y: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.y : 0
+                width: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.width : 0
+                height: themeDebugPickerOverlay.hoveredInfo ? themeDebugPickerOverlay.hoveredInfo.height : 0
+                color: "#2b38bdf8"
+                border.width: 2
+                border.color: "#38bdf8"
+                radius: 2
+            }
+
+            Rectangle {
+                id: pickerTooltip
+                visible: themeDebugPickerOverlay.hoveredInfo !== null
+                readonly property var info: themeDebugPickerOverlay.hoveredInfo
+                width: pickerTooltipCol.implicitWidth + 16
+                height: pickerTooltipCol.implicitHeight + 10
+                radius: 6
+                color: "#f50f172a"
+                border.width: 1
+                border.color: "#38bdf8"
+                x: info ? Math.max(8, Math.min(themeDebugPickerOverlay.width - width - 8, info.x)) : 8
+                y: info
+                    ? (info.y - height - 8 >= 8 ? (info.y - height - 8) : Math.min(themeDebugPickerOverlay.height - height - 8, info.y + info.height + 8))
+                    : 8
+
+                Column {
+                    id: pickerTooltipCol
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Row {
+                        spacing: 8
+                        Text {
+                            text: pickerTooltip.info ? pickerTooltip.info.selector : ""
+                            font.family: "Menlo, Consolas, monospace"
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: "#38bdf8"
+                        }
+                        Text {
+                            text: pickerTooltip.info ? (pickerTooltip.info.width + " × " + pickerTooltip.info.height) : ""
+                            font.family: "Menlo, Consolas, monospace"
+                            font.pixelSize: 11
+                            color: "#cbd5e1"
+                        }
+                    }
+                    Text {
+                        visible: Boolean(pickerTooltip.info && pickerTooltip.info.detail)
+                        text: pickerTooltip.info ? (pickerTooltip.info.detail || "") : ""
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 10
+                        color: "#94a3b8"
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.topMargin: 12
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: pickerBannerLbl.implicitWidth + 24
+                height: 28
+                radius: 14
+                color: "#f50f172a"
+                border.width: 1
+                border.color: "#38bdf8"
+
+                Text {
+                    id: pickerBannerLbl
+                    anchors.centerIn: parent
+                    text: "Inspect Element · Hover any item · Click to edit · Esc to cancel"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: "#e2e8f0"
+                }
+            }
+        }
+
+        ThemeInspectorOverlay {
+            id: themeInspectorOverlay
+            appBridge: bridge
+            onCopyTextRequested: (txt) => clipboardHelper.copyText(txt)
         }
 
     }

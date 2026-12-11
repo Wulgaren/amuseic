@@ -6,9 +6,10 @@ AMuseic ships with a CSS-first theme engine, per-theme configuration controls, a
 
 Open **Settings → Appearance** (`Ctrl+,` or `⌘,`) to manage themes across two tabs:
 
-- **Installed** — Switch between built-in and local themes, open your themes folder, reload edits, configure theme-specific options, or uninstall community themes.
-  - **Default** — Native AMuseic appearance with a floating glass player bar and translucent left sidebar.
-  - **Retro** — Classic desktop player layout with a top-docked transport bar, metallic surfaces, and configurable presets (`Classic Metal`, `Aqua Blue`, `Dark Graphite`), player bar position, sidebar side, corner style, and surface opacity.
+- **Installed** — Switch between the built-in default theme and local themes in your `themes/` folder, open your themes folder, reload edits, configure theme-specific options, or uninstall themes.
+  - **Default** — Built-in native AMuseic appearance with a floating glass player bar and translucent left sidebar.
+  - **Retro** *(auto-seeded into `themes/retro/theme.css`)* — Classic desktop player layout with a top-docked transport bar, metallic surfaces, and configurable presets (`Classic Metal`, `Aqua Blue`, `Dark Graphite`), player bar position, sidebar side, corner style, and surface opacity. Edit or delete it freely like any local theme.
+  - **Material You 3 Expressive** *(auto-seeded into `themes/material-you-3-expressive/theme.css`)* — Expressive Material 3 theme featuring tonal surface hierarchy, pill/extra-large contrasting shapes, 4 tonal palettes (`Expressive Violet`, `Vibrant Coral`, `Botanical Sage`, `Ocean Cyan`), floating navigation rail toggle, player bar shape options, and expressive motion timing.
 - **Discover** — Browse public community themes on GitHub tagged with the `amuseictheme` topic, filter by keyword, sort by **Most Stars** or **Recently Updated**, install in one click, or paste any `owner/repo` string or GitHub URL directly.
 
 ## Themes folder & hot reloading
@@ -352,6 +353,19 @@ Every `@config` block supports `label` (row title) and an optional `description`
 ```
 
 Use values anywhere in your CSS with `var(--cfg-<key>)` or `[config="key:value"]` / `[config!="key:value"]`. User selections are saved per theme in `settings.json` under `themeConfigs` and can be reset via **Reset Theme Options**.
+
+## Theme Maker Debugger (Theme Inspector)
+
+To debug your CSS while authoring a theme, enable **Theme Maker Debugger** in **Settings → Appearance → Installed** (under **Advanced**). It is **disabled by default**.
+
+When enabled, a draggable, collapsible floating **Theme Inspector** overlay appears with:
+
+- **Issues** — Live warnings and errors from the Rust CSS parser, including diagnostic codes (`unknown-selector`, `unknown-property`, `invalid-token-color`, `invalid-token-number`, `unclosed-block`, `import-not-found`, `import-unsafe-path`, `import-depth`, `import-read-error`).
+- **Tokens** — Searchable list of every resolved `:root` design token with live color swatches and computed values.
+- **Selectors** — Searchable view of all computed component selector properties (`PlayerBar`, `NavigationSidebar`, `UpNextDrawer`, `LyricsDrawer`, `Modal`, `Card`, `ScrollBar`, `Window`, `Typography`, etc.).
+- **Config** — Active `@config` values, resolved `layout`, loaded `slots`, registered `fonts`, and the active `themeDir`.
+- **Bounds** — Toggles non-interactive visual outlines and live dimension/selector badges directly over `PlayerBar`, `NavigationSidebar`, `UpNextDrawer`, and `LyricsDrawer`.
+- **Quick Actions** — One-click **Reload**, **Open Folder**, and **Copy JSON** (copies the full resolved theme payload to your clipboard).
 
 ## Optional QML Slots (Power Users)
 

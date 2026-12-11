@@ -18,9 +18,17 @@ QtObject {
 
     property string activeThemeId: "default"
     property bool allowCustomQmlSlots: false
+    property bool themeDebugEnabled: false
+    property bool themeDebugShowBounds: false
+    property bool themeDebugPickerActive: false
     property var themeConfigs: ({})
     property var installedThemes: []
     property var activeThemeData: ({})
+    property var dynamicTokenOverrides: ({})
+    property var dynamicStyleOverrides: ({})
+    property var _dynamicStyleRules: []
+    property var _parsedPathCache: ({})
+    property int baseThemeRevision: 0
     property int activeThemeRevision: 0
     property string customSlotError: ""
 
@@ -287,17 +295,70 @@ QtObject {
         applyActiveTheme()
     }
 
+    function _compileDynamicStyleRules(stylesObj) {
+        if (!stylesObj || typeof stylesObj !== "object") return []
+        const keys = Object.keys(stylesObj)
+        const rules = []
+        for (let i = 0; i < keys.length; i++) {
+            const sel = keys[i]
+            const props = stylesObj[sel]
+            if (!props || typeof props !== "object") continue
+            const chain = _parseSelectorChain(sel)
+            if (!chain || chain.length === 0) continue
+            let spec = 0
+            for (let j = 0; j < chain.length; j++) {
+                const seg = chain[j]
+                if (seg.tag && seg.tag !== "*") spec += 1
+                spec += seg.classes.length * 10 + seg.pseudos.length * 10 + (seg.pe ? 1 : 0)
+            }
+            rules.push({ chain: chain, specificity: spec, order: i, props: props })
+        }
+        rules.sort(function(a, b) {
+            if (b.specificity !== a.specificity) return b.specificity - a.specificity
+            return b.order - a.order
+        })
+        return rules
+    }
+
+    function setDynamicPalette(tokens, styles) {
+        dynamicTokenOverrides = (tokens && typeof tokens === "object") ? tokens : ({})
+        dynamicStyleOverrides = (styles && typeof styles === "object") ? styles : ({})
+        _dynamicStyleRules = _compileDynamicStyleRules(dynamicStyleOverrides)
+        activeThemeRevision += 1
+    }
+
+    function clearDynamicPalette() {
+        const hadTokens = dynamicTokenOverrides && Object.keys(dynamicTokenOverrides).length > 0
+        const hadStyles = dynamicStyleOverrides && Object.keys(dynamicStyleOverrides).length > 0
+        if (!hadTokens && !hadStyles) return
+        dynamicTokenOverrides = ({})
+        dynamicStyleOverrides = ({})
+        _dynamicStyleRules = []
+        activeThemeRevision += 1
+    }
+
     function applyActiveTheme() {
         if (!_appBridge || typeof _appBridge.load_theme_json !== "function") return
         const id = activeThemeId || "default"
+        let fallbackErr = ""
         try {
             const raw = _appBridge.load_theme_json(id, JSON.stringify(themeConfigFor(id)))
             const parsed = JSON.parse(raw || "{}")
             activeThemeData = (parsed && typeof parsed === "object") ? parsed : ({})
+            if (activeThemeData.fallbackToDefault === true) {
+                fallbackErr = String(activeThemeData.fallbackReason || "Theme failed to load; reverted to Default.")
+                if (activeThemeId !== "default") {
+                    activeThemeId = "default"
+                }
+            }
         } catch (e) {
             activeThemeData = ({})
         }
-        customSlotError = ""
+        dynamicTokenOverrides = ({})
+        dynamicStyleOverrides = ({})
+        _dynamicStyleRules = []
+        customSlotError = fallbackErr
+        baseThemeRevision += 1
         activeThemeRevision += 1
     }
 
@@ -334,6 +395,8 @@ QtObject {
 
     function _rawToken(key) {
         const _rev = activeThemeRevision
+        const dyn = dynamicTokenOverrides
+        if (dyn && dyn[key] !== undefined && dyn[key] !== null) return dyn[key]
         const data = activeThemeData
         if (!data || typeof data !== "object") return undefined
         const modeBucket = isDark ? data.dark : data.light
@@ -369,16 +432,164 @@ QtObject {
         return fallback
     }
 
+    function _parseSelectorChain(selStr) {
+        const key = String(selStr || "").trim()
+        if (key.length === 0) return []
+        const cached = _parsedPathCache[key]
+        if (cached) return cached
+
+        const parts = []
+        let cur = ""
+        let pendingComb = null
+        let sawSpace = false
+        for (let i = 0; i < key.length; i++) {
+            const ch = key.charAt(i)
+            if (ch === ">") {
+                if (cur.length > 0) {
+                    parts.push({ comb: pendingComb, raw: cur })
+                    cur = ""
+                }
+                pendingComb = ">"
+                sawSpace = false
+            } else if (ch === " " || ch === "\t") {
+                if (cur.length > 0) {
+                    parts.push({ comb: pendingComb, raw: cur })
+                    cur = ""
+                    sawSpace = true
+                } else if (pendingComb === null && parts.length > 0) {
+                    sawSpace = true
+                }
+            } else {
+                if (pendingComb === null && sawSpace && parts.length > 0) {
+                    pendingComb = " "
+                }
+                sawSpace = false
+                cur += ch
+            }
+        }
+        if (cur.length > 0) parts.push({ comb: pendingComb, raw: cur })
+
+        const chain = []
+        for (let p = 0; p < parts.length; p++) {
+            const raw = parts[p].raw
+            let idx = 0
+            let tag = null
+            const classes = []
+            const pseudos = []
+            let pe = null
+
+            let tStart = idx
+            while (idx < raw.length && raw.charAt(idx) !== "." && raw.charAt(idx) !== ":") idx++
+            if (idx > tStart) {
+                const t = raw.slice(tStart, idx)
+                tag = (t === "Modal" ? "SettingsModal" : t)
+            }
+            while (idx < raw.length) {
+                if (raw.charAt(idx) === ".") {
+                    idx++
+                    const s = idx
+                    while (idx < raw.length && raw.charAt(idx) !== "." && raw.charAt(idx) !== ":") idx++
+                    const c = raw.slice(s, idx).toLowerCase()
+                    if (c.length > 0) classes.push(c)
+                } else if (raw.charAt(idx) === ":") {
+                    const isElem = (idx + 1 < raw.length && raw.charAt(idx + 1) === ":")
+                    idx += isElem ? 2 : 1
+                    const s = idx
+                    while (idx < raw.length && raw.charAt(idx) !== "." && raw.charAt(idx) !== ":") idx++
+                    let tok = raw.slice(s, idx).toLowerCase()
+                    if (tok.length === 0) continue
+                    if (isElem) {
+                        pe = tok
+                    } else {
+                        if (tok === "pressed") tok = "active"
+                        else if (tok === "checked") tok = "selected"
+                        pseudos.push(tok)
+                    }
+                } else {
+                    idx++
+                }
+            }
+            chain.push({
+                comb: p === 0 ? null : (parts[p].comb || " "),
+                tag: tag,
+                classes: classes,
+                pseudos: pseudos,
+                pe: pe
+            })
+        }
+        _parsedPathCache[key] = chain
+        return chain
+    }
+
+    function _tagMatches(qTag, rTag) {
+        if (!rTag || rTag === "*") return true
+        if (qTag === rTag) return true
+        if (rTag === "SidePanel" && (qTag === "UpNextDrawer" || qTag === "LyricsDrawer")) return true
+        if ((rTag === "Modal" || rTag === "SettingsModal") && (qTag === "Modal" || qTag === "SettingsModal")) return true
+        return false
+    }
+
+    function _segmentMatches(qSeg, rSeg) {
+        if (rSeg.tag && !_tagMatches(qSeg.tag, rSeg.tag)) return false
+        if ((rSeg.pe || null) !== (qSeg.pe || null)) return false
+        const rCls = rSeg.classes || []
+        const qCls = qSeg.classes || []
+        for (let i = 0; i < rCls.length; i++) {
+            if (qCls.indexOf(rCls[i]) === -1) return false
+        }
+        const rPs = rSeg.pseudos || []
+        const qPs = qSeg.pseudos || []
+        for (let i = 0; i < rPs.length; i++) {
+            if (qPs.indexOf(rPs[i]) === -1) return false
+        }
+        return true
+    }
+
+    function _matchChainFrom(qChain, qi, rChain, ri) {
+        if (ri === 0) return true
+        const comb = rChain[ri].comb
+        if (comb === ">") {
+            if (qi === 0) return false
+            return _segmentMatches(qChain[qi - 1], rChain[ri - 1]) && _matchChainFrom(qChain, qi - 1, rChain, ri - 1)
+        }
+        for (let k = qi - 1; k >= 0; k--) {
+            if (_segmentMatches(qChain[k], rChain[ri - 1]) && _matchChainFrom(qChain, k, rChain, ri - 1)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    function _chainMatches(qChain, rChain) {
+        if (!qChain || !rChain || qChain.length === 0 || rChain.length === 0) return false
+        const qLast = qChain.length - 1
+        const rLast = rChain.length - 1
+        if (!_segmentMatches(qChain[qLast], rChain[rLast])) return false
+        return _matchChainFrom(qChain, qLast, rChain, rLast)
+    }
+
     function _styleRaw(comp, prop) {
         const _rev = activeThemeRevision
+        const qChain = _parseSelectorChain(comp)
+        if (qChain.length === 0) return undefined
+        const dynRules = _dynamicStyleRules
+        if (Array.isArray(dynRules) && dynRules.length > 0) {
+            for (let i = 0; i < dynRules.length; i++) {
+                const r = dynRules[i]
+                if (r.props && r.props[prop] !== undefined && r.props[prop] !== null && _chainMatches(qChain, r.chain)) {
+                    return r.props[prop]
+                }
+            }
+        }
         const data = activeThemeData
         if (!data || !data.styles) return undefined
-        const modeMap = isDark ? data.styles.dark : data.styles.light
-        if (!modeMap) return undefined
-        const bucket = modeMap[comp]
-        if (bucket && bucket[prop] !== undefined && bucket[prop] !== null) return bucket[prop]
-        if ((comp === "UpNextDrawer" || comp === "LyricsDrawer") && modeMap.SidePanel && modeMap.SidePanel[prop] !== undefined && modeMap.SidePanel[prop] !== null) {
-            return modeMap.SidePanel[prop]
+        const rules = isDark ? data.styles.dark : data.styles.light
+        if (!Array.isArray(rules)) return undefined
+        for (let i = 0; i < rules.length; i++) {
+            const r = rules[i]
+            if (r.props && r.props[prop] !== undefined && r.props[prop] !== null && _chainMatches(qChain, r.chain)) {
+                return r.props[prop]
+            }
         }
         return undefined
     }
@@ -395,6 +606,15 @@ QtObject {
     function styleColor(comp, prop, fallback) {
         const v = _styleRaw(comp, prop)
         return (typeof v === "string" && v.length > 0) ? Qt.color(v) : fallback
+    }
+
+    function fadeFrom(baseColor, targetColor) {
+        const b = Qt.color(baseColor)
+        if (b.a < 0.004) {
+            const t = Qt.color(targetColor)
+            return Qt.rgba(t.r, t.g, t.b, 0.0)
+        }
+        return b
     }
 
     function styleNum(comp, prop, fallback) {
@@ -469,6 +689,7 @@ QtObject {
             if (typeof s.colorMode === "string") colorMode = s.colorMode
             if (typeof s.activeThemeId === "string" && s.activeThemeId.length > 0) activeThemeId = s.activeThemeId
             if (typeof s.allowCustomQmlSlots === "boolean") allowCustomQmlSlots = s.allowCustomQmlSlots
+            if (typeof s.themeDebugEnabled === "boolean") themeDebugEnabled = s.themeDebugEnabled
             if (s.themeConfigs && typeof s.themeConfigs === "object" && !Array.isArray(s.themeConfigs)) themeConfigs = s.themeConfigs
             if (typeof s.accentPreset === "string") accentPreset = s.accentPreset
             if (typeof s.increasedContrast === "boolean") increasedContrast = s.increasedContrast
@@ -602,6 +823,7 @@ QtObject {
             colorMode: colorMode,
             activeThemeId: activeThemeId,
             allowCustomQmlSlots: allowCustomQmlSlots,
+            themeDebugEnabled: themeDebugEnabled,
             themeConfigs: themeConfigs,
             accentPreset: accentPreset,
             increasedContrast: increasedContrast,
@@ -725,6 +947,9 @@ QtObject {
         colorMode = "auto"
         activeThemeId = "default"
         allowCustomQmlSlots = false
+        themeDebugEnabled = false
+        themeDebugShowBounds = false
+        themeDebugPickerActive = false
         themeConfigs = ({})
         accentPreset = "blue"
         increasedContrast = false
@@ -809,6 +1034,13 @@ QtObject {
     onColorModeChanged: saveSettings()
     onActiveThemeIdChanged: saveSettings()
     onAllowCustomQmlSlotsChanged: saveSettings()
+    onThemeDebugEnabledChanged: {
+        if (!themeDebugEnabled) {
+            themeDebugShowBounds = false
+            themeDebugPickerActive = false
+        }
+        saveSettings()
+    }
     onThemeConfigsChanged: saveSettings()
     onAccentPresetChanged: saveSettings()
     onIncreasedContrastChanged: saveSettings()
@@ -942,6 +1174,37 @@ QtObject {
         const _rev = activeThemeRevision
         return (activeThemeData && activeThemeData.slots) ? activeThemeData.slots : ({})
     }
+    readonly property bool slotsEnabled: {
+        const _rev = activeThemeRevision
+        return allowCustomQmlSlots || Boolean(activeThemeData && activeThemeData.trustedSlots)
+    }
+    readonly property var disabledAppearanceFeatures: {
+        const _rev = activeThemeRevision
+        return (activeThemeData && Array.isArray(activeThemeData.disabledFeatures)) ? activeThemeData.disabledFeatures : []
+    }
+    function isAppearanceFeatureDisabled(key) {
+        const list = disabledAppearanceFeatures
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] === key) return true
+        }
+        return false
+    }
+    readonly property bool effectiveAmbientPageTint: ambientPageTint && !isAppearanceFeatureDisabled("ambient-tint")
+    readonly property bool effectiveAnimatedArt: animatedArt && !isAppearanceFeatureDisabled("animated-art")
+    readonly property bool effectiveIncreasedContrast: increasedContrast && !isAppearanceFeatureDisabled("increase-contrast")
+    readonly property bool effectiveReducedMotion: reducedMotion && !isAppearanceFeatureDisabled("reduce-motion")
+    readonly property var activeThemeDiagnostics: {
+        const _rev = activeThemeRevision
+        return (activeThemeData && Array.isArray(activeThemeData.diagnostics)) ? activeThemeData.diagnostics : []
+    }
+    readonly property string activeThemeDir: {
+        const _rev = activeThemeRevision
+        return (activeThemeData && typeof activeThemeData.themeDir === "string") ? activeThemeData.themeDir : ""
+    }
+    readonly property var activeThemeStats: {
+        const _rev = activeThemeRevision
+        return (activeThemeData && activeThemeData.stats && typeof activeThemeData.stats === "object") ? activeThemeData.stats : ({})
+    }
 
     readonly property color pageBg: _colorToken("pageBg", isDark ? "#17171a" : "#f9f9fb")
     readonly property color shelfBg: _colorToken("shelfBg", isDark ? "#0dffffff" : "#0a000000")
@@ -1041,7 +1304,7 @@ QtObject {
     readonly property int radiusMd: _intToken("radiusMd", 10)
     readonly property int radiusLg: _intToken("radiusLg", 14)
     readonly property int artworkRadius: styleInt("Card", "borderRadius", _intToken("artworkRadius", 8))
-    readonly property int navItemHeight: styleInt("NavigationSidebar", "itemHeight", _intToken("navItemHeight", 36))
+    readonly property int navItemHeight: styleInt("NavigationSidebar > .item", "height", _intToken("navItemHeight", 36))
     readonly property int navItemHeightMobile: 48
 
     readonly property real springFast: 5.2

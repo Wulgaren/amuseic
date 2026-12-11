@@ -31,28 +31,33 @@ Item {
         ? (root.ambientIsDark ? "#f2ffffff" : "#e8141417")
         : Theme.systemPrimary
 
+    // @style-prop LyricsDrawer borderRadius
+    readonly property int panelRadius: Theme.radiusLg
+
     onVisibleChanged: if (!visible) { langMenuOpen = false; optionsMenuOpen = false }
 
+    // @style LyricsDrawer kind=shadow keep-radius
     RectShadow {
-        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0 && Theme.styleBool("LyricsDrawer", "shadow", true)
-        radius: Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
-        offsetX: Theme.styleNum("LyricsDrawer", "shadowX", 0)
-        offsetY: Theme.styleNum("LyricsDrawer", "shadowY", 10)
-        blur: Theme.styleNum("LyricsDrawer", "shadowBlur", 40)
-        spread: Theme.styleNum("LyricsDrawer", "shadowSpread", 0)
-        color: Theme.styleColor("LyricsDrawer", "shadowColor", Theme.glassMaterialShadowColor)
+        visible: !root.docked && !Theme.increasedContrast && root.visible && root.width > 0 && root.height > 0
+        radius: root.panelRadius
+        offsetX: 0
+        offsetY: 10
+        blur: 40
+        spread: 0
+        color: Theme.glassMaterialShadowColor
         hollow: true
     }
 
+    // @style LyricsDrawer kind=backdrop keep-radius
     GlassBackdrop {
         anchors.fill: parent
-        visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("LyricsDrawer", "backdropBlur", 1.0) > 0.001
+        visible: !Theme.increasedContrast && root.backdropSource !== null
         sourceItem: root.backdropSource
         live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.styleNum("LyricsDrawer", "backdropBlur", Theme.effectiveGlassBlurStrength)
-        saturation: Theme.styleNum("LyricsDrawer", "backdropSaturation", Theme.effectiveGlassSaturation)
+        blurStrength: Theme.effectiveGlassBlurStrength
+        saturation: Theme.effectiveGlassSaturation
         downscale: 2.0
-        cornerRadius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
+        cornerRadius: root.docked ? 0 : root.panelRadius
         sourceRect: {
             if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
             const bw = root.backdropSource.width
@@ -65,26 +70,17 @@ Item {
         }
     }
 
+    // @style LyricsDrawer keep-radius
     Rectangle {
         anchors.fill: parent
-        radius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
-        color: Theme.styleObj("LyricsDrawer", "backgroundGradient")
-            ? "transparent"
-            : (Theme.hasStyle("LyricsDrawer", "background")
-                ? Theme.styleColor("LyricsDrawer", "background", Theme.glassMaterialBackground)
-                : (root.docked
-                    ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-                    : (Theme.increasedContrast
-                        ? Theme.glassMaterialBackground
-                        : (Theme.isDark ? "#eb202024" : "#f0ffffff"))))
-        border.width: Theme.styleInt("LyricsDrawer", "borderWidth", root.docked ? 0 : 1)
-        border.color: Theme.styleColor("LyricsDrawer", "borderColor", Theme.glassMaterialInnerStroke)
-
-        CssGradientLayer {
-            anchors.fill: parent
-            gradientSpec: Theme.styleObj("LyricsDrawer", "backgroundGradient")
-            cornerRadius: root.docked ? 0 : Theme.styleInt("LyricsDrawer", "borderRadius", Theme.radiusLg)
-        }
+        radius: root.docked ? 0 : root.panelRadius
+        color: root.docked
+            ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+            : (Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
+        border.width: root.docked ? 0 : 1
+        border.color: Theme.glassMaterialInnerStroke
 
         Rectangle {
             visible: root.docked
@@ -92,7 +88,7 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: 1
-            color: Theme.styleColor("LyricsDrawer", "borderColor", Theme.navigationBorderColor)
+            color: Theme.navigationBorderColor
         }
     }
 

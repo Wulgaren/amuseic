@@ -52,6 +52,7 @@ Item {
         return "Speaker"
     }
 
+    // @style SettingsModal::backdrop
     Rectangle {
         anchors.fill: parent
         color: Theme.isDark ? "#88000000" : "#52000000"
@@ -67,6 +68,7 @@ Item {
         width: Math.min(350, parent.width - 32)
         height: Math.min(contentCol.implicitHeight + 36, parent.height - 80)
 
+        // @style SettingsModal kind=shadow
         RectShadow {
             radius: Theme.radiusLg
             offsetY: 16
@@ -75,6 +77,7 @@ Item {
             hollow: true
         }
 
+        // @style SettingsModal kind=backdrop
         GlassBackdrop {
             anchors.fill: parent
             visible: root.visible && !Theme.increasedContrast && root.backdropSource !== null
@@ -90,6 +93,7 @@ Item {
             }
         }
 
+        // @style SettingsModal
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusLg
@@ -130,6 +134,7 @@ Item {
                         Layout.fillWidth: true
                     }
 
+                    // @style Button hover=refreshMouse.containsMouse pressed=refreshMouse.pressed morph
                     Rectangle {
                         Layout.preferredWidth: refreshTxt.implicitWidth + 16
                         Layout.preferredHeight: 26
@@ -138,6 +143,7 @@ Item {
                             ? (Theme.isDark ? "#22ffffff" : "#14000000")
                             : (Theme.isDark ? "#12ffffff" : "#0a000000")
 
+                        // @style Button kind=text
                         Text {
                             id: refreshTxt
                             anchors.centerIn: parent
@@ -160,11 +166,13 @@ Item {
                     Item {
                         Layout.preferredWidth: 26
                         Layout.preferredHeight: 26
+                        // @style Button.icon hover=closeMouse.containsMouse pressed=closeMouse.pressed morph
                         Rectangle {
                             anchors.fill: parent
                             radius: 13
                             color: closeMouse.containsMouse ? (Theme.isDark ? "#22ffffff" : "#14000000") : "transparent"
                         }
+                        // @style Button.icon kind=icon
                         SvgIcon {
                             anchors.centerIn: parent
                             width: 13
@@ -202,6 +210,7 @@ Item {
                     }
                 }
 
+                // @style TrackRow hover=localMouse.containsMouse selected="!root.isConnected && !root.isConnecting" morph
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 50
@@ -261,6 +270,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
+                    // @style TrackRow hover=localDevMouse.containsMouse selected=root.localCastActive morph
                     Rectangle {
                         visible: root.playerBridge ? root.playerBridge.cast_local_screen_enabled : false
                         Layout.fillWidth: true
@@ -327,6 +337,7 @@ Item {
 
                     Repeater {
                         model: root.discoveredDevices
+                        // @style TrackRow hover=devMouse.containsMouse selected=isSelected morph
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool isSelected: root.connectedId === (modelData.id || "") && (root.isConnected || root.isConnecting)

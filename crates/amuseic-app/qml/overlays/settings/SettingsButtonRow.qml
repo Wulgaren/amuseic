@@ -33,6 +33,7 @@ RowLayout {
         }
     }
 
+    // @style "SettingsModal Button" hover=actM.containsMouse pressed=actM.pressed radius-cap height=min:26,max:36 morph morph-ms=160
     Rectangle {
         Layout.preferredWidth: btnLbl.implicitWidth + 20
         Layout.preferredHeight: 26
@@ -41,6 +42,7 @@ RowLayout {
         border.width: 1
         border.color: Theme.isDark ? "#16ffffff" : "#12000000"
 
+        // @style "SettingsModal Button" kind=text hover=actM.containsMouse hover-fallback-base
         Text {
             id: btnLbl
             anchors.centerIn: parent

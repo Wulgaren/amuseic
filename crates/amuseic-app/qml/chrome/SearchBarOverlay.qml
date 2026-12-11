@@ -90,6 +90,7 @@ Item {
         width: Math.max(220, root.width - root.gutter * 2)
         height: root.height
 
+        // @style "Window Input" skip-transparent
         Rectangle {
             id: searchPill
             anchors.top: parent.top
@@ -123,6 +124,7 @@ Item {
                 }
             }
 
+            // @style "Window Input" focus=pageSearchInput.activeFocus keep-radius keep-color
             Rectangle {
                 anchors.fill: parent
                 radius: searchPill.radius

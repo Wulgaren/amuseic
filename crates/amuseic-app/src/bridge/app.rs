@@ -434,5 +434,29 @@ impl qobject::AppBridge {
         }
         ok
     }
+
+    pub fn read_theme_css(&self, theme_id: &QString) -> QString {
+        QString::from(&crate::theme_manager::read_theme_css(&theme_id.to_string()))
+    }
+
+    pub fn save_theme_css(mut self: Pin<&mut Self>, theme_id: &QString, css: &QString) -> bool {
+        let ok = crate::theme_manager::save_theme_css(&theme_id.to_string(), &css.to_string());
+        if ok {
+            crate::theme_manager::clear_qml_cache();
+            let next = *self.themes_revision() + 1;
+            self.as_mut().set_themes_revision(next);
+        }
+        ok
+    }
+
+    pub fn create_theme_from_css(mut self: Pin<&mut Self>, name: &QString, css: &QString) -> QString {
+        let slug = crate::theme_manager::create_theme_from_css(&name.to_string(), &css.to_string());
+        if !slug.is_empty() {
+            crate::theme_manager::clear_qml_cache();
+            let next = *self.themes_revision() + 1;
+            self.as_mut().set_themes_revision(next);
+        }
+        QString::from(&slug)
+    }
 }
 

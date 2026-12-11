@@ -22,164 +22,17 @@ const DEFAULT_THEME_CSS: &str = r#"/*
 }
 "#;
 
-const RETRO_THEME_CSS: &str = r#"/*
- * @name Retro
- * @author AMuseic
- * @version 1.1.0
- * @description Classic desktop player layout with a top-docked transport bar, crisp metallic surfaces, and configurable presets.
- */
-
-@config style {
-  label: "Color Palette";
-  description: "Choose a classic metallic surface preset.";
-  type: select;
-  default: classic-metal;
-  options: classic-metal "Classic Metal", aqua-blue "Aqua Blue", dark-graphite "Dark Graphite";
-}
-
-@config player-dock {
-  label: "Player Bar Position";
-  description: "Dock the transport bar to the top, bottom, or keep it floating.";
-  type: select;
-  default: top-docked;
-  options: top-docked "Top Bar", bottom-docked "Bottom Docked", bottom-floating "Floating Pill";
-}
-
-@config sidebar-side {
-  label: "Sidebar Position";
-  description: "Place the navigation sidebar on the left or right edge.";
-  type: select;
-  default: left;
-  options: left "Left", right "Right";
-}
-
-@config compact-radius {
-  label: "Crisp Classic Corners";
-  description: "Use tighter desktop corner radii across cards and controls.";
-  type: bool;
-  default: true;
-}
-
-@config glass-opacity {
-  label: "Surface Opacity";
-  description: "Adjust translucency of the sidebar and transport bar.";
-  type: range;
-  min: 0.50;
-  max: 0.96;
-  step: 0.02;
-  default: 0.88;
-}
-
-:root {
-  --preview-bg: #d4d7dc;
-  --preview-surface: #bfc4cc;
-  --preview-accent: #2c6be0;
-  --glass-tint-opacity: var(--cfg-glass-opacity);
-  --glass-blur-strength: 0.45;
-  --glass-saturation: 1.15;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --artwork-radius: 4px;
-  --nav-item-height: 30px;
-}
-
-:root[config="compact-radius:false"] {
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --artwork-radius: 8px;
-}
-
-:root[mode="light"] {
-  --page-bg: #e7e9ed;
-  --shelf-bg: rgba(0, 0, 0, 0.05);
-  --sidebar-surface: #d6dae2;
-  --nav-sidebar-selected: rgba(44, 107, 224, 0.18);
-  --navigation-border: rgba(0, 0, 0, 0.18);
-  --player-background: #cfd4dd;
-  --glass-background: #d8dce3;
-  --glass-stroke: rgba(0, 0, 0, 0.22);
-  --accent: #2c6be0;
-  --text-primary: #181a1f;
-  --text-secondary: #4a505c;
-}
-
-:root[mode="dark"] {
-  --page-bg: #1e2024;
-  --shelf-bg: rgba(255, 255, 255, 0.05);
-  --sidebar-surface: #262930;
-  --nav-sidebar-selected: rgba(94, 155, 255, 0.22);
-  --navigation-border: rgba(255, 255, 255, 0.14);
-  --player-background: #2b2f37;
-  --glass-background: #252830;
-  --glass-stroke: rgba(255, 255, 255, 0.18);
-  --accent: #5e9bff;
-  --text-primary: #f0f2f6;
-  --text-secondary: #adb4c2;
-}
-
-:root[config="style:aqua-blue"] {
-  --preview-bg: #d9e4f2;
-  --preview-surface: #c5d6eb;
-  --preview-accent: #1c78f2;
-}
-
-:root[mode="light"][config="style:aqua-blue"] {
-  --page-bg: #eef3fa;
-  --sidebar-surface: #d7e3f4;
-  --player-background: #cfe0f5;
-  --accent: #1c78f2;
-}
-
-:root[mode="dark"][config="style:aqua-blue"] {
-  --page-bg: #141c29;
-  --sidebar-surface: #1b273a;
-  --player-background: #1f2e45;
-  --accent: #4aa3ff;
-}
-
-:root[config="style:dark-graphite"] {
-  --preview-bg: #18191c;
-  --preview-surface: #25272d;
-  --preview-accent: #8e96a8;
-}
-
-:root[mode="light"][config="style:dark-graphite"] {
-  --page-bg: #dfe1e5;
-  --sidebar-surface: #c9ccd2;
-  --player-background: #c1c5cc;
-  --accent: #5a6270;
-}
-
-:root[mode="dark"][config="style:dark-graphite"] {
-  --page-bg: #17181b;
-  --sidebar-surface: #202227;
-  --player-background: #262930;
-  --accent: #9aa3b5;
-}
-
-PlayerBar {
-  dock: var(--cfg-player-dock);
-  height: 58px;
-  max-width: 960px;
-  margin: 12px;
-}
-
-NavigationSidebar {
-  dock: var(--cfg-sidebar-side);
-  width: 236px;
-}
-
-SidePanel {
-  dock: right;
-  width: 310px;
-}
-
-SidePanel[config="sidebar-side:right"] {
-  dock: left;
-}
-"#;
+const RETRO_THEME_CSS: &str = include_str!("../../../assets/themes/retro/theme.css");
+const MATERIAL_3_EXPRESSIVE_CSS: &str =
+    include_str!("../../../assets/themes/material-you-3-expressive/theme.css");
+const MATERIAL_3_PROGRESS_SLIDER_SLOT: &str =
+    include_str!("../../../assets/themes/material-you-3-expressive/slots/ProgressSlider.qml");
+const MATERIAL_3_SLIDER_SLOT: &str =
+    include_str!("../../../assets/themes/material-you-3-expressive/slots/Slider.qml");
+const MATERIAL_3_SWITCH_SLOT: &str =
+    include_str!("../../../assets/themes/material-you-3-expressive/slots/Switch.qml");
+const MATERIAL_3_DYNAMIC_PALETTE_SLOT: &str =
+    include_str!("../../../assets/themes/material-you-3-expressive/slots/DynamicPalette.qml");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemeConfigOption {
@@ -221,6 +74,8 @@ pub struct ThemeSummary {
     pub has_qml_slots: bool,
     pub slots: Vec<String>,
     pub config_schema: Vec<ThemeConfigItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_features: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -245,12 +100,21 @@ struct ThemeMeta {
     version: String,
     description: String,
     source: String,
+    disabled_features: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 enum ConfigMatcher {
     Eq(String, String),
     Neq(String, String),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CssDiagnostic {
+    pub level: String,
+    pub code: String,
+    pub selector: String,
+    pub message: String,
 }
 
 pub fn themes_dir_path() -> Option<PathBuf> {
@@ -261,6 +125,60 @@ pub fn ensure_themes_dir() -> Option<PathBuf> {
     let dir = themes_dir_path()?;
     let _ = std::fs::create_dir_all(&dir);
     Some(dir)
+}
+
+pub fn seed_bundled_themes() {
+    let Some(root) = ensure_themes_dir() else {
+        return;
+    };
+    for (slug, seed_ver, css, slots) in [
+        ("retro", "v1", RETRO_THEME_CSS, &[][..]),
+        (
+            "material-you-3-expressive",
+            "v2",
+            MATERIAL_3_EXPRESSIVE_CSS,
+            &[
+                ("ProgressSlider.qml", MATERIAL_3_PROGRESS_SLIDER_SLOT),
+                ("Slider.qml", MATERIAL_3_SLIDER_SLOT),
+                ("Switch.qml", MATERIAL_3_SWITCH_SLOT),
+                ("DynamicPalette.qml", MATERIAL_3_DYNAMIC_PALETTE_SLOT),
+            ][..],
+        ),
+    ] {
+        let marker = root.join(format!(".seeded-{slug}-{seed_ver}"));
+        if marker.exists() {
+            continue;
+        }
+        let theme_dir = root.join(slug);
+        let css_path = theme_dir.join("theme.css");
+        let should_write = if !css_path.exists() {
+            true
+        } else {
+            let existing = std::fs::read_to_string(&css_path).unwrap_or_default();
+            existing.contains("@version 1.0.0")
+                || existing.contains("@version 1.1.0")
+                || existing.contains("@version 2.0.0")
+                || existing.contains("@version 3.0.0")
+                || existing.contains("@version 3.1.0")
+                || existing.contains("@version 3.2.0")
+                || existing.contains("@version 3.3.0")
+        };
+        if should_write && std::fs::create_dir_all(&theme_dir).is_ok() {
+            let _ = std::fs::write(&css_path, css);
+        }
+        if !slots.is_empty() {
+            let slots_dir = theme_dir.join("slots");
+            if std::fs::create_dir_all(&slots_dir).is_ok() {
+                for (slot_file, slot_src) in slots {
+                    let slot_path = slots_dir.join(slot_file);
+                    if !slot_path.exists() || should_write {
+                        let _ = std::fs::write(&slot_path, slot_src);
+                    }
+                }
+            }
+        }
+        let _ = std::fs::write(&marker, "1");
+    }
 }
 
 pub fn clear_qml_cache() {
@@ -337,11 +255,18 @@ fn expand_css_imports(
     theme_dir: Option<&Path>,
     visited: &mut HashSet<PathBuf>,
     depth: usize,
+    diags: &mut Vec<CssDiagnostic>,
 ) -> String {
     let Some(dir) = theme_dir else {
         return css.to_owned();
     };
     if depth >= 4 {
+        diags.push(CssDiagnostic {
+            level: "warning".to_owned(),
+            code: "import-depth".to_owned(),
+            selector: "@import".to_owned(),
+            message: "Maximum @import nesting depth (4) reached; deeper imports were skipped.".to_owned(),
+        });
         return css.to_owned();
     }
     let mut out = String::with_capacity(css.len());
@@ -354,13 +279,44 @@ fn expand_css_imports(
                 .and_then(|v| v.strip_suffix(')'))
                 .map(unquote)
                 .unwrap_or_else(|| unquote(target));
-            if is_safe_relative_path(&rel) {
-                let candidate = dir.join(&rel);
-                if candidate.is_file() && visited.insert(candidate.clone()) {
-                    if let Ok(imported) = std::fs::read_to_string(&candidate) {
-                        out.push_str(&expand_css_imports(&imported, Some(dir), visited, depth + 1));
+            if !is_safe_relative_path(&rel) {
+                diags.push(CssDiagnostic {
+                    level: "error".to_owned(),
+                    code: "import-unsafe-path".to_owned(),
+                    selector: "@import".to_owned(),
+                    message: format!("Blocked unsafe @import path: {rel}"),
+                });
+                continue;
+            }
+            let candidate = dir.join(&rel);
+            if !candidate.is_file() {
+                diags.push(CssDiagnostic {
+                    level: "warning".to_owned(),
+                    code: "import-not-found".to_owned(),
+                    selector: "@import".to_owned(),
+                    message: format!("Imported CSS file not found: {rel}"),
+                });
+                continue;
+            }
+            if visited.insert(candidate.clone()) {
+                match std::fs::read_to_string(&candidate) {
+                    Ok(imported) => {
+                        out.push_str(&expand_css_imports(
+                            &imported,
+                            Some(dir),
+                            visited,
+                            depth + 1,
+                            diags,
+                        ));
                         out.push('\n');
-                        continue;
+                    }
+                    Err(e) => {
+                        diags.push(CssDiagnostic {
+                            level: "error".to_owned(),
+                            code: "import-read-error".to_owned(),
+                            selector: "@import".to_owned(),
+                            message: format!("Failed to read @import {rel}: {e}"),
+                        });
                     }
                 }
             }
@@ -370,6 +326,32 @@ fn expand_css_imports(
         out.push('\n');
     }
     out
+}
+
+fn normalize_disabled_feature(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "ambient-tint" | "ambient_tint" | "ambientpagetint" | "ambient" => Some("ambient-tint"),
+        "accent-color" | "accent_color" | "accentpreset" | "accent" => Some("accent-color"),
+        "theme-mode" | "theme_mode" | "colormode" | "color-mode" => Some("theme-mode"),
+        "animated-art" | "animated_art" | "animatedart" => Some("animated-art"),
+        "increase-contrast" | "increase_contrast" | "increasedcontrast" | "increased-contrast" => {
+            Some("increase-contrast")
+        }
+        "reduce-motion" | "reduce_motion" | "reducedmotion" | "reduced-motion" => {
+            Some("reduce-motion")
+        }
+        _ => None,
+    }
+}
+
+fn push_disabled_features(raw: &str, out: &mut Vec<String>) {
+    for part in raw.split(|c: char| c == ',' || c.is_whitespace()) {
+        if let Some(canon) = normalize_disabled_feature(part) {
+            if !out.iter().any(|existing| existing == canon) {
+                out.push(canon.to_owned());
+            }
+        }
+    }
 }
 
 fn parse_header_metadata(css: &str) -> ThemeMeta {
@@ -399,6 +381,9 @@ fn parse_header_metadata(css: &str) -> ThemeMeta {
                         "version" if meta.version.is_empty() => meta.version = val,
                         "description" if meta.description.is_empty() => meta.description = val,
                         "source" if meta.source.is_empty() => meta.source = val,
+                        "disable" | "disabled-features" => {
+                            push_disabled_features(&val, &mut meta.disabled_features);
+                        }
                         _ => {}
                     }
                 }
@@ -444,6 +429,7 @@ fn parse_block_body_with_nesting(
     forced_mode: Option<&str>,
     blocks: &mut Vec<CssBlock>,
     order_counter: &mut usize,
+    diags: &mut Vec<CssDiagnostic>,
 ) -> Vec<CssDecl> {
     let mut decls = Vec::new();
     let mut cur = String::new();
@@ -532,6 +518,14 @@ fn parse_block_body_with_nesting(
                         }
                     }
                 }
+                if depth != 0 {
+                    diags.push(CssDiagnostic {
+                        level: "error".to_owned(),
+                        code: "unclosed-block".to_owned(),
+                        selector: if nested_sel.is_empty() { parent_selector.to_owned() } else { nested_sel.clone() },
+                        message: "Unclosed '{' in nested CSS block.".to_owned(),
+                    });
+                }
                 let nested_body = &body[nested_start..nested_end];
                 if nested_sel.to_ascii_lowercase().starts_with("@media") {
                     let lower_sel = nested_sel.to_ascii_lowercase();
@@ -552,6 +546,7 @@ fn parse_block_body_with_nesting(
                         media_mode,
                         blocks,
                         order_counter,
+                        diags,
                     );
                     if !inner_decls.is_empty() {
                         *order_counter += 1;
@@ -570,6 +565,7 @@ fn parse_block_body_with_nesting(
                         forced_mode,
                         blocks,
                         order_counter,
+                        diags,
                     );
                     if !inner_decls.is_empty() {
                         *order_counter += 1;
@@ -594,6 +590,7 @@ fn parse_css_blocks_with_mode(
     forced_mode: Option<&str>,
     blocks: &mut Vec<CssBlock>,
     order_counter: &mut usize,
+    diags: &mut Vec<CssDiagnostic>,
 ) {
     let mut chars = clean.char_indices().peekable();
     let mut sel_start = 0usize;
@@ -626,6 +623,14 @@ fn parse_css_blocks_with_mode(
                     }
                 }
             }
+            if depth != 0 {
+                diags.push(CssDiagnostic {
+                    level: "error".to_owned(),
+                    code: "unclosed-block".to_owned(),
+                    selector: selector.clone(),
+                    message: format!("Unclosed '{{' in CSS block '{}'.", selector),
+                });
+            }
             let body = &clean[body_start..body_end];
             if selector.to_ascii_lowercase().starts_with("@media") {
                 let lower_sel = selector.to_ascii_lowercase();
@@ -640,7 +645,7 @@ fn parse_css_blocks_with_mode(
                 } else {
                     forced_mode
                 };
-                parse_css_blocks_with_mode(body, media_mode, blocks, order_counter);
+                parse_css_blocks_with_mode(body, media_mode, blocks, order_counter, diags);
             } else if !selector.is_empty() {
                 let my_order = {
                     *order_counter += 1;
@@ -653,6 +658,7 @@ fn parse_css_blocks_with_mode(
                     forced_mode,
                     &mut nested_blocks,
                     order_counter,
+                    diags,
                 );
                 if !declarations.is_empty() {
                     blocks.push(CssBlock {
@@ -669,11 +675,11 @@ fn parse_css_blocks_with_mode(
     }
 }
 
-fn parse_css_blocks(css: &str) -> Vec<CssBlock> {
+fn parse_css_blocks(css: &str, diags: &mut Vec<CssDiagnostic>) -> Vec<CssBlock> {
     let clean = strip_css_comments(css);
     let mut blocks = Vec::new();
     let mut order_counter = 0usize;
-    parse_css_blocks_with_mode(&clean, None, &mut blocks, &mut order_counter);
+    parse_css_blocks_with_mode(&clean, None, &mut blocks, &mut order_counter, diags);
     blocks
 }
 
@@ -1794,34 +1800,190 @@ fn split_selectors(raw: &str) -> Vec<String> {
     parts
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Combinator {
+    Descendant,
+    Child,
+}
+
 #[derive(Debug, Clone)]
-struct ParsedSelector {
-    base: String,
-    pseudo: Option<String>,
+struct SelectorSegment {
+    tag: Option<String>,
+    classes: Vec<String>,
+    pseudos: Vec<String>,
+    pseudo_element: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct SelectorChain {
+    segments: Vec<(Option<Combinator>, SelectorSegment)>,
     mode: Option<String>,
     configs: Vec<ConfigMatcher>,
     specificity: usize,
+    is_root: bool,
+    unknown_tag: Option<String>,
 }
 
-fn parse_selector_parts(selector: &str, forced_mode: Option<&str>) -> ParsedSelector {
-    let trimmed = selector.trim();
-    let mut head = String::new();
-    let mut mode: Option<String> = forced_mode.map(str::to_owned);
-    let mut configs = Vec::new();
-    let mut specificity = 0usize;
+impl SelectorChain {
+    fn to_json_chain(&self) -> Value {
+        Value::Array(
+            self.segments
+                .iter()
+                .map(|(comb, seg)| {
+                    let comb_val = match comb {
+                        None => Value::Null,
+                        Some(Combinator::Descendant) => Value::String(" ".to_owned()),
+                        Some(Combinator::Child) => Value::String(">".to_owned()),
+                    };
+                    json!({
+                        "comb": comb_val,
+                        "tag": seg.tag,
+                        "classes": seg.classes,
+                        "pseudos": seg.pseudos,
+                        "pe": seg.pseudo_element,
+                    })
+                })
+                .collect(),
+        )
+    }
 
-    let mut i = 0;
-    let bytes = trimmed.as_bytes();
-    while i < bytes.len() && bytes[i] != b'[' {
-        head.push(bytes[i] as char);
+    fn display_selector(&self) -> String {
+        let mut out = String::new();
+        for (i, (comb, seg)) in self.segments.iter().enumerate() {
+            if i > 0 {
+                match comb {
+                    Some(Combinator::Child) => out.push_str(" > "),
+                    _ => out.push(' '),
+                }
+            }
+            if let Some(t) = &seg.tag {
+                out.push_str(t);
+            }
+            for c in &seg.classes {
+                out.push('.');
+                out.push_str(c);
+            }
+            for p in &seg.pseudos {
+                out.push(':');
+                out.push_str(p);
+            }
+            if let Some(pe) = &seg.pseudo_element {
+                out.push_str("::");
+                out.push_str(pe);
+            }
+        }
+        out
+    }
+}
+
+fn canonical_pseudo_class(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "pressed" => "active".to_owned(),
+        "checked" => "selected".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+fn expand_legacy_tag(raw: &str) -> Option<(&'static str, &'static str)> {
+    match raw.to_ascii_lowercase().as_str() {
+        "navigationsidebaritem" | "sidebar-item" | "nav-item" | "navrow" => {
+            Some(("NavigationSidebar", "item"))
+        }
+        "fullscreenartwork" | "fullscreen-artwork" => Some(("FullscreenPlayer", "artwork")),
+        "fullscreencontrols" | "fullscreen-controls" => Some(("FullscreenPlayer", "controls")),
+        "fullscreenlyrics" | "fullscreen-lyrics" => Some(("FullscreenPlayer", "lyrics")),
+        _ => None,
+    }
+}
+
+fn parse_segment_tokens(
+    raw: &str,
+) -> (Option<String>, Vec<String>, Vec<String>, Option<String>) {
+    let bytes = raw.as_bytes();
+    let mut i = 0usize;
+    let mut tag: Option<String> = None;
+    let mut classes: Vec<String> = Vec::new();
+    let mut pseudos: Vec<String> = Vec::new();
+    let mut pseudo_element: Option<String> = None;
+
+    let tag_start = i;
+    while i < bytes.len() && bytes[i] != b'.' && bytes[i] != b':' {
         i += 1;
     }
-    let mut trailing_pseudo = String::new();
+    if i > tag_start {
+        let t = raw[tag_start..i].trim();
+        if !t.is_empty() {
+            tag = Some(t.to_owned());
+        }
+    }
+
+    while i < bytes.len() {
+        if bytes[i] == b'.' {
+            i += 1;
+            let start = i;
+            while i < bytes.len() && bytes[i] != b'.' && bytes[i] != b':' {
+                i += 1;
+            }
+            let cls = raw[start..i].trim().to_ascii_lowercase();
+            if !cls.is_empty() && !classes.contains(&cls) {
+                classes.push(cls);
+            }
+        } else if bytes[i] == b':' {
+            let is_elem = i + 1 < bytes.len() && bytes[i + 1] == b':';
+            i += if is_elem { 2 } else { 1 };
+            let start = i;
+            while i < bytes.len() && bytes[i] != b'.' && bytes[i] != b':' {
+                i += 1;
+            }
+            let tok = raw[start..i].trim();
+            if tok.is_empty() {
+                continue;
+            }
+            if is_elem {
+                pseudo_element = Some(tok.to_ascii_lowercase());
+            } else {
+                let pc = canonical_pseudo_class(tok);
+                if !pseudos.contains(&pc) {
+                    pseudos.push(pc);
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+
+    (tag, classes, pseudos, pseudo_element)
+}
+
+fn parse_selector_chain(selector: &str, forced_mode: Option<&str>) -> Option<SelectorChain> {
+    let trimmed = selector.trim();
+    if trimmed.is_empty() || trimmed.starts_with('@') {
+        return None;
+    }
+
+    let mut mode: Option<String> = forced_mode.map(str::to_owned);
+    let mut configs = Vec::new();
+    let mut specificity = if forced_mode.is_some() { 5 } else { 0 };
+    let mut stripped = String::with_capacity(trimmed.len());
+
+    let bytes = trimmed.as_bytes();
+    let mut i = 0usize;
     while i < bytes.len() {
         if bytes[i] == b'[' {
             let start = i + 1;
             let mut end = start;
-            while end < bytes.len() && bytes[end] != b']' {
+            let mut in_q: Option<u8> = None;
+            while end < bytes.len() {
+                let b = bytes[end];
+                if let Some(q) = in_q {
+                    if b == q {
+                        in_q = None;
+                    }
+                } else if b == b'"' || b == b'\'' {
+                    in_q = Some(b);
+                } else if b == b']' {
+                    break;
+                }
                 end += 1;
             }
             let attr = trimmed[start..end].trim();
@@ -1855,40 +2017,160 @@ fn parse_selector_parts(selector: &str, forced_mode: Option<&str>) -> ParsedSele
             }
             i = (end + 1).min(bytes.len());
         } else {
-            trailing_pseudo.push(bytes[i] as char);
+            stripped.push(bytes[i] as char);
             i += 1;
         }
     }
 
-    let head_trim = head.trim();
-    let (base, mut pseudo) = if head_trim.starts_with(":root") {
-        (":root".to_owned(), None)
-    } else if let Some((b, p)) = head_trim.split_once(':') {
-        (b.trim().to_owned(), Some(p.trim().to_ascii_lowercase()))
-    } else {
-        (head_trim.to_owned(), None)
-    };
-    let tp = trailing_pseudo.trim();
-    if pseudo.is_none() && tp.starts_with(':') {
-        pseudo = Some(tp.trim_start_matches(':').trim().to_ascii_lowercase());
-    }
-    if base != "*" && !base.is_empty() {
-        specificity += 1;
-    }
-    if pseudo.is_some() {
-        specificity += 10;
-    }
-    if forced_mode.is_some() {
-        specificity += 5;
+    let clean = stripped.trim();
+    if clean == ":root" {
+        return Some(SelectorChain {
+            segments: Vec::new(),
+            mode,
+            configs,
+            specificity: specificity + 10,
+            is_root: true,
+            unknown_tag: None,
+        });
     }
 
-    ParsedSelector {
-        base,
-        pseudo,
+    let mut raw_parts: Vec<(Option<Combinator>, String)> = Vec::new();
+    let mut cur = String::new();
+    let mut pending_comb: Option<Combinator> = None;
+    let mut saw_space = false;
+    for ch in clean.chars() {
+        if ch == '>' {
+            if !cur.is_empty() {
+                raw_parts.push((pending_comb.take(), std::mem::take(&mut cur)));
+            }
+            pending_comb = Some(Combinator::Child);
+            saw_space = false;
+        } else if ch.is_ascii_whitespace() {
+            if !cur.is_empty() {
+                raw_parts.push((pending_comb.take(), std::mem::take(&mut cur)));
+                saw_space = true;
+            } else if pending_comb.is_none() && !raw_parts.is_empty() {
+                saw_space = true;
+            }
+        } else {
+            if pending_comb.is_none() && saw_space && !raw_parts.is_empty() {
+                pending_comb = Some(Combinator::Descendant);
+            }
+            saw_space = false;
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        raw_parts.push((pending_comb.take(), cur));
+    }
+    if raw_parts.is_empty() {
+        return None;
+    }
+
+    let mut segments: Vec<(Option<Combinator>, SelectorSegment)> = Vec::new();
+    let mut unknown_tag: Option<String> = None;
+
+    for (idx, (comb, raw_seg)) in raw_parts.into_iter().enumerate() {
+        let eff_comb = if idx == 0 { None } else { comb.or(Some(Combinator::Descendant)) };
+        let (raw_tag, mut classes, pseudos, pe) = parse_segment_tokens(&raw_seg);
+
+        if let Some(ref rt) = raw_tag {
+            if let Some((parent_tag, child_cls)) = expand_legacy_tag(rt) {
+                segments.push((
+                    eff_comb,
+                    SelectorSegment {
+                        tag: Some(parent_tag.to_owned()),
+                        classes: Vec::new(),
+                        pseudos: Vec::new(),
+                        pseudo_element: None,
+                    },
+                ));
+                specificity += 1;
+                if !classes.iter().any(|c| c == child_cls) {
+                    classes.insert(0, child_cls.to_owned());
+                }
+                specificity += classes.len() * 10 + pseudos.len() * 10 + usize::from(pe.is_some());
+                segments.push((
+                    Some(Combinator::Child),
+                    SelectorSegment {
+                        tag: None,
+                        classes,
+                        pseudos,
+                        pseudo_element: pe,
+                    },
+                ));
+                continue;
+            }
+            match canonical_component_name(rt) {
+                Some(canon) => {
+                    if canon == "NavigationSidebar" && pe.as_deref() == Some("item") {
+                        segments.push((
+                            eff_comb,
+                            SelectorSegment {
+                                tag: Some("NavigationSidebar".to_owned()),
+                                classes: Vec::new(),
+                                pseudos: Vec::new(),
+                                pseudo_element: None,
+                            },
+                        ));
+                        specificity += 1;
+                        if !classes.iter().any(|c| c == "item") {
+                            classes.insert(0, "item".to_owned());
+                        }
+                        specificity += classes.len() * 10 + pseudos.len() * 10;
+                        segments.push((
+                            Some(Combinator::Child),
+                            SelectorSegment {
+                                tag: None,
+                                classes,
+                                pseudos,
+                                pseudo_element: None,
+                            },
+                        ));
+                        continue;
+                    }
+                    if canon != "*" {
+                        specificity += 1;
+                    }
+                    specificity += classes.len() * 10 + pseudos.len() * 10 + usize::from(pe.is_some());
+                    segments.push((
+                        eff_comb,
+                        SelectorSegment {
+                            tag: Some(canon.to_owned()),
+                            classes,
+                            pseudos,
+                            pseudo_element: pe,
+                        },
+                    ));
+                }
+                None => {
+                    if unknown_tag.is_none() {
+                        unknown_tag = Some(rt.clone());
+                    }
+                }
+            }
+        } else {
+            specificity += classes.len() * 10 + pseudos.len() * 10 + usize::from(pe.is_some());
+            segments.push((
+                eff_comb,
+                SelectorSegment {
+                    tag: None,
+                    classes,
+                    pseudos,
+                    pseudo_element: pe,
+                },
+            ));
+        }
+    }
+
+    Some(SelectorChain {
+        segments,
         mode,
         configs,
         specificity,
-    }
+        is_root: false,
+        unknown_tag,
+    })
 }
 
 fn configs_match(required: &[ConfigMatcher], active_cfg: &HashMap<String, String>) -> bool {
@@ -1961,13 +2243,13 @@ fn canonical_component_name(raw_base: &str) -> Option<&'static str> {
     match raw_base.to_ascii_lowercase().as_str() {
         "playerbar" | "player-bar" => Some("PlayerBar"),
         "navigationsidebar" | "sidebar" => Some("NavigationSidebar"),
-        "navigationsidebaritem" | "sidebar-item" | "nav-item" | "navrow" => {
-            Some("NavigationSidebarItem")
-        }
         "sidepanel" | "side-panel" => Some("SidePanel"),
         "upnextdrawer" | "up-next" | "queue" => Some("UpNextDrawer"),
         "lyricsdrawer" | "lyrics-drawer" => Some("LyricsDrawer"),
-        "modal" | "settings" | "settingsmodal" => Some("Modal"),
+        "fullscreenplayer" | "fullscreen-player" | "fullscreen" => Some("FullscreenPlayer"),
+        "settingsmodal" | "modal" | "settings" => Some("SettingsModal"),
+        "contextmenu" | "context-menu" | "menu" | "popup" => Some("ContextMenu"),
+        "switch" | "toggle" => Some("Switch"),
         "card" | "artwork" => Some("Card"),
         "trackrow" | "track-row" => Some("TrackRow"),
         "button" => Some("Button"),
@@ -2043,24 +2325,27 @@ fn collect_mode_tokens(
     mode_filter: Option<&str>,
     active_cfg: &HashMap<String, String>,
     seed_vars: &HashMap<String, String>,
+    diags: &mut Vec<CssDiagnostic>,
 ) -> (HashMap<String, String>, Map<String, Value>) {
     let mut vars = seed_vars.clone();
     let mut matched: Vec<(usize, usize, &CssBlock)> = Vec::new();
     for block in blocks {
         for sub_sel in split_selectors(&block.selector) {
-            let ps = parse_selector_parts(&sub_sel, block.forced_mode.as_deref());
-            if ps.base != ":root" {
+            let Some(chain) = parse_selector_chain(&sub_sel, block.forced_mode.as_deref()) else {
+                continue;
+            };
+            if !chain.is_root {
                 continue;
             }
-            let mode_ok = match (mode_filter, ps.mode.as_deref()) {
+            let mode_ok = match (mode_filter, chain.mode.as_deref()) {
                 (None, None) => true,
                 (Some(want), Some(have)) => want == have,
                 _ => false,
             };
-            if !mode_ok || !configs_match(&ps.configs, active_cfg) {
+            if !mode_ok || !configs_match(&chain.configs, active_cfg) {
                 continue;
             }
-            matched.push((ps.specificity, block.order, block));
+            matched.push((chain.specificity, block.order, block));
         }
     }
     matched.sort_by_key(|(spec, ord, _)| (*spec, *ord));
@@ -2068,20 +2353,26 @@ fn collect_mode_tokens(
     for (_, _, block) in &matched {
         for decl in &block.declarations {
             if !decl.important && decl.prop.starts_with("--") {
-                let resolved = resolve_var_expr(&decl.value, &vars);
-                vars.insert(decl.prop.clone(), resolved);
+                vars.insert(decl.prop.clone(), decl.value.clone());
             }
         }
     }
     for (_, _, block) in &matched {
         for decl in &block.declarations {
             if decl.important && decl.prop.starts_with("--") {
-                let resolved = resolve_var_expr(&decl.value, &vars);
-                vars.insert(decl.prop.clone(), resolved);
+                vars.insert(decl.prop.clone(), decl.value.clone());
             }
         }
     }
+    let raw_vars = vars.clone();
+    for val in vars.values_mut() {
+        *val = resolve_var_expr(val, &raw_vars);
+    }
 
+    let selector_label = match mode_filter {
+        Some(m) => format!(":root[mode=\"{m}\"]"),
+        None => ":root".to_owned(),
+    };
     let mut qml_tokens = Map::new();
     for (css_k, raw_v) in &vars {
         let Some(qml_k) = css_token_to_qml_key(css_k) else {
@@ -2104,11 +2395,25 @@ fn collect_mode_tokens(
         ) {
             if let Some(n) = parse_px_or_number(&resolved) {
                 qml_tokens.insert(qml_k.to_owned(), json!(n));
+            } else if !resolved.is_empty() {
+                diags.push(CssDiagnostic {
+                    level: "warning".to_owned(),
+                    code: "invalid-token-number".to_owned(),
+                    selector: selector_label.clone(),
+                    message: format!("Could not parse numeric value '{}' for token '{}'.", resolved, css_k),
+                });
             }
         } else if qml_k == "fontFamily" {
             qml_tokens.insert(qml_k.to_owned(), Value::String(unquote(&resolved)));
         } else if let Some(color) = normalize_css_color(&resolved) {
             qml_tokens.insert(qml_k.to_owned(), Value::String(color));
+        } else if !resolved.is_empty() {
+            diags.push(CssDiagnostic {
+                level: "warning".to_owned(),
+                code: "invalid-token-color".to_owned(),
+                selector: selector_label.clone(),
+                message: format!("Could not parse color '{}' for token '{}'.", resolved, css_k),
+            });
         }
     }
     (vars, qml_tokens)
@@ -2165,7 +2470,7 @@ fn apply_component_declaration(
     prop: &str,
     v: &str,
     theme_dir: Option<&Path>,
-) {
+) -> bool {
     match prop {
         "background" => {
             if let Some(grad) = parse_linear_gradient(v) {
@@ -2201,44 +2506,9 @@ fn apply_component_declaration(
                 comp_map.insert("backgroundOpacity".to_owned(), json!(n.clamp(0.0, 1.0)));
             }
         }
-        "sidebar-background" | "rail-background" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("sidebarBackground".to_owned(), Value::String(c));
-            }
-        }
-        "group-background" | "card-background" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("groupBackground".to_owned(), Value::String(c));
-            }
-        }
-        "selected-background" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("selectedBackground".to_owned(), Value::String(c));
-            }
-        }
-        "hover-background" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("hoverBackground".to_owned(), Value::String(c));
-            }
-        }
-        "scrim-color" | "scrim" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("scrimColor".to_owned(), Value::String(c));
-            }
-        }
         "color" => {
             if let Some(c) = normalize_css_color(v) {
                 comp_map.insert("color".to_owned(), Value::String(c));
-            }
-        }
-        "secondary-color" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("secondaryColor".to_owned(), Value::String(c));
-            }
-        }
-        "hover-color" => {
-            if let Some(c) = normalize_css_color(v) {
-                comp_map.insert("hoverColor".to_owned(), Value::String(c));
             }
         }
         "accent-color" => {
@@ -2448,11 +2718,6 @@ fn apply_component_declaration(
                 comp_map.insert("gap".to_owned(), json!(n.round().max(0.0) as i64));
             }
         }
-        "item-height" => {
-            if let Some(n) = parse_px_or_number(v) {
-                comp_map.insert("itemHeight".to_owned(), json!(n.round() as i64));
-            }
-        }
         "opacity" => {
             if let Some(n) = parse_px_or_number(v) {
                 let norm = if v.trim().ends_with('%') {
@@ -2618,8 +2883,9 @@ fn apply_component_declaration(
                 Value::String(v.trim().to_ascii_lowercase()),
             );
         }
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn collect_component_styles(
@@ -2628,126 +2894,192 @@ fn collect_component_styles(
     active_cfg: &HashMap<String, String>,
     vars: &HashMap<String, String>,
     theme_dir: Option<&Path>,
-) -> Map<String, Value> {
-    let mut matched: Vec<(usize, usize, String, &CssBlock)> = Vec::new();
+    diags: &mut Vec<CssDiagnostic>,
+) -> Vec<Value> {
+    let mut seen_bad_selectors: HashSet<String> = HashSet::new();
+    let mut seen_bad_props: HashSet<(String, String)> = HashSet::new();
+    let mut compiled: Vec<(bool, usize, usize, Value)> = Vec::new();
+
     for block in blocks {
+        let mut normal_props = Map::new();
+        let mut important_props = Map::new();
+        let mut local_bad_props: Vec<String> = Vec::new();
+
+        for decl in &block.declarations {
+            let prop = decl.prop.to_ascii_lowercase();
+            if prop.starts_with("--") {
+                continue;
+            }
+            let v = resolve_var_expr(&decl.value, vars);
+            let target_map = if decl.important {
+                &mut important_props
+            } else {
+                &mut normal_props
+            };
+            if !apply_component_declaration(target_map, &prop, &v, theme_dir) {
+                local_bad_props.push(prop);
+            }
+        }
+
         for sub_sel in split_selectors(&block.selector) {
-            let ps = parse_selector_parts(&sub_sel, block.forced_mode.as_deref());
-            if let Some(m) = ps.mode.as_deref() {
+            let Some(chain) = parse_selector_chain(&sub_sel, block.forced_mode.as_deref()) else {
+                continue;
+            };
+            if chain.is_root {
+                continue;
+            }
+            if let Some(m) = chain.mode.as_deref() {
                 if m != mode_name {
                     continue;
                 }
             }
-            if !configs_match(&ps.configs, active_cfg) {
+            if !configs_match(&chain.configs, active_cfg) {
                 continue;
             }
-            let Some(comp_name) = canonical_component_name(&ps.base) else {
+            if let Some(bad) = &chain.unknown_tag {
+                if seen_bad_selectors.insert(bad.clone()) {
+                    diags.push(CssDiagnostic {
+                        level: "warning".to_owned(),
+                        code: "unknown-selector".to_owned(),
+                        selector: sub_sel.clone(),
+                        message: format!("Unrecognized component selector '{}'.", bad),
+                    });
+                }
                 continue;
-            };
-            let target_key = match ps.pseudo.as_deref() {
-                Some(p) if !p.is_empty() => format!("{comp_name}:{p}"),
-                _ => comp_name.to_owned(),
-            };
-            matched.push((ps.specificity, block.order, target_key, block));
-        }
-    }
-    matched.sort_by_key(|(spec, ord, _, _)| (*spec, *ord));
-
-    let mut comps: HashMap<String, Map<String, Value>> = HashMap::new();
-    for (_, _, target_key, block) in &matched {
-        let entry = comps.entry(target_key.clone()).or_default();
-        for decl in &block.declarations {
-            if !decl.important {
-                let prop = decl.prop.to_ascii_lowercase();
-                let v = resolve_var_expr(&decl.value, vars);
-                apply_component_declaration(entry, &prop, &v, theme_dir);
+            }
+            if chain.segments.is_empty() {
+                continue;
+            }
+            let display_sel = chain.display_selector();
+            for prop in &local_bad_props {
+                if seen_bad_props.insert((display_sel.clone(), prop.clone())) {
+                    diags.push(CssDiagnostic {
+                        level: "warning".to_owned(),
+                        code: "unknown-property".to_owned(),
+                        selector: display_sel.clone(),
+                        message: format!("Unsupported property '{}' on '{}'.", prop, display_sel),
+                    });
+                }
+            }
+            let json_chain = chain.to_json_chain();
+            if !normal_props.is_empty() {
+                compiled.push((
+                    false,
+                    chain.specificity,
+                    block.order,
+                    json!({
+                        "selector": display_sel,
+                        "chain": json_chain,
+                        "specificity": chain.specificity,
+                        "order": block.order,
+                        "important": false,
+                        "props": normal_props,
+                    }),
+                ));
+            }
+            if !important_props.is_empty() {
+                compiled.push((
+                    true,
+                    chain.specificity,
+                    block.order,
+                    json!({
+                        "selector": display_sel,
+                        "chain": json_chain,
+                        "specificity": chain.specificity,
+                        "order": block.order,
+                        "important": true,
+                        "props": important_props,
+                    }),
+                ));
             }
         }
     }
-    for (_, _, target_key, block) in &matched {
-        let entry = comps.entry(target_key.clone()).or_default();
-        for decl in &block.declarations {
-            if decl.important {
-                let prop = decl.prop.to_ascii_lowercase();
-                let v = resolve_var_expr(&decl.value, vars);
-                apply_component_declaration(entry, &prop, &v, theme_dir);
-            }
-        }
-    }
 
-    let mut out = Map::new();
-    for (k, v) in comps {
-        out.insert(k, Value::Object(v));
-    }
-    out
+    compiled.sort_by(|a, b| (b.0, b.1, b.2).cmp(&(a.0, a.1, a.2)));
+    compiled.into_iter().map(|(_, _, _, v)| v).collect()
 }
 
-fn build_layout_from_styles(styles_for_layout: &Map<String, Value>) -> Map<String, Value> {
+fn top_level_prop_from_rules(rules: &[Value], tag: &str, prop: &str) -> Option<Value> {
+    for rule in rules {
+        let Some(props) = rule.get("props").and_then(|v| v.as_object()) else {
+            continue;
+        };
+        let Some(val) = props.get(prop) else {
+            continue;
+        };
+        let Some(chain) = rule.get("chain").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        if chain.len() != 1 {
+            continue;
+        }
+        let seg = &chain[0];
+        let seg_tag = seg.get("tag").and_then(|v| v.as_str());
+        let has_classes = seg
+            .get("classes")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        let has_pseudos = seg
+            .get("pseudos")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        let has_pe = seg.get("pe").and_then(|v| v.as_str()).is_some();
+        if seg_tag == Some(tag) && !has_classes && !has_pseudos && !has_pe {
+            return Some(val.clone());
+        }
+    }
+    None
+}
+
+fn build_layout_from_styles(rules: &[Value]) -> Map<String, Value> {
     let mut layout = Map::new();
-    if let Some(pb) = styles_for_layout.get("PlayerBar").and_then(|v| v.as_object()) {
-        if let Some(v) = pb.get("dock") {
-            layout.insert("playerBarDock".to_owned(), v.clone());
-        }
-        if let Some(v) = pb.get("height") {
-            layout.insert("playerBarHeight".to_owned(), v.clone());
-        }
-        if let Some(v) = pb.get("maxWidth") {
-            layout.insert("playerBarMaxWidth".to_owned(), v.clone());
-        }
-        if let Some(v) = pb.get("borderRadius") {
-            layout.insert("playerBarRadius".to_owned(), v.clone());
-        }
-        if let Some(v) = pb.get("margin") {
-            layout.insert("playerBarMargin".to_owned(), v.clone());
+    for (prop, key) in [
+        ("dock", "playerBarDock"),
+        ("height", "playerBarHeight"),
+        ("maxWidth", "playerBarMaxWidth"),
+        ("borderRadius", "playerBarRadius"),
+        ("margin", "playerBarMargin"),
+    ] {
+        if let Some(v) = top_level_prop_from_rules(rules, "PlayerBar", prop) {
+            layout.insert(key.to_owned(), v);
         }
     }
-    if let Some(sb) = styles_for_layout
-        .get("NavigationSidebar")
-        .and_then(|v| v.as_object())
-    {
-        if let Some(v) = sb.get("dock") {
-            layout.insert("sidebarDock".to_owned(), v.clone());
-        }
-        if let Some(v) = sb.get("width") {
-            layout.insert("sidebarWidth".to_owned(), v.clone());
-        }
-        if let Some(v) = sb.get("floating") {
-            layout.insert("sidebarFloating".to_owned(), v.clone());
-        }
-        if let Some(v) = sb.get("borderRadius") {
-            layout.insert("sidebarRadius".to_owned(), v.clone());
+    for (prop, key) in [
+        ("dock", "sidebarDock"),
+        ("width", "sidebarWidth"),
+        ("floating", "sidebarFloating"),
+        ("borderRadius", "sidebarRadius"),
+    ] {
+        if let Some(v) = top_level_prop_from_rules(rules, "NavigationSidebar", prop) {
+            layout.insert(key.to_owned(), v);
         }
     }
-    for sp_key in ["SidePanel", "UpNextDrawer", "LyricsDrawer"] {
-        if let Some(sp) = styles_for_layout.get(sp_key).and_then(|v| v.as_object()) {
-            if let Some(v) = sp.get("dock") {
-                layout.insert("sidePanelDock".to_owned(), v.clone());
+    for sp_key in ["UpNextDrawer", "LyricsDrawer", "SidePanel"] {
+        if !layout.contains_key("sidePanelDock") {
+            if let Some(v) = top_level_prop_from_rules(rules, sp_key, "dock") {
+                layout.insert("sidePanelDock".to_owned(), v);
             }
-            if let Some(v) = sp.get("width") {
-                layout.insert("sidePanelWidth".to_owned(), v.clone());
+        }
+        if !layout.contains_key("sidePanelWidth") {
+            if let Some(v) = top_level_prop_from_rules(rules, sp_key, "width") {
+                layout.insert("sidePanelWidth".to_owned(), v);
             }
         }
     }
-    if let Some(ty) = styles_for_layout
-        .get("Typography")
-        .and_then(|v| v.as_object())
-    {
-        if let Some(v) = ty.get("fontFamily") {
-            layout.insert("fontFamily".to_owned(), v.clone());
-        }
-        if let Some(v) = ty.get("fontScale") {
-            layout.insert("fontScale".to_owned(), v.clone());
+    for (prop, key) in [("fontFamily", "fontFamily"), ("fontScale", "fontScale")] {
+        if let Some(v) = top_level_prop_from_rules(rules, "Typography", prop) {
+            layout.insert(key.to_owned(), v);
         }
     }
-    if let Some(win) = styles_for_layout.get("Window").and_then(|v| v.as_object()) {
-        if let Some(v) = win.get("backgroundImage") {
-            layout.insert("windowBgImage".to_owned(), v.clone());
-        }
-        if let Some(v) = win.get("backgroundOpacity") {
-            layout.insert("windowBgOpacity".to_owned(), v.clone());
-        }
-        if let Some(v) = win.get("padding") {
-            layout.insert("windowPadding".to_owned(), v.clone());
+    for (prop, key) in [
+        ("backgroundImage", "windowBgImage"),
+        ("backgroundOpacity", "windowBgOpacity"),
+        ("padding", "windowPadding"),
+    ] {
+        if let Some(v) = top_level_prop_from_rules(rules, "Window", prop) {
+            layout.insert(key.to_owned(), v);
         }
     }
     layout
@@ -2762,6 +3094,10 @@ fn scan_theme_slots(theme_dir: &Path) -> Map<String, Value> {
         ("LyricsDrawer", "LyricsDrawer.qml"),
         ("UpNextDrawer", "UpNextDrawer.qml"),
         ("FullscreenPlayer", "FullscreenPlayer.qml"),
+        ("ProgressSlider", "ProgressSlider.qml"),
+        ("Slider", "Slider.qml"),
+        ("Switch", "Switch.qml"),
+        ("DynamicPalette", "DynamicPalette.qml"),
     ];
     for (slot_key, filename) in supported {
         let p = slots_dir.join(filename);
@@ -2827,6 +3163,17 @@ fn read_manifest_meta(theme_dir: &Path) -> ThemeMeta {
     if let Some(s) = val.get("source").and_then(|v| v.as_str()) {
         meta.source = s.trim().to_owned();
     }
+    if let Some(arr) = val
+        .get("disabledFeatures")
+        .or_else(|| val.get("disabled_features"))
+        .and_then(|v| v.as_array())
+    {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                push_disabled_features(s, &mut meta.disabled_features);
+            }
+        }
+    }
     meta
 }
 
@@ -2854,10 +3201,16 @@ fn build_summary_from_css(
         if meta.source.is_empty() {
             meta.source = m.source;
         }
+        for feat in m.disabled_features {
+            if !meta.disabled_features.iter().any(|existing| existing == &feat) {
+                meta.disabled_features.push(feat);
+            }
+        }
     }
     let mut visited = HashSet::new();
-    let expanded_css = expand_css_imports(css, theme_dir, &mut visited, 0);
-    let blocks = parse_css_blocks(&expanded_css);
+    let mut discard_diags = Vec::new();
+    let expanded_css = expand_css_imports(css, theme_dir, &mut visited, 0, &mut discard_diags);
+    let blocks = parse_css_blocks(&expanded_css, &mut discard_diags);
     let schema = extract_config_schema(&blocks);
     let empty_overrides = Map::new();
     let cfg = merge_config_values(&schema, &empty_overrides);
@@ -2865,8 +3218,8 @@ fn build_summary_from_css(
     for (k, v) in &cfg {
         seed.insert(format!("--cfg-{k}"), v.clone());
     }
-    let (common_vars, _) = collect_mode_tokens(&blocks, None, &cfg, &seed);
-    let (dark_vars, _) = collect_mode_tokens(&blocks, Some("dark"), &cfg, &common_vars);
+    let (common_vars, _) = collect_mode_tokens(&blocks, None, &cfg, &seed, &mut discard_diags);
+    let (dark_vars, _) = collect_mode_tokens(&blocks, Some("dark"), &cfg, &common_vars, &mut discard_diags);
 
     let pick_preview = |key: &str, fallback_key: &str, default: &str| -> String {
         common_vars
@@ -2907,13 +3260,14 @@ fn build_summary_from_css(
         has_qml_slots: !slots.is_empty(),
         slots,
         config_schema: schema,
+        disabled_features: meta.disabled_features,
     }
 }
 
 pub fn list_themes_json() -> String {
+    seed_bundled_themes();
     let mut summaries = vec![
         build_summary_from_css("default", DEFAULT_THEME_CSS, true, None),
-        build_summary_from_css("retro", RETRO_THEME_CSS, true, None),
     ];
 
     if let Some(dir) = themes_dir_path() {
@@ -2926,10 +3280,10 @@ pub fn list_themes_json() -> String {
                         return None;
                     }
                     let id = e.file_name().to_string_lossy().to_string();
-                    if id.is_empty() || id.starts_with('.') || id == "default" || id == "retro" {
+                    if id.is_empty() || id.starts_with('.') || id == "default" {
                         return None;
                     }
-                    if p.join("theme.css").is_file() || p.join("slots").is_dir() {
+                    if p.join("theme.css").is_file() || p.join("slots").is_dir() || p.join("qml").is_dir() {
                         Some((id, p))
                     } else {
                         None
@@ -2948,10 +3302,10 @@ pub fn list_themes_json() -> String {
 }
 
 pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
+    seed_bundled_themes();
     let id = theme_id.trim();
     let (css, theme_dir): (String, Option<PathBuf>) = match id {
         "" | "default" => (DEFAULT_THEME_CSS.to_owned(), None),
-        "retro" => (RETRO_THEME_CSS.to_owned(), None),
         other => {
             if let Some(base) = themes_dir_path() {
                 let candidate = base.join(other);
@@ -2978,8 +3332,9 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
         .unwrap_or_default();
 
     let mut visited = HashSet::new();
-    let expanded_css = expand_css_imports(&css, theme_dir.as_deref(), &mut visited, 0);
-    let blocks = parse_css_blocks(&expanded_css);
+    let mut diagnostics: Vec<CssDiagnostic> = Vec::new();
+    let expanded_css = expand_css_imports(&css, theme_dir.as_deref(), &mut visited, 0, &mut diagnostics);
+    let blocks = parse_css_blocks(&expanded_css, &mut diagnostics);
     let schema = extract_config_schema(&blocks);
     let active_cfg = merge_config_values(&schema, &overrides);
     let mut seed_vars = HashMap::new();
@@ -2987,26 +3342,41 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
         seed_vars.insert(format!("--cfg-{k}"), v.clone());
     }
 
-    let (common_vars, common_tokens) = collect_mode_tokens(&blocks, None, &active_cfg, &seed_vars);
+    let (common_vars, common_tokens) =
+        collect_mode_tokens(&blocks, None, &active_cfg, &seed_vars, &mut diagnostics);
     let (dark_vars, dark_tokens) =
-        collect_mode_tokens(&blocks, Some("dark"), &active_cfg, &common_vars);
+        collect_mode_tokens(&blocks, Some("dark"), &active_cfg, &common_vars, &mut diagnostics);
     let (light_vars, light_tokens) =
-        collect_mode_tokens(&blocks, Some("light"), &active_cfg, &common_vars);
+        collect_mode_tokens(&blocks, Some("light"), &active_cfg, &common_vars, &mut diagnostics);
 
+    let mut dark_diags = Vec::new();
     let dark_styles = collect_component_styles(
         &blocks,
         "dark",
         &active_cfg,
         &dark_vars,
         theme_dir.as_deref(),
+        &mut dark_diags,
     );
+    let mut light_diags = Vec::new();
     let light_styles = collect_component_styles(
         &blocks,
         "light",
         &active_cfg,
         &light_vars,
         theme_dir.as_deref(),
+        &mut light_diags,
     );
+    let mut seen_diag_keys: HashSet<(String, String, String)> = diagnostics
+        .iter()
+        .map(|d| (d.code.clone(), d.selector.clone(), d.message.clone()))
+        .collect();
+    for d in dark_diags.into_iter().chain(light_diags.into_iter()) {
+        let key = (d.code.clone(), d.selector.clone(), d.message.clone());
+        if seen_diag_keys.insert(key) {
+            diagnostics.push(d);
+        }
+    }
     let layout = build_layout_from_styles(&dark_styles);
 
     let fonts = theme_dir
@@ -3018,14 +3388,78 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
         .map(scan_theme_slots)
         .unwrap_or_default();
 
-    let resolved_id = if theme_dir.is_none() && id != "retro" {
+    let resolved_id = if theme_dir.is_none() {
         "default"
     } else {
         id
     };
+    let theme_dir_str = theme_dir
+        .as_ref()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let warning_count = diagnostics.iter().filter(|d| d.level == "warning").count();
+    let error_count = diagnostics.iter().filter(|d| d.level == "error").count();
+    let token_count = common_tokens.len() + dark_tokens.len() + light_tokens.len();
+    let comp_count = dark_styles.len().max(light_styles.len());
 
+    let mut meta = parse_header_metadata(&css);
+    if let Some(dir) = theme_dir.as_deref() {
+        let m = read_manifest_meta(dir);
+        for feat in m.disabled_features {
+            if !meta.disabled_features.iter().any(|existing| existing == &feat) {
+                meta.disabled_features.push(feat);
+            }
+        }
+    }
+    let trusted_slots = matches!(resolved_id, "retro" | "material-you-3-expressive");
+    let patched_qml_files =
+        match crate::qml_patcher::compile_theme_qml_overlay(resolved_id, theme_dir.as_deref()) {
+        Ok(files) => files,
+        Err(err) => {
+            eprintln!("[amuseic-theme] {err}");
+            reset_active_theme_to_default();
+            let fallback_payload = json!({
+                "id": "default",
+                "fallbackToDefault": true,
+                "fallbackReason": err,
+                "themeDir": "",
+                "trustedSlots": false,
+                "disabledFeatures": [],
+                "common": {},
+                "dark": {},
+                "light": {},
+                "layout": {},
+                "styles": { "dark": [], "light": [] },
+                "slots": {},
+                "fonts": [],
+                "patchedQmlFiles": [],
+                "configSchema": [],
+                "activeConfig": {},
+                "diagnostics": [{
+                    "level": "error",
+                    "code": "qml-override-failed",
+                    "selector": resolved_id,
+                    "message": err,
+                }],
+                "stats": {
+                    "blocks": 0,
+                    "tokens": 0,
+                    "components": 0,
+                    "slots": 0,
+                    "fonts": 0,
+                    "patchedQmlFiles": 0,
+                    "warnings": 0,
+                    "errors": 1,
+                },
+            });
+            return serde_json::to_string(&fallback_payload).unwrap_or_else(|_| "{}".to_owned());
+        }
+    };
     let payload = json!({
         "id": resolved_id,
+        "themeDir": theme_dir_str,
+        "trustedSlots": trusted_slots,
+        "disabledFeatures": meta.disabled_features,
         "common": common_tokens,
         "dark": dark_tokens,
         "light": light_tokens,
@@ -3036,17 +3470,77 @@ pub fn load_theme_json(theme_id: &str, config_overrides_json: &str) -> String {
         },
         "slots": slots,
         "fonts": fonts,
+        "patchedQmlFiles": patched_qml_files,
         "configSchema": schema,
         "activeConfig": active_cfg,
+        "diagnostics": diagnostics,
+        "stats": {
+            "blocks": blocks.len(),
+            "tokens": token_count,
+            "components": comp_count,
+            "slots": slots.len(),
+            "fonts": fonts.len(),
+            "patchedQmlFiles": patched_qml_files.len(),
+            "warnings": warning_count,
+            "errors": error_count,
+        },
     });
     serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_owned())
+}
+
+pub fn reset_active_theme_to_default() {
+    let Some(settings_dir) = crate::bridge::settings_dir_path() else {
+        return;
+    };
+    let path = settings_dir.join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(mut val) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    if let Some(obj) = val.as_object_mut() {
+        if obj.get("activeThemeId").and_then(|v| v.as_str()) != Some("default") {
+            obj.insert("activeThemeId".to_owned(), Value::String("default".to_owned()));
+            if let Ok(serialized) = serde_json::to_string_pretty(&val) {
+                let _ = std::fs::write(&path, serialized);
+            }
+        }
+    }
+}
+
+pub fn bootstrap_active_theme_overlay() {
+    seed_bundled_themes();
+    let Some(settings_dir) = crate::bridge::settings_dir_path() else {
+        return;
+    };
+    let Ok(raw) = std::fs::read_to_string(settings_dir.join("settings.json")) else {
+        return;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    let active_id = val
+        .get("activeThemeId")
+        .and_then(|v| v.as_str())
+        .unwrap_or("default")
+        .trim();
+    if active_id.is_empty() || active_id == "default" {
+        crate::qml_patcher::clear_qml_overrides();
+        return;
+    }
+    let cfg_json = val
+        .get("themeConfigs")
+        .and_then(|v| v.get(active_id))
+        .and_then(|v| serde_json::to_string(v).ok())
+        .unwrap_or_else(|| "{}".to_owned());
+    let _ = load_theme_json(active_id, &cfg_json);
 }
 
 pub fn delete_user_theme(theme_id: &str) -> bool {
     let id = theme_id.trim();
     if id.is_empty()
         || id == "default"
-        || id == "retro"
         || id.contains("..")
         || id.contains('/')
         || id.contains('\\')
@@ -3061,6 +3555,67 @@ pub fn delete_user_theme(theme_id: &str) -> bool {
         return false;
     }
     std::fs::remove_dir_all(&target).is_ok()
+}
+
+pub fn read_theme_css(theme_id: &str) -> String {
+    seed_bundled_themes();
+    let id = theme_id.trim();
+    if id.is_empty() || id == "default" {
+        return DEFAULT_THEME_CSS.to_owned();
+    }
+    if id.contains("..") || id.contains('/') || id.contains('\\') {
+        return String::new();
+    }
+    let Some(base) = themes_dir_path() else {
+        return String::new();
+    };
+    let css_path = base.join(id).join("theme.css");
+    std::fs::read_to_string(&css_path).unwrap_or_default()
+}
+
+pub fn save_theme_css(theme_id: &str, css: &str) -> bool {
+    let id = theme_id.trim();
+    if id.is_empty()
+        || id == "default"
+        || id.contains("..")
+        || id.contains('/')
+        || id.contains('\\')
+    {
+        return false;
+    }
+    let Some(base) = ensure_themes_dir() else {
+        return false;
+    };
+    let theme_dir = base.join(id);
+    if std::fs::create_dir_all(&theme_dir).is_err() {
+        return false;
+    }
+    std::fs::write(theme_dir.join("theme.css"), css).is_ok()
+}
+
+pub fn create_theme_from_css(name: &str, css: &str) -> String {
+    let Some(base) = ensure_themes_dir() else {
+        return String::new();
+    };
+    let raw_slug = sanitize_theme_slug(if name.trim().is_empty() {
+        "custom-theme"
+    } else {
+        name.trim()
+    });
+    let mut slug = raw_slug.clone();
+    let mut counter = 2usize;
+    while base.join(&slug).exists() {
+        slug = format!("{raw_slug}-{counter}");
+        counter += 1;
+    }
+    let theme_dir = base.join(&slug);
+    if std::fs::create_dir_all(&theme_dir).is_err() {
+        return String::new();
+    }
+    if std::fs::write(theme_dir.join("theme.css"), css).is_err() {
+        return String::new();
+    }
+    slug
 }
 
 #[derive(Debug, Clone)]
@@ -3139,7 +3694,7 @@ fn sanitize_theme_slug(raw: &str) -> String {
         }
     }
     let trimmed = out.trim_matches('-').to_owned();
-    if trimmed.is_empty() || trimmed == "default" || trimmed == "retro" {
+    if trimmed.is_empty() || trimmed == "default" {
         format!("gh-{trimmed}")
     } else {
         trimmed
@@ -3168,6 +3723,7 @@ fn should_download_theme_file(rel: &str) -> bool {
     if lower.starts_with("fonts/")
         || lower.starts_with("assets/")
         || lower.starts_with("slots/")
+        || lower.starts_with("qml/")
     {
         return true;
     }
@@ -3383,10 +3939,11 @@ pub async fn install_github_theme(repo_spec: &str) -> Result<String, String> {
                     files_to_fetch.push((rel, dl.to_owned()));
                 }
             } else if kind == "dir"
-                && matches!(
-                    rel.to_ascii_lowercase().as_str(),
-                    "fonts" | "assets" | "slots" | "styles"
-                )
+                && {
+                    let rl = rel.to_ascii_lowercase();
+                    matches!(rl.as_str(), "fonts" | "assets" | "slots" | "styles" | "qml")
+                        || rl.starts_with("qml/")
+                }
                 && visited_dirs.insert(rel.clone())
             {
                 let sub_path = if spec.subpath.is_empty() {

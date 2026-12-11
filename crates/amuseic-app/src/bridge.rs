@@ -153,6 +153,15 @@ pub mod qobject {
 
         #[qinvokable]
         fn delete_user_theme(self: Pin<&mut AppBridge>, theme_id: &QString) -> bool;
+
+        #[qinvokable]
+        fn read_theme_css(self: &AppBridge, theme_id: &QString) -> QString;
+
+        #[qinvokable]
+        fn save_theme_css(self: Pin<&mut AppBridge>, theme_id: &QString, css: &QString) -> bool;
+
+        #[qinvokable]
+        fn create_theme_from_css(self: Pin<&mut AppBridge>, name: &QString, css: &QString) -> QString;
     }
 
     impl cxx_qt::Threading for AppBridge {}

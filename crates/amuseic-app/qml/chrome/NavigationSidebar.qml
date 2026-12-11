@@ -41,20 +41,24 @@ Rectangle {
 
     property Item backdropSource: null
     readonly property bool hasAmbientBg: ambientBgColor.length > 0
-    readonly property color fg: Theme.styleColor("NavigationSidebar", "color", hasAmbientBg ? (ambientIsDark ? "#f2ffffff" : "#e8141417") : Theme.systemPrimary)
-    readonly property color fgSecondary: Theme.styleColor("NavigationSidebar", "secondaryColor", hasAmbientBg ? (ambientIsDark ? "#a8ffffff" : "#99141417") : Theme.systemSecondary)
+    // @style-prop NavigationSidebar color
+    readonly property color fg: hasAmbientBg ? (ambientIsDark ? "#f2ffffff" : "#e8141417") : Theme.systemPrimary
+    // @style-prop "NavigationSidebar > .section-title" color
+    readonly property color fgSecondary: hasAmbientBg ? (ambientIsDark ? "#a8ffffff" : "#99141417") : Theme.systemSecondary
 
     color: "transparent"
-    opacity: Theme.styleNum("NavigationSidebar", "opacity", 1.0)
+    // @style-prop NavigationSidebar opacity
+    opacity: 1.0
     radius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
 
+    // @style NavigationSidebar kind=backdrop keep-radius
     GlassBackdrop {
         anchors.fill: parent
-        visible: !root.mobileDrawerMode && root.backdropSource !== null && !Theme.increasedContrast && Theme.styleNum("NavigationSidebar", "backdropBlur", 1.0) > 0.001
+        visible: !root.mobileDrawerMode && root.backdropSource !== null && !Theme.increasedContrast
         sourceItem: root.backdropSource
         live: !root.mobileDrawerMode && root.visible && root.backdropSource !== null && !Theme.increasedContrast
-        blurStrength: Theme.styleNum("NavigationSidebar", "backdropBlur", Theme.effectiveGlassBlurStrength)
-        saturation: Theme.styleNum("NavigationSidebar", "backdropSaturation", Theme.effectiveGlassSaturation)
+        blurStrength: Theme.effectiveGlassBlurStrength
+        saturation: Theme.effectiveGlassSaturation
         downscale: 2.0
         cornerRadius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
         sourceRect: {
@@ -67,26 +71,13 @@ Rectangle {
         }
     }
 
+    // @style NavigationSidebar gradient keep-radius gradient-radius="(!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0" gradient-visible="!root.mobileDrawerMode" gradient-fallback=Theme.sidebarSurface
     Rectangle {
         anchors.fill: parent
         radius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
-        color: {
-            if (root.mobileDrawerMode) return Theme.pageBg
-            if (Theme.styleObj("NavigationSidebar", "backgroundGradient")) return "transparent"
-            if (Theme.hasStyle("NavigationSidebar", "background")) {
-                return Theme.styleColor("NavigationSidebar", "background", Theme.sidebarSurface)
-            }
-            return Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-        }
-        border.width: Theme.styleInt("NavigationSidebar", "borderWidth", (!root.mobileDrawerMode && root.floatingCard) ? 1 : 0)
-        border.color: Theme.styleColor("NavigationSidebar", "borderColor", Theme.navigationBorderColor)
-
-        CssGradientLayer {
-            anchors.fill: parent
-            visible: !root.mobileDrawerMode && Theme.styleObj("NavigationSidebar", "backgroundGradient") !== null
-            gradientSpec: Theme.styleObj("NavigationSidebar", "backgroundGradient")
-            cornerRadius: (!root.mobileDrawerMode && root.floatingCard) ? root.cardRadius : 0
-        }
+        color: root.mobileDrawerMode ? Theme.pageBg : Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+        border.width: (!root.mobileDrawerMode && root.floatingCard) ? 1 : 0
+        border.color: Theme.navigationBorderColor
     }
 
     Rectangle {
@@ -95,7 +86,7 @@ Rectangle {
         y: 0
         width: 1
         height: parent.height
-        color: Theme.styleColor("NavigationSidebar", "borderColor", Theme.navigationBorderColor)
+        color: Theme.navigationBorderColor
     }
 
     MouseArea {
@@ -968,6 +959,7 @@ Rectangle {
         Layout.preferredHeight: 30
         Layout.topMargin: 12
 
+        // @style "NavigationSidebar > .section-title" kind=text font-size letter-spacing transform
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -996,26 +988,21 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: root.mobileDrawerMode ? Theme.navItemHeightMobile : Theme.navItemHeight
 
+        // @style "NavigationSidebar > .item" selected=isSelected hover=rowMouse.containsMouse pressed=rowMouse.pressed radius-cap morph
         Rectangle {
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 12
-            radius: Theme.styleInt("NavigationSidebarItem", "borderRadius", Theme.radiusSm + 2)
+            radius: Theme.radiusSm + 2
             color: isSelected
-                ? Theme.styleColor("NavigationSidebarItem:selected", "background", root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
-                : (rowMouse.pressed
-                    ? Theme.styleColor("NavigationSidebarItem:active", "background", Theme.systemQuaternary)
-                    : (rowMouse.containsMouse
-                        ? Theme.styleColor("NavigationSidebarItem:hover", "background", Theme.systemQuinary)
-                        : Theme.styleColor("NavigationSidebarItem", "background", "transparent")))
-            border.width: isSelected ? Theme.styleInt("NavigationSidebarItem:selected", "borderWidth", 0) : Theme.styleInt("NavigationSidebarItem", "borderWidth", 0)
-            border.color: isSelected ? Theme.styleColor("NavigationSidebarItem:selected", "borderColor", "transparent") : Theme.styleColor("NavigationSidebarItem", "borderColor", "transparent")
-            scale: rowMouse.pressed ? 0.98 : (rowMouse.containsMouse ? Theme.styleNum("NavigationSidebarItem:hover", "scale", 1.0) : 1.0)
+                ? (root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
+                : (rowMouse.pressed ? Theme.systemQuaternary : (rowMouse.containsMouse ? Theme.systemQuinary : "transparent"))
+            scale: rowMouse.pressed ? 0.98 : 1.0
             Behavior on scale {
                 enabled: !Theme.reducedMotion
                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
             }
-            Behavior on color { ColorAnimation { duration: Theme.styleTransitionMs("NavigationSidebarItem", 100) } }
+            Behavior on color { ColorAnimation { duration: 100 } }
 
             RowLayout {
                 anchors.fill: parent
@@ -1023,26 +1010,26 @@ Rectangle {
                 anchors.rightMargin: 8
                 spacing: 11
 
+                // @style "NavigationSidebar > .item" kind=icon selected=isSelected
                 SvgIcon {
                     iconWidth: 20
                     iconHeight: 20
                     width: 20
                     height: 20
                     source: iconSource
-                    iconColor: isSelected ? Theme.styleColor("NavigationSidebarItem:selected", "accentColor", Theme.accentColor) : Theme.accentColor
+                    iconColor: Theme.accentColor
                 }
 
+                // @style "NavigationSidebar > .item" kind=text selected=isSelected
                 Text {
                     Layout.fillWidth: true
-                    text: Theme.applyTextTransform("NavigationSidebarItem", label)
+                    text: label
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
-                    font.pixelSize: Theme.styleInt("NavigationSidebarItem", "fontSize", Typography.bodySize)
-                    font.letterSpacing: Theme.styleNum("NavigationSidebarItem", "letterSpacing", Typography.letterSpacing)
-                    font.weight: isSelected ? Theme.styleFontWeight("NavigationSidebarItem:selected", Font.DemiBold) : Theme.styleFontWeight("NavigationSidebarItem", Typography.bodyWeight)
-                    color: isSelected
-                        ? Theme.styleColor("NavigationSidebarItem:selected", "color", root.fg)
-                        : (rowMouse.containsMouse ? Theme.styleColor("NavigationSidebarItem:hover", "color", root.fg) : Theme.styleColor("NavigationSidebarItem", "color", root.fg))
+                    font.pixelSize: Typography.bodySize
+                    font.letterSpacing: Typography.letterSpacing
+                    font.weight: isSelected ? Font.DemiBold : Typography.bodyWeight
+                    color: root.fg
                 }
             }
 

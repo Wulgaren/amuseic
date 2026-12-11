@@ -38,8 +38,10 @@ Item {
     readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
     readonly property bool isRadioEpisode: playerBridge ? ((playerBridge.track_kind === "stations" && durMs > 0) || playerBridge.track_kind === "uploaded-audios" || playerBridge.track_kind === "station-events") : false
     readonly property bool barIsDark: root.darkAmbient || Theme.isDark
-    readonly property color barFgPrimary: Theme.styleColor("PlayerBar", "color", barIsDark ? "#f2ffffff" : "#e8141417")
-    readonly property color barFgSecondary: Theme.styleColor("PlayerBar", "secondaryColor", barIsDark ? "#b3ffffff" : "#8f141417")
+    // @style-prop PlayerBar color
+    readonly property color barFgPrimary: barIsDark ? "#f2ffffff" : "#e8141417"
+    // @style-prop "PlayerBar > .subtitle" color
+    readonly property color barFgSecondary: barIsDark ? "#b3ffffff" : "#8f141417"
     readonly property color barFgTertiary: barIsDark ? "#78ffffff" : "#66141417"
     readonly property color barFgQuaternary: barIsDark ? "#24ffffff" : "#1a000000"
     readonly property color barFgQuinary: barIsDark ? "#14ffffff" : "#0e000000"
@@ -163,32 +165,27 @@ Item {
 
         readonly property int barRadius: root.isDocked ? 0 : (Theme.layoutPlayerBarRadius >= 0 ? Theme.layoutPlayerBarRadius : (Theme.radiusLg + 2))
         readonly property bool wideLayout: width >= 560
-        opacity: Theme.styleNum("PlayerBar", "opacity", 1.0)
-        scale: Theme.styleNum("PlayerBar", "scale", 1.0)
-        rotation: Theme.styleNum("PlayerBar", "rotate", 0.0)
-        transform: Translate {
-            x: Theme.styleNum("PlayerBar", "translateX", 0.0)
-            y: Theme.styleNum("PlayerBar", "translateY", 0.0)
-        }
 
+        // @style PlayerBar kind=shadow keep-radius
         RectShadow {
-            visible: !root.isDocked && Theme.styleBool("PlayerBar", "shadow", true)
+            visible: !root.isDocked
             radius: bar.barRadius
-            offsetX: Theme.styleNum("PlayerBar", "shadowX", 0)
-            offsetY: Theme.styleNum("PlayerBar", "shadowY", 10)
-            blur: Theme.styleNum("PlayerBar", "shadowBlur", 40)
-            spread: Theme.styleNum("PlayerBar", "shadowSpread", 0)
-            color: Theme.styleColor("PlayerBar", "shadowColor", root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor)
+            offsetX: 0
+            offsetY: 10
+            blur: 40
+            spread: 0
+            color: root.barIsDark ? "#59000000" : Theme.glassMaterialShadowColor
             hollow: true
         }
 
+        // @style PlayerBar kind=backdrop keep-radius
         GlassBackdrop {
             anchors.fill: parent
-            visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("PlayerBar", "backdropBlur", 1.0) > 0.001
+            visible: !Theme.increasedContrast && root.backdropSource !== null
             sourceItem: root.backdropSource
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-            blurStrength: Theme.styleNum("PlayerBar", "backdropBlur", Theme.hasCustomTheme ? Theme.effectiveGlassBlurStrength : 0.85)
-            saturation: Theme.styleNum("PlayerBar", "backdropSaturation", Theme.hasCustomTheme ? Theme.effectiveGlassSaturation : 1.35)
+            blurStrength: Theme.hasCustomTheme ? Theme.effectiveGlassBlurStrength : 0.85
+            saturation: Theme.hasCustomTheme ? Theme.effectiveGlassSaturation : 1.35
             downscale: 2.0
             cornerRadius: bar.barRadius
             sourceRect: {
@@ -206,17 +203,12 @@ Item {
             }
         }
 
+        // @style PlayerBar gradient keep-radius gradient-radius=bar.barRadius gradient-fallback=Theme.playerBackground
         Rectangle {
             id: glassBg
             anchors.fill: parent
             radius: bar.barRadius
             color: {
-                if (Theme.styleObj("PlayerBar", "backgroundGradient")) return "transparent"
-                if (Theme.hasStyle("PlayerBar", "background")) {
-                    const sc = Theme.styleColor("PlayerBar", "background", Theme.playerBackground)
-                    if (Theme.increasedContrast) return Qt.rgba(sc.r, sc.g, sc.b, 1.0)
-                    return sc
-                }
                 if (Theme.hasCustomTheme) {
                     const c = Theme.playerBackground
                     if (Theme.increasedContrast) return Qt.rgba(c.r, c.g, c.b, 1.0)
@@ -226,16 +218,10 @@ Item {
                     ? (root.barIsDark ? "#16161a" : "#f0f0f3")
                     : (root.barIsDark ? "#b81e1e22" : "#ccf7f7f9")
             }
-            border.width: Theme.styleInt("PlayerBar", "borderWidth", root.isDocked ? 0 : 1)
-            border.color: Theme.styleColor("PlayerBar", "borderColor", Theme.increasedContrast
+            border.width: root.isDocked ? 0 : 1
+            border.color: Theme.increasedContrast
                 ? Theme.glassMaterialInnerStroke
-                : (Theme.hasCustomTheme ? Theme.glassMaterialInnerStroke : (root.barIsDark ? "#2bffffff" : "#1f000000")))
-
-            CssGradientLayer {
-                anchors.fill: parent
-                gradientSpec: Theme.styleObj("PlayerBar", "backgroundGradient")
-                cornerRadius: bar.barRadius
-            }
+                : (Theme.hasCustomTheme ? Theme.glassMaterialInnerStroke : (root.barIsDark ? "#2bffffff" : "#1f000000"))
         }
 
         Rectangle {
@@ -308,6 +294,7 @@ Item {
                         iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
                         iconSize: 22
                         buttonSize: 38
+                        isHero: true
                         enabled: root.activeTrack
                         iconColorOverride: root.barFgPrimary
                         onClicked: if (root.playerBridge) root.playerBridge.toggle_play()
@@ -346,6 +333,7 @@ Item {
                 darkSurface: root.barIsDark
                 hasTrack: root.activeTrack
                 isLoading: root.playerBridge ? root.playerBridge.is_loading : false
+                isPlaying: root.playerBridge ? root.playerBridge.is_playing : false
                 isFavorited: root.playerBridge ? root.playerBridge.track_is_favorited : false
                 title: root.playerBridge ? root.playerBridge.track_title : ""
                 isExplicit: root.playerBridge ? root.playerBridge.track_is_explicit : false
@@ -430,6 +418,7 @@ Item {
             }
         }
 
+        // @style ContextMenu
         Rectangle {
             id: sleepTimerPanel
             parent: root
@@ -677,6 +666,7 @@ Item {
         property int iconSize: 18
         property int buttonSize: 32
         property bool active: false
+        property bool isHero: false
         property color iconColorOverride: active ? Theme.accentColor : root.barFgSecondary
         signal clicked()
 
@@ -688,6 +678,7 @@ Item {
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
+        // @style "PlayerBar > .controls" kind=transport hero=btnRoot.isHero active=btnRoot.active pressed=btnMouse.pressed hovered=btnMouse.containsMouse enabled=btnRoot.enabled morph
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusSm + 2
@@ -699,6 +690,7 @@ Item {
             Behavior on color { ColorAnimation { duration: 110 } }
         }
 
+        // @style "PlayerBar > .controls" kind=transport-icon hero=btnRoot.isHero active=btnRoot.active
         SvgIcon {
             anchors.centerIn: parent
             width: iconSize

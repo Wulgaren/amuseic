@@ -84,6 +84,9 @@ ColumnLayout {
 
     SettingsInsetGroup {
         RowLayout {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("theme-mode")
+            enabled: !featureDisabled
+            opacity: enabled ? 1.0 : 0.45
             Layout.fillWidth: true
             Layout.leftMargin: 14
             Layout.rightMargin: 14
@@ -91,12 +94,24 @@ ColumnLayout {
             Layout.bottomMargin: 10
             spacing: 12
 
-            Text {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: Strings.t("Amuseic.Settings.Appearance.ThemeMode")
-                font.family: Typography.fontFamily
-                font.pixelSize: 13
-                color: Theme.systemPrimary
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Settings.Appearance.ThemeMode")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    color: Theme.systemPrimary
+                }
+                Text {
+                    visible: parent.parent.featureDisabled
+                    Layout.fillWidth: true
+                    text: "Disabled by active theme"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemTertiary
+                }
             }
 
             Rectangle {
@@ -120,6 +135,9 @@ ColumnLayout {
         SettingsRowSep {}
 
         RowLayout {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("accent-color")
+            enabled: !featureDisabled
+            opacity: enabled ? 1.0 : 0.45
             Layout.fillWidth: true
             Layout.leftMargin: 14
             Layout.rightMargin: 14
@@ -127,12 +145,24 @@ ColumnLayout {
             Layout.bottomMargin: 10
             spacing: 12
 
-            Text {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: Strings.t("Amuseic.Settings.Appearance.AccentColor")
-                font.family: Typography.fontFamily
-                font.pixelSize: 13
-                color: Theme.systemPrimary
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: Strings.t("Amuseic.Settings.Appearance.AccentColor")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 13
+                    color: Theme.systemPrimary
+                }
+                Text {
+                    visible: parent.parent.featureDisabled
+                    Layout.fillWidth: true
+                    text: "Managed by active theme"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.systemTertiary
+                }
             }
 
             RowLayout {
@@ -911,22 +941,36 @@ ColumnLayout {
             checked: Theme.allowCustomQmlSlots
             onToggled: (v) => Theme.allowCustomQmlSlots = v
         }
+        SettingsRowSep {}
+        SettingsSwitchRow {
+            title: "Theme Maker Debugger"
+            subtitle: "Show the floating Theme Inspector with live CSS diagnostics, resolved tokens, selector styles, and component bounds."
+            checked: Theme.themeDebugEnabled
+            onToggled: (v) => {
+                Theme.themeDebugEnabled = v
+                if (!v) Theme.themeDebugShowBounds = false
+            }
+        }
     }
 
     SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Appearance.VisualEffectsSection"); topGap: 6 }
 
     SettingsInsetGroup {
         SettingsSwitchRow {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("ambient-tint")
+            enabled: !featureDisabled
             title: Strings.t("Amuseic.Settings.Appearance.AmbientTint")
-            subtitle: Strings.t("Amuseic.Settings.Appearance.AmbientTintDesc")
-            checked: Theme.ambientPageTint
+            subtitle: featureDisabled ? "Disabled by active theme" : Strings.t("Amuseic.Settings.Appearance.AmbientTintDesc")
+            checked: Theme.effectiveAmbientPageTint
             onToggled: (v) => Theme.ambientPageTint = v
         }
         SettingsRowSep {}
         SettingsSwitchRow {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("animated-art")
+            enabled: !featureDisabled
             title: Strings.t("Amuseic.Settings.General.AnimatedArt")
-            subtitle: Strings.t("Amuseic.Settings.General.AnimatedArtDesc")
-            checked: Theme.animatedArt
+            subtitle: featureDisabled ? "Disabled by active theme" : Strings.t("Amuseic.Settings.General.AnimatedArtDesc")
+            checked: Theme.effectiveAnimatedArt
             onToggled: (v) => Theme.animatedArt = v
         }
     }
@@ -935,16 +979,20 @@ ColumnLayout {
 
     SettingsInsetGroup {
         SettingsSwitchRow {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("increase-contrast")
+            enabled: !featureDisabled
             title: Strings.t("Amuseic.Settings.Appearance.IncreaseContrast")
-            subtitle: Strings.t("Amuseic.Settings.Appearance.IncreaseContrastDesc")
-            checked: Theme.increasedContrast
+            subtitle: featureDisabled ? "Disabled by active theme" : Strings.t("Amuseic.Settings.Appearance.IncreaseContrastDesc")
+            checked: Theme.effectiveIncreasedContrast
             onToggled: (v) => Theme.increasedContrast = v
         }
         SettingsRowSep {}
         SettingsSwitchRow {
+            readonly property bool featureDisabled: Theme.isAppearanceFeatureDisabled("reduce-motion")
+            enabled: !featureDisabled
             title: Strings.t("Amuseic.Settings.Appearance.ReduceMotion")
-            subtitle: Strings.t("Amuseic.Settings.Appearance.ReduceMotionDesc")
-            checked: Theme.reducedMotion
+            subtitle: featureDisabled ? "Disabled by active theme" : Strings.t("Amuseic.Settings.Appearance.ReduceMotionDesc")
+            checked: Theme.effectiveReducedMotion
             onToggled: (v) => Theme.reducedMotion = v
         }
     }
@@ -959,6 +1007,8 @@ ColumnLayout {
         color: pillMouse.pressed
             ? (Theme.isDark ? "#2affffff" : "#1f000000")
             : (pillMouse.containsMouse ? (Theme.isDark ? "#1effffff" : "#14000000") : (Theme.isDark ? "#14ffffff" : "#0c000000"))
+        border.width: 0
+        border.color: "transparent"
 
         RowLayout {
             id: pillRow

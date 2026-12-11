@@ -89,14 +89,19 @@ Item {
         return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
     }
 
-    readonly property color sheetBg: Theme.styleColor("Modal", "background", Theme.increasedContrast
+    // @style-prop SettingsModal background
+    readonly property color sheetBg: Theme.increasedContrast
         ? (Theme.isDark ? "#242428" : "#f5f5f7")
-        : (Theme.isDark ? "#e6242428" : "#f2f5f5f7"))
-    readonly property color railBg: Theme.styleColor("Modal", "sidebarBackground", Theme.increasedContrast
+        : (Theme.isDark ? "#e6242428" : "#f2f5f5f7")
+    // @style-prop "SettingsModal > .sidebar" background
+    readonly property color railBg: Theme.increasedContrast
         ? (Theme.isDark ? "#1d1d21" : "#ececf0")
-        : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0"))
-    readonly property color groupBg: Theme.styleColor("Modal", "groupBackground", Theme.isDark ? "#0dffffff" : "#ffffff")
-    readonly property color groupBorder: Theme.styleColor("Modal", "borderColor", Theme.isDark ? "#16ffffff" : "#12000000")
+        : (Theme.isDark ? "#eb1d1d21" : "#f2ececf0")
+    // @style-prop "SettingsModal > .group" background
+    readonly property color groupBg: Theme.isDark ? "#0dffffff" : "#ffffff"
+    // @style-prop "SettingsModal > .group" borderColor
+    readonly property color groupBorder: Theme.isDark ? "#16ffffff" : "#12000000"
+    // @style-prop "SettingsModal > .divider" background
     readonly property color rowDivider: Theme.isDark ? "#12ffffff" : "#0e000000"
 
     function open(section) {
@@ -113,6 +118,7 @@ Item {
         NumberAnimation { duration: Theme.reducedMotion ? 0 : 150; easing.type: Easing.OutQuad }
     }
 
+    // @style SettingsModal::backdrop
     Rectangle {
         anchors.fill: parent
         color: Theme.isDark ? "#88000000" : "#44000000"
@@ -141,7 +147,8 @@ Item {
             SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
         }
 
-        readonly property int modalRadius: Theme.styleInt("Modal", "borderRadius", 12)
+        // @style-prop SettingsModal borderRadius
+        readonly property int modalRadius: 12
 
         Rectangle {
             id: sheetMask
@@ -151,24 +158,26 @@ Item {
             layer.enabled: root.visible
         }
 
+        // @style SettingsModal kind=shadow keep-radius
         RectShadow {
-            visible: Theme.styleBool("Modal", "shadow", true)
+            visible: true
             radius: sheet.modalRadius
-            offsetX: Theme.styleNum("Modal", "shadowX", 0)
-            offsetY: Theme.styleNum("Modal", "shadowY", 10)
-            blur: Theme.styleNum("Modal", "shadowBlur", 40)
-            spread: Theme.styleNum("Modal", "shadowSpread", 0)
-            color: Theme.styleColor("Modal", "shadowColor", "#66000000")
+            offsetX: 0
+            offsetY: 10
+            blur: 40
+            spread: 0
+            color: "#66000000"
             hollow: true
         }
 
+        // @style SettingsModal kind=backdrop blur-default=0.95 keep-radius
         GlassBackdrop {
             anchors.fill: parent
-            visible: !Theme.increasedContrast && root.backdropSource !== null && Theme.styleNum("Modal", "backdropBlur", 1.0) > 0.001
+            visible: !Theme.increasedContrast && root.backdropSource !== null
             sourceItem: root.backdropSource
             live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-            blurStrength: Theme.styleNum("Modal", "backdropBlur", 0.95)
-            saturation: Theme.styleNum("Modal", "backdropSaturation", 1.15)
+            blurStrength: 0.95
+            saturation: 1.15
             downscale: 2.0
             cornerRadius: sheet.modalRadius
             sourceRect: {
@@ -389,9 +398,10 @@ Item {
             }
         }
 
+        // @style SettingsModal keep-radius skip-transparent
         Rectangle {
             anchors.fill: parent
-            radius: 12
+            radius: sheet.modalRadius
             color: "transparent"
             border.width: 1
             border.color: Theme.isDark ? "#26ffffff" : "#1f000000"
@@ -399,6 +409,7 @@ Item {
     }
 
 
+    // @style "SettingsModal > .sidebar > .item" selected=selected hover=tabM.containsMouse radius-cap
     component NavTab: Rectangle {
         property string label: ""
         property string sectionId: ""
@@ -417,6 +428,7 @@ Item {
             anchors.rightMargin: 8
             spacing: 8
 
+            // @style "SettingsModal > .sidebar > .item" kind=icon selected=selected
             SvgIcon {
                 visible: iconSource.length > 0
                 width: 15
@@ -427,6 +439,7 @@ Item {
                 iconColor: selected ? Theme.accentColor : Theme.systemSecondary
             }
 
+            // @style "SettingsModal > .sidebar > .item" kind=text selected=selected
             Text {
                 Layout.fillWidth: true
                 text: label

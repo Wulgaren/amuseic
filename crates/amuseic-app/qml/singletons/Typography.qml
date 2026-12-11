@@ -18,13 +18,16 @@ QtObject {
     readonly property real title3LineHeight: 1.29
 
     readonly property int headlineSize: Math.round(15 * fontScale)
-    readonly property real letterSpacing: Theme.styleNum("Typography", "letterSpacing", 0.0)
-    readonly property real wordSpacing: Theme.styleNum("Typography", "wordSpacing", 0.0)
-    readonly property int bodyWeight: Theme.styleFontWeight("Typography", Font.Normal)
-    readonly property int headlineWeight: Theme.styleFontWeight("Typography", Font.Bold)
+    // @style-prop Typography letterSpacing
+    readonly property real letterSpacing: 0.0
+    // @style-prop Typography wordSpacing
+    readonly property real wordSpacing: 0.0
+    // @style-prop Typography fontWeight
+    readonly property int bodyWeight: Font.Normal
+    readonly property int headlineWeight: Font.Bold
 
     readonly property int bodySize: Math.round(14 * fontScale)
-    readonly property real bodyLineHeight: Theme.styleNum("Typography", "lineHeight", 1.25)
+    readonly property real bodyLineHeight: 1.25
     readonly property int bodyReducedSize: Math.round(15 * fontScale)
 
     readonly property int calloutSize: Math.round(13 * fontScale)
