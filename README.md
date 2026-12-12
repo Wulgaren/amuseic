@@ -47,7 +47,7 @@ See the [feature guides](docs/index.md) for details.
 
 Prebuilt desktop bundles for **macOS (arm64, x86_64)**, **Linux (x86_64, aarch64)**, and **Windows (x64, arm64)** are published via GitHub Releases:
 
-- **Stable releases** (`v*` tags): `AMuseic-macos-arm64.zip`, `AMuseic-macos-x86_64.zip`, `AMuseic-linux-x86_64.AppImage` / `.deb` / `.rpm` / `.tar.gz`, `AMuseic-linux-aarch64.AppImage` / `.deb` / `.rpm` / `.tar.gz`, `AMuseic-windows-x64.zip`, `AMuseic-windows-arm64.zip`
+- **Stable releases** (`v*` tags): `AMuseic-macos-arm64.zip`, `AMuseic-macos-x86_64.zip`, `AMuseic-linux-x86_64.AppImage` / `.deb` / `.rpm` / `.flatpak` / `.tar.gz`, `AMuseic-linux-aarch64.AppImage` / `.deb` / `.rpm` / `.flatpak` / `.tar.gz`, `AMuseic-windows-x64.zip`, `AMuseic-windows-arm64.zip`
 - **Nightly prereleases** (`nightly` tag, built from `main`): rolling builds for testing latest changes
 
 ### Build from source
@@ -77,7 +77,7 @@ sudo apt install build-essential cmake clang lld pkg-config \
 
 ./build.sh doctor
 ./build.sh build --release
-./build.sh bundle --release   # outputs target/Amuseic.AppDir, .tar.gz, and (.AppImage, .deb, .rpm when tools are installed)
+./build.sh bundle --release   # outputs target/Amuseic.AppDir, .tar.gz, and (.AppImage, .deb, .rpm, .flatpak when tools are installed)
 ```
 
 **Windows (x64 & arm64 — Developer PowerShell for VS 2022)**

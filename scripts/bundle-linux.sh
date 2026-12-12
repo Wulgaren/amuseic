@@ -142,4 +142,34 @@ else
     echo "==> Skipping .deb/.rpm (install nfpm to enable)."
 fi
 
+if command -v flatpak-builder >/dev/null 2>&1 && command -v flatpak >/dev/null 2>&1; then
+    FLATPAK_WORK="${ROOT_DIR}/target/flatpak"
+    FLATPAK_STAGE="${FLATPAK_WORK}/stage"
+    FLATPAK_BUILD="${FLATPAK_WORK}/build"
+    FLATPAK_REPO="${FLATPAK_WORK}/repo"
+    FLATPAK_OUT="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.flatpak"
+
+    echo "==> Packaging Flatpak bundle (${FLATPAK_OUT})..."
+    rm -rf "${FLATPAK_WORK}"
+    mkdir -p "${FLATPAK_STAGE}" "${FLATPAK_REPO}"
+    cp "${ROOT_DIR}/bundle/linux/com.amuseic.app.yml" "${FLATPAK_WORK}/com.amuseic.app.yml"
+    cp -a "${APPDIR}" "${FLATPAK_STAGE}/AppDir"
+    cp "${DESKTOP_SRC}" "${FLATPAK_STAGE}/com.amuseic.app.desktop"
+    cp "${ICON_PNG_SRC}" "${FLATPAK_STAGE}/com.amuseic.app.png"
+    cp "${ICON_SVG_SRC}" "${FLATPAK_STAGE}/app-icon.svg"
+    cp "${ROOT_DIR}/bundle/linux/com.amuseic.app.metainfo.xml" "${FLATPAK_STAGE}/com.amuseic.app.metainfo.xml"
+
+    flatpak-builder \
+        --user \
+        --force-clean \
+        --disable-rofiles-fuse \
+        --repo="${FLATPAK_REPO}" \
+        "${FLATPAK_BUILD}" \
+        "${FLATPAK_WORK}/com.amuseic.app.yml"
+    flatpak build-bundle "${FLATPAK_REPO}" "${FLATPAK_OUT}" com.amuseic.app
+    echo "==> Flatpak: ${FLATPAK_OUT}"
+else
+    echo "==> Skipping .flatpak (install flatpak and flatpak-builder to enable)."
+fi
+
 echo "==> Done! Run directly with: \"${APPDIR}/AppRun\""

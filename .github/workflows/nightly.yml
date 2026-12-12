@@ -195,10 +195,12 @@ jobs:
             AMuseic-linux-x86_64.AppImage
             AMuseic-linux-x86_64.deb
             AMuseic-linux-x86_64.rpm
+            AMuseic-linux-x86_64.flatpak
             AMuseic-linux-aarch64.tar.gz
             AMuseic-linux-aarch64.AppImage
             AMuseic-linux-aarch64.deb
             AMuseic-linux-aarch64.rpm
+            AMuseic-linux-aarch64.flatpak
             AMuseic-windows-x64.zip
             AMuseic-windows-arm64.zip
           )
