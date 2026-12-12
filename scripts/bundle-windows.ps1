@@ -86,8 +86,7 @@ if ($WindeployQt) {
         "--no-compiler-runtime",
         "--no-translations",
         "--no-opengl-sw",
-        "--no-system-d3d-compiler",
-        "--no-virtualkeyboard"
+        "--no-system-d3d-compiler"
     )
     if ($Profile -eq "release") {
         $deployArgs += "--release"
