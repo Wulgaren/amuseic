@@ -167,10 +167,75 @@ if command -v linuxdeploy >/dev/null 2>&1; then
 
     prune_and_strip_linux_appdir "${APPDIR}"
 
-    OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
-        --appdir "${APPDIR}" \
-        --custom-apprun "${APPRUN_STAGE}" \
-        --output appimage
+    if command -v quick-sharun >/dev/null 2>&1; then
+        echo "==> Packaging self-contained AppImage with quick-sharun..."
+        SHARUN_APPDIR="${ROOT_DIR}/target/Amuseic.Sharun.AppDir"
+        rm -rf "${SHARUN_APPDIR}"
+        mkdir -p \
+            "${SHARUN_APPDIR}/bin" \
+            "${SHARUN_APPDIR}/lib/qt6" \
+            "${SHARUN_APPDIR}/share/applications" \
+            "${SHARUN_APPDIR}/share/icons/hicolor/512x512/apps" \
+            "${SHARUN_APPDIR}/share/icons/hicolor/scalable/apps"
+
+        if [[ -d "${APPDIR}/usr/plugins" ]]; then
+            cp -a "${APPDIR}/usr/plugins" "${SHARUN_APPDIR}/lib/qt6/plugins"
+        fi
+        if [[ -d "${APPDIR}/usr/qml" ]]; then
+            cp -a "${APPDIR}/usr/qml" "${SHARUN_APPDIR}/lib/qt6/qml"
+        fi
+        cp "${DESKTOP_SRC}" "${SHARUN_APPDIR}/share/applications/com.amuseic.app.desktop"
+        if [[ -f "${ICON_PNG_SRC}" ]]; then
+            cp "${ICON_PNG_SRC}" "${SHARUN_APPDIR}/share/icons/hicolor/512x512/apps/com.amuseic.app.png"
+        fi
+        if [[ -f "${ICON_SVG_SRC}" ]]; then
+            cp "${ICON_SVG_SRC}" "${SHARUN_APPDIR}/share/icons/hicolor/scalable/apps/com.amuseic.app.svg"
+        fi
+
+        cat <<'EOF' > "${SHARUN_APPDIR}/bin/qt.conf"
+[Paths]
+Prefix = ..
+Plugins = lib/qt6/plugins
+QmlImports = lib/qt6/qml
+EOF
+
+        QT_SOS=()
+        while IFS= read -r so; do
+            QT_SOS+=("${so}")
+        done < <(find "${SHARUN_APPDIR}/lib/qt6" -type f -name "*.so*" 2>/dev/null)
+
+        (
+            export APPDIR="${SHARUN_APPDIR}"
+            export OUTPATH="${ROOT_DIR}/target"
+            export OUTNAME="AMuseic-linux-${ARCH}.AppImage"
+            export DESKTOP="${DESKTOP_SRC}"
+            export ICON="${ICON_PNG_SRC}"
+            export DEPLOY_OPENGL=0
+            export DEPLOY_VULKAN=0
+            export DEPLOY_PIPEWIRE=0
+            export USE_HOST_DRIVERS=1
+            export LIBSYSTEMD_STUB=1
+            export LIBSNDFILE_STUB=1
+            export STRACE_MODE=0
+            export DEBLOAT_LOCALE=1
+            export ANYLINUX_LIB=1
+            export LD_LIBRARY_PATH="${APPDIR}/lib:${ROOT_DIR}/target/Amuseic.AppDir/usr/lib${QT_DIR:+:${QT_DIR}/lib}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+            quick-sharun "${ROOT_DIR}/target/Amuseic.AppDir/usr/bin/AMuseic" "${QT_SOS[@]}"
+            cp "${ROOT_DIR}/target/Amuseic.AppDir/usr/bin/amuseic-auth-helper" "${SHARUN_APPDIR}/bin/amuseic-auth-helper"
+            chmod +x "${SHARUN_APPDIR}/bin/amuseic-auth-helper"
+            {
+                echo 'QT_PLUGIN_PATH=${SHARUN_DIR}/lib/qt6/plugins'
+                echo 'QML2_IMPORT_PATH=${SHARUN_DIR}/lib/qt6/qml'
+                echo 'QML_IMPORT_PATH=${SHARUN_DIR}/lib/qt6/qml'
+            } >> "${SHARUN_APPDIR}/.env"
+            quick-sharun --make-appimage
+        )
+    else
+        OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
+            --appdir "${APPDIR}" \
+            --custom-apprun "${APPRUN_STAGE}" \
+            --output appimage
+    fi
     cp "${APPRUN_STAGE}" "${APPDIR}/AppRun"
     chmod +x "${APPDIR}/AppRun"
     echo "==> AppImage: ${OUTPUT_APPIMAGE}"

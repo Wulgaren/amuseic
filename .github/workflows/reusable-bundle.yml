@@ -28,7 +28,7 @@ env:
 jobs:
   bundle:
     name: ${{ inputs.platform }}
-    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","macos-x86_64":"xcode-27","linux-x86_64":"ubuntu-26.04","linux-aarch64":"ubuntu-26.04-arm","windows-x64":"windows-latest","windows-arm64":"windows-11-arm"}')[inputs.platform] }}
+    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","macos-x86_64":"xcode-27","linux-x86_64":"ubuntu-24.04","linux-aarch64":"ubuntu-24.04-arm","windows-x64":"windows-latest","windows-arm64":"windows-11-arm"}')[inputs.platform] }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -70,7 +70,9 @@ jobs:
             "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage"
           curl -fsSL -o "${TOOLS_DIR}/linuxdeploy-plugin-qt" \
             "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${ARCH}.AppImage"
-          chmod +x "${TOOLS_DIR}/linuxdeploy" "${TOOLS_DIR}/linuxdeploy-plugin-qt"
+          curl -fsSL -o "${TOOLS_DIR}/quick-sharun" \
+            "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh"
+          chmod +x "${TOOLS_DIR}/linuxdeploy" "${TOOLS_DIR}/linuxdeploy-plugin-qt" "${TOOLS_DIR}/quick-sharun"
 
           NFPM_VERSION="2.49.1"
           NFPM_ARCH="${ARCH}"
