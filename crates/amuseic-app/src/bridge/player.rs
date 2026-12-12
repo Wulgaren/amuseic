@@ -868,7 +868,11 @@ impl qobject::PlayerBridge {
                         let qt_thread_lastfm = qt_thread_pos.clone();
                         shared_runtime().spawn(async move {
                             if let Some(status) = crate::integrations::shared_integrations()
-                                .on_position_tick(&tick.track_id, tick.position_ms, tick.duration_ms)
+                                .on_position_tick(
+                                    &tick.track_id,
+                                    tick.position_ms,
+                                    tick.duration_ms,
+                                )
                                 .await
                             {
                                 let _ = qt_thread_lastfm.queue(move |mut qobj| {

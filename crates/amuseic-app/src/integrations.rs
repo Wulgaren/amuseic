@@ -1,10 +1,10 @@
+use crate::bridge::state::{log_error, log_info};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use crate::bridge::state::{log_error, log_info};
 
 const DEFAULT_DISCORD_CLIENT_ID: &str = "1576925873909665802";
 const LASTFM_API_ROOT: &str = "https://ws.audioscrobbler.com/2.0/";
@@ -718,9 +718,10 @@ impl IntegrationManager {
         };
 
         if let Some((key, listened, threshold)) = &action.left_unscrobbled {
-            log_info("lastfm", &format!(
-                "Not scrobbled: {key} listened {listened} ms of {threshold} ms"
-            ));
+            log_info(
+                "lastfm",
+                &format!("Not scrobbled: {key} listened {listened} ms of {threshold} ms"),
+            );
         }
 
         if action.track_started {
@@ -730,13 +731,16 @@ impl IntegrationManager {
             } else {
                 format!("{threshold} ms")
             };
-            log_info("lastfm", &format!(
-                "Track started: \"{}\" by {}, duration {} ms, scrobble at {}",
-                track.title.trim(),
-                track.artist.trim(),
-                track.duration_ms,
-                at
-            ));
+            log_info(
+                "lastfm",
+                &format!(
+                    "Track started: \"{}\" by {}, duration {} ms, scrobble at {}",
+                    track.title.trim(),
+                    track.artist.trim(),
+                    track.duration_ms,
+                    at
+                ),
+            );
         }
 
         let mut status_out = None;
@@ -778,11 +782,14 @@ impl IntegrationManager {
                 .await
             {
                 Ok(_) => {
-                    log_info("lastfm", &format!(
-                        "Scrobbled \"{}\" after listening {} ms",
-                        track.title.trim(),
-                        action.listened_ms
-                    ));
+                    log_info(
+                        "lastfm",
+                        &format!(
+                            "Scrobbled \"{}\" after listening {} ms",
+                            track.title.trim(),
+                            action.listened_ms
+                        ),
+                    );
                     status_out = Some(format!("Scrobbled \"{}\"", track.title.trim()));
                 }
                 Err(e) => {
