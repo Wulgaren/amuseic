@@ -84,7 +84,10 @@ jobs:
 
       - name: Bundle Linux archive
         if: startsWith(inputs.platform, 'linux-')
-        run: bash scripts/bundle-linux.sh release
+        run: |
+          # Use Qt's FFmpeg multimedia backend only; prevent linuxdeploy-plugin-qt from failing on GStreamer deps.
+          rm -f "${QT_DIR}/plugins/multimedia/libgstreamermediaplugin.so"
+          bash scripts/bundle-linux.sh release
 
       - name: Bundle Windows portable zip
         if: startsWith(inputs.platform, 'windows-')
