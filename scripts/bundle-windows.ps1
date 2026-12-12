@@ -84,7 +84,10 @@ if ($WindeployQt) {
         "--qmldir", (Join-Path $RootDir "crates\amuseic-app\qml"),
         "--qmldir", (Join-Path $RootDir "crates\amuseic-lyrics\qml"),
         "--no-compiler-runtime",
-        "--no-translations"
+        "--no-translations",
+        "--no-opengl-sw",
+        "--no-system-d3d-compiler",
+        "--no-virtualkeyboard"
     )
     if ($Profile -eq "release") {
         $deployArgs += "--release"
@@ -94,6 +97,49 @@ if ($WindeployQt) {
     $deployArgs += (Join-Path $BundleDir "AMuseic.exe")
     & $WindeployQt @deployArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    foreach ($dirName in @("sqldrivers", "position", "sensors", "qmltooling", "generic", "networkinformation", "translations")) {
+        $p = Join-Path $BundleDir $dirName
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+    }
+
+    $imgDir = Join-Path $BundleDir "imageformats"
+    if (Test-Path -LiteralPath $imgDir -PathType Container) {
+        $keepImg = @("qjpeg.dll", "qsvg.dll", "qwebp.dll", "qgif.dll", "qico.dll")
+        Get-ChildItem -LiteralPath $imgDir -File | Where-Object { $keepImg -notcontains $_.Name.ToLowerInvariant() } | Remove-Item -Force
+    }
+
+    $controlsDir = Join-Path $BundleDir "qml\QtQuick\Controls"
+    if (Test-Path -LiteralPath $controlsDir -PathType Container) {
+        foreach ($style in @("FluentWinUI3", "Fusion", "Imagine", "Material", "Universal", "Windows", "macOS", "iOS")) {
+            foreach ($sub in @($style, "${style}Impl")) {
+                $sp = Join-Path $controlsDir $sub
+                if (Test-Path -LiteralPath $sp) { Remove-Item -LiteralPath $sp -Recurse -Force }
+            }
+        }
+    }
+
+    $qmlRoot = Join-Path $BundleDir "qml"
+    if (Test-Path -LiteralPath $qmlRoot -PathType Container) {
+        Get-ChildItem -LiteralPath $qmlRoot -Recurse -Directory -Filter "designer" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+        Get-ChildItem -LiteralPath $qmlRoot -Recurse -File -Include "*.qmltypes", "*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force
+    }
+
+    foreach ($dllPat in @(
+        "Qt6QuickControls2FluentWinUI3*.dll",
+        "Qt6QuickControls2Fusion*.dll",
+        "Qt6QuickControls2Imagine*.dll",
+        "Qt6QuickControls2Material*.dll",
+        "Qt6QuickControls2Universal*.dll",
+        "Qt6QuickControls2Windows*.dll",
+        "Qt6Sql*.dll",
+        "Qt6VirtualKeyboard*.dll",
+        "Qt6Pdf*.dll",
+        "opengl32sw.dll",
+        "d3dcompiler_*.dll"
+    )) {
+        Get-ChildItem -Path $BundleDir -Filter $dllPat -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    }
 } else {
     Write-Warning "windeployqt.exe not found; Qt 6 DLLs were not bundled. Set QMAKE or add Qt bin/ to PATH."
 }
@@ -103,7 +149,13 @@ if (-not $NoZip) {
     if (Test-Path -LiteralPath $ZipPath) {
         Remove-Item -LiteralPath $ZipPath -Force
     }
-    Compress-Archive -Path (Join-Path $BundleDir "*") -DestinationPath $ZipPath -CompressionLevel Optimal
+    $sevenZip = Get-Command 7z.exe -ErrorAction SilentlyContinue
+    if ($sevenZip) {
+        & $sevenZip.Source a -tzip -mx=9 $ZipPath (Join-Path $BundleDir "*") | Out-Null
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } else {
+        Compress-Archive -Path (Join-Path $BundleDir "*") -DestinationPath $ZipPath -CompressionLevel Optimal
+    }
     Write-Host "==> Done! Launch: $BundleDir\AMuseic.exe (archive: $ZipPath)" -ForegroundColor Green
 } else {
     Write-Host "==> Done! Launch: $BundleDir\AMuseic.exe" -ForegroundColor Green

@@ -160,6 +160,89 @@ if [[ ! -f "${CONTENTS}/Resources/AppIcon.icns" ]]; then
     fi
 fi
 
+if command -v lipo >/dev/null 2>&1; then
+    TARGET_ARCH="$(lipo -archs "${CONTENTS}/MacOS/AMuseic" | awk '{print $1}')"
+else
+    TARGET_ARCH=""
+fi
+
+for fw in \
+    QtQuickControls2FluentWinUI3.framework \
+    QtQuickControls2FluentWinUI3StyleImpl.framework \
+    QtQuickControls2Fusion.framework \
+    QtQuickControls2FusionStyleImpl.framework \
+    QtQuickControls2Imagine.framework \
+    QtQuickControls2ImagineStyleImpl.framework \
+    QtQuickControls2Material.framework \
+    QtQuickControls2MaterialStyleImpl.framework \
+    QtQuickControls2Universal.framework \
+    QtQuickControls2UniversalStyleImpl.framework \
+    QtQuickControls2Windows.framework \
+    QtQuickControls2WindowsStyleImpl.framework \
+    QtQuickControls2MacOS.framework \
+    QtQuickControls2MacOSStyleImpl.framework \
+    QtQuickControls2IOS.framework \
+    QtQuickControls2IOSStyleImpl.framework \
+    QtSql.framework \
+    QtVirtualKeyboard.framework \
+    QtPdf.framework \
+    QtDBus.framework; do
+    rm -rf "${CONTENTS}/Frameworks/${fw}"
+done
+
+if [[ -d "${CONTENTS}/Resources/qml/QtQuick/Controls" ]]; then
+    for style in FluentWinUI3 Fusion Imagine Material Universal Windows macOS iOS; do
+        rm -rf "${CONTENTS}/Resources/qml/QtQuick/Controls/${style}"
+        rm -rf "${CONTENTS}/Resources/qml/QtQuick/Controls/${style}Impl"
+    done
+    rm -rf "${CONTENTS}/Resources/qml/QtQuick/Controls/designer"
+fi
+
+rm -rf \
+    "${CONTENTS}/PlugIns/sqldrivers" \
+    "${CONTENTS}/PlugIns/position" \
+    "${CONTENTS}/PlugIns/sensors" \
+    "${CONTENTS}/PlugIns/qmltooling" \
+    "${CONTENTS}/PlugIns/generic" \
+    "${CONTENTS}/PlugIns/networkinformation"
+
+if [[ -d "${CONTENTS}/PlugIns/imageformats" ]]; then
+    find "${CONTENTS}/PlugIns/imageformats" -maxdepth 1 -type f \
+        ! -name 'libqjpeg.dylib' \
+        ! -name 'libqsvg.dylib' \
+        ! -name 'libqwebp.dylib' \
+        ! -name 'libqgif.dylib' \
+        ! -name 'libqicns.dylib' \
+        -delete
+fi
+
+find "${CONTENTS}/Frameworks" -type d \( -name "Headers" -o -name "PrivateHeaders" -o -name "*.dSYM" \) -prune -exec rm -rf {} + 2>/dev/null || true
+find "${CONTENTS}/Resources/qml" -type d -name "designer" -prune -exec rm -rf {} + 2>/dev/null || true
+find "${CONTENTS}" -type f \( -name "*.qmltypes" -o -name "*.prl" -o -name "*.a" \) -delete 2>/dev/null || true
+
+if [[ -n "${TARGET_ARCH}" ]]; then
+    echo "==> Thinning universal binaries to ${TARGET_ARCH}..."
+    find "${CONTENTS}/Frameworks" "${CONTENTS}/PlugIns" "${CONTENTS}/Resources/qml" -type f 2>/dev/null | while IFS= read -r bin_file; do
+        info="$(lipo -info "${bin_file}" 2>/dev/null || true)"
+        if [[ "${info}" == "Architectures in the fat file:"* && "${info}" == *"${TARGET_ARCH}"* ]]; then
+            tmp_thin="${bin_file}.thin.$$"
+            if lipo -thin "${TARGET_ARCH}" "${bin_file}" -output "${tmp_thin}" 2>/dev/null; then
+                mv -f "${tmp_thin}" "${bin_file}"
+            else
+                rm -f "${tmp_thin}"
+            fi
+        fi
+    done
+fi
+
+if command -v strip >/dev/null 2>&1; then
+    find "${CONTENTS}/Frameworks" "${CONTENTS}/PlugIns" "${CONTENTS}/Resources/qml" -type f 2>/dev/null | while IFS= read -r bin_file; do
+        if file -b "${bin_file}" 2>/dev/null | grep -q "Mach-O"; then
+            strip -x "${bin_file}" 2>/dev/null || true
+        fi
+    done
+fi
+
 if command -v codesign >/dev/null 2>&1; then
     echo "==> Applying ad-hoc codesign (${BUNDLE_ID})..."
     codesign --force --sign - --identifier "${BUNDLE_ID}.auth-helper" "${CONTENTS}/MacOS/amuseic-auth-helper"

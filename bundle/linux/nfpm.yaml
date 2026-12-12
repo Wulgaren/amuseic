@@ -30,6 +30,12 @@ contents:
   - src: "bundle/macos/app-icon.svg"
     dst: "/usr/share/icons/hicolor/scalable/apps/com.amuseic.app.svg"
 
+deb:
+  compression: xz
+
+rpm:
+  compression: zstd:19
+
 overrides:
   deb:
     depends:

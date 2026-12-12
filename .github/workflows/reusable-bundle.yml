@@ -47,7 +47,8 @@ jobs:
         if: startsWith(inputs.platform, 'macos-')
         run: |
           bash scripts/bundle-macos.sh release
-          ditto -c -k --sequesterRsrc --keepParent target/AMuseic.app "target/AMuseic-${{ inputs.platform }}.zip"
+          rm -f "target/AMuseic-${{ inputs.platform }}.zip"
+          (cd target && zip -9 -y -r "AMuseic-${{ inputs.platform }}.zip" AMuseic.app >/dev/null)
 
       - name: Install Linux packaging tools
         if: startsWith(inputs.platform, 'linux-')

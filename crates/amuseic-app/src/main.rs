@@ -88,6 +88,12 @@ fn main() {
         }
     }
 
+    if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
+        unsafe {
+            std::env::set_var("QT_QUICK_CONTROLS_STYLE", "Basic");
+        }
+    }
+
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
 

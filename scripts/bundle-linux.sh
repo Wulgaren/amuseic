@@ -81,6 +81,67 @@ if [[ -n "${QT_DIR:-}" && -d "${QT_DIR}/lib" ]]; then
     export LD_LIBRARY_PATH="${QT_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 fi
 
+prune_and_strip_linux_appdir() {
+    local appdir="$1"
+
+    rm -rf \
+        "${appdir}/usr/translations" \
+        "${appdir}/usr/plugins/sqldrivers" \
+        "${appdir}/usr/plugins/position" \
+        "${appdir}/usr/plugins/sensors" \
+        "${appdir}/usr/plugins/qmltooling" \
+        "${appdir}/usr/plugins/generic" \
+        "${appdir}/usr/plugins/networkinformation" \
+        "${appdir}/usr/plugins/platforminputcontexts"
+
+    if [[ -d "${appdir}/usr/plugins/imageformats" ]]; then
+        find "${appdir}/usr/plugins/imageformats" -maxdepth 1 -type f \
+            ! -name 'libqjpeg.so' \
+            ! -name 'libqsvg.so' \
+            ! -name 'libqwebp.so' \
+            ! -name 'libqgif.so' \
+            ! -name 'libqico.so' \
+            -delete
+    fi
+
+    if [[ -d "${appdir}/usr/qml/QtQuick/Controls" ]]; then
+        for style in FluentWinUI3 Fusion Imagine Material Universal Windows macOS iOS; do
+            rm -rf "${appdir}/usr/qml/QtQuick/Controls/${style}"
+            rm -rf "${appdir}/usr/qml/QtQuick/Controls/${style}Impl"
+        done
+        rm -rf "${appdir}/usr/qml/QtQuick/Controls/designer"
+    fi
+
+    find "${appdir}/usr/qml" -type d -name "designer" -prune -exec rm -rf {} + 2>/dev/null || true
+    find "${appdir}/usr/qml" -type f \( -name "*.qmltypes" -o -name "*.a" -o -name "*.prl" \) -delete 2>/dev/null || true
+
+    for pat in \
+        'libQt6QuickControls2FluentWinUI3*.so*' \
+        'libQt6QuickControls2Fusion*.so*' \
+        'libQt6QuickControls2Imagine*.so*' \
+        'libQt6QuickControls2Material*.so*' \
+        'libQt6QuickControls2Universal*.so*' \
+        'libQt6QuickControls2Windows*.so*' \
+        'libQt6Sql*.so*' \
+        'libQt6VirtualKeyboard*.so*' \
+        'libQt6Pdf*.so*'; do
+        find "${appdir}/usr/lib" -maxdepth 1 -name "${pat}" -delete 2>/dev/null || true
+    done
+
+    local strip_bin=""
+    if command -v llvm-strip >/dev/null 2>&1; then
+        strip_bin="llvm-strip"
+    elif command -v strip >/dev/null 2>&1; then
+        strip_bin="strip"
+    fi
+    if [[ -n "${strip_bin}" ]]; then
+        find "${appdir}/usr/lib" "${appdir}/usr/plugins" "${appdir}/usr/qml" \
+            -type f \( -name "*.so" -o -name "*.so.*" \) 2>/dev/null | while IFS= read -r so_file; do
+            "${strip_bin}" --strip-unneeded "${so_file}" 2>/dev/null || true
+        done
+    fi
+}
+
 OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.AppImage"
 if command -v linuxdeploy >/dev/null 2>&1; then
     echo "==> Packaging AppImage with linuxdeploy..."
@@ -90,20 +151,32 @@ if command -v linuxdeploy >/dev/null 2>&1; then
     if [[ -n "${QMAKE:-}" ]]; then
         export QMAKE
     fi
-    OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
+    linuxdeploy \
         --appdir "${APPDIR}" \
         --executable "${APPDIR}/usr/bin/amuseic-auth-helper" \
         --desktop-file "${APPDIR}/usr/share/applications/com.amuseic.app.desktop" \
         --icon-file "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.amuseic.app.png" \
+        --exclude-library="libwebkit2gtk*" \
+        --exclude-library="libjavascriptcoregtk*" \
+        --exclude-library="libgtk-3*" \
+        --exclude-library="libgdk-3*" \
+        --exclude-library="libsoup*" \
+        --exclude-library="libgstreamer*" \
+        --exclude-library="libgst*" \
+        --plugin qt
+
+    prune_and_strip_linux_appdir "${APPDIR}"
+
+    OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
+        --appdir "${APPDIR}" \
         --custom-apprun "${APPRUN_STAGE}" \
-        --plugin qt \
         --output appimage
-    # Ensure AppDir keeps the custom AppRun for tarball/.deb/.rpm packaging.
     cp "${APPRUN_STAGE}" "${APPDIR}/AppRun"
     chmod +x "${APPDIR}/AppRun"
     echo "==> AppImage: ${OUTPUT_APPIMAGE}"
 elif command -v appimagetool >/dev/null 2>&1; then
     echo "==> Packaging AppImage with appimagetool..."
+    prune_and_strip_linux_appdir "${APPDIR}"
     appimagetool "${APPDIR}" "${OUTPUT_APPIMAGE}"
     echo "==> AppImage: ${OUTPUT_APPIMAGE}"
 else
@@ -112,7 +185,7 @@ fi
 
 TARBALL="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.tar.gz"
 echo "==> Creating portable tarball ${TARBALL}..."
-tar -C "${ROOT_DIR}/target" -czf "${TARBALL}" "Amuseic.AppDir"
+GZIP=-9 tar -C "${ROOT_DIR}/target" -czf "${TARBALL}" "Amuseic.AppDir"
 echo "==> Tarball: ${TARBALL}"
 
 if command -v nfpm >/dev/null 2>&1; then
