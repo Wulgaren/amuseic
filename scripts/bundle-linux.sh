@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a Linux AppDir bundle containing Amuseic, amuseic-auth-helper,
-# desktop entry, and icon. If linuxdeploy (+ linuxdeploy-plugin-qt) or
-# appimagetool is available, also produces target/Amuseic.AppImage; otherwise
-# creates a portable tarball at target/Amuseic-linux.tar.gz.
+# Builds a self-contained Linux AppDir bundle containing AMuseic and
+# amuseic-auth-helper. Populates Qt libraries/plugins with linuxdeploy when
+# available, produces a portable .tar.gz, and builds .AppImage, .deb, and .rpm
+# when the corresponding packaging tools are installed.
 
 PROFILE="${1:-release}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ARCH="$(uname -m)"
 APPDIR="${ROOT_DIR}/target/Amuseic.AppDir"
 DESKTOP_SRC="${ROOT_DIR}/bundle/linux/com.amuseic.app.desktop"
 ICON_SVG_SRC="${ROOT_DIR}/bundle/macos/app-icon.svg"
 ICON_PNG_SRC="${ROOT_DIR}/bundle/linux/com.amuseic.app.png"
+NFPM_CFG="${ROOT_DIR}/bundle/linux/nfpm.yaml"
 
 echo "==> Building amuseic-app and amuseic-auth-helper (${PROFILE})..."
 if [[ "${PROFILE}" == "release" ]]; then
@@ -61,44 +63,83 @@ elif [[ -f "${ICON_SVG_SRC}" ]]; then
     ln -sf "com.amuseic.app.svg" "${APPDIR}/.DirIcon"
 fi
 
-cat <<'EOF' > "${APPDIR}/AppRun"
+APPRUN_STAGE="${ROOT_DIR}/target/Amuseic.AppRun"
+cat <<'EOF' > "${APPRUN_STAGE}"
 #!/usr/bin/env bash
 set -euo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+HERE="$(cd "$(dirname "${SELF}")" && pwd)"
 export PATH="${HERE}/usr/bin:${PATH}"
 export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 exec "${HERE}/usr/bin/AMuseic" "$@"
 EOF
-chmod +x "${APPDIR}/AppRun"
+chmod +x "${APPRUN_STAGE}"
+cp "${APPRUN_STAGE}" "${APPDIR}/AppRun"
 
+export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}"
+if [[ -n "${QT_DIR:-}" && -d "${QT_DIR}/lib" ]]; then
+    export LD_LIBRARY_PATH="${QT_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+fi
+
+OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.AppImage"
 if command -v linuxdeploy >/dev/null 2>&1; then
     echo "==> Packaging AppImage with linuxdeploy..."
     export QML_SOURCES_PATHS="${ROOT_DIR}/crates/amuseic-app/qml:${ROOT_DIR}/crates/amuseic-lyrics/qml"
     export EXTRA_QT_PLUGINS="svg;multimedia"
+    export NO_STRIP="${NO_STRIP:-1}"
     if [[ -n "${QMAKE:-}" ]]; then
         export QMAKE
     fi
-    OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-x86_64.AppImage"
-    if [[ "$(uname -m)" != "x86_64" ]]; then
-        OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-$(uname -m).AppImage"
-    fi
     OUTPUT="${OUTPUT_APPIMAGE}" linuxdeploy \
         --appdir "${APPDIR}" \
+        --executable "${APPDIR}/usr/bin/amuseic-auth-helper" \
         --desktop-file "${APPDIR}/usr/share/applications/com.amuseic.app.desktop" \
         --icon-file "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.amuseic.app.png" \
+        --custom-apprun "${APPRUN_STAGE}" \
         --plugin qt \
         --output appimage
-    echo "==> Done! AppImage: ${OUTPUT_APPIMAGE}"
+    # Ensure AppDir keeps the custom AppRun for tarball/.deb/.rpm packaging.
+    cp "${APPRUN_STAGE}" "${APPDIR}/AppRun"
+    chmod +x "${APPDIR}/AppRun"
+    echo "==> AppImage: ${OUTPUT_APPIMAGE}"
 elif command -v appimagetool >/dev/null 2>&1; then
     echo "==> Packaging AppImage with appimagetool..."
-    OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-$(uname -m).AppImage"
     appimagetool "${APPDIR}" "${OUTPUT_APPIMAGE}"
-    echo "==> Done! AppImage: ${OUTPUT_APPIMAGE}"
+    echo "==> AppImage: ${OUTPUT_APPIMAGE}"
 else
-    TARBALL="${ROOT_DIR}/target/AMuseic-linux-$(uname -m).tar.gz"
-    echo "==> Creating portable tarball ${TARBALL}..."
-    tar -C "${ROOT_DIR}/target" -czf "${TARBALL}" "Amuseic.AppDir"
-    echo "==> Done! Run directly with: \"${APPDIR}/AppRun\""
-    echo "    Archive: ${TARBALL}"
-    echo "    Tip: Install linuxdeploy + linuxdeploy-plugin-qt (or appimagetool) to produce an AppImage."
+    echo "==> Skipping AppImage (install linuxdeploy + linuxdeploy-plugin-qt or appimagetool to enable)."
 fi
+
+TARBALL="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.tar.gz"
+echo "==> Creating portable tarball ${TARBALL}..."
+tar -C "${ROOT_DIR}/target" -czf "${TARBALL}" "Amuseic.AppDir"
+echo "==> Tarball: ${TARBALL}"
+
+if command -v nfpm >/dev/null 2>&1; then
+    VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p;}' "${ROOT_DIR}/Cargo.toml" | head -n 1)"
+    if [[ -z "${VERSION}" ]]; then
+        echo "Error: could not read workspace version from Cargo.toml" >&2
+        exit 1
+    fi
+    case "${ARCH}" in
+        x86_64|amd64)   NFPM_ARCH="amd64" ;;
+        aarch64|arm64)  NFPM_ARCH="arm64" ;;
+        *)              NFPM_ARCH="${ARCH}" ;;
+    esac
+
+    export AMUSEIC_VERSION="${VERSION}"
+    export NFPM_ARCH
+    export APPDIR_PATH="${APPDIR}"
+
+    DEB_OUT="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.deb"
+    RPM_OUT="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.rpm"
+
+    echo "==> Packaging .deb and .rpm with nfpm (${VERSION}, ${NFPM_ARCH})..."
+    (cd "${ROOT_DIR}" && nfpm package --config "${NFPM_CFG}" --packager deb --target "${DEB_OUT}")
+    (cd "${ROOT_DIR}" && nfpm package --config "${NFPM_CFG}" --packager rpm --target "${RPM_OUT}")
+    echo "==> Packages: ${DEB_OUT}, ${RPM_OUT}"
+else
+    echo "==> Skipping .deb/.rpm (install nfpm to enable)."
+fi
+
+echo "==> Done! Run directly with: \"${APPDIR}/AppRun\""

@@ -192,7 +192,13 @@ jobs:
             AMuseic-macos-arm64.zip
             AMuseic-macos-x86_64.zip
             AMuseic-linux-x86_64.tar.gz
+            AMuseic-linux-x86_64.AppImage
+            AMuseic-linux-x86_64.deb
+            AMuseic-linux-x86_64.rpm
             AMuseic-linux-aarch64.tar.gz
+            AMuseic-linux-aarch64.AppImage
+            AMuseic-linux-aarch64.deb
+            AMuseic-linux-aarch64.rpm
             AMuseic-windows-x64.zip
             AMuseic-windows-arm64.zip
           )

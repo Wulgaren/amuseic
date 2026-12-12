@@ -6,8 +6,8 @@ Prebuilt desktop bundles are published on the repository's **GitHub Releases** p
 
 - **macOS (arm64)**: `AMuseic-macos-arm64.zip`
 - **macOS (Intel x86_64)**: `AMuseic-macos-x86_64.zip`
-- **Linux (x86_64)**: `AMuseic-linux-x86_64.tar.gz`
-- **Linux (arm64 / aarch64)**: `AMuseic-linux-aarch64.tar.gz`
+- **Linux (x86_64)**: `AMuseic-linux-x86_64.AppImage`, `AMuseic-linux-x86_64.deb`, `AMuseic-linux-x86_64.rpm`, `AMuseic-linux-x86_64.tar.gz`
+- **Linux (arm64 / aarch64)**: `AMuseic-linux-aarch64.AppImage`, `AMuseic-linux-aarch64.deb`, `AMuseic-linux-aarch64.rpm`, `AMuseic-linux-aarch64.tar.gz`
 - **Windows (x64)**: `AMuseic-windows-x64.zip`
 - **Windows (arm64)**: `AMuseic-windows-arm64.zip`
 
@@ -142,11 +142,11 @@ Supports **x86_64** and **aarch64 (arm64)**.
    ./build.sh run
    ```
 
-3. **Create a distributable bundle (`AppDir`, `.AppImage`, or `.tar.gz`):**
+3. **Create a distributable bundle (`AppDir`, `.AppImage`, `.tar.gz`, `.deb`, `.rpm`):**
    ```sh
    ./build.sh bundle --release
    ```
-   Assembles `target/Amuseic.AppDir` containing `usr/bin/AMuseic`, `usr/bin/amuseic-auth-helper`, the desktop entry, icon, and `AppRun`. If `linuxdeploy` (with `linuxdeploy-plugin-qt`) or `appimagetool` is installed, it produces `target/AMuseic-<arch>.AppImage`; otherwise it creates `target/AMuseic-linux-<arch>.tar.gz`.
+   Assembles `target/Amuseic.AppDir` containing `usr/bin/AMuseic`, `usr/bin/amuseic-auth-helper`, the desktop entry, icon, and `AppRun`, and creates `target/AMuseic-linux-<arch>.tar.gz`. When `linuxdeploy` (with `linuxdeploy-plugin-qt`) or `appimagetool` is installed, it populates Qt runtime libraries into `AppDir` and produces `target/AMuseic-linux-<arch>.AppImage`. When `nfpm` is installed, it also builds `target/AMuseic-linux-<arch>.deb` and `target/AMuseic-linux-<arch>.rpm` from `bundle/linux/nfpm.yaml`.
 
 ---
 

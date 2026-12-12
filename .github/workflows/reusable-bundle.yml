@@ -49,6 +49,33 @@ jobs:
           bash scripts/bundle-macos.sh release
           ditto -c -k --sequesterRsrc --keepParent target/AMuseic.app "target/AMuseic-${{ inputs.platform }}.zip"
 
+      - name: Install Linux packaging tools
+        if: startsWith(inputs.platform, 'linux-')
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends patchelf file desktop-file-utils
+          TOOLS_DIR="${RUNNER_TEMP}/linux-tools"
+          mkdir -p "${TOOLS_DIR}"
+          ARCH="$(uname -m)"
+          curl -fsSL -o "${TOOLS_DIR}/linuxdeploy" \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage"
+          curl -fsSL -o "${TOOLS_DIR}/linuxdeploy-plugin-qt" \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${ARCH}.AppImage"
+          chmod +x "${TOOLS_DIR}/linuxdeploy" "${TOOLS_DIR}/linuxdeploy-plugin-qt"
+
+          NFPM_VERSION="2.49.1"
+          NFPM_ARCH="${ARCH}"
+          if [[ "${ARCH}" == "aarch64" ]]; then
+            NFPM_ARCH="arm64"
+          fi
+          curl -fsSL -o "${RUNNER_TEMP}/nfpm.tar.gz" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_${NFPM_ARCH}.tar.gz"
+          tar -C "${TOOLS_DIR}" -xzf "${RUNNER_TEMP}/nfpm.tar.gz" nfpm
+          chmod +x "${TOOLS_DIR}/nfpm"
+          echo "${TOOLS_DIR}" >> "${GITHUB_PATH}"
+
       - name: Bundle Linux archive
         if: startsWith(inputs.platform, 'linux-')
         run: bash scripts/bundle-linux.sh release
@@ -73,7 +100,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
-          path: target/AMuseic-linux-*.tar.gz
+          path: |
+            target/AMuseic-linux-*.tar.gz
+            target/AMuseic-linux-*.AppImage
+            target/AMuseic-linux-*.deb
+            target/AMuseic-linux-*.rpm
           if-no-files-found: error
 
       - name: Upload Windows artifact
