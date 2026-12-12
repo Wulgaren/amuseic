@@ -1932,6 +1932,7 @@ ApplicationWindow {
                         title: pageModel.title
                         subtitle: pageModel.subtitle
                         artistId: pageModel.artist_id
+                        artistsJson: pageModel.artists_json
                         artworkUrl: pageModel.artwork_url
                         heroArtworkUrl: pageModel.hero_artwork_url
                         logoArtworkUrl: pageModel.logo_artwork_url

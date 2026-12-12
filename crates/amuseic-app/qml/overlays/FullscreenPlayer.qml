@@ -94,6 +94,71 @@ Item {
     readonly property string trackArtist: playerBridge ? (playerBridge.track_artist || "") : ""
     readonly property string trackAlbum: playerBridge ? (playerBridge.track_album || "") : ""
     readonly property string trackArtistId: playerBridge ? (playerBridge.track_artist_id || "") : ""
+    readonly property string trackArtistsJson: playerBridge ? (playerBridge.track_artists_json || "[]") : "[]"
+
+    readonly property var artistSegments: {
+        const raw = (root.trackArtist || "").trim()
+        const fallbackId = (root.trackArtistId || "").trim()
+        let credits = []
+        try {
+            const parsed = JSON.parse(root.trackArtistsJson || "[]")
+            if (Array.isArray(parsed)) credits = parsed
+        } catch (e) {}
+        const namedCredits = credits
+            .filter(c => c && typeof c.name === "string" && c.name.trim().length > 0)
+            .map(c => ({ id: (c.id || "").trim(), name: c.name.trim() }))
+
+        if (namedCredits.length >= 1) {
+            if (raw.length > 0) {
+                const lower = raw.toLowerCase()
+                const matches = []
+                let cursor = 0
+                for (let i = 0; i < namedCredits.length; i++) {
+                    const cr = namedCredits[i]
+                    const idx = lower.indexOf(cr.name.toLowerCase(), cursor)
+                    if (idx !== -1) {
+                        matches.push({ start: idx, end: idx + cr.name.length, cr: cr })
+                        cursor = idx + cr.name.length
+                    }
+                }
+                if (matches.length > 0) {
+                    const segs = []
+                    let pos = 0
+                    for (let i = 0; i < matches.length; i++) {
+                        const m = matches[i]
+                        if (m.start > pos) {
+                            segs.push({ text: raw.slice(pos, m.start), isArtist: false, artistId: "", artistName: "" })
+                        }
+                        segs.push({
+                            text: raw.slice(m.start, m.end),
+                            isArtist: true,
+                            artistId: m.cr.id || (namedCredits.length === 1 ? fallbackId : ""),
+                            artistName: m.cr.name
+                        })
+                        pos = m.end
+                    }
+                    if (pos < raw.length) {
+                        segs.push({ text: raw.slice(pos), isArtist: false, artistId: "", artistName: "" })
+                    }
+                    return segs
+                }
+            }
+            const out = []
+            for (let i = 0; i < namedCredits.length; i++) {
+                if (i > 0) {
+                    out.push({ text: i === namedCredits.length - 1 ? " & " : ", ", isArtist: false, artistId: "", artistName: "" })
+                }
+                const cr = namedCredits[i]
+                out.push({ text: cr.name, isArtist: true, artistId: cr.id || (namedCredits.length === 1 ? fallbackId : ""), artistName: cr.name })
+            }
+            return out
+        }
+
+        if (raw.length > 0) {
+            return [{ text: raw, isArtist: true, artistId: fallbackId, artistName: raw }]
+        }
+        return []
+    }
     readonly property string trackAlbumId: playerBridge ? (playerBridge.track_album_id || "") : ""
     readonly property string artworkUrl: highResArt(playerBridge ? (playerBridge.track_artwork_url || "") : "")
     readonly property string artworkVideoUrl: playerBridge ? (playerBridge.track_artwork_video_url || "") : ""
@@ -594,7 +659,8 @@ Item {
                                 Math.min(1.0, Math.max(0.0, -fsSubTrack.x / fadePx)),
                                 Math.min(1.0, Math.max(0.0, (loopSpan + fsSubTrack.x) / fadePx))
                             )
-                            property bool subHovered: false
+                            property int artistHoverCount: 0
+                            readonly property bool subHovered: artistHoverCount > 0 || fsAlbumM1.containsMouse || fsAlbumM2.containsMouse
                             layer.enabled: overflows && root.visible
                             layer.smooth: true
                             layer.textureSize: Qt.size(Math.max(1, Math.round(width * fsMetaRow.fsDpr)), Math.max(1, Math.round(height * fsMetaRow.fsDpr)))
@@ -614,30 +680,39 @@ Item {
                                     id: fsSubCopy1
                                     spacing: 0
 
-                                    Text {
-                                        visible: root.trackArtist.length > 0
-                                        text: root.trackArtist
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 15
-                                        font.weight: Font.Medium
-                                        font.underline: fsArtistM1.containsMouse
-                                        color: fsArtistM1.containsMouse ? "#ffffff" : "#99ffffff"
+                                    Row {
+                                        visible: root.artistSegments.length > 0
+                                        spacing: 0
 
-                                        MouseArea {
-                                            id: fsArtistM1
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onContainsMouseChanged: fsSubClip.subHovered = containsMouse || fsAlbumM1.containsMouse || fsArtistM2.containsMouse || fsAlbumM2.containsMouse
-                                            onClicked: {
-                                                root.close()
-                                                root.artistClicked(root.trackArtistId, root.trackArtist)
+                                        Repeater {
+                                            model: root.artistSegments
+                                            delegate: Text {
+                                                required property var modelData
+                                                text: modelData.text
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 15
+                                                font.weight: Font.Medium
+                                                font.underline: modelData.isArtist && fsSegMouse1.containsMouse
+                                                color: (modelData.isArtist && fsSegMouse1.containsMouse) ? "#ffffff" : "#99ffffff"
+
+                                                MouseArea {
+                                                    id: fsSegMouse1
+                                                    anchors.fill: parent
+                                                    enabled: modelData.isArtist
+                                                    hoverEnabled: enabled
+                                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                    onContainsMouseChanged: fsSubClip.artistHoverCount = Math.max(0, fsSubClip.artistHoverCount + (containsMouse ? 1 : -1))
+                                                    onClicked: {
+                                                        root.close()
+                                                        root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                                                    }
+                                                }
                                             }
                                         }
                                     }
 
                                     Text {
-                                        visible: root.trackArtist.length > 0 && root.trackAlbum.length > 0
+                                        visible: root.artistSegments.length > 0 && root.trackAlbum.length > 0
                                         text: " — "
                                         font.family: Typography.fontFamily
                                         font.pixelSize: 15
@@ -657,7 +732,6 @@ Item {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onContainsMouseChanged: fsSubClip.subHovered = containsMouse || fsArtistM1.containsMouse || fsArtistM2.containsMouse || fsAlbumM2.containsMouse
                                             onClicked: {
                                                 root.close()
                                                 root.albumClicked(root.trackAlbumId, root.trackAlbum)
@@ -670,30 +744,39 @@ Item {
                                     visible: fsSubClip.overflows
                                     spacing: 0
 
-                                    Text {
-                                        visible: root.trackArtist.length > 0
-                                        text: root.trackArtist
-                                        font.family: Typography.fontFamily
-                                        font.pixelSize: 15
-                                        font.weight: Font.Medium
-                                        font.underline: fsArtistM2.containsMouse
-                                        color: fsArtistM2.containsMouse ? "#ffffff" : "#99ffffff"
+                                    Row {
+                                        visible: root.artistSegments.length > 0
+                                        spacing: 0
 
-                                        MouseArea {
-                                            id: fsArtistM2
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onContainsMouseChanged: fsSubClip.subHovered = containsMouse || fsArtistM1.containsMouse || fsAlbumM1.containsMouse || fsAlbumM2.containsMouse
-                                            onClicked: {
-                                                root.close()
-                                                root.artistClicked(root.trackArtistId, root.trackArtist)
+                                        Repeater {
+                                            model: root.artistSegments
+                                            delegate: Text {
+                                                required property var modelData
+                                                text: modelData.text
+                                                font.family: Typography.fontFamily
+                                                font.pixelSize: 15
+                                                font.weight: Font.Medium
+                                                font.underline: modelData.isArtist && fsSegMouse2.containsMouse
+                                                color: (modelData.isArtist && fsSegMouse2.containsMouse) ? "#ffffff" : "#99ffffff"
+
+                                                MouseArea {
+                                                    id: fsSegMouse2
+                                                    anchors.fill: parent
+                                                    enabled: modelData.isArtist
+                                                    hoverEnabled: enabled
+                                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                    onContainsMouseChanged: fsSubClip.artistHoverCount = Math.max(0, fsSubClip.artistHoverCount + (containsMouse ? 1 : -1))
+                                                    onClicked: {
+                                                        root.close()
+                                                        root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                                                    }
+                                                }
                                             }
                                         }
                                     }
 
                                     Text {
-                                        visible: root.trackArtist.length > 0 && root.trackAlbum.length > 0
+                                        visible: root.artistSegments.length > 0 && root.trackAlbum.length > 0
                                         text: " — "
                                         font.family: Typography.fontFamily
                                         font.pixelSize: 15
@@ -713,7 +796,6 @@ Item {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onContainsMouseChanged: fsSubClip.subHovered = containsMouse || fsArtistM1.containsMouse || fsAlbumM1.containsMouse || fsArtistM2.containsMouse
                                             onClicked: {
                                                 root.close()
                                                 root.albumClicked(root.trackAlbumId, root.trackAlbum)
@@ -740,6 +822,7 @@ Item {
                             Connections {
                                 target: root
                                 function onTrackArtistChanged() { fsSubTrack.x = 0 }
+                                function onTrackArtistsJsonChanged() { fsSubTrack.x = 0 }
                                 function onTrackAlbumChanged() { fsSubTrack.x = 0 }
                             }
                         }

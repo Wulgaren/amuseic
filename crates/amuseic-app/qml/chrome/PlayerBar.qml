@@ -343,6 +343,7 @@ Item {
                 artistName: root.playerBridge ? root.playerBridge.track_artist : ""
                 albumName: root.playerBridge ? root.playerBridge.track_album : ""
                 artistId: root.playerBridge ? root.playerBridge.track_artist_id : ""
+                artistsJson: root.playerBridge ? root.playerBridge.track_artists_json : "[]"
                 albumId: root.playerBridge ? root.playerBridge.track_album_id : ""
                 artworkUrl: root.playerBridge ? root.playerBridge.track_artwork_url : ""
                 audioBadge: root.playerBridge ? root.playerBridge.audio_badge : ""

@@ -1,11 +1,11 @@
 use super::mapping::{
-    artwork_from_value, attr_str, editorial_artwork_from_value, lockup_from_value,
-    resolve_or_inline, track_with_catalog_fallback,
+    artwork_from_value, attr_str, editorial_artwork_from_value, extract_resource_artists,
+    lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
-use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::models::{ArtistCredit, LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
 
@@ -317,13 +317,13 @@ pub fn parse_search_suggestion_items(body: &Value) -> Vec<SearchSuggestionItem> 
     items
 }
 
-pub async fn fetch_track_relations(
+pub async fn fetch_track_artists_and_relations(
     client: &AmpClient,
     sf: &str,
     lang: &str,
     track_id: &str,
     track_kind: &str,
-) -> (String, String) {
+) -> (String, String, Vec<ArtistCredit>) {
     let tid_trim = track_id.trim();
     if tid_trim.is_empty()
         || tid_trim.starts_with("ra.")
@@ -331,28 +331,34 @@ pub async fn fetch_track_relations(
         || track_kind == "stations"
         || track_kind == "radio-stations"
     {
-        return (String::new(), String::new());
+        return (String::new(), String::new(), Vec::new());
     }
     let is_lib = track_id.starts_with("i.") || track_kind.starts_with("library-");
     let (path, q) = if is_lib {
         (
             format!("/v1/me/library/songs/{track_id}"),
-            AmpQuery::new(lang).param("include", "catalog,artists,albums"),
+            AmpQuery::new(lang)
+                .param("include", "catalog,artists,albums")
+                .param("include[songs]", "artists,albums")
+                .param("fields[artists]", "name,url"),
         )
     } else {
         (
             format!("/v1/catalog/{sf}/songs/{track_id}"),
-            AmpQuery::new(lang).param("include", "artists,albums"),
+            AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .param("fields[artists]", "name,url"),
         )
     };
     let Ok(body) = client.get_json(&path, &q).await else {
-        return (String::new(), String::new());
+        return (String::new(), String::new(), Vec::new());
     };
     let mapper = ResourceMapper::from_response(&body);
     let Some(song) = super::mapping::primary_resource_opt(&body, &mapper) else {
-        return (String::new(), String::new());
+        return (String::new(), String::new(), Vec::new());
     };
 
+    let mut artists = extract_resource_artists(song, &mapper);
     let mut artist_id = song
         .pointer("/relationships/artists/data/0/id")
         .and_then(Value::as_str)
@@ -369,18 +375,27 @@ pub async fn fetch_track_relations(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
+        let needs_catalog_artists =
+            artists.is_empty() || artists.iter().any(|a| a.id.starts_with("r.") || a.name.is_empty());
         if artist_id.is_empty()
             || album_id.is_empty()
             || artist_id.starts_with("r.")
             || album_id.starts_with("l.")
+            || needs_catalog_artists
         {
-            let cq = AmpQuery::new(lang).param("include", "artists,albums");
+            let cq = AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .param("fields[artists]", "name,url");
             if let Ok(cbody) = client
                 .get_json(&format!("/v1/catalog/{sf}/songs/{cat_id}"), &cq)
                 .await
             {
                 let cmapper = ResourceMapper::from_response(&cbody);
                 if let Some(cs) = super::mapping::primary_resource_opt(&cbody, &cmapper) {
+                    let cat_artists = extract_resource_artists(cs, &cmapper);
+                    if !cat_artists.is_empty() {
+                        artists = cat_artists;
+                    }
                     if let Some(aid) = cs
                         .pointer("/relationships/artists/data/0/id")
                         .and_then(Value::as_str)
@@ -400,6 +415,24 @@ pub async fn fetch_track_relations(
         }
     }
 
+    if artist_id.is_empty() {
+        if let Some(first) = artists.first() {
+            artist_id = first.id.clone();
+        }
+    }
+
+    (artist_id, album_id, artists)
+}
+
+pub async fn fetch_track_relations(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    track_id: &str,
+    track_kind: &str,
+) -> (String, String) {
+    let (artist_id, album_id, _) =
+        fetch_track_artists_and_relations(client, sf, lang, track_id, track_kind).await;
     (artist_id, album_id)
 }
 

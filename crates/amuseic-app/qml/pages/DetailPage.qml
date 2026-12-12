@@ -11,6 +11,71 @@ ColumnLayout {
     property string title: ""
     property string subtitle: ""
     property string artistId: ""
+    property string artistsJson: "[]"
+
+    readonly property var artistSegments: {
+        const raw = (root.subtitle || "").trim()
+        const fallbackId = (root.artistId || "").trim()
+        let credits = []
+        try {
+            const parsed = JSON.parse(root.artistsJson || "[]")
+            if (Array.isArray(parsed)) credits = parsed
+        } catch (e) {}
+        const namedCredits = credits
+            .filter(c => c && typeof c.name === "string" && c.name.trim().length > 0)
+            .map(c => ({ id: (c.id || "").trim(), name: c.name.trim() }))
+
+        if (namedCredits.length >= 1) {
+            if (raw.length > 0) {
+                const lower = raw.toLowerCase()
+                const matches = []
+                let cursor = 0
+                for (let i = 0; i < namedCredits.length; i++) {
+                    const cr = namedCredits[i]
+                    const idx = lower.indexOf(cr.name.toLowerCase(), cursor)
+                    if (idx !== -1) {
+                        matches.push({ start: idx, end: idx + cr.name.length, cr: cr })
+                        cursor = idx + cr.name.length
+                    }
+                }
+                if (matches.length > 0) {
+                    const segs = []
+                    let pos = 0
+                    for (let i = 0; i < matches.length; i++) {
+                        const m = matches[i]
+                        if (m.start > pos) {
+                            segs.push({ text: raw.slice(pos, m.start), isArtist: false, artistId: "", artistName: "" })
+                        }
+                        segs.push({
+                            text: raw.slice(m.start, m.end),
+                            isArtist: true,
+                            artistId: m.cr.id || (namedCredits.length === 1 ? fallbackId : ""),
+                            artistName: m.cr.name
+                        })
+                        pos = m.end
+                    }
+                    if (pos < raw.length) {
+                        segs.push({ text: raw.slice(pos), isArtist: false, artistId: "", artistName: "" })
+                    }
+                    return segs
+                }
+            }
+            const out = []
+            for (let i = 0; i < namedCredits.length; i++) {
+                if (i > 0) {
+                    out.push({ text: i === namedCredits.length - 1 ? " & " : ", ", isArtist: false, artistId: "", artistName: "" })
+                }
+                const cr = namedCredits[i]
+                out.push({ text: cr.name, isArtist: true, artistId: cr.id || (namedCredits.length === 1 ? fallbackId : ""), artistName: cr.name })
+            }
+            return out
+        }
+
+        if (raw.length > 0) {
+            return [{ text: raw, isArtist: true, artistId: fallbackId, artistName: raw }]
+        }
+        return []
+    }
     property string artworkUrl: ""
     property string heroArtworkUrl: ""
     property string logoArtworkUrl: ""
@@ -788,26 +853,45 @@ ColumnLayout {
             }
 
             RowLayout {
+                id: detailSubRow
                 Layout.fillWidth: true
                 spacing: 8
+                readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
+
+                Flow {
+                    Layout.fillWidth: !root.isProfile
+                    visible: detailSubRow.isArtistLink && root.artistSegments.length > 0
+                    spacing: 0
+
+                    Repeater {
+                        model: root.artistSegments
+                        delegate: Text {
+                            required property var modelData
+                            text: modelData.text
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.title2Size
+                            font.underline: modelData.isArtist && detailSegMouse.containsMouse
+                            color: Theme.systemRed
+
+                            MouseArea {
+                                id: detailSegMouse
+                                anchors.fill: parent
+                                enabled: modelData.isArtist
+                                hoverEnabled: enabled
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
+                            }
+                        }
+                    }
+                }
 
                 Text {
                     Layout.fillWidth: !root.isProfile
-                    readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
+                    visible: !detailSubRow.isArtistLink || root.artistSegments.length === 0
                     text: root.subtitle
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.title2Size
-                    font.underline: isArtistLink && detailSubArtistMouse.containsMouse
-                    color: (root.isPlaylist || root.isStation || root.isCurator || root.isProfile) ? root.fgSecondary : Theme.systemRed
-
-                    MouseArea {
-                        id: detailSubArtistMouse
-                        anchors.fill: parent
-                        enabled: parent.isArtistLink
-                        hoverEnabled: enabled
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: root.artistClicked(root.artistId, root.subtitle)
-                    }
+                    color: root.fgSecondary
                 }
 
                 Rectangle {

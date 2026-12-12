@@ -20,6 +20,7 @@ pub struct PageModelRust {
     pub(super) title: QString,
     pub(super) subtitle: QString,
     pub(super) artist_id: QString,
+    pub(super) artists_json: QString,
     pub(super) artwork_url: QString,
     pub(super) hero_artwork_url: QString,
     pub(super) logo_artwork_url: QString,
@@ -77,6 +78,7 @@ impl Default for PageModelRust {
             title: QString::default(),
             subtitle: QString::default(),
             artist_id: QString::default(),
+            artists_json: QString::from("[]"),
             artwork_url: QString::default(),
             hero_artwork_url: QString::default(),
             logo_artwork_url: QString::default(),
@@ -136,6 +138,8 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_title(QString::from(&data.title));
     qobj.as_mut().set_subtitle(QString::from(&data.subtitle));
     qobj.as_mut().set_artist_id(QString::from(&data.artist_id));
+    let artists_json = serde_json::to_string(&data.artists).unwrap_or_else(|_| "[]".into());
+    qobj.as_mut().set_artists_json(QString::from(&artists_json));
     qobj.as_mut().set_artwork_url(QString::from(&data.artwork_url));
     qobj.as_mut().set_hero_artwork_url(QString::from(&data.hero_artwork_url));
     qobj.as_mut().set_logo_artwork_url(QString::from(&data.logo_artwork_url));
@@ -538,10 +542,14 @@ impl qobject::PageModel {
                     let artist_id = first
                         .map(|t| t.artist_id.clone())
                         .unwrap_or_default();
+                    let artists = first
+                        .map(|t| t.artists.clone())
+                        .unwrap_or_default();
                     Ok(PageData {
                         title,
                         subtitle,
                         artist_id,
+                        artists,
                         artwork_url,
                         resource_id: id,
                         resource_kind: "downloaded-albums".into(),

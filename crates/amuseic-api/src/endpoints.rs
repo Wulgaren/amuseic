@@ -47,8 +47,8 @@ pub use lyrics::{
 pub use mapping::{fetch_track_favorite_state, local_timezone_offset};
 pub use search::{
     SearchSuggestionItem, fetch_search_landing, fetch_search_results,
-    fetch_search_suggestion_items, fetch_search_suggestions, fetch_track_relations,
-    parse_search_suggestion_items, resolve_artist_id_by_name,
+    fetch_search_suggestion_items, fetch_search_suggestions, fetch_track_artists_and_relations,
+    fetch_track_relations, parse_search_suggestion_items, resolve_artist_id_by_name,
 };
 pub use social::{
     fetch_resolved_social_badging_map, fetch_social_profile_editor_data,

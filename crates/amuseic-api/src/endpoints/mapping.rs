@@ -647,50 +647,110 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
     }
 }
 
-fn extract_artist_credits(v: &Value, mapper: Option<&ResourceMapper>) -> Vec<ArtistCredit> {
-    let mut out = Vec::new();
-    let Some(arr) = v
-        .pointer("/relationships/artists/data")
-        .and_then(Value::as_array)
+fn extract_collaboration_artist_ids(v: &Value) -> Vec<String> {
+    let Some(raw_url) = v
+        .pointer("/attributes/artistUrl")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| s.contains("viewCollaboration"))
     else {
-        return out;
+        return Vec::new();
     };
-    for item in arr {
-        let id = item
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        if id.is_empty() {
+    let Some((_, query)) = raw_url.split_once('?') else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for pair in query.split('&') {
+        let Some((k, val)) = pair.split_once('=') else {
             continue;
-        }
-        let typ = item
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or("artists");
-        let inline_name = item
-            .pointer("/attributes/name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        let name = if !inline_name.is_empty() {
-            inline_name
-        } else if let Some(m) = mapper {
-            m.resource(&id, typ)
-                .and_then(|res| res.pointer("/attributes/name").and_then(Value::as_str))
-                .unwrap_or("")
-                .trim()
-                .to_owned()
-        } else {
-            String::new()
         };
-        if !out.iter().any(|existing: &ArtistCredit| existing.id == id) {
-            out.push(ArtistCredit { id, name });
+        if k == "ids" {
+            for id in val.split('-').map(str::trim).filter(|s| !s.is_empty()) {
+                if !out.iter().any(|existing: &String| existing == id) {
+                    out.push(id.to_owned());
+                }
+            }
         }
     }
     out
+}
+
+pub(super) fn extract_artist_credits(
+    v: &Value,
+    mapper: Option<&ResourceMapper>,
+) -> Vec<ArtistCredit> {
+    let mut out = Vec::new();
+    if let Some(arr) = v
+        .pointer("/relationships/artists/data")
+        .and_then(Value::as_array)
+    {
+        for item in arr {
+            let id = item
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            if id.is_empty() {
+                continue;
+            }
+            let typ = item
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("artists");
+            let inline_name = item
+                .pointer("/attributes/name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            let name = if !inline_name.is_empty() {
+                inline_name
+            } else if let Some(m) = mapper {
+                m.resource(&id, typ)
+                    .and_then(|res| res.pointer("/attributes/name").and_then(Value::as_str))
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned()
+            } else {
+                String::new()
+            };
+            if !out.iter().any(|existing: &ArtistCredit| existing.id == id) {
+                out.push(ArtistCredit { id, name });
+            }
+        }
+    }
+
+    for id in extract_collaboration_artist_ids(v) {
+        if out.iter().any(|existing: &ArtistCredit| existing.id == id) {
+            continue;
+        }
+        let name = mapper
+            .and_then(|m| m.resource(&id, "artists"))
+            .and_then(|res| res.pointer("/attributes/name").and_then(Value::as_str))
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        out.push(ArtistCredit { id, name });
+    }
+    out
+}
+
+pub(super) fn extract_resource_artists(v: &Value, mapper: &ResourceMapper) -> Vec<ArtistCredit> {
+    let mut artists = extract_artist_credits(v, Some(mapper));
+    if let Some(cat) = mapper.related(v, "catalog").into_iter().next() {
+        let cat_artists = extract_artist_credits(cat, Some(mapper));
+        let cat_named = cat_artists.iter().filter(|a| !a.name.is_empty()).count();
+        let cur_named = artists.iter().filter(|a| !a.name.is_empty()).count();
+        if !cat_artists.is_empty()
+            && (cat_artists.len() > artists.len()
+                || artists.is_empty()
+                || (cat_artists.len() == artists.len() && cat_named > cur_named))
+        {
+            artists = cat_artists;
+        }
+    }
+    artists
 }
 
 pub(super) fn track_with_catalog_fallback(
@@ -699,10 +759,7 @@ pub(super) fn track_with_catalog_fallback(
     fallback_num: u32,
 ) -> TrackItem {
     let mut t = track_from_value(v, fallback_num);
-    let direct_artists = extract_artist_credits(v, Some(mapper));
-    if !direct_artists.is_empty() {
-        t.artists = direct_artists;
-    }
+    t.artists = extract_resource_artists(v, mapper);
     if let Some(cat) = mapper.related(v, "catalog").into_iter().next() {
         if t.catalog_id.is_empty() {
             t.catalog_id = cat
@@ -731,14 +788,6 @@ pub(super) fn track_with_catalog_fallback(
                 .unwrap_or("")
                 .to_owned();
         }
-        let cat_artists = extract_artist_credits(cat, Some(mapper));
-        if !cat_artists.is_empty()
-            && (cat_artists.iter().any(|a| !a.name.is_empty())
-                || cat_artists.len() > t.artists.len()
-                || t.artists.is_empty())
-        {
-            t.artists = cat_artists;
-        }
         if t.album_id.is_empty() {
             t.album_id = cat
                 .pointer("/relationships/albums/data/0/id")
@@ -751,6 +800,11 @@ pub(super) fn track_with_catalog_fallback(
                 .pointer("/attributes/durationInMillis")
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
+        }
+    }
+    if t.artist_id.is_empty() {
+        if let Some(first) = t.artists.first() {
+            t.artist_id = first.id.clone();
         }
     }
     t

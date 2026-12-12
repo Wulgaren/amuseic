@@ -6,8 +6,8 @@ use super::library::{
 use super::mapping::{
     artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
     bg_color_and_dark, detail_static_artwork, editorial_video_from_value,
-    hydrate_catalog_detail_user_states, lockup_from_value, resolve_or_inline, track_from_value,
-    track_with_catalog_fallback, view_lockups, view_values,
+    extract_resource_artists, hydrate_catalog_detail_user_states, lockup_from_value,
+    resolve_or_inline, track_with_catalog_fallback, view_lockups, view_values,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -46,6 +46,7 @@ pub async fn fetch_album(
         .add_to_set(
             "extend",
             &[
+                "artistUrl",
                 "offers",
                 "audioTraits",
                 "editorialArtwork",
@@ -64,6 +65,7 @@ pub async fn fetch_album(
     let album =
         super::mapping::primary_resource(&body, &mapper, format!("/v1/catalog/{sf}/albums/{id}"))?;
 
+    let album_artists = extract_resource_artists(album, &mapper);
     let album_artist_id = album
         .pointer("/relationships/artists/data/0/id")
         .and_then(Value::as_str)
@@ -75,6 +77,7 @@ pub async fn fetch_album(
                 .and_then(|a| a.get("id").and_then(Value::as_str))
                 .map(ToOwned::to_owned)
         })
+        .or_else(|| album_artists.first().map(|a| a.id.clone()))
         .unwrap_or_default();
 
     let popularity_by_id: std::collections::HashMap<&str, f64> = album
@@ -146,6 +149,7 @@ pub async fn fetch_album(
         title: attr_str(album, "name"),
         subtitle: attr_str(album, "artistName"),
         artist_id: album_artist_id,
+        artists: album_artists,
         artwork_url: detail_static_artwork(album, 600),
         video_url,
         video_url_mobile,
@@ -185,6 +189,8 @@ pub async fn fetch_playlist(
     let q = AmpQuery::new(lang)
         .param("include", "curator,tracks")
         .param("include[songs]", "artists")
+        .param("include[music-videos]", "artists")
+        .param("fields[artists]", "name,url")
         .param("omit[resource]", "autos")
         .param("limit[collaborators]", "100")
         .param(
@@ -334,6 +340,8 @@ pub async fn fetch_artist(
     let q = AmpQuery::new(lang)
         .param("include", "albums,songs,playlists,music-videos")
         .param("include[songs]", "artists")
+        .param("include[music-videos]", "artists")
+        .param("fields[artists]", "name,url")
         .param(
             "views",
             &[
@@ -683,6 +691,7 @@ pub async fn fetch_music_video(
 ) -> Result<PageData, ApiError> {
     let q = AmpQuery::new(lang)
         .param("include", "artists,albums")
+        .param("fields[artists]", "name,url")
         .param("views", "more-by-artist,more-in-genre")
         .param("extend", "editorialNotes");
     let body = match client
@@ -693,6 +702,7 @@ pub async fn fetch_music_video(
         Err(ApiError::BadStatus { status: 404, .. }) => {
             let uq = AmpQuery::new(lang)
                 .param("include", "artists,albums")
+                .param("fields[artists]", "name,url")
                 .add_to_set("extend", &["editorialNotes", "editorialArtwork"]);
             match client
                 .get_json(&format!("/v1/catalog/{sf}/uploaded-videos/{id}"), &uq)
@@ -716,6 +726,7 @@ pub async fn fetch_music_video(
     )?;
 
     let (bg_color, is_dark_ambient) = bg_color_and_dark(mv);
+    let mv_artists = extract_resource_artists(mv, &mapper);
     let mv_artist_id = mv
         .pointer("/relationships/artists/data/0/id")
         .and_then(Value::as_str)
@@ -727,8 +738,9 @@ pub async fn fetch_music_video(
                 .and_then(|a| a.get("id").and_then(Value::as_str))
                 .map(ToOwned::to_owned)
         })
+        .or_else(|| mv_artists.first().map(|a| a.id.clone()))
         .unwrap_or_default();
-    let mut track = track_from_value(mv, 1);
+    let mut track = track_with_catalog_fallback(&mapper, mv, 1);
     if track.artist_id.is_empty() && !mv_artist_id.is_empty() {
         track.artist_id = mv_artist_id.clone();
     }
@@ -799,6 +811,7 @@ pub async fn fetch_music_video(
             }
         },
         artist_id: mv_artist_id,
+        artists: mv_artists,
         artwork_url,
         bg_color,
         is_dark_ambient,
@@ -877,7 +890,10 @@ pub async fn fetch_container_tracks(
             Ok(combined)
         }
         "library-music-videos" => {
-            let q = AmpQuery::new(lang).param("include", "catalog,artists,albums");
+            let q = AmpQuery::new(lang)
+                .param("include", "catalog,artists,albums")
+                .param("include[music-videos]", "artists,albums")
+                .param("fields[artists]", "name,url");
             let body = client
                 .get_json(&format!("/v1/me/library/music-videos/{id}"), &q)
                 .await?;
@@ -891,7 +907,9 @@ pub async fn fetch_container_tracks(
             Ok(tracks)
         }
         "songs" => {
-            let q = AmpQuery::new(lang).param("include", "albums,artists");
+            let q = AmpQuery::new(lang)
+                .param("include", "albums,artists")
+                .param("fields[artists]", "name,url");
             let body = client
                 .get_json(&format!("/v1/catalog/{sf}/songs/{id}"), &q)
                 .await?;
@@ -905,7 +923,9 @@ pub async fn fetch_container_tracks(
             Ok(tracks)
         }
         "music-videos" => {
-            let q = AmpQuery::new(lang).param("include", "artists,albums");
+            let q = AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .param("fields[artists]", "name,url");
             let body = match client
                 .get_json(&format!("/v1/catalog/{sf}/music-videos/{id}"), &q)
                 .await
@@ -928,7 +948,9 @@ pub async fn fetch_container_tracks(
             Ok(tracks)
         }
         "uploaded-videos" => {
-            let q = AmpQuery::new(lang).param("include", "artists,albums");
+            let q = AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .param("fields[artists]", "name,url");
             let body = match client
                 .get_json(&format!("/v1/catalog/{sf}/uploaded-videos/{id}"), &q)
                 .await
@@ -951,7 +973,9 @@ pub async fn fetch_container_tracks(
             Ok(tracks)
         }
         "uploaded-audios" => {
-            let q = AmpQuery::new(lang).param("include", "artists,albums");
+            let q = AmpQuery::new(lang)
+                .param("include", "artists,albums")
+                .param("fields[artists]", "name,url");
             let body = client
                 .get_json(&format!("/v1/catalog/{sf}/uploaded-audios/{id}"), &q)
                 .await?;
@@ -965,7 +989,10 @@ pub async fn fetch_container_tracks(
             Ok(tracks)
         }
         "library-songs" => {
-            let q = AmpQuery::new(lang).param("include", "catalog,albums,artists");
+            let q = AmpQuery::new(lang)
+                .param("include", "catalog,albums,artists")
+                .param("include[songs]", "artists,albums")
+                .param("fields[artists]", "name,url");
             let body = client
                 .get_json(&format!("/v1/me/library/songs/{id}"), &q)
                 .await?;
@@ -1316,7 +1343,10 @@ pub async fn fetch_song_credits(
     };
     let mut q = AmpQuery::new(lang);
     if is_lib {
-        q = q.param("include", "catalog,artists,albums");
+        q = q
+            .param("include", "catalog,artists,albums")
+            .param("include[songs]", "artists,albums")
+            .param("fields[artists]", "name,url");
     } else {
         q = q
             .param("include", "albums,artists,credits,lyrics,music-videos")
@@ -1510,13 +1540,15 @@ pub async fn fetch_song_credits(
         lines.push(format!("ISRC\n{isrc}"));
     }
 
+    let song_artists = extract_resource_artists(src, &mapper);
     let artist_id = mapper
         .related(src, "artists")
         .into_iter()
         .next()
         .and_then(|a| a.get("id").and_then(Value::as_str))
-        .unwrap_or("")
-        .to_owned();
+        .map(ToOwned::to_owned)
+        .or_else(|| song_artists.first().map(|a| a.id.clone()))
+        .unwrap_or_default();
 
     shelves.extend(credit_category_shelves);
     if !has_performing_artists_cat {
@@ -1576,6 +1608,7 @@ pub async fn fetch_song_credits(
         },
         subtitle: artist_name,
         artist_id,
+        artists: song_artists,
         artwork_url: detail_static_artwork(src, 600),
         bg_color,
         is_dark_ambient,

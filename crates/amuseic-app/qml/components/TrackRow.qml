@@ -47,12 +47,7 @@ Rectangle {
             }
         }
 
-        if (namedCredits.length === 1) {
-            const c0 = namedCredits[0]
-            return [{ text: c0.name, isArtist: true, artistId: c0.id || fallbackId, artistName: c0.name }]
-        }
-
-        if (namedCredits.length > 1) {
+        if (namedCredits.length >= 1) {
             // Preserve the exact delimiters from raw artist_name (e.g. " & ", ", ", " feat. ")
             // when every structured artist credit appears in order inside raw; otherwise join with ", ".
             if (raw.length > 0) {
@@ -80,7 +75,7 @@ Rectangle {
                         out.push({
                             text: raw.slice(m.start, m.end),
                             isArtist: true,
-                            artistId: m.cr.id,
+                            artistId: m.cr.id || (namedCredits.length === 1 ? fallbackId : ""),
                             artistName: m.cr.name
                         })
                         if (i + 1 < matched.length) {
@@ -98,7 +93,7 @@ Rectangle {
             const out = []
             for (let i = 0; i < namedCredits.length; i++) {
                 const cr = namedCredits[i]
-                out.push({ text: cr.name, isArtist: true, artistId: cr.id, artistName: cr.name })
+                out.push({ text: cr.name, isArtist: true, artistId: cr.id || (namedCredits.length === 1 ? fallbackId : ""), artistName: cr.name })
                 if (i + 1 < namedCredits.length) {
                     out.push({ text: ", ", isArtist: false, artistId: "", artistName: "" })
                 }

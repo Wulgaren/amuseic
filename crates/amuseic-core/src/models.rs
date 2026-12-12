@@ -136,6 +136,8 @@ pub struct PageData {
     pub subtitle: String,
     #[serde(default)]
     pub artist_id: String,
+    #[serde(default)]
+    pub artists: Vec<ArtistCredit>,
     pub artwork_url: String,
     pub hero_artwork_url: String,
     #[serde(default)]

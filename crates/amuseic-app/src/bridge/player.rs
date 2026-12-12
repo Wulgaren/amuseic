@@ -46,6 +46,7 @@ pub struct PlayerBridgeRust {
     pub(super) track_artwork_url: QString,
     pub(super) track_artwork_video_url: QString,
     pub(super) track_artist_id: QString,
+    pub(super) track_artists_json: QString,
     pub(super) track_album_id: QString,
     pub(super) track_is_favorited: bool,
     pub(super) position_ms: i64,
@@ -129,6 +130,7 @@ impl Default for PlayerBridgeRust {
             track_artwork_url: QString::default(),
             track_artwork_video_url: QString::default(),
             track_artist_id: QString::default(),
+            track_artists_json: QString::from("[]"),
             track_album_id: QString::default(),
             track_is_favorited: false,
             position_ms: 0,
@@ -342,6 +344,8 @@ fn push_snapshot_to_qt(
     }
     let queue_json = serde_json::to_string(&snap.queue).unwrap_or_else(|_| "[]".into());
     let history_json = serde_json::to_string(&snap.history).unwrap_or_else(|_| "[]".into());
+    let track_artists_json =
+        serde_json::to_string(&snap.track_artists).unwrap_or_else(|_| "[]".into());
     let qt_thread_fav = qt_thread.clone();
     let qt_thread_artvid = qt_thread.clone();
     let _ = qt_thread.queue(move |mut qobj| {
@@ -378,6 +382,8 @@ fn push_snapshot_to_qt(
             .set_track_artwork_url(QString::from(&snap.track_artwork_url));
         qobj.as_mut()
             .set_track_artist_id(QString::from(&snap.track_artist_id));
+        qobj.as_mut()
+            .set_track_artists_json(QString::from(&track_artists_json));
         qobj.as_mut()
             .set_track_album_id(QString::from(&snap.track_album_id));
         let synced_snap_pos = shared_cast_manager().sync_position_ms(snap.position_ms);
@@ -434,19 +440,22 @@ fn push_snapshot_to_qt(
             let tkind = snap.track_kind.clone();
             let talb = snap.track_album_id.clone();
             let tart = snap.track_artist_id.clone();
+            let t_artists_empty = snap.track_artists.is_empty();
             if !tid.is_empty() {
-                if tart.is_empty() || talb.is_empty() {
+                if tart.is_empty() || talb.is_empty() || t_artists_empty {
                     let tid_rel = tid.clone();
                     let tkind_rel = tkind.clone();
                     let qt_thread_rel = qt_thread_fav.clone();
                     shared_runtime().spawn(async move {
                         let client = Arc::clone(shared_client());
                         let (sf, lang) = current_locale();
-                        let (aid, albid) = endpoints::fetch_track_relations(
+                        let (aid, albid, artists) = endpoints::fetch_track_artists_and_relations(
                             &client, &sf, &lang, &tid_rel, &tkind_rel,
                         )
                         .await;
-                        if !aid.is_empty() || !albid.is_empty() {
+                        if !aid.is_empty() || !albid.is_empty() || !artists.is_empty() {
+                            let artists_json =
+                                serde_json::to_string(&artists).unwrap_or_else(|_| "[]".into());
                             let expected = QString::from(&tid_rel);
                             let _ = qt_thread_rel.queue(move |mut q| {
                                 if q.track_id() == &expected {
@@ -455,6 +464,13 @@ fn push_snapshot_to_qt(
                                     }
                                     if !albid.is_empty() && q.track_album_id().is_empty() {
                                         q.as_mut().set_track_album_id(QString::from(&albid));
+                                    }
+                                    if !artists.is_empty() {
+                                        let cur = q.track_artists_json().to_string();
+                                        if cur.is_empty() || cur == "[]" {
+                                            q.as_mut()
+                                                .set_track_artists_json(QString::from(&artists_json));
+                                        }
                                     }
                                 }
                             });

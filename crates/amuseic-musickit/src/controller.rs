@@ -14,7 +14,7 @@ use amuseic_api::activity::{
 use amuseic_api::client::{AmpClient, ApiError};
 use amuseic_api::endpoints;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
-use amuseic_core::models::TrackItem;
+use amuseic_core::models::{ArtistCredit, TrackItem};
 use amuseic_playback::{
     AudioFormat, AudioQuality, BackendState, CrossfadeConfig, CrossfadeCurve, CrossfadeMode,
     CrossfadePlan, LoadSource, MediaMetadata, OsMediaCommand, OsMediaControls, PlaybackBackend,
@@ -58,6 +58,8 @@ pub struct PlaybackSnapshot {
     pub track_album: String,
     pub track_artwork_url: String,
     pub track_artist_id: String,
+    #[serde(default)]
+    pub track_artists: Vec<ArtistCredit>,
     pub track_album_id: String,
     pub position_ms: u64,
     pub duration_ms: u64,
@@ -444,6 +446,7 @@ impl MusicKitController {
             track_album: eff_album,
             track_artwork_url: eff_artwork,
             track_artist_id: cur.map(|c| c.artist_id.clone()).unwrap_or_default(),
+            track_artists: cur.map(|c| c.artists.clone()).unwrap_or_default(),
             track_album_id: cur.map(|c| c.album_id.clone()).unwrap_or_default(),
             position_ms: g.position_ms,
             duration_ms: dur,

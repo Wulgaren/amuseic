@@ -1,5 +1,5 @@
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url};
-use amuseic_core::models::TrackItem;
+use amuseic_core::models::{ArtistCredit, TrackItem};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -44,6 +44,8 @@ pub struct MediaItem {
     pub album_name: String,
     #[serde(default)]
     pub artist_id: String,
+    #[serde(default)]
+    pub artists: Vec<ArtistCredit>,
     #[serde(default)]
     pub album_id: String,
     pub artwork_url: String,
@@ -90,6 +92,7 @@ impl MediaItem {
             artist_name: t.artist_name.clone(),
             album_name: t.album_name.clone(),
             artist_id: t.artist_id.clone(),
+            artists: t.artists.clone(),
             album_id: t.album_id.clone(),
             artwork_url: t.artwork_url.clone(),
             preview_url: t.preview_url.clone(),

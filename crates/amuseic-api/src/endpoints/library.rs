@@ -1,8 +1,9 @@
 use super::mapping::{
     artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
     bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
-    editorial_video_from_value, fetch_library_user_states, hydrate_library_detail_user_states,
-    lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
+    editorial_video_from_value, extract_resource_artists, fetch_library_user_states,
+    hydrate_library_detail_user_states, lockup_from_value, resolve_or_inline,
+    track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
@@ -236,6 +237,7 @@ pub async fn fetch_library_album_detail_for_storefront(
         .param("includeOnly", "catalog,artists,tracks")
         .param("include[library-albums]", "artists,tracks,catalog")
         .param("include[library-songs]", "catalog,artists")
+        .param("include[songs]", "artists")
         .param("include[albums]", "artists,tracks")
         .param("fields[artists]", "name,url")
         .add_to_set(
@@ -256,6 +258,7 @@ pub async fn fetch_library_album_detail_for_storefront(
         super::mapping::primary_resource(&body, &mapper, format!("/v1/me/library/albums/{id}"))?;
 
     let cat_album = mapper.related(album, "catalog").into_iter().next();
+    let album_artists = extract_resource_artists(album, &mapper);
     let lib_artist_id = cat_album
         .and_then(|c| {
             c.pointer("/relationships/artists/data/0/id")
@@ -267,6 +270,7 @@ pub async fn fetch_library_album_detail_for_storefront(
                 .and_then(Value::as_str)
         })
         .map(ToOwned::to_owned)
+        .or_else(|| album_artists.first().map(|a| a.id.clone()))
         .unwrap_or_default();
     let cat_album_id = cat_album
         .and_then(|c| c.get("id").and_then(Value::as_str))
@@ -314,6 +318,7 @@ pub async fn fetch_library_album_detail_for_storefront(
         title: attr_str(album, "name"),
         subtitle: attr_str(album, "artistName"),
         artist_id: lib_artist_id,
+        artists: album_artists,
         artwork_url: hi_art,
         video_url,
         video_url_mobile,
@@ -535,6 +540,8 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         .param("include[library-songs]", "catalog,artists")
         .param("include[playlists]", "curator")
         .param("include[songs]", "artists")
+        .param("include[music-videos]", "artists")
+        .param("fields[artists]", "name,url")
         .param(
             "fields[songs]",
             "artistUrl,artwork,contentRating,durationInMillis,url",
@@ -968,7 +975,9 @@ fn library_songs_query_with_limit(
         .param("offset", &offset.to_string())
         .param("limit", &limit.to_string())
         .param("meta", "sorts")
-        .param("include[library-songs]", "albums,artists,catalog");
+        .param("include[library-songs]", "albums,artists,catalog")
+        .param("include[songs]", "artists")
+        .param("fields[artists]", "name,url");
     if let Some(s) = sort {
         q = q.param("sort", s);
     }
@@ -1419,7 +1428,9 @@ pub async fn fetch_library_songs_page(
         .param("offset", offset.to_string())
         .param("limit", limit.max(1).to_string())
         .param("meta", "sorts")
-        .param("include[library-songs]", "albums,artists,catalog");
+        .param("include[library-songs]", "albums,artists,catalog")
+        .param("include[songs]", "artists")
+        .param("fields[artists]", "name,url");
     if let Some(s) = sort.filter(|s| !s.is_empty()) {
         q = q.param("sort", s);
     }
