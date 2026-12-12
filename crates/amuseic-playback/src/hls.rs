@@ -744,18 +744,18 @@ pub async fn fetch_playable_audio_with_drm(
             let (init_bytes, seg_chunks) = if all_same_file {
                 let single_url = init_uri.clone().unwrap();
                 let full_mp4 = fetch_bytes(single_url).await?;
-                let ib = match init_byterange {
+                let (ib, init_end) = match init_byterange {
                     Some((len, off)) => {
                         let start = off.unwrap_or(0);
                         let end = start.saturating_add(len).min(full_mp4.len());
-                        full_mp4[start..end].to_vec()
+                        (full_mp4[start..end].to_vec(), end)
                     }
-                    None => full_mp4.clone(),
+                    None => (full_mp4.clone(), full_mp4.len()),
                 };
                 if init_byterange.is_none() {
                     (Some(ib), Vec::new())
                 } else {
-                    let mut cursor = 0usize;
+                    let mut cursor = init_end;
                     let mut chunks = Vec::with_capacity(segments.len());
                     for seg in &segments {
                         if let Some((len, off)) = seg.byterange {
@@ -774,31 +774,50 @@ pub async fn fetch_playable_audio_with_drm(
                     (Some(ib), chunks)
                 }
             } else {
+                let resolved_init_range = init_byterange.map(|(len, off)| (off.unwrap_or(0), len));
                 let init_bytes = match init_uri {
-                    Some(init) => {
-                        let raw = fetch_bytes(init).await?;
-                        Some(match init_byterange {
-                            Some((len, off)) => {
-                                let start = off.unwrap_or(0);
-                                let end = start.saturating_add(len).min(raw.len());
-                                raw[start..end].to_vec()
-                            }
-                            None => raw,
-                        })
-                    }
+                    Some(ref init) => Some(
+                        fetch_url_bytes_with_range(
+                            client,
+                            init,
+                            resolved_init_range,
+                            bearer_token,
+                            user_token,
+                        )
+                        .await?,
+                    ),
                     None => None,
                 };
 
-                let seg_urls: Vec<String> = segments.into_iter().take(512).map(|s| s.uri).collect();
+                let mut last_uri: Option<String> = init_uri.clone();
+                let mut byte_cursor: usize = resolved_init_range
+                    .map(|(s, l)| s.saturating_add(l))
+                    .unwrap_or(0);
+                let mut seg_specs: Vec<(String, Option<(usize, usize)>)> =
+                    Vec::with_capacity(segments.len());
+                for seg in segments {
+                    if last_uri.as_deref() != Some(seg.uri.as_str()) {
+                        byte_cursor = 0;
+                        last_uri = Some(seg.uri.clone());
+                    }
+                    let br = seg.byterange.map(|(len, off)| {
+                        let start = off.unwrap_or(byte_cursor);
+                        byte_cursor = start.saturating_add(len);
+                        (start, len)
+                    });
+                    seg_specs.push((seg.uri, br));
+                }
                 eprintln!(
                     "[amuseic-drm] hls media is_encrypted={} keys={} init={} segs={}",
                     is_encrypted,
                     keys.len(),
                     init_bytes.as_ref().map(|b| b.len()).unwrap_or(0),
-                    seg_urls.len()
+                    seg_specs.len()
                 );
-                let seg_results: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_urls)
-                    .map(|u| fetch_bytes(u))
+                let seg_results: Vec<Result<Vec<u8>, PlaybackError>> = stream::iter(seg_specs)
+                    .map(|(u, br)| async move {
+                        fetch_url_bytes_with_range(client, &u, br, bearer_token, user_token).await
+                    })
                     .buffered(6)
                     .collect()
                     .await;

@@ -499,14 +499,18 @@ pub fn decrypt_fragment_buffer_with_temari(
             break;
         };
         if &fourcc == b"moov" {
+            let mut moov_defaults: Option<TrackEncryptionDefaults> = None;
             let mut trex_defaults: Option<(u32, u32)> = None;
             walk_moov_mut(
                 &mut out,
                 pos + hdr,
                 pos + size,
-                &mut top_defaults,
+                &mut moov_defaults,
                 &mut trex_defaults,
             );
+            if moov_defaults.is_some() {
+                top_defaults = moov_defaults;
+            }
             if let (Some(def), Some((desc_idx, sample_sz))) = (top_defaults.as_mut(), trex_defaults)
             {
                 def.default_sample_description_index = desc_idx.max(1);

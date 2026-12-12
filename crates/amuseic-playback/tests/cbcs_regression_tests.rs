@@ -1,6 +1,8 @@
 use aes::Aes128;
 use aes::cipher::{BlockEncryptMut, KeyIvInit};
-use amuseic_playback::cenc::{EncryptionScheme, TrackEncryptionDefaults, decrypt_fragment_buffer};
+use amuseic_playback::cenc::{
+    EncryptionScheme, TrackEncryptionDefaults, decrypt_fragment_buffer, parse_and_unencrypt_init,
+};
 use std::collections::HashMap;
 
 fn bmff_box(fourcc: &[u8; 4], payload: &[u8]) -> Vec<u8> {
@@ -193,4 +195,96 @@ fn decrypts_cbcs_with_trex_default_desc_2_senc_iv_and_split_subsamples() {
     let decrypted = decrypt_fragment_buffer(&frag, Some(&defaults), &keys).expect("cbcs decrypt");
     let mdat_off = moof.len() + 8;
     assert_eq!(&decrypted[mdat_off..mdat_off + 40], plain_sample.as_slice());
+}
+
+#[test]
+fn decrypts_combined_init_and_fragment_without_duplicating_stsd_defaults() {
+    let key = [0x6au8; 16];
+    let iv = [0x2bu8; 16];
+    let kid = [0x7cu8; 16];
+
+    let mut tenc_p = Vec::new();
+    tenc_p.extend_from_slice(&[1u8, 0, 0, 0]);
+    tenc_p.push(0);
+    tenc_p.push(0);
+    tenc_p.push(1);
+    tenc_p.push(0);
+    tenc_p.extend_from_slice(&kid);
+    tenc_p.push(16);
+    tenc_p.extend_from_slice(&iv);
+    let tenc = bmff_box(b"tenc", &tenc_p);
+    let schi = bmff_box(b"schi", &tenc);
+    let frma = bmff_box(b"frma", b"alac");
+    let mut schm_p = Vec::new();
+    schm_p.extend_from_slice(&[0u8, 0, 0, 0]);
+    schm_p.extend_from_slice(b"cbcs");
+    schm_p.extend_from_slice(&[0u8, 1, 0, 0]);
+    let schm = bmff_box(b"schm", &schm_p);
+    let mut sinf_p = Vec::new();
+    sinf_p.extend_from_slice(&frma);
+    sinf_p.extend_from_slice(&schm);
+    sinf_p.extend_from_slice(&schi);
+    let sinf = bmff_box(b"sinf", &sinf_p);
+
+    let mut enca_p = vec![0u8; 28];
+    enca_p.extend_from_slice(&sinf);
+    let enca = bmff_box(b"enca", &enca_p);
+
+    let mut stsd_p = Vec::new();
+    stsd_p.extend_from_slice(&[0u8, 0, 0, 0]);
+    stsd_p.extend_from_slice(&1u32.to_be_bytes());
+    stsd_p.extend_from_slice(&enca);
+    let stsd = bmff_box(b"stsd", &stsd_p);
+    let stbl = bmff_box(b"stbl", &stsd);
+    let minf = bmff_box(b"minf", &stbl);
+    let mdia = bmff_box(b"mdia", &minf);
+    let trak = bmff_box(b"trak", &mdia);
+    let moov = bmff_box(b"moov", &trak);
+
+    let (_, pre_parsed_defaults) = parse_and_unencrypt_init(&moov).expect("parse init");
+    assert!(pre_parsed_defaults.is_some());
+
+    let plain_sample: Vec<u8> = (0..96u8)
+        .map(|i| i.wrapping_mul(13).wrapping_add(5))
+        .collect();
+    let mut enc_sample = plain_sample.clone();
+    let mut enc = cbc::Encryptor::<Aes128>::new((&key).into(), (&iv).into());
+    for blk in 0..6 {
+        let off = blk * 16;
+        let block = aes::cipher::generic_array::GenericArray::from_mut_slice(
+            &mut enc_sample[off..off + 16],
+        );
+        enc.encrypt_block_mut(block);
+    }
+
+    let mut tfhd_p = Vec::new();
+    tfhd_p.extend_from_slice(&[0u8, 0, 0, 0]);
+    tfhd_p.extend_from_slice(&1u32.to_be_bytes());
+    let tfhd = bmff_box(b"tfhd", &tfhd_p);
+
+    let mut trun_p = Vec::new();
+    trun_p.extend_from_slice(&[0u8, 0, 0x02, 0x00]);
+    trun_p.extend_from_slice(&1u32.to_be_bytes());
+    trun_p.extend_from_slice(&96u32.to_be_bytes());
+    let trun = bmff_box(b"trun", &trun_p);
+
+    let mut traf_p = Vec::new();
+    traf_p.extend_from_slice(&tfhd);
+    traf_p.extend_from_slice(&trun);
+    let traf = bmff_box(b"traf", &traf_p);
+    let moof = bmff_box(b"moof", &traf);
+    let mdat = bmff_box(b"mdat", &enc_sample);
+
+    let mut combined = Vec::new();
+    combined.extend_from_slice(&moov);
+    combined.extend_from_slice(&moof);
+    combined.extend_from_slice(&mdat);
+
+    let mut keys = HashMap::new();
+    keys.insert(kid, key);
+
+    let decrypted = decrypt_fragment_buffer(&combined, pre_parsed_defaults.as_ref(), &keys)
+        .expect("combined cbcs decrypt");
+    let mdat_off = moov.len() + moof.len() + 8;
+    assert_eq!(&decrypted[mdat_off..mdat_off + 96], plain_sample.as_slice());
 }

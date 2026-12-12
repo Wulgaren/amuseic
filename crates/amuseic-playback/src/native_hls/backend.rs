@@ -332,6 +332,49 @@ impl NativeHlsBackend {
         take_cached_prepared_stream(&mut cache, url)
     }
 
+    async fn resolve_store_playback_source(&self, mut source: LoadSource) -> LoadSource {
+        let wants_store_manifest = source.audio_quality != AudioQuality::Aac;
+        if wants_store_manifest && !source.metadata.is_preview && self.apple_store.is_signed_in() {
+            let numeric_id = source
+                .catalog_id
+                .as_deref()
+                .or(source.adam_id.as_deref())
+                .map(str::trim)
+                .filter(|s| {
+                    !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit())
+                })
+                .map(str::to_owned);
+            if let Some(track_id) = numeric_id {
+                let store = Arc::clone(&self.apple_store);
+                let tid = track_id.clone();
+                match tokio::task::spawn_blocking(move || store.get_playback_hls_url(&tid)).await {
+                    Ok(Ok(Some(store_url))) => {
+                        eprintln!(
+                            "[amuseic-drm] Store subDownload HLS URL acquired for track_id={track_id}"
+                        );
+                        source.url = store_url;
+                    }
+                    Ok(Ok(None)) => {
+                        eprintln!(
+                            "[amuseic-drm] Store subDownload returned no HLS URL for track_id={track_id}; using MusicKit URL"
+                        );
+                    }
+                    Ok(Err(err)) => {
+                        eprintln!(
+                            "[amuseic-drm] Store subDownload failed for track_id={track_id} ({err}); using MusicKit URL"
+                        );
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[amuseic-drm] Store subDownload task panicked for track_id={track_id}: {err}"
+                        );
+                    }
+                }
+            }
+        }
+        source
+    }
+
     /// Take the prefetched stream for an AAC source, or prepare it now.
     async fn prepared_stream_or_prepare(
         &self,
@@ -637,56 +680,8 @@ impl PlaybackBackend for NativeHlsBackend {
                     format: source.metadata.audio_format,
                 })
             } else {
-                let mut effective_source = source.clone();
-                // The Store subDownload URL is what unlocks lossless/Hi-Res/Atmos
-                // manifests. For plain AAC the MusicKit URL from resolve_asset is
-                // already playable, and this lookup adds several seconds to startup.
-                let wants_store_manifest = effective_source.audio_quality != AudioQuality::Aac;
-                if wants_store_manifest
-                    && !effective_source.metadata.is_preview
-                    && self.apple_store.is_signed_in()
-                {
-                    let numeric_id = effective_source
-                        .catalog_id
-                        .as_deref()
-                        .or(effective_source.adam_id.as_deref())
-                        .map(str::trim)
-                        .filter(|s| {
-                            !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit())
-                        })
-                        .map(str::to_owned);
-                    if let Some(track_id) = numeric_id {
-                        let store = Arc::clone(&self.apple_store);
-                        let tid = track_id.clone();
-                        match tokio::task::spawn_blocking(move || store.get_playback_hls_url(&tid))
-                            .await
-                        {
-                            Ok(Ok(Some(store_url))) => {
-                                eprintln!(
-                                    "[amuseic-drm] Store subDownload HLS URL acquired for track_id={track_id}"
-                                );
-                                effective_source.url = store_url;
-                            }
-                            Ok(Ok(None)) => {
-                                eprintln!(
-                                    "[amuseic-drm] Store subDownload returned no HLS URL for track_id={track_id}; using MusicKit URL"
-                                );
-                            }
-                            Ok(Err(err)) => {
-                                eprintln!(
-                                    "[amuseic-drm] Store subDownload failed for track_id={track_id} ({err}); using MusicKit URL"
-                                );
-                            }
-                            Err(err) => {
-                                eprintln!(
-                                    "[amuseic-drm] Store subDownload task panicked for track_id={track_id}: {err}"
-                                );
-                            }
-                        }
-                    }
-                }
-                let prepared_res = self.prepared_stream_or_prepare(&effective_source).await;
-                prepared_res
+                let effective_source = self.resolve_store_playback_source(source.clone()).await;
+                self.prepared_stream_or_prepare(&effective_source).await
             };
             let prepared = match prepared_res
             {
@@ -1107,7 +1102,31 @@ impl PlaybackBackend for NativeHlsBackend {
         source: LoadSource,
     ) -> BoxFuture<'_, Result<(Vec<u8>, AudioFormat), PlaybackError>> {
         Box::pin(async move {
-            fetch_playable_audio_with_drm(&self.http, &source, &self.cdm, &self.fairplay).await
+            let effective_source = self.resolve_store_playback_source(source).await;
+            let (bytes, format) = fetch_playable_audio_with_drm(
+                &self.http,
+                &effective_source,
+                &self.cdm,
+                &self.fairplay,
+            )
+            .await?;
+            let verify_bytes = bytes.clone();
+            let summary = tokio::task::spawn_blocking(move || {
+                decode_audio_bytes_internal(&verify_bytes, true)
+            })
+            .await
+            .map_err(|e| PlaybackError::Decode(e.to_string()))??;
+            if summary.decoded_frames == 0 {
+                return Err(PlaybackError::Decode(
+                    "fetched audio payload produced no decodable frames".into(),
+                ));
+            }
+            let eff_format = if format != AudioFormat::Unknown {
+                format
+            } else {
+                summary.format
+            };
+            Ok((bytes, eff_format))
         })
     }
 

@@ -7,8 +7,11 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static TMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const OFFLINE_LEASE_DAYS: u64 = 30;
 pub const OFFLINE_LEASE_SECS: u64 = OFFLINE_LEASE_DAYS * 24 * 60 * 60;
@@ -78,12 +81,15 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
+    let seq = TMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_name = format!(
-        ".{}.tmp.{}",
+        ".{}.tmp.{}.{}.{}",
         path.file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("amuseic"),
-        unix_now_secs()
+        std::process::id(),
+        unix_now_secs(),
+        seq
     );
     let tmp_path = path.with_file_name(tmp_name);
     std::fs::write(&tmp_path, data)
@@ -872,6 +878,31 @@ impl OfflineStorageManager {
         }
 
         None
+    }
+
+    pub fn remove_temp_cache(
+        &self,
+        track_id: &str,
+        catalog_id: &str,
+        quality: AudioQuality,
+    ) -> bool {
+        let removed_file = {
+            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let found = find_temp_cache_key(&g.temp_index.entries, track_id, catalog_id, quality);
+            if let Some(k) = found {
+                let entry = g.temp_index.entries.remove(&k);
+                let _ = self.save_temp_index_locked(&g.temp_index);
+                entry.map(|e| e.file_name)
+            } else {
+                None
+            }
+        };
+        if let Some(fname) = removed_file {
+            let _ = std::fs::remove_file(self.cache_dir.join(fname));
+            true
+        } else {
+            false
+        }
     }
 
     pub fn is_track_downloaded(&self, track_id: &str, catalog_id: &str) -> bool {

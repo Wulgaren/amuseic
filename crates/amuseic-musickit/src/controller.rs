@@ -1701,6 +1701,7 @@ impl MusicKitController {
         match source {
             PlaySource::LocalAudio(local_source) => {
                 let audio_quality = local_source.audio_quality;
+                let is_temp_cache = local_source.url.starts_with("cache://");
                 let load_res = self.backend.load(local_source).await;
                 if self.play_seq.load(Ordering::SeqCst) != my_seq
                     || load_res
@@ -1709,7 +1710,16 @@ impl MusicKitController {
                 {
                     return Ok(LoadOutcome::Preempted);
                 }
-                if load_res.is_err() {
+                if let Err(err) = load_res {
+                    if is_temp_cache {
+                        let cid = media_item.play_params.catalog_id.as_deref().unwrap_or("");
+                        tracing::warn!(
+                            "evicting corrupt temp cache for {}: {err}",
+                            media_item.id
+                        );
+                        self.offline
+                            .remove_temp_cache(&media_item.id, cid, audio_quality);
+                    }
                     return Ok(LoadOutcome::LocalFailed);
                 }
                 let be_dur = self.backend.duration_ms();
