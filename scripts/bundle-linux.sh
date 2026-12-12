@@ -85,7 +85,7 @@ OUTPUT_APPIMAGE="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.AppImage"
 if command -v linuxdeploy >/dev/null 2>&1; then
     echo "==> Packaging AppImage with linuxdeploy..."
     export QML_SOURCES_PATHS="${ROOT_DIR}/crates/amuseic-app/qml:${ROOT_DIR}/crates/amuseic-lyrics/qml"
-    export EXTRA_QT_PLUGINS="svg;multimedia"
+    export EXTRA_QT_MODULES="svg;multimedia"
     export NO_STRIP="${NO_STRIP:-1}"
     if [[ -n "${QMAKE:-}" ]]; then
         export QMAKE
