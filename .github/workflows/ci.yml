@@ -81,6 +81,8 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run workspace unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           cargo test \
             -p amuseic-core \
