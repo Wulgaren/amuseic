@@ -4,6 +4,10 @@ runtime-version: "48"
 sdk: org.gnome.Sdk
 command: amuseic
 
+build-options:
+  strip: false
+  no-debuginfo: true
+
 finish-args:
   - --share=network
   - --share=ipc
