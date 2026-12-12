@@ -877,7 +877,7 @@ Rectangle {
                             font.family: Typography.fontFamily
                             font.pixelSize: Typography.caption1Size
                             font.weight: Font.Bold
-                            color: Theme.systemSecondary
+                            color: root.fgSecondary
                         }
 
                         SvgIcon {
@@ -892,7 +892,7 @@ Rectangle {
                                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                             }
                             source: "qrc:/icons/chevron.svg"
-                            iconColor: Theme.systemSecondary
+                            iconColor: root.fgSecondary
                         }
                     }
 
