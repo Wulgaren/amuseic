@@ -35,8 +35,18 @@ if [[ ! -f "${HELPER_BIN_PATH}" ]]; then
 fi
 
 echo "==> Assembling ${APP_BUNDLE}..."
-rm -rf "${APP_BUNDLE}"
+# macdeployqt dominates bundle time, so keep the deployed Qt payload between runs.
+# Start clean when the Qt install (qmake path + mtime) changed or is unknown.
+QT_KEY=""
+if [[ -n "${QMAKE:-}" && -f "${QMAKE}" ]]; then
+    QT_KEY="${QMAKE}:$(stat -f %m "${QMAKE}")"
+fi
+QT_KEY_FILE="${ROOT_DIR}/target/.qt-deploy-key"
+if [[ -z "${QT_KEY}" || "$(cat "${QT_KEY_FILE}" 2>/dev/null || true)" != "${QT_KEY}" ]]; then
+    rm -rf "${APP_BUNDLE}"
+fi
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
+rm -f "${CONTENTS}/Resources/AppIcon.icns"
 cp "${BIN_PATH}" "${CONTENTS}/MacOS/AMuseic"
 cp "${HELPER_BIN_PATH}" "${CONTENTS}/MacOS/amuseic-auth-helper"
 chmod +x "${CONTENTS}/MacOS/AMuseic" "${CONTENTS}/MacOS/amuseic-auth-helper"
@@ -89,8 +99,10 @@ if [[ -n "${MACDEPLOYQT}" ]]; then
     echo "==> Deploying Qt 6 runtime with ${MACDEPLOYQT}..."
     "${MACDEPLOYQT}" "${APP_BUNDLE}" \
         -qmldir="${ROOT_DIR}/crates/amuseic-app/qml" \
-        -qmldir="${ROOT_DIR}/crates/amuseic-lyrics/qml" \
-        -always-overwrite
+        -qmldir="${ROOT_DIR}/crates/amuseic-lyrics/qml"
+    if [[ -n "${QT_KEY}" ]]; then
+        echo "${QT_KEY}" > "${QT_KEY_FILE}"
+    fi
 else
     echo "Warning: macdeployqt not found; Qt 6 frameworks were not bundled." >&2
 fi
