@@ -129,7 +129,6 @@ if command -v nfpm >/dev/null 2>&1; then
 
     export AMUSEIC_VERSION="${VERSION}"
     export NFPM_ARCH
-    export APPDIR_PATH="${APPDIR}"
 
     DEB_OUT="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.deb"
     RPM_OUT="${ROOT_DIR}/target/AMuseic-linux-${ARCH}.rpm"

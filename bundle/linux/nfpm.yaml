@@ -11,9 +11,9 @@ description: |
 license: "Apache-2.0"
 
 contents:
-  - src: "${APPDIR_PATH}/usr"
+  - src: "target/Amuseic.AppDir/usr/"
     dst: "/opt/amuseic/usr"
-  - src: "${APPDIR_PATH}/AppRun"
+  - src: "target/Amuseic.AppDir/AppRun"
     dst: "/opt/amuseic/AppRun"
     file_info:
       mode: 0755
