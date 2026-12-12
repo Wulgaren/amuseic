@@ -1,43 +1,58 @@
 import QtQuick
+import "../singletons"
 
 Item {
     id: root
     property bool running: true
-    property color color: "#8e8e93"
+    property color color: Theme.systemSecondary
+    property int spokeCount: 12
+    property int duration: 800
+    property real phase: 0
 
     implicitWidth: 24
     implicitHeight: 24
     opacity: running ? 1 : 0
 
+    NumberAnimation on phase {
+        from: 0
+        to: root.spokeCount
+        duration: root.duration
+        loops: Animation.Infinite
+        running: root.running && root.visible && !Theme.reducedMotion
+    }
+
     Item {
         id: wheel
-        anchors.fill: parent
+        readonly property real side: Math.min(root.width, root.height)
+        readonly property real spokeWidth: Math.max(1.8, side * 0.115)
+        readonly property real spokeLength: Math.max(4.0, side * 0.28)
+        anchors.centerIn: parent
+        width: side
+        height: side
 
         Repeater {
-            model: 8
+            model: root.spokeCount
 
-            Rectangle {
+            Item {
                 required property int index
-                readonly property real dotSize: Math.max(2, Math.round(Math.min(wheel.width, wheel.height) / 7))
-                readonly property real dotRadius: Math.min(wheel.width, wheel.height) / 2 - dotSize
-                readonly property real angle: index * Math.PI / 4
+                anchors.fill: parent
+                rotation: index * (360 / root.spokeCount)
 
-                width: dotSize
-                height: dotSize
-                radius: dotSize / 2
-                color: root.color
-                opacity: 0.25 + 0.75 * index / 7
-                x: wheel.width / 2 + dotRadius * Math.cos(angle) - dotSize / 2
-                y: wheel.height / 2 + dotRadius * Math.sin(angle) - dotSize / 2
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    width: wheel.spokeWidth
+                    height: wheel.spokeLength
+                    radius: width / 2
+                    antialiasing: true
+                    color: root.color
+                    opacity: {
+                        const dist = ((root.phase - parent.index) % root.spokeCount + root.spokeCount) % root.spokeCount
+                        const t = 1.0 - dist / root.spokeCount
+                        return 0.16 + 0.84 * t * t
+                    }
+                }
             }
-        }
-
-        RotationAnimator on rotation {
-            from: 0
-            to: 360
-            duration: 900
-            loops: Animation.Infinite
-            running: root.running
         }
     }
 }

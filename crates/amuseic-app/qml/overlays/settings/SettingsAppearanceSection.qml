@@ -668,10 +668,10 @@ ColumnLayout {
                 spacing: 8
 
                 Item { Layout.fillWidth: true }
-                BusyIndicator {
+                Spinner {
                     running: Boolean(modal.appBridge && modal.appBridge.theme_browser_busy)
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
                 }
                 Text {
                     text: "Searching GitHub repositories tagged #amuseictheme..."
