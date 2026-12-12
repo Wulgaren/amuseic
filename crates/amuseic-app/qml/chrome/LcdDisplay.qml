@@ -30,35 +30,64 @@ Item {
 
         if (namedCredits.length >= 1) {
             if (raw.length > 0) {
-                const lower = raw.toLowerCase()
-                const matches = []
-                let cursor = 0
+                const rawLower = raw.toLowerCase()
+                const order = []
                 for (let i = 0; i < namedCredits.length; i++) {
-                    const cr = namedCredits[i]
-                    const idx = lower.indexOf(cr.name.toLowerCase(), cursor)
-                    if (idx !== -1) {
-                        matches.push({ start: idx, end: idx + cr.name.length, cr: cr })
-                        cursor = idx + cr.name.length
-                    }
+                    order.push(i)
                 }
-                if (matches.length > 0) {
-                    const segs = []
-                    let pos = 0
-                    for (let i = 0; i < matches.length; i++) {
-                        const m = matches[i]
-                        if (m.start > pos) {
-                            segs.push({ text: raw.slice(pos, m.start), isArtist: false, artistId: "", artistName: "" })
+                order.sort((a, b) => namedCredits[b].name.length - namedCredits[a].name.length)
+                const matched = []
+                let allMatched = true
+                for (let k = 0; k < order.length; k++) {
+                    const cr = namedCredits[order[k]]
+                    const needle = cr.name.toLowerCase()
+                    let searchFrom = 0
+                    let foundIdx = -1
+                    while (searchFrom <= rawLower.length - needle.length) {
+                        const idx = rawLower.indexOf(needle, searchFrom)
+                        if (idx < 0) break
+                        const end = idx + cr.name.length
+                        let overlaps = false
+                        for (let m = 0; m < matched.length; m++) {
+                            if (idx < matched[m].end && end > matched[m].start) {
+                                overlaps = true
+                                break
+                            }
                         }
+                        if (!overlaps) {
+                            foundIdx = idx
+                            break
+                        }
+                        searchFrom = idx + 1
+                    }
+                    if (foundIdx < 0) {
+                        allMatched = false
+                        break
+                    }
+                    matched.push({ start: foundIdx, end: foundIdx + cr.name.length, cr: cr })
+                }
+                if (allMatched && matched.length === namedCredits.length) {
+                    matched.sort((a, b) => a.start - b.start)
+                    const segs = []
+                    if (matched[0].start > 0) {
+                        segs.push({ text: raw.slice(0, matched[0].start), isArtist: false, artistId: "", artistName: "" })
+                    }
+                    for (let i = 0; i < matched.length; i++) {
+                        const m = matched[i]
                         segs.push({
                             text: raw.slice(m.start, m.end),
                             isArtist: true,
                             artistId: m.cr.id || (namedCredits.length === 1 ? fallbackId : ""),
                             artistName: m.cr.name
                         })
-                        pos = m.end
+                        if (i + 1 < matched.length) {
+                            const sep = raw.slice(m.end, matched[i + 1].start)
+                            segs.push({ text: sep.length > 0 ? sep : ", ", isArtist: false, artistId: "", artistName: "" })
+                        }
                     }
-                    if (pos < raw.length) {
-                        segs.push({ text: raw.slice(pos), isArtist: false, artistId: "", artistName: "" })
+                    const tail = raw.slice(matched[matched.length - 1].end)
+                    if (tail.length > 0) {
+                        segs.push({ text: tail, isArtist: false, artistId: "", artistName: "" })
                     }
                     return segs
                 }

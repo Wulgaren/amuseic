@@ -33,12 +33,13 @@ Rectangle {
 
     readonly property var artistSegments: {
         const raw = (root.trackData && root.trackData.artist_name) ? String(root.trackData.artist_name).trim() : ""
-        const credits = (root.trackData && Array.isArray(root.trackData.artists)) ? root.trackData.artists : []
+        const rawCredits = root.trackData ? root.trackData.artists : null
+        const creditsLen = (rawCredits && typeof rawCredits !== "string" && typeof rawCredits.length === "number") ? rawCredits.length : 0
         const fallbackId = (root.trackData && root.trackData.artist_id) ? String(root.trackData.artist_id) : ""
 
         const namedCredits = []
-        for (let i = 0; i < credits.length; i++) {
-            const cr = credits[i]
+        for (let i = 0; i < creditsLen; i++) {
+            const cr = rawCredits[i]
             if (!cr) continue
             const nm = cr.name ? String(cr.name).trim() : ""
             const id = cr.id ? String(cr.id).trim() : ""
@@ -48,24 +49,45 @@ Rectangle {
         }
 
         if (namedCredits.length >= 1) {
-            // Preserve the exact delimiters from raw artist_name (e.g. " & ", ", ", " feat. ")
-            // when every structured artist credit appears in order inside raw; otherwise join with ", ".
             if (raw.length > 0) {
                 const rawLower = raw.toLowerCase()
-                let cursor = 0
+                const order = []
+                for (let i = 0; i < namedCredits.length; i++) {
+                    order.push(i)
+                }
+                order.sort((a, b) => namedCredits[b].name.length - namedCredits[a].name.length)
                 const matched = []
                 let allMatched = true
-                for (let i = 0; i < namedCredits.length; i++) {
-                    const cr = namedCredits[i]
-                    const idx = rawLower.indexOf(cr.name.toLowerCase(), cursor)
-                    if (idx < 0) {
+                for (let k = 0; k < order.length; k++) {
+                    const cr = namedCredits[order[k]]
+                    const needle = cr.name.toLowerCase()
+                    let searchFrom = 0
+                    let foundIdx = -1
+                    while (searchFrom <= rawLower.length - needle.length) {
+                        const idx = rawLower.indexOf(needle, searchFrom)
+                        if (idx < 0) break
+                        const end = idx + cr.name.length
+                        let overlaps = false
+                        for (let m = 0; m < matched.length; m++) {
+                            if (idx < matched[m].end && end > matched[m].start) {
+                                overlaps = true
+                                break
+                            }
+                        }
+                        if (!overlaps) {
+                            foundIdx = idx
+                            break
+                        }
+                        searchFrom = idx + 1
+                    }
+                    if (foundIdx < 0) {
                         allMatched = false
                         break
                     }
-                    matched.push({ start: idx, end: idx + cr.name.length, cr: cr })
-                    cursor = idx + cr.name.length
+                    matched.push({ start: foundIdx, end: foundIdx + cr.name.length, cr: cr })
                 }
-                if (allMatched) {
+                if (allMatched && matched.length === namedCredits.length) {
+                    matched.sort((a, b) => a.start - b.start)
                     const out = []
                     if (matched[0].start > 0) {
                         out.push({ text: raw.slice(0, matched[0].start), isArtist: false, artistId: "", artistName: "" })
@@ -102,7 +124,7 @@ Rectangle {
         }
 
         if (!raw) return []
-        const singleId = (credits.length === 1 && credits[0] && credits[0].id) ? String(credits[0].id) : fallbackId
+        const singleId = (creditsLen === 1 && rawCredits[0] && rawCredits[0].id) ? String(rawCredits[0].id) : fallbackId
         return [{ text: raw, isArtist: true, artistId: singleId, artistName: raw }]
     }
     readonly property bool effDark: hasAmbientBg ? isDarkAmbient : Theme.isDark

@@ -6,8 +6,9 @@ use super::library::{
 use super::mapping::{
     artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
     bg_color_and_dark, detail_static_artwork, editorial_video_from_value,
-    extract_resource_artists, hydrate_catalog_detail_user_states, lockup_from_value,
-    resolve_or_inline, track_with_catalog_fallback, view_lockups, view_values,
+    extract_resource_artists, hydrate_artist_credits_names, hydrate_catalog_detail_user_states,
+    hydrate_tracks_artists, lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
+    view_lockups, view_values,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -23,7 +24,7 @@ pub async fn fetch_album(
     id: &str,
 ) -> Result<PageData, ApiError> {
     let q = AmpQuery::new(lang)
-        .param("include", "record-labels,artists,tracks")
+        .param("include", "record-labels,artists")
         .param("meta[albums:tracks]", "popularity")
         .param("include[songs]", "artists,composers,albums")
         .param("include[playlists]", "curator")
@@ -46,9 +47,7 @@ pub async fn fetch_album(
         .add_to_set(
             "extend",
             &[
-                "artistUrl",
                 "offers",
-                "audioTraits",
                 "editorialArtwork",
                 "editorialVideo",
                 "extendedAssetUrls",
@@ -176,6 +175,8 @@ pub async fn fetch_album(
         tracks,
         ..Default::default()
     };
+    hydrate_artist_credits_names(client, sf, lang, &mut page.artists).await;
+    hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
     hydrate_catalog_detail_user_states(client, sf, lang, "albums", id, &mut page).await;
     Ok(page)
 }
@@ -190,7 +191,8 @@ pub async fn fetch_playlist(
         .param("include", "curator,tracks")
         .param("include[songs]", "artists")
         .param("include[music-videos]", "artists")
-        .param("fields[artists]", "name,url")
+        .param("extend[songs]", "artistUrl")
+        .param("extend[music-videos]", "artistUrl")
         .param("omit[resource]", "autos")
         .param("limit[collaborators]", "100")
         .param(
@@ -327,6 +329,7 @@ pub async fn fetch_playlist(
         tracks,
         ..Default::default()
     };
+    hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
     hydrate_catalog_detail_user_states(client, sf, lang, "playlists", id, &mut page).await;
     Ok(page)
 }
@@ -341,7 +344,8 @@ pub async fn fetch_artist(
         .param("include", "albums,songs,playlists,music-videos")
         .param("include[songs]", "artists")
         .param("include[music-videos]", "artists")
-        .param("fields[artists]", "name,url")
+        .param("extend[songs]", "artistUrl")
+        .param("extend[music-videos]", "artistUrl")
         .param(
             "views",
             &[
@@ -376,6 +380,11 @@ pub async fn fetch_artist(
         .await?;
 
     let mut page = parse_artist_response(&body, id)?;
+    for shelf in &mut page.shelves {
+        if !shelf.tracks.is_empty() {
+            hydrate_tracks_artists(client, sf, lang, &mut shelf.tracks).await;
+        }
+    }
     hydrate_catalog_detail_user_states(client, sf, lang, "artists", id, &mut page).await;
     Ok(page)
 }
@@ -1345,12 +1354,10 @@ pub async fn fetch_song_credits(
     if is_lib {
         q = q
             .param("include", "catalog,artists,albums")
-            .param("include[songs]", "artists,albums")
-            .param("fields[artists]", "name,url");
+            .param("include[songs]", "artists,albums");
     } else {
         q = q
             .param("include", "albums,artists,credits,lyrics,music-videos")
-            .param("fields[artists]", "name,url")
             .param("fields[albums]", "artistName,artistUrl,artwork,name,url")
             .add_to_set(
                 "extend",

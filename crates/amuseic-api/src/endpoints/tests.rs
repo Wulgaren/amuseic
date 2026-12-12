@@ -2804,3 +2804,123 @@ async fn library_song_snapshot_total_matches_short_circuits_when_total_is_unchan
         "differing meta.total must not short-circuit the warm"
     );
 }
+
+#[tokio::test]
+async fn fetch_album_resolves_multi_artist_credits_for_album_and_tracks() {
+    let album_body = serde_json::json!({
+        "data": [{ "id": "1443880398", "type": "albums" }],
+        "resources": {
+            "albums": {
+                "1443880398": {
+                    "id": "1443880398",
+                    "type": "albums",
+                    "attributes": {
+                        "name": "Austin & Ally: Take It from the Top (Music from the TV Series) - EP",
+                        "artistName": "Austin Moon & Ally Dawson"
+                    },
+                    "relationships": {
+                        "artists": {
+                            "data": [
+                                { "id": "294164040", "type": "artists" },
+                                { "id": "1696222572", "type": "artists" }
+                            ]
+                        },
+                        "tracks": {
+                            "data": [{ "id": "1443880415", "type": "songs" }]
+                        }
+                    }
+                }
+            },
+            "artists": {
+                "294164040": {
+                    "id": "294164040",
+                    "type": "artists",
+                    "attributes": {
+                        "name": "Austin Moon",
+                        "url": "https://music.apple.com/id/artist/austin-moon/294164040"
+                    }
+                },
+                "1696222572": {
+                    "id": "1696222572",
+                    "type": "artists",
+                    "attributes": {
+                        "name": "Ally Dawson",
+                        "url": "https://music.apple.com/id/artist/ally-dawson/1696222572"
+                    }
+                }
+            },
+            "songs": {
+                "1443880415": {
+                    "id": "1443880415",
+                    "type": "songs",
+                    "attributes": {
+                        "name": "Can't Do It Without You (Duet)",
+                        "artistName": "Austin Moon & Ally Dawson",
+                        "albumName": "Austin & Ally: Take It from the Top (Music from the TV Series) - EP",
+                        "trackNumber": 1,
+                        "durationInMillis": 53000
+                    },
+                    "relationships": {
+                        "artists": {
+                            "data": [
+                                { "id": "294164040", "type": "artists" },
+                                { "id": "1696222572", "type": "artists" }
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let req_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let req_c = req_line.clone();
+    let body_bytes = serde_json::to_vec(&album_body).unwrap();
+
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            *req_c.lock().unwrap() = req.lines().next().unwrap_or("").to_owned();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bytes.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.write_all(&body_bytes).await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_album(&client, "id", "en-gb", "1443880398")
+        .await
+        .unwrap();
+
+    let line = req_line.lock().unwrap().clone();
+    assert!(
+        line.contains("include=record-labels%2Cartists&"),
+        "expected include=record-labels,artists without tracks: {line}"
+    );
+    assert!(
+        line.contains("include%5Bsongs%5D=artists%2Ccomposers%2Calbums"),
+        "expected include[songs]=artists,composers,albums: {line}"
+    );
+
+    let expected = vec![
+        amuseic_core::models::ArtistCredit {
+            id: "294164040".into(),
+            name: "Austin Moon".into(),
+        },
+        amuseic_core::models::ArtistCredit {
+            id: "1696222572".into(),
+            name: "Ally Dawson".into(),
+        },
+    ];
+    assert_eq!(page.artists, expected);
+    assert_eq!(page.tracks.len(), 1);
+    assert_eq!(page.tracks[0].artists, expected);
+}

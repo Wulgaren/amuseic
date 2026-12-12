@@ -448,8 +448,9 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_songs_page())
                     } else if has_user {
-                        endpoints::fetch_library_songs_window(
+                        endpoints::fetch_library_songs_window_for_storefront(
                             &client,
+                            &sf,
                             &lang,
                             None,
                             0,
@@ -709,8 +710,8 @@ impl qobject::PageModel {
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
-            let (_, lang) = current_locale();
-            let result = endpoints::fetch_library_songs_window(&client, &lang, None, offset, LIBRARY_SONGS_WINDOW).await;
+            let (sf, lang) = current_locale();
+            let result = endpoints::fetch_library_songs_window_for_storefront(&client, &sf, &lang, None, offset, LIBRARY_SONGS_WINDOW).await;
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_loading_more(false);
                 let Ok((mut more, raw_count)) = result else { return };

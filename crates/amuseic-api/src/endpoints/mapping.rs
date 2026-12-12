@@ -810,6 +810,229 @@ pub(super) fn track_with_catalog_fallback(
     t
 }
 
+fn track_catalog_lookup(t: &TrackItem) -> Option<(&'static str, &str)> {
+    let cid = if !t.catalog_id.is_empty() {
+        t.catalog_id.as_str()
+    } else if !t.id.is_empty()
+        && !t.id.starts_with("i.")
+        && !t.id.starts_with("s.")
+        && !t.id.starts_with("ra.")
+    {
+        t.id.as_str()
+    } else {
+        return None;
+    };
+    let kind = if t.kind.contains("music-video") {
+        "music-videos"
+    } else {
+        "songs"
+    };
+    Some((kind, cid))
+}
+
+fn track_needs_artist_hydration(t: &TrackItem) -> bool {
+    if track_catalog_lookup(t).is_none() {
+        return false;
+    }
+    t.artists.is_empty()
+        || t.artists
+            .iter()
+            .any(|a| a.name.is_empty() || a.id.starts_with("r."))
+}
+
+async fn fetch_artist_names_by_ids(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    artist_ids: &[String],
+) -> HashMap<String, String> {
+    let mut names = HashMap::new();
+    if artist_ids.is_empty() {
+        return names;
+    }
+    for chunk in artist_ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param("ids", &joined)
+            .param("fields[artists]", "name,url");
+        let Ok(body) = client.get_json(&format!("/v1/catalog/{sf}/artists"), &q).await else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type("artists") {
+            let id = res.get("id").and_then(Value::as_str).unwrap_or("").trim();
+            let name = attr_str(res, "name");
+            if !id.is_empty() && !name.is_empty() {
+                names.insert(id.to_owned(), name);
+            }
+        }
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for res in arr {
+                let id = res.get("id").and_then(Value::as_str).unwrap_or("").trim();
+                let name = attr_str(res, "name");
+                if !id.is_empty() && !name.is_empty() {
+                    names.entry(id.to_owned()).or_insert(name);
+                }
+            }
+        }
+    }
+    names
+}
+
+pub(super) async fn hydrate_artist_credits_names(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    credits: &mut [ArtistCredit],
+) {
+    let mut missing_ids: Vec<String> = Vec::new();
+    for cr in credits.iter() {
+        if cr.name.is_empty()
+            && !cr.id.is_empty()
+            && !cr.id.starts_with("r.")
+            && !missing_ids.contains(&cr.id)
+        {
+            missing_ids.push(cr.id.clone());
+        }
+    }
+    if missing_ids.is_empty() {
+        return;
+    }
+    let names = fetch_artist_names_by_ids(client, sf, lang, &missing_ids).await;
+    if names.is_empty() {
+        return;
+    }
+    for cr in credits.iter_mut() {
+        if cr.name.is_empty() {
+            if let Some(nm) = names.get(&cr.id) {
+                cr.name = nm.clone();
+            }
+        }
+    }
+}
+
+pub(super) async fn hydrate_tracks_artists(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    tracks: &mut [TrackItem],
+) {
+    let mut song_ids: Vec<String> = Vec::new();
+    let mut mv_ids: Vec<String> = Vec::new();
+    for tr in tracks.iter() {
+        if !track_needs_artist_hydration(tr) {
+            continue;
+        }
+        let Some((kind, cid)) = track_catalog_lookup(tr) else {
+            continue;
+        };
+        let bucket = if kind == "music-videos" {
+            &mut mv_ids
+        } else {
+            &mut song_ids
+        };
+        if !bucket.iter().any(|existing| existing == cid) {
+            bucket.push(cid.to_owned());
+        }
+    }
+
+    let mut hydrated: HashMap<(&'static str, String), Vec<ArtistCredit>> = HashMap::new();
+    for (kind, ids) in [("songs", &song_ids), ("music-videos", &mv_ids)] {
+        for chunk in ids.chunks(50) {
+            let joined = chunk.join(",");
+            let q = AmpQuery::new(lang)
+                .param("ids", &joined)
+                .param("include", "artists")
+                .param("fields[artists]", "name,url")
+                .param("extend", "artistUrl");
+            let Ok(body) = client
+                .get_json(&format!("/v1/catalog/{sf}/{kind}"), &q)
+                .await
+            else {
+                continue;
+            };
+            let mapper = ResourceMapper::from_response(&body);
+            for res in mapper.resources_for_type(kind) {
+                let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                let credits = extract_resource_artists(res, &mapper);
+                if !credits.is_empty() {
+                    hydrated.insert((kind, rid.to_owned()), credits);
+                }
+            }
+            if let Some(arr) = body.get("data").and_then(Value::as_array) {
+                for item in arr {
+                    let resolved = resolve_or_inline(&mapper, item);
+                    let Some(rid) = resolved.get("id").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if hydrated.contains_key(&(kind, rid.to_owned())) {
+                        continue;
+                    }
+                    let credits = extract_resource_artists(resolved, &mapper);
+                    if !credits.is_empty() {
+                        hydrated.insert((kind, rid.to_owned()), credits);
+                    }
+                }
+            }
+        }
+    }
+
+    for tr in tracks.iter_mut() {
+        let Some((kind, cid)) = track_catalog_lookup(tr) else {
+            continue;
+        };
+        let Some(new_credits) = hydrated.get(&(kind, cid.to_owned())) else {
+            continue;
+        };
+        let cur_named = tr.artists.iter().filter(|a| !a.name.is_empty()).count();
+        let new_named = new_credits.iter().filter(|a| !a.name.is_empty()).count();
+        let has_library_artist = tr.artists.iter().any(|a| a.id.starts_with("r."));
+        let has_unnamed = tr.artists.iter().any(|a| a.name.is_empty());
+        if tr.artists.is_empty()
+            || has_library_artist
+            || has_unnamed
+            || new_named > cur_named
+            || new_credits.len() > tr.artists.len()
+        {
+            tr.artists = new_credits.clone();
+        }
+        if (tr.artist_id.is_empty() || tr.artist_id.starts_with("r."))
+            && !tr.artists.is_empty()
+        {
+            tr.artist_id = tr.artists[0].id.clone();
+        }
+    }
+
+    let mut missing_artist_ids: Vec<String> = Vec::new();
+    for tr in tracks.iter() {
+        for cr in &tr.artists {
+            if cr.name.is_empty()
+                && !cr.id.is_empty()
+                && !cr.id.starts_with("r.")
+                && !missing_artist_ids.contains(&cr.id)
+            {
+                missing_artist_ids.push(cr.id.clone());
+            }
+        }
+    }
+    if !missing_artist_ids.is_empty() {
+        let names = fetch_artist_names_by_ids(client, sf, lang, &missing_artist_ids).await;
+        if !names.is_empty() {
+            for tr in tracks.iter_mut() {
+                for cr in &mut tr.artists {
+                    if cr.name.is_empty() {
+                        if let Some(nm) = names.get(&cr.id) {
+                            cr.name = nm.clone();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 async fn fetch_catalog_user_states(
     client: &AmpClient,
     sf: &str,

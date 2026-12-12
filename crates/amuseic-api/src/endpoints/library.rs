@@ -2,8 +2,8 @@ use super::mapping::{
     artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
     bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
     editorial_video_from_value, extract_resource_artists, fetch_library_user_states,
-    hydrate_library_detail_user_states, lockup_from_value, resolve_or_inline,
-    track_with_catalog_fallback,
+    hydrate_artist_credits_names, hydrate_library_detail_user_states, hydrate_tracks_artists,
+    lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
@@ -243,6 +243,7 @@ pub async fn fetch_library_album_detail_for_storefront(
         .add_to_set(
             "extend[albums]",
             &[
+                "artistUrl",
                 "audioTraits",
                 "editorialArtwork",
                 "editorialVideo",
@@ -352,6 +353,8 @@ pub async fn fetch_library_album_detail_for_storefront(
         ..Default::default()
     };
     let cat_id = cat_album.and_then(|c| c.get("id")).and_then(Value::as_str);
+    hydrate_artist_credits_names(client, sf, lang, &mut page.artists).await;
+    hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
     hydrate_library_detail_user_states(
         client,
         sf,
@@ -671,6 +674,7 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         ..Default::default()
     };
     let cat_id = cat.and_then(|c| c.get("id")).and_then(Value::as_str);
+    hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
     hydrate_library_detail_user_states(
         client,
         sf,
@@ -1496,6 +1500,19 @@ pub async fn fetch_library_songs_window(
             tr.is_favorited = r == 1;
         }
     }
+    Ok((tracks, raw_count))
+}
+
+pub async fn fetch_library_songs_window_for_storefront(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    sort: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<(Vec<TrackItem>, usize), ApiError> {
+    let (mut tracks, raw_count) = fetch_library_songs_window(client, lang, sort, offset, limit).await?;
+    hydrate_tracks_artists(client, sf, lang, &mut tracks).await;
     Ok((tracks, raw_count))
 }
 
