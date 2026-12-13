@@ -457,6 +457,8 @@ Item {
             baseFontSize: Math.max(20, Math.min(72, Math.round(Theme.fullscreenLyricsFontSize * Math.max(0.8, Math.min(1.4, root.width / 1280.0)))))
             blurInactiveEnabled: Theme.lyricsBlurInactive
             relaxScroll: Theme.lyricsRelaxScroll
+            compactPronunciation: Theme.lyricsCompactPronunciation
+            pronounceLatinWords: Theme.lyricsPronounceLatinWords
             replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
             writtenByLabel: Strings.t("Amuseic.Lyrics.WrittenBy")
             providedByLabel: Strings.t("Amuseic.Lyrics.ProvidedBy")
@@ -929,27 +931,57 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
 
-                    // @slot ProgressSlider id=fsCustomProgress selector="FullscreenPlayer Slider" fraction="root.isLiveStream ? 1.0 : root.progressFrac" isPlaying="root.playerBridge ? root.playerBridge.is_playing : false" isScrubbing=root.isScrubbing pressed=fsScrubM.pressed durationMs="root.isLiveStream ? 0 : root.durMs" trackHeight=6 handleHeight=24 inactiveFallback="#38ffffff" windowActive=fsBackdropLayer.winActive slotHeight=26
+                    // @slot ProgressSlider id=fsCustomProgress selector="FullscreenPlayer Slider" fraction="root.isLiveStream ? 1.0 : root.progressFrac" isPlaying="root.playerBridge ? root.playerBridge.is_playing : false" isLoading="root.playerBridge ? root.playerBridge.is_loading : false" isScrubbing=root.isScrubbing pressed=fsScrubM.pressed durationMs="root.isLiveStream ? 0 : root.durMs" trackHeight=6 handleHeight=24 inactiveFallback="#38ffffff" windowActive=fsBackdropLayer.winActive slotHeight=26
                     Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 16
 
                         // @style "FullscreenPlayer Slider::track" keep-radius
                         Rectangle {
+                            id: fsTrackBg
+                            readonly property bool isLoading: root.playerBridge ? root.playerBridge.is_loading : false
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
                             anchors.right: parent.right
                             height: (!root.isLiveStream && (fsScrubM.containsMouse || root.isScrubbing)) ? 7 : 5
                             radius: height / 2
                             color: "#38ffffff"
+                            clip: true
                             Behavior on height { NumberAnimation { duration: 100 } }
 
                             // @style "FullscreenPlayer Slider::track:active" keep-radius
                             Rectangle {
-                                width: root.isLiveStream ? parent.width : (parent.width * root.progressFrac)
+                                width: root.isLiveStream ? (fsTrackBg.isLoading ? 0 : parent.width) : (parent.width * root.progressFrac)
                                 height: parent.height
                                 radius: height / 2
                                 color: "#ebffffff"
+                            }
+
+                            // Apple Music-style loading shimmer sweeping across the progress track
+                            Rectangle {
+                                id: fsShimmerSweep
+                                visible: fsTrackBg.isLoading && parent.width > 0
+                                width: Math.max(72, parent.width * 0.72)
+                                height: parent.height
+                                radius: height / 2
+                                y: 0
+                                x: Theme.reducedMotion ? ((parent.width - width) * 0.5) : -width
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: "#00ffffff" }
+                                    GradientStop { position: 0.35; color: "#e6ffffff" }
+                                    GradientStop { position: 0.65; color: "#e6ffffff" }
+                                    GradientStop { position: 1.0; color: "#00ffffff" }
+                                }
+
+                                NumberAnimation on x {
+                                    running: fsTrackBg.isLoading && root.isOpen && root.visible && fsTrackBg.visible && fsBackdropLayer.winActive && !Theme.reducedMotion
+                                    from: -fsShimmerSweep.width
+                                    to: fsTrackBg.width
+                                    duration: 1500
+                                    easing.type: Easing.InOutSine
+                                    loops: Animation.Infinite
+                                }
                             }
                         }
 

@@ -137,6 +137,8 @@ Item {
         blurInactiveEnabled: Theme.lyricsBlurInactive
         replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
         relaxScroll: true
+        compactPronunciation: Theme.lyricsCompactPronunciation
+        pronounceLatinWords: Theme.lyricsPronounceLatinWords
         writtenByLabel: Strings.t("Amuseic.Lyrics.WrittenBy")
         providedByLabel: Strings.t("Amuseic.Lyrics.ProvidedBy")
         syncedByLabel: Strings.t("Amuseic.Lyrics.SyncedBy")
