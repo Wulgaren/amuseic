@@ -1209,7 +1209,6 @@ Item {
 
                     FsTransportButton {
                         iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
-                        loading: root.playerBridge ? root.playerBridge.is_loading : false
                         iconSize: 34
                         buttonSize: 52
                         triggerOnPress: true
@@ -2179,7 +2178,6 @@ Item {
         property bool isTonal: false
         property color iconColorOverride: active ? "#1c1c1e" : "#ebffffff"
         property bool triggerOnPress: false
-        property bool loading: false
         signal clicked()
 
         width: buttonSize
@@ -2209,18 +2207,8 @@ Item {
             height: iconSize
             iconWidth: iconSize
             iconHeight: iconSize
-            visible: !fsBtnRoot.loading
             source: iconSource
             iconColor: iconColorOverride
-        }
-
-        Spinner {
-            anchors.centerIn: parent
-            width: iconSize
-            height: iconSize
-            running: fsBtnRoot.loading
-            visible: running
-            color: iconColorOverride
         }
 
         MouseArea {

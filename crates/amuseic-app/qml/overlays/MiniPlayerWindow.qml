@@ -590,7 +590,6 @@ Window {
 
                 MiniTransportBtn {
                     iconSource: miniWin.isPlaying ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
-                    loading: miniWin.playerBridge ? miniWin.playerBridge.is_loading : false
                     iconSize: 28
                     btnSize: 38
                     triggerOnPress: true
@@ -797,7 +796,6 @@ Window {
         property int btnSize: 32
         property color iconColor: "#141417"
         property bool triggerOnPress: false
-        property bool loading: false
         signal clicked()
 
         Layout.preferredWidth: btnSize
@@ -814,18 +812,8 @@ Window {
             height: mBtn.iconSize
             iconWidth: mBtn.iconSize
             iconHeight: mBtn.iconSize
-            visible: !mBtn.loading
             source: mBtn.iconSource
             iconColor: mBtn.iconColor
-        }
-
-        Spinner {
-            anchors.centerIn: parent
-            width: mBtn.iconSize
-            height: mBtn.iconSize
-            running: mBtn.loading
-            visible: running
-            color: mBtn.iconColor
         }
 
         MouseArea {
