@@ -797,7 +797,7 @@
   },
   "Amuseic.Settings.Advanced.CaptureMediaKeys": {
     "description": "Toggle label in Advanced settings (macOS) for grabbing the keyboard media keys system-wide while AMuseic runs.",
-    "value": "Always Capture Media Keys"
+    "value": "Force Media Keys to Always Control AMuseic"
   },
   "Amuseic.Settings.Advanced.CaptureMediaKeysDesc": {
     "description": "Helper description for the capture media keys toggle, noting it needs the macOS Accessibility permission.",
