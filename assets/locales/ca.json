@@ -1,7 +1,7 @@
 {
   "ASE.Web.IPod.Settings.Value.Off": {
     "description": "Option button label indicating that a setting, such as Crossfade, is turned off.",
-    "value": "DESACTIVA"
+    "value": "No"
   },
   "ASE.Web.Music.AllPlaylists.Pageheader": {
     "description": "Page title for the library view listing all user playlists.",
@@ -105,7 +105,7 @@
   },
   "ASE.Web.Music.Library.PlaylistCollaborators.Follow": {
     "description": "Button label on a social profile or playlist card to follow a user or curator.",
-    "value": "SEGUEIX"
+    "value": "Segueix"
   },
   "ASE.Web.Music.Library.PlaylistCreation.Create": {
     "description": "Confirm button label in the New Playlist modal to create the playlist.",
@@ -385,7 +385,7 @@
   },
   "ASE.Web.Platform.Shared.AX.SignIn": {
     "description": "Button label to open the Apple Account sign-in dialog.",
-    "value": "Inicia sessió"
+    "value": "Inicia la sessió"
   },
   "ASE.Web.Platform.Shared.AccountMenu.ProfileSettings": {
     "description": "Account menu action to edit the user's Apple Music social profile.",
@@ -405,7 +405,7 @@
   },
   "Amuseic.Auth.AppleAccountDescription": {
     "description": "Introductory subtitle in the sign-in dialog for Apple Account credentials.",
-    "value": "Inicia la sessió amb el teu compte d'Apple per sincronitzar la biblioteca i reproduir en Lossless."
+    "value": "Inicia la sessió amb el compte d’Apple per descobrir música que t’encantarà."
   },
   "Amuseic.Auth.Continue": {
     "description": "Primary button in the sign-in dialog to start Apple Account browser authorization.",
@@ -416,8 +416,8 @@
     "value": "Inicia sessió amb el teu Apple Account mitjançant la finestra segura d’autorització d’Apple per accedir a la biblioteca, els elements fixats i les mescles personalitzades."
   },
   "Amuseic.Auth.EmailPlaceholder": {
-    "description": "Placeholder text inside the Apple Account email input field.",
-    "value": "Correu electrònic del compte d'Apple"
+    "description": "Placeholder text inside the Apple Account input field.",
+    "value": "Compte d’Apple"
   },
   "Amuseic.Auth.HideManual": {
     "description": "Toggle link in the sign-in dialog to collapse the manual Media User Token input form.",
@@ -433,7 +433,7 @@
   },
   "Amuseic.Auth.PasswordPlaceholder": {
     "description": "Placeholder text inside the Apple Account password input field.",
-    "value": "Contrasenya del compte d'Apple"
+    "value": "Contrasenya"
   },
   "Amuseic.Auth.ShowManual": {
     "description": "Toggle link in the sign-in dialog to reveal the manual Media User Token import form.",
@@ -452,8 +452,8 @@
     "value": "Enganxa media-user-token..."
   },
   "Amuseic.Auth.TwoFactorDescription": {
-    "description": "Instructional subtitle in the sign-in dialog when a 6-digit two-factor verification code is required.",
-    "value": "Introdueix el codi de verificació de 6 dígits enviat al teu dispositiu Apple de confiança."
+    "description": "Instructional subtitle in the sign-in dialog when a two-factor verification code is required.",
+    "value": "Introdueix el codi de verificació enviat al número de telèfon associat al compte d’Apple."
   },
   "Amuseic.Auth.VerifyCode": {
     "description": "Submit button label in the sign-in dialog to verify a 6-digit 2FA code.",
@@ -475,6 +475,26 @@
     "description": "Example file path placeholder inside the .wvd playback key path input field.",
     "value": "/camí/a/device.wvd"
   },
+  "Amuseic.Cast.SecondScreen": {
+    "description": "",
+    "value": "Aquest dispositiu (segona pantalla)"
+  },
+  "Amuseic.Cast.SpeakersAndTvs": {
+    "description": "",
+    "value": "Altaveus i televisors"
+  },
+  "Amuseic.Cast.StopCasting": {
+    "description": "Button label to stop casting playback.",
+    "value": "Atura l'emissió"
+  },
+  "Amuseic.Cast.ThisComputer": {
+    "description": "",
+    "value": "Aquest ordinador"
+  },
+  "Amuseic.Cast.WindowTitle": {
+    "description": "",
+    "value": "AMuseic — Segona pantalla"
+  },
   "Amuseic.ContextMenu.GoToArtist": {
     "description": "Context menu action to navigate to the track's artist page.",
     "value": "Ves a l’artista"
@@ -482,6 +502,18 @@
   "Amuseic.ContextMenu.MoveToTop": {
     "description": "Context menu action in the Up Next queue to move a queued song so it plays next.",
     "value": "Mou amunt de tot"
+  },
+  "Amuseic.Detail.AllTourDates": {
+    "description": "",
+    "value": "Totes les dates de la gira"
+  },
+  "Amuseic.Detail.Block": {
+    "description": "Button label to block a user.",
+    "value": "Bloqueja"
+  },
+  "Amuseic.Detail.Decline": {
+    "description": "Button label to decline a follow request.",
+    "value": "Refusa"
   },
   "Amuseic.Detail.Duration.Hour.one": {
     "description": "Singular duration unit used in album and playlist summaries; keep @@hours@@ untranslated.",
@@ -507,13 +539,25 @@
     "description": "Plural track count shown in album and playlist metadata; keep @@count@@ untranslated.",
     "value": "@@count@@ cançons"
   },
+  "Amuseic.Detail.FollowRequests": {
+    "description": "Section header for incoming follow requests.",
+    "value": "Sol·licituds de seguiment"
+  },
   "Amuseic.Detail.LatestRelease": {
     "description": "Section heading on an artist page highlighting their newest album or single.",
     "value": "Últim llançament"
   },
+  "Amuseic.Detail.Requested": {
+    "description": "Button label when a follow request is pending.",
+    "value": "Sol·licitud enviada"
+  },
   "Amuseic.Detail.ShowCompleteArtist": {
     "description": "Button on a library artist page to open the artist's full Apple Music catalog page.",
     "value": "Mostra l’artista complet"
+  },
+  "Amuseic.Detail.ShowInAppleMusic": {
+    "description": "",
+    "value": "Mostra a l'Apple Music"
   },
   "Amuseic.Detail.TopSongs": {
     "description": "Section heading on an artist page for their most popular tracks.",
@@ -522,6 +566,10 @@
   "Amuseic.Detail.TruncateLess": {
     "description": "Inline button to collapse an expanded editorial note or artist biography.",
     "value": "MENYS"
+  },
+  "Amuseic.Detail.Unblock": {
+    "description": "Button label to unblock a blocked user.",
+    "value": "Desbloqueja"
   },
   "Amuseic.Detail.UpdatedDate": {
     "description": "Metadata line on a playlist showing when it was last updated; keep @@date@@ untranslated.",
@@ -546,6 +594,14 @@
   "Amuseic.Home.FallbackSubtitle": {
     "description": "Hero subtitle shown on the Home page encouraging signed-out users to sign in.",
     "value": "Inicia sessió per accedir a la biblioteca, les mescles personalitzades, els elements fixats i les recomanacions d’Escolta ara."
+  },
+  "Amuseic.Library.FilterAll": {
+    "description": "",
+    "value": "Tot"
+  },
+  "Amuseic.Library.FilterYourPlaylists": {
+    "description": "",
+    "value": "Les teves llistes"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -787,6 +843,30 @@
     "description": "Section heading on the Search landing page above genre and mood category cards.",
     "value": "Explora les categories"
   },
+  "Amuseic.Search.FromYourLibrary": {
+    "description": "",
+    "value": "De la teva biblioteca"
+  },
+  "Amuseic.Search.Kind.Album": {
+    "description": "Media kind label for an album.",
+    "value": "Àlbum"
+  },
+  "Amuseic.Search.Kind.Artist": {
+    "description": "",
+    "value": "Artista"
+  },
+  "Amuseic.Search.Kind.MusicVideo": {
+    "description": "",
+    "value": "Videoclip"
+  },
+  "Amuseic.Search.Kind.Song": {
+    "description": "Media kind label for a song.",
+    "value": "Cançó"
+  },
+  "Amuseic.Search.Kind.Station": {
+    "description": "Media kind label for a radio station.",
+    "value": "Emissora"
+  },
   "Amuseic.Search.NoResultsDescription": {
     "description": "Helper text shown on the Search page when a query returns no matching results.",
     "value": "Prova de revisar l’ortografia o cerca un altre terme."
@@ -803,10 +883,6 @@
     "description": "Helper description for the capture media keys toggle, noting it needs the macOS Accessibility permission.",
     "value": "Reprodueix/Pausa, Següent i Anterior controlen AMuseic encara que una altra app estigui reproduint. Requereix el permís d'Accessibilitat."
   },
-  "Amuseic.Settings.Advanced.MediaKeysSection": {
-    "description": "Section title in Advanced settings for media key options.",
-    "value": "Tecles multimèdia"
-  },
   "Amuseic.Settings.Advanced.ClearCacheBtn": {
     "description": "Button label in Advanced settings to clear the temporary encrypted song cache.",
     "value": "Netejar memòria cau"
@@ -814,6 +890,10 @@
   "Amuseic.Settings.Advanced.ClearSongCache": {
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "Ús de la memòria cau temporal"
+  },
+  "Amuseic.Settings.Advanced.MediaKeysSection": {
+    "description": "Section title in Advanced settings for media key options.",
+    "value": "Tecles multimèdia"
   },
   "Amuseic.Settings.Advanced.OfflineDownloadsSection": {
     "description": "Section heading in Advanced settings for encrypted offline song downloads and 30-day verification.",
@@ -939,6 +1019,10 @@
     "description": "Segmented button option in Appearance settings to always use Dark Mode.",
     "value": "Fosc"
   },
+  "Amuseic.Settings.Appearance.DisabledByTheme": {
+    "description": "",
+    "value": "Desactivat pel tema actiu"
+  },
   "Amuseic.Settings.Appearance.GitHubInstallDesc": {
     "description": "Helper description explaining accepted GitHub repository formats for installing a community theme.",
     "value": "Instal·leu un tema de la comunitat des d'un repositori de GitHub (owner/repo, owner/repo@branch o un URL complet de GitHub)."
@@ -979,6 +1063,14 @@
     "description": "Helper description for the Reduce Motion accessibility toggle.",
     "value": "Redueix les animacions i les transicions de pantalla"
   },
+  "Amuseic.Settings.Appearance.ReducePlayerMotion": {
+    "description": "Toggle title in Appearance settings to reduce motion in the fullscreen player.",
+    "value": "Reduir el moviment del reproductor"
+  },
+  "Amuseic.Settings.Appearance.ReducePlayerMotionDesc": {
+    "description": "Subtitle explaining the Reduce Player Motion toggle in Appearance settings.",
+    "value": "Pausa les caràtules animades, els fons dinàmics i el text desplaçable al reproductor a pantalla completa."
+  },
   "Amuseic.Settings.Appearance.ReloadThemes": {
     "description": "Button label in Appearance settings to reload themes from disk.",
     "value": "Torna a carregar"
@@ -986,6 +1078,18 @@
   "Amuseic.Settings.Appearance.ResetThemeOptions": {
     "description": "Button label in Appearance settings to reset the active theme's custom options to their defaults.",
     "value": "Restableix les opcions del tema"
+  },
+  "Amuseic.Settings.Appearance.ResetThemeOptionsDesc": {
+    "description": "",
+    "value": "Restaura els valors de configuració predeterminats d'aquest tema."
+  },
+  "Amuseic.Settings.Appearance.TabDiscover": {
+    "description": "",
+    "value": "Descobreix"
+  },
+  "Amuseic.Settings.Appearance.TabInstalled": {
+    "description": "",
+    "value": "Instal·lats"
   },
   "Amuseic.Settings.Appearance.ThemeMode": {
     "description": "Row label in Appearance settings for choosing Auto, Light, or Dark appearance.",
@@ -1173,7 +1277,7 @@
   },
   "Amuseic.Settings.Audio.TransitionsSection": {
     "description": "Section heading in Playback settings for Sound Check, Gapless Playback, and Crossfade.",
-    "value": "TRANSICIONS DE REPRODUCCIÓ"
+    "value": "Transicions de Reproducció"
   },
   "Amuseic.Settings.Button.Open": {
     "description": "Default fallback button label for action rows in Settings.",
@@ -1245,11 +1349,11 @@
   },
   "Amuseic.Settings.Eq.Enhancements": {
     "description": "Section heading in Equalizer settings for Bass Boost, Clarity, Spatializer, and Preamp sliders.",
-    "value": "MILLORES D’ÀUDIO"
+    "value": "Millores D’àudio"
   },
   "Amuseic.Settings.Eq.GraphicEq": {
     "description": "Section heading in Equalizer settings above the 10-band frequency sliders.",
-    "value": "EQUALITZADOR GRÀFIC DE 10 BANDES"
+    "value": "Equalitzador Gràfic de 10 Bandes"
   },
   "Amuseic.Settings.Eq.HeadphoneCrossfeed": {
     "description": "Slider label in Equalizer settings for Meier-style natural headphone crossfeed.",
@@ -1277,7 +1381,7 @@
   },
   "Amuseic.Settings.Eq.Presets": {
     "description": "Section heading in Equalizer settings above the genre sound preset chips.",
-    "value": "PREDEFINICIONS"
+    "value": "Predefinicions"
   },
   "Amuseic.Settings.Eq.ProtectionSection": {
     "description": "Section heading in Equalizer settings for anti-clipping, auto-preamp, and peak limiter controls.",
@@ -1326,6 +1430,30 @@
   "Amuseic.Settings.General.AccountAndRegion": {
     "description": "Section heading in General settings grouping Apple Account, Country & Region, and Language.",
     "value": "Compte i regió"
+  },
+  "Amuseic.Settings.General.AddFavoriteSongs": {
+    "description": "Toggle title in General settings to automatically add songs to the library when favoriting them.",
+    "value": "Afegir cançons preferides"
+  },
+  "Amuseic.Settings.General.AddFavoriteSongsDesc": {
+    "description": "Subtitle explaining the Add Favorite Songs toggle in General settings.",
+    "value": "Afegeix cançons a la biblioteca quan les marquis com a preferides."
+  },
+  "Amuseic.Settings.General.AddPlaylistSongs": {
+    "description": "Toggle title in General settings to automatically add songs to the library when adding them to playlists.",
+    "value": "Afegir cançons de llistes"
+  },
+  "Amuseic.Settings.General.AddPlaylistSongsDesc": {
+    "description": "Subtitle explaining the Add Playlist Songs toggle in General settings.",
+    "value": "Afegeix cançons a la biblioteca quan les afegeixis a llistes de reproducció."
+  },
+  "Amuseic.Settings.General.AllowExplicitContent": {
+    "description": "Toggle title in General settings to allow playback of explicit content.",
+    "value": "Permet el contingut explícit"
+  },
+  "Amuseic.Settings.General.AllowExplicitContentDesc": {
+    "description": "Subtitle explaining the Allow Explicit Content toggle in General settings.",
+    "value": "Permet reproduir, afegir i descarregar cançons i àlbums marcats com a explícits. Si està desactivat, es demanarà confirmació abans d'obrir-los."
   },
   "Amuseic.Settings.General.AnimatedArt": {
     "description": "Toggle title in Appearance settings to enable animated cover art playback.",
@@ -1421,7 +1549,11 @@
   },
   "Amuseic.Settings.General.ConfirmSignOutDevicePrompt": {
     "description": "Confirmation prompt shown before signing out of this device.",
-    "value": "Segur que vols tancar la sessió d'aquest dispositiu? La reproducció Lossless no estarà disponible fins que tornis a iniciar la sessió."
+    "value": "Segur que vols tancar la sessió en aquest dispositiu? Les funcions de biblioteca sincronitzada i reproducció del dispositiu no estaran disponibles fins que tornis a iniciar la sessió."
+  },
+  "Amuseic.Settings.General.ContentRestrictions": {
+    "description": "Section heading in General settings for explicit content restrictions.",
+    "value": "Restriccions de contingut"
   },
   "Amuseic.Settings.General.DeauthorizeResetDevice": {
     "description": "Destructive button label in General settings to deauthorize and reset this device profile.",
@@ -1445,7 +1577,47 @@
   },
   "Amuseic.Settings.General.DeviceWebOnlyDesc": {
     "description": "Status subtitle when signed in only via Web without device authorization.",
-    "value": "Sessió iniciada via Web · Inicia la sessió amb el teu compte d'Apple per a reproducció Lossless"
+    "value": "Sessió iniciada via web · Inicia la sessió amb el teu compte d'Apple per a àudio Lossless i totes les funcions socials"
+  },
+  "Amuseic.Settings.General.DownloadPins": {
+    "description": "Toggle title in General settings to automatically download pinned songs, albums, and playlists.",
+    "value": "Descarregar elements fixats"
+  },
+  "Amuseic.Settings.General.DownloadPinsDesc": {
+    "description": "Subtitle explaining the Download Pins toggle in General settings.",
+    "value": "Descarrega automàticament cançons, àlbums i llistes quan els fixis."
+  },
+  "Amuseic.Settings.General.ExplicitAddBlockedMessage": {
+    "description": "Dialog message shown when attempting to add explicit content to library while explicit content is disabled.",
+    "value": "Per afegir aquest ítem a la biblioteca, activa el permís de contingut explícit ara o més endavant a la configuració."
+  },
+  "Amuseic.Settings.General.ExplicitAddBlockedTitle": {
+    "description": "Dialog title shown when attempting to add explicit content to library while explicit content is disabled.",
+    "value": "Aquest ítem no es pot afegir a causa de la seva classificació."
+  },
+  "Amuseic.Settings.General.ExplicitDialogAllow": {
+    "description": "Primary button label in the explicit content restriction dialog to allow explicit content.",
+    "value": "Permet"
+  },
+  "Amuseic.Settings.General.ExplicitDialogNotNow": {
+    "description": "Secondary button label in the explicit content restriction dialog to dismiss without allowing.",
+    "value": "Ara no"
+  },
+  "Amuseic.Settings.General.ExplicitDownloadBlockedMessage": {
+    "description": "Dialog message shown when attempting to download explicit content while explicit content is disabled.",
+    "value": "Per descarregar aquest ítem, activa el permís de contingut explícit ara o més tard a la configuració."
+  },
+  "Amuseic.Settings.General.ExplicitDownloadBlockedTitle": {
+    "description": "Dialog title shown when attempting to download explicit content while explicit content is disabled.",
+    "value": "Aquest ítem no es pot descarregar perquè té contingut explícit."
+  },
+  "Amuseic.Settings.General.ExplicitPlayBlockedMessage": {
+    "description": "Dialog message shown when attempting to play explicit content while explicit content is disabled.",
+    "value": "Per reproduir aquest ítem, activa el permís de contingut explícit ara o més tard a la configuració."
+  },
+  "Amuseic.Settings.General.ExplicitPlayBlockedTitle": {
+    "description": "Dialog title shown when attempting to play explicit content while explicit content is disabled.",
+    "value": "Aquest ítem no es pot reproduir perquè té contingut explícit."
   },
   "Amuseic.Settings.General.KeyboardShortcuts": {
     "description": "Section heading in General settings listing available keyboard shortcuts.",
@@ -1689,7 +1861,7 @@
   },
   "Amuseic.Settings.Lyrics.CacheAggressive": {
     "description": "Cache strategy option keeping cached lyrics for 24 hours.",
-    "value": "Aggressive (24 hours)"
+    "value": "Agressiu (24 hores)"
   },
   "Amuseic.Settings.Lyrics.CacheCleared": {
     "description": "Confirmation message after clearing lyrics cache.",
@@ -1697,7 +1869,7 @@
   },
   "Amuseic.Settings.Lyrics.CacheModerate": {
     "description": "Cache strategy option keeping cached lyrics for 12 hours.",
-    "value": "Moderate (12 hours)"
+    "value": "Moderat (12 hores)"
   },
   "Amuseic.Settings.Lyrics.CacheNone": {
     "description": "Cache strategy option disabling local disk caching.",
@@ -1723,6 +1895,14 @@
     "description": "Helper description for clearing lyrics cache.",
     "value": "Esborra les lletres externes, traduccions i transliteracions en memòria cau."
   },
+  "Amuseic.Settings.Lyrics.CompactRomanization": {
+    "description": "Toggle title in Lyrics settings to pack per-word romanization tightly, only adding space when a romanization is wider than its word.",
+    "value": "Espaiat compacte de pronunciació"
+  },
+  "Amuseic.Settings.Lyrics.CompactRomanizationDesc": {
+    "description": "Helper description for the Tight Romanization Spacing toggle.",
+    "value": "Separa les paraules només quan la guia de pronunciació sigui més ampla"
+  },
   "Amuseic.Settings.Lyrics.CustomKpoeUrl": {
     "description": "Label for custom self-hosted KPoe server URL.",
     "value": "URL personalitzada del servidor KPoe"
@@ -1737,7 +1917,7 @@
   },
   "Amuseic.Settings.Lyrics.CustomRomanizePromptPlaceholder": {
     "description": "Placeholder text for custom AI transliteration prompt.",
-    "value": "Custom transliteration prompt..."
+    "value": "Instrucció de transliteració personalitzada..."
   },
   "Amuseic.Settings.Lyrics.DeepLApiKey": {
     "description": "Label for DeepL API key input.",
@@ -1804,28 +1984,12 @@
     "value": "Tria si la lletra original o la pronunciació es mostra més gran"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanization": {
-    "description": "Toggle title in Lyrics settings to generate romanized pronunciation locally on the device.",
-    "value": "Permet fonts externes per a romanització i traducció"
+    "description": "Toggle title in Lyrics settings to allow offline romanisation and external pronunciation/translation fallback.",
+    "value": "Genera la pronunciació i les traduccions automàticament"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizationDesc": {
     "description": "Helper description explaining that on-device pronunciation is generated when tracks lack it.",
-    "value": "Permet usar serveis externs per a la pronunciació i traducció quan les lletres no les incloguin"
-  },
-  "Amuseic.Settings.Lyrics.CompactRomanization": {
-    "description": "Toggle title in Lyrics settings to pack per-word romanization tightly, only adding space when a romanization is wider than its word.",
-    "value": "Espaiat compacte de la romanització"
-  },
-  "Amuseic.Settings.Lyrics.CompactRomanizationDesc": {
-    "description": "Helper description for the Tight Romanization Spacing toggle.",
-    "value": "Separa les paraules només quan la romanització és més ampla"
-  },
-  "Amuseic.Settings.Lyrics.RomanizeLatinWords": {
-    "description": "Toggle title in Lyrics settings to repeat English/Latin words in the romanization row of romanized lines.",
-    "value": "Romanitza les paraules en anglès"
-  },
-  "Amuseic.Settings.Lyrics.RomanizeLatinWordsDesc": {
-    "description": "Helper description for the English words in romanization toggle.",
-    "value": "Mostra també les paraules en anglès a la fila de romanització"
+    "value": "Genera la pronunciació i les traduccions que faltin mitjançant el romanitzador fora de línia integrat o els serveis en línia seleccionats"
   },
   "Amuseic.Settings.Lyrics.OfflineRomanizer": {
     "description": "Option for built-in offline romanizer.",
@@ -1857,11 +2021,11 @@
   },
   "Amuseic.Settings.Lyrics.OverrideAiRomanizePrompt": {
     "description": "Toggle to use a custom AI transliteration prompt.",
-    "value": "Override AI Transliteration Prompt"
+    "value": "Substitueix la instrucció de transliteració d’IA"
   },
   "Amuseic.Settings.Lyrics.OverrideAiRomanizePromptDesc": {
     "description": "Helper description for custom AI transliteration prompt.",
-    "value": "Use a custom prompt for Gemini/OpenRouter transliteration."
+    "value": "Utilitza una instrucció personalitzada per a la transliteració de Gemini/OpenRouter."
   },
   "Amuseic.Settings.Lyrics.OverrideTranslateTarget": {
     "description": "Toggle to override the default target language for lyrics translation.",
@@ -1926,6 +2090,14 @@
   "Amuseic.Settings.Lyrics.RomanizationProviderDesc": {
     "description": "Helper description for transliteration provider.",
     "value": "Select the service used to generate pronunciation guides when unavailable."
+  },
+  "Amuseic.Settings.Lyrics.RomanizeLatinWords": {
+    "description": "Toggle title in Lyrics settings to repeat English/Latin words in the romanization row of romanized lines.",
+    "value": "Inclou paraules en anglès a la pronunciació"
+  },
+  "Amuseic.Settings.Lyrics.RomanizeLatinWordsDesc": {
+    "description": "Helper description for the English words in romanization toggle.",
+    "value": "Mostra també les paraules en anglès a la fila de pronunciació"
   },
   "Amuseic.Settings.Lyrics.Show": {
     "description": "Button text to reveal a masked API key.",
@@ -2019,6 +2191,34 @@
     "description": "Footer link at the bottom of the Settings sidebar to reset preferences to defaults.",
     "value": "Restableix als valors per defecte"
   },
+  "Amuseic.Social.DisplayName": {
+    "description": "",
+    "value": "Nom visible"
+  },
+  "Amuseic.Social.DisplayNamePlaceholder": {
+    "description": "",
+    "value": "El teu nom"
+  },
+  "Amuseic.Social.PeopleYouApprove": {
+    "description": "Privacy option label allowing only approved followers.",
+    "value": "Les persones que acceptis"
+  },
+  "Amuseic.Social.Username": {
+    "description": "Field label for the user's @username handle in the profile editor.",
+    "value": "Nom d’usuari"
+  },
+  "Amuseic.Social.UsernamePlaceholder": {
+    "description": "",
+    "value": "nom_d_usuari"
+  },
+  "Amuseic.UpNext.ContinuePlaying": {
+    "description": "Section header in Up Next queue for items queued to continue playing after the current context.",
+    "value": "Continua escoltant"
+  },
+  "Amuseic.UpNext.FromAlbum": {
+    "description": "",
+    "value": "De @@name@@"
+  },
   "Amuseic.UpNext.History": {
     "description": "Tab label in the Up Next drawer for viewing recently played tracks.",
     "value": "Historial"
@@ -2036,8 +2236,8 @@
     "value": "Informació"
   },
   "FUSE.Disc": {
-    "description": "Section header label separating discs on multi-disc albums.",
-    "value": "Disc {discNumber}"
+    "description": "Disc header above tracks in multi-disc albums; keep @@discNumber@@ untranslated.",
+    "value": "Disc @@discNumber@@"
   },
   "FUSE.Error.GenericDataError": {
     "description": "Generic error message shown when content fails to load from Apple Music.",

@@ -674,8 +674,7 @@ impl qobject::AuthBridge {
                 Ok(()) => {
                     let store = super::state::shared_library_store();
                     store.remove_item_locally(&id_s);
-                    // Album details are keyed by album id, and a track's album_id may be the
-                    // catalog id, so drop every cached album page that could list the song.
+                    // A track's album_id may be the catalog id, so drop cached album pages that could list it.
                     if kind_s.contains("song") {
                         store.invalidate_details_of_kind(LibraryDetailKind::Album);
                     }
