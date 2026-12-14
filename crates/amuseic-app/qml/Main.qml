@@ -3855,65 +3855,6 @@ ApplicationWindow {
         }
     }
 
-    // Context-menu actions for a multi-track selection (payload.selected_tracks).
-    function handleSelectionAction(actionId, tracks, extra) {
-        if (actionId === "play_next") {
-            playerBridge.play_next_json(JSON.stringify(tracks))
-            return
-        }
-        if (actionId === "play_later") {
-            playerBridge.play_later_json(JSON.stringify(tracks))
-            return
-        }
-        if (actionId === "download_offline") {
-            playerBridge.download_tracks_json(JSON.stringify(tracks))
-            return
-        }
-        if (!authBridge.is_authenticated) {
-            authModal.open()
-            return
-        }
-        if (actionId === "add_library") {
-            forEachIdBatch(tracks.filter(t => !t.in_library), (kind, ids) => authBridge.add_to_library(kind, ids))
-            return
-        }
-        if (actionId === "add_to_playlist" && extra && extra.id) {
-            forEachIdBatch(tracks, (kind, ids) => authBridge.add_to_playlist(extra.id, ids, kind))
-            return
-        }
-        if (actionId === "favorite" || actionId === "unfavorite") {
-            const fav = actionId === "favorite"
-            for (let i = 0; i < tracks.length; i++) {
-                const id = tracks[i].id || ""
-                if (!id) continue
-                if (id === playerBridge.track_id) playerBridge.set_track_favorited(fav)
-                pageModel.set_track_item_favorited(id, fav)
-                authBridge.toggle_favorite(tracks[i].kind || "songs", id, fav)
-            }
-        }
-    }
-
-    // Calls fn(kind, "id1,id2,...") per track kind in list order, at most 50 ids per call
-    // (Apple's per-request id limit).
-    function forEachIdBatch(tracks, fn) {
-        const kinds = []
-        const groups = {}
-        for (let i = 0; i < tracks.length; i++) {
-            const id = tracks[i].id || ""
-            if (!id) continue
-            const kind = tracks[i].kind || "songs"
-            if (!groups[kind]) {
-                groups[kind] = []
-                kinds.push(kind)
-            }
-            groups[kind].push(id)
-        }
-        for (let k = 0; k < kinds.length; k++) {
-            const ids = groups[kinds[k]]
-            for (let i = 0; i < ids.length; i += 50) fn(kinds[k], ids.slice(i, i + 50).join(","))
-        }
-    }
-
     function safeJsonArray(str) {
         if (!str || str.length === 0) return []
         try {
