@@ -4,6 +4,9 @@
 # input. See docs/debugging.md.
 set -euo pipefail
 
+# rex/ssh non-interactive shells start with a minimal PATH; homebrew jq lives here.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 base="http://127.0.0.1:${AMUSEIC_DEBUG_PORT:-4789}"
 
 usage() {
@@ -22,6 +25,18 @@ usage: amuseic-debug <command> [args]
   click --text <text...>    click the first visible item matching text/objectName
   type <text...>            type text into the focused item
   key <sequence>            e.g. Return, Escape, Ctrl+F, Down
+
+  now                       current track, state, position, volume
+  play <term...>            search the library and play the best match
+  next                      next track
+  prev                      previous track
+  toggle                    play or pause
+  pause                     pause playback
+  seek <seconds>            seek within the current track
+  volume <0..1>             set volume
+  mute                      toggle mute
+  shuffle                   toggle shuffle
+  repeat                    cycle repeat mode
 EOF
 }
 
@@ -108,6 +123,49 @@ case "$command" in
         [[ -n "$sequence" ]] || { usage >&2; exit 2; }
         curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
             -d "$(jq -cn --arg key "$sequence" '{key: $key}')" "$base/key" | jq .
+        ;;
+    now)
+        curl -s --fail-with-body "$base/player/state" | jq .
+        ;;
+    play)
+        term="$*"
+        [[ -n "$term" ]] || { usage >&2; exit 2; }
+        curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --arg q "$term" '{q: $q}')" "$base/player/play" | jq .
+        ;;
+    next)
+        curl -s --fail-with-body -X POST "$base/player/next" | jq .
+        ;;
+    prev)
+        curl -s --fail-with-body -X POST "$base/player/previous" | jq .
+        ;;
+    toggle)
+        curl -s --fail-with-body -X POST "$base/player/toggle" | jq .
+        ;;
+    pause)
+        curl -s --fail-with-body -X POST "$base/player/pause" | jq .
+        ;;
+    mute)
+        curl -s --fail-with-body -X POST "$base/player/mute" | jq .
+        ;;
+    shuffle)
+        curl -s --fail-with-body -X POST "$base/player/shuffle" | jq .
+        ;;
+    repeat)
+        curl -s --fail-with-body -X POST "$base/player/repeat" | jq .
+        ;;
+    seek)
+        seconds="${1:-}"
+        [[ "$seconds" =~ ^[0-9]+$ ]] || { echo "seek needs whole seconds, e.g. seek 30" >&2; exit 2; }
+        ms=$(( seconds * 1000 ))
+        curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --argjson ms "$ms" '{ms: $ms}')" "$base/player/seek" | jq .
+        ;;
+    volume)
+        level="${1:-}"
+        [[ "$level" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "volume needs a number 0..1, e.g. volume 0.5" >&2; exit 2; }
+        curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --argjson level "$level" '{level: $level}')" "$base/player/volume" | jq .
         ;;
     ""|-h|--help)
         usage

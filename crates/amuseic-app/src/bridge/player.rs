@@ -705,6 +705,7 @@ fn parse_queue_indices(raw: &str) -> Vec<usize> {
 
 impl qobject::PlayerBridge {
     pub fn init_player(mut self: Pin<&mut Self>) {
+        super::debug_server::set_player_thread(self.qt_thread());
         static PLAYER_INIT: std::sync::atomic::AtomicBool =
             std::sync::atomic::AtomicBool::new(false);
         if PLAYER_INIT

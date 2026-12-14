@@ -84,6 +84,25 @@ fn on_gui<T: Send + 'static>(
     rx.recv_timeout(Duration::from_secs(10)).ok()
 }
 
+static PLAYER_THREAD: OnceLock<cxx_qt::CxxQtThread<super::qobject::PlayerBridge>> = OnceLock::new();
+
+pub(super) fn set_player_thread(thread: cxx_qt::CxxQtThread<super::qobject::PlayerBridge>) {
+    let _ = PLAYER_THREAD.set(thread);
+}
+
+fn on_player_gui<T: Send + 'static>(
+    f: impl FnOnce(Pin<&mut super::qobject::PlayerBridge>) -> T + Send + 'static,
+) -> Option<T> {
+    let thread = PLAYER_THREAD.get()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread
+        .queue(move |qobj| {
+            let _ = tx.send(f(qobj));
+        })
+        .ok()?;
+    rx.recv_timeout(Duration::from_secs(10)).ok()
+}
+
 fn navigate(path: String) -> bool {
     on_gui(move |mut qobj| {
         qobj.as_mut()
@@ -248,6 +267,17 @@ fn route(method: &str, target: &str, body: &[u8]) -> (u16, Value) {
         ("POST", "/click") => click_payload(body),
         ("POST", "/type") => type_payload(body),
         ("POST", "/key") => key_payload(body),
+        ("GET", "/player/state") => player_state_payload(),
+        ("POST", "/player/play") => player_play_payload(body),
+        ("POST", "/player/seek") => player_seek_payload(body),
+        ("POST", "/player/volume") => player_volume_payload(body),
+        ("POST", "/player/toggle") => player_action(|mut q| q.as_mut().toggle_play()),
+        ("POST", "/player/pause") => player_action(|mut q| q.as_mut().pause_playback()),
+        ("POST", "/player/next") => player_action(|mut q| q.as_mut().next_track()),
+        ("POST", "/player/previous") => player_action(|mut q| q.as_mut().previous_track()),
+        ("POST", "/player/mute") => player_action(|mut q| q.as_mut().toggle_mute()),
+        ("POST", "/player/shuffle") => player_action(|mut q| q.as_mut().toggle_shuffle()),
+        ("POST", "/player/repeat") => player_action(|mut q| q.as_mut().cycle_repeat()),
         _ => (
             404,
             json!({ "error": format!("unknown route {method} {path}") }),
@@ -554,6 +584,254 @@ fn key_payload(body: &[u8]) -> (u16, Value) {
     }
 }
 
+fn player_action(
+    action: impl FnOnce(Pin<&mut super::qobject::PlayerBridge>) + Send + 'static,
+) -> (u16, Value) {
+    match on_player_gui(action) {
+        Some(()) => (200, json!({ "ok": true })),
+        None => (503, json!({ "error": "player bridge not ready" })),
+    }
+}
+
+fn player_state_payload() -> (u16, Value) {
+    let Some(state) = on_player_gui(|q| {
+        json!({
+            "is_playing": *q.is_playing(),
+            "has_track": *q.has_track(),
+            "track_id": q.track_id().to_string(),
+            "title": q.track_title().to_string(),
+            "artist": q.track_artist().to_string(),
+            "album": q.track_album().to_string(),
+            "position_ms": *q.position_ms(),
+            "duration_ms": *q.duration_ms(),
+            "progress": *q.progress(),
+            "volume": *q.volume(),
+            "is_muted": *q.is_muted(),
+            "is_shuffled": *q.is_shuffled(),
+            "repeat_mode": *q.repeat_mode(),
+            "current_index": *q.current_index(),
+        })
+    }) else {
+        return (503, json!({ "error": "player bridge not ready" }));
+    };
+    (200, state)
+}
+
+#[derive(Debug, PartialEq)]
+enum SeekTarget {
+    Ms(i64),
+    Fraction(f64),
+}
+
+fn parse_seek(body: &Value) -> Result<SeekTarget, String> {
+    match (body.get("ms"), body.get("fraction")) {
+        (Some(ms), None) => {
+            let value = ms
+                .as_i64()
+                .ok_or_else(|| "\"ms\" must be an integer number of milliseconds".to_owned())?;
+            if value < 0 {
+                return Err(format!("\"ms\" must be non-negative (got {value})"));
+            }
+            Ok(SeekTarget::Ms(value))
+        }
+        (None, Some(fraction)) => {
+            let value = fraction
+                .as_f64()
+                .ok_or_else(|| "\"fraction\" must be a number between 0 and 1".to_owned())?;
+            if !(0.0..=1.0).contains(&value) {
+                return Err(format!(
+                    "\"fraction\" must be between 0 and 1 (got {value})"
+                ));
+            }
+            Ok(SeekTarget::Fraction(value))
+        }
+        (Some(_), Some(_)) => Err("provide either \"ms\" or \"fraction\", not both".to_owned()),
+        (None, None) => Err("body must be {\"ms\": 30000} or {\"fraction\": 0.5}".to_owned()),
+    }
+}
+
+fn player_seek_payload(body: &[u8]) -> (u16, Value) {
+    let Some(parsed) = json_body(body) else {
+        return (
+            400,
+            json!({ "error": "body must be {\"ms\": 30000} or {\"fraction\": 0.5}" }),
+        );
+    };
+    let target = match parse_seek(&parsed) {
+        Ok(target) => target,
+        Err(error) => return (400, json!({ "error": error })),
+    };
+    player_action(move |mut q| match target {
+        SeekTarget::Ms(ms) => q.as_mut().seek_ms(ms),
+        SeekTarget::Fraction(fraction) => q.as_mut().seek_fraction(fraction),
+    })
+}
+
+fn parse_volume(body: &Value) -> Result<f64, String> {
+    let value = body["level"]
+        .as_f64()
+        .ok_or_else(|| "body must be {\"level\": 0.0..1.0}".to_owned())?;
+    if !(0.0..=1.0).contains(&value) {
+        return Err(format!("\"level\" must be between 0 and 1 (got {value})"));
+    }
+    Ok(value)
+}
+
+fn player_volume_payload(body: &[u8]) -> (u16, Value) {
+    let Some(parsed) = json_body(body) else {
+        return (
+            400,
+            json!({ "error": "body must be {\"level\": 0.0..1.0}" }),
+        );
+    };
+    let level = match parse_volume(&parsed) {
+        Ok(level) => level,
+        Err(error) => return (400, json!({ "error": error })),
+    };
+    player_action(move |mut q| q.as_mut().set_volume_level(level))
+}
+
+struct PlayRequest {
+    query: Option<String>,
+    id: Option<String>,
+    index: usize,
+    shuffled: bool,
+}
+
+fn parse_play(body: &Value) -> Result<PlayRequest, String> {
+    let query = body["q"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let id = body["id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    match (&query, &id) {
+        (Some(_), Some(_)) => {
+            return Err("provide either \"q\" or \"id\", not both".to_owned());
+        }
+        (None, None) => {
+            return Err("body must include a non-empty \"q\" or \"id\"".to_owned());
+        }
+        _ => {}
+    }
+    let index = match body.get("index") {
+        None => 0usize,
+        Some(value) => value
+            .as_u64()
+            .ok_or_else(|| "\"index\" must be a non-negative integer".to_owned())?
+            as usize,
+    };
+    let shuffled = match body.get("shuffled") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err("\"shuffled\" must be a boolean".to_owned()),
+    };
+    Ok(PlayRequest {
+        query,
+        id,
+        index,
+        shuffled,
+    })
+}
+
+/// Resolves a play request to the ordered tracks handed to the player and the
+/// index of the first one to start. Query results are the same ranked list
+/// `/library/find` returns, truncated to a queue-sized window.
+fn select_play_tracks(
+    tracks: &[TrackItem],
+    request: &PlayRequest,
+) -> Result<(Vec<TrackItem>, usize), String> {
+    if let Some(id) = &request.id {
+        let position = tracks
+            .iter()
+            .position(|track| &track.id == id)
+            .ok_or_else(|| format!("no library track with id {id}"))?;
+        return Ok((vec![tracks[position].clone()], 0));
+    }
+    let term = request
+        .query
+        .as_deref()
+        .expect("parse_play guarantees q or id");
+    let mut ranked = LibraryQuery::new(term).rank(tracks, track_search_text);
+    if ranked.is_empty() {
+        return Err(format!("no library tracks match \"{term}\""));
+    }
+    ranked.truncate(50);
+    let start = request.index.min(ranked.len() - 1);
+    Ok((ranked, start))
+}
+
+fn player_play_payload(body: &[u8]) -> (u16, Value) {
+    let Some(parsed) = json_body(body) else {
+        return (
+            400,
+            json!({ "error": "body must be {\"q\": \"...\"} or {\"id\": \"...\"}" }),
+        );
+    };
+    let request = match parse_play(&parsed) {
+        Ok(request) => request,
+        Err(error) => return (400, json!({ "error": error })),
+    };
+
+    let client = state::shared_client();
+    let (_, lang) = state::current_locale();
+    let Some(tracks) =
+        state::shared_runtime().block_on(client.cached_library_song_snapshot(&lang, None))
+    else {
+        return (
+            409,
+            json!({ "error": "no library song snapshot installed", "found": 0 }),
+        );
+    };
+
+    let (chosen, start) = match select_play_tracks(&tracks, &request) {
+        Ok(result) => result,
+        Err(error) => return (404, json!({ "error": error })),
+    };
+    let shuffled = request.shuffled;
+    let start_index = start as i32;
+    let tracks_json = match serde_json::to_string(&chosen) {
+        Ok(json) => json,
+        Err(error) => {
+            return (
+                500,
+                json!({ "error": format!("serialize tracks: {error}") }),
+            );
+        }
+    };
+    let summary = chosen.get(start).map(|track| {
+        json!({
+            "id": track.id,
+            "title": track.title,
+            "artist": track.artist_name,
+            "album": track.album_name,
+        })
+    });
+    let success = json!({
+        "playing": summary,
+        "queue_size": chosen.len(),
+        "start_index": start_index,
+        "shuffled": shuffled,
+    });
+
+    let queued = on_player_gui(move |mut q| {
+        q.as_mut().play_tracks_json(
+            &cxx_qt_lib::QString::from(&tracks_json),
+            start_index,
+            shuffled,
+            &cxx_qt_lib::QString::from(""),
+        );
+    });
+    match queued {
+        None => (503, json!({ "error": "player bridge not ready" })),
+        Some(()) => (200, success),
+    }
+}
+
 fn parse_query(query: &str) -> std::collections::HashMap<String, String> {
     query
         .split('&')
@@ -658,5 +936,148 @@ mod tests {
             "POST /click HTTP/1.1\r\norigin: null\r\n\r\n"
         ));
         assert!(!has_origin_header("GET /state HTTP/1.1\r\nHost: x\r\n\r\n"));
+    }
+
+    #[test]
+    fn parse_play_accepts_query_and_defaults() {
+        let req = parse_play(&json!({ "q": "scaredy cat" })).expect("query request");
+        assert_eq!(req.query.as_deref(), Some("scaredy cat"));
+        assert!(req.id.is_none());
+        assert_eq!(req.index, 0);
+        assert!(!req.shuffled);
+    }
+
+    #[test]
+    fn parse_play_accepts_id_index_and_shuffle() {
+        let req =
+            parse_play(&json!({ "id": "t1", "index": 4, "shuffled": true })).expect("id request");
+        assert_eq!(req.id.as_deref(), Some("t1"));
+        assert!(req.query.is_none());
+        assert_eq!(req.index, 4);
+        assert!(req.shuffled);
+    }
+
+    #[test]
+    fn parse_play_rejects_both_neither_and_blank_query() {
+        assert!(parse_play(&json!({ "q": "a", "id": "b" })).is_err());
+        assert!(parse_play(&json!({})).is_err());
+        assert!(parse_play(&json!({ "q": "   " })).is_err());
+    }
+
+    #[test]
+    fn parse_play_rejects_bad_index_and_shuffle_type() {
+        assert!(parse_play(&json!({ "q": "a", "index": -1 })).is_err());
+        assert!(parse_play(&json!({ "q": "a", "index": "3" })).is_err());
+        assert!(parse_play(&json!({ "q": "a", "shuffled": "yes" })).is_err());
+    }
+
+    #[test]
+    fn parse_seek_accepts_ms_and_fraction() {
+        assert_eq!(
+            parse_seek(&json!({ "ms": 30000 })).expect("ms"),
+            SeekTarget::Ms(30000)
+        );
+        assert_eq!(
+            parse_seek(&json!({ "fraction": 0.5 })).expect("fraction"),
+            SeekTarget::Fraction(0.5)
+        );
+    }
+
+    #[test]
+    fn parse_seek_rejects_invalid_shapes() {
+        assert!(parse_seek(&json!({ "ms": -1 })).is_err());
+        assert!(parse_seek(&json!({ "fraction": 1.5 })).is_err());
+        assert!(parse_seek(&json!({ "ms": 1, "fraction": 0.5 })).is_err());
+        assert!(parse_seek(&json!({})).is_err());
+        assert!(parse_seek(&json!({ "ms": "soon" })).is_err());
+    }
+
+    #[test]
+    fn parse_volume_validates_range() {
+        assert_eq!(parse_volume(&json!({ "level": 0.0 })).expect("zero"), 0.0);
+        assert_eq!(parse_volume(&json!({ "level": 1.0 })).expect("one"), 1.0);
+        assert!(parse_volume(&json!({ "level": 1.4 })).is_err());
+        assert!(parse_volume(&json!({ "level": -0.2 })).is_err());
+        assert!(parse_volume(&json!({})).is_err());
+    }
+
+    fn test_track(id: &str, title: &str, artist: &str) -> TrackItem {
+        TrackItem {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            artist_name: artist.to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn select_play_tracks_by_query_returns_best_match() {
+        let tracks = vec![
+            test_track("1", "Alpha", "Artist A"),
+            test_track("2", "Beta", "Artist B"),
+            test_track("3", "Scaredy Cat", "Scaredy"),
+        ];
+        let req = PlayRequest {
+            query: Some("scaredy".to_owned()),
+            id: None,
+            index: 0,
+            shuffled: false,
+        };
+        let (chosen, start) = select_play_tracks(&tracks, &req).expect("matches");
+        assert_eq!(start, 0);
+        assert_eq!(chosen.first().map(|track| track.id.as_str()), Some("3"));
+    }
+
+    #[test]
+    fn select_play_tracks_by_id_returns_single_track() {
+        let tracks = vec![test_track("1", "Alpha", "A"), test_track("2", "Beta", "B")];
+        let by_id = PlayRequest {
+            query: None,
+            id: Some("2".to_owned()),
+            index: 0,
+            shuffled: false,
+        };
+        let (chosen, start) = select_play_tracks(&tracks, &by_id).expect("id match");
+        assert_eq!(start, 0);
+        assert_eq!(chosen.len(), 1);
+        assert_eq!(chosen[0].id, "2");
+
+        let missing = PlayRequest {
+            query: None,
+            id: Some("99".to_owned()),
+            index: 0,
+            shuffled: false,
+        };
+        assert!(select_play_tracks(&tracks, &missing).is_err());
+    }
+
+    #[test]
+    fn select_play_tracks_clamps_index_to_result_count() {
+        let tracks = vec![
+            test_track("1", "Song One", "A"),
+            test_track("2", "Song Two", "A"),
+            test_track("3", "Song Three", "A"),
+        ];
+        let req = PlayRequest {
+            query: Some("song".to_owned()),
+            id: None,
+            index: 99,
+            shuffled: false,
+        };
+        let (chosen, start) = select_play_tracks(&tracks, &req).expect("matches");
+        assert_eq!(chosen.len(), 3);
+        assert_eq!(start, 2);
+    }
+
+    #[test]
+    fn select_play_tracks_without_match_errors() {
+        let tracks = vec![test_track("1", "Alpha", "A")];
+        let req = PlayRequest {
+            query: Some("zzzznotarealsong".to_owned()),
+            id: None,
+            index: 0,
+            shuffled: false,
+        };
+        assert!(select_play_tracks(&tracks, &req).is_err());
     }
 }

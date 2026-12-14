@@ -51,6 +51,13 @@ scripts/amuseic-debug click 120 340
 scripts/amuseic-debug click --text "Songs"
 scripts/amuseic-debug type "scaredy cat"
 scripts/amuseic-debug key Return
+scripts/amuseic-debug now
+scripts/amuseic-debug play "scaredy cat"
+scripts/amuseic-debug next
+scripts/amuseic-debug prev
+scripts/amuseic-debug toggle
+scripts/amuseic-debug seek 30
+scripts/amuseic-debug volume 0.5
 ```
 
 Endpoints, if you prefer raw `curl`:
@@ -68,10 +75,17 @@ Endpoints, if you prefer raw `curl`:
 | `POST /click {"x": 120, "y": 340}` or `{"text": "Songs"}` | clicks window coordinates, or finds the first visible item matching text/objectName and clicks its center |
 | `POST /type {"text": "hello"}` | sends a key press/release per character to the focused item |
 | `POST /key {"key": "Return"}` | sends one key sequence, e.g. `Escape`, `Ctrl+F`, `Down` |
+| `GET /player/state` | current track, playing/paused, position/duration, volume, shuffle/repeat, queue index |
+| `POST /player/play {"q": "...", "index": 0}` or `{"id": "..."}` | searches the library snapshot and hands the matched tracks to the player queue; `shuffled` is optional |
+| `POST /player/next` `/previous` `/toggle` `/pause` `/mute` `/shuffle` `/repeat` | transport controls; no body |
+| `POST /player/seek {"ms": 30000}` or `{"fraction": 0.5}` | seek within the current track |
+| `POST /player/volume {"level": 0.7}` | set volume, `0..1` |
 
 `/navigate` and `/search` return `503` until the QML bridge registers its Qt
-thread, which happens during startup. The input and screenshot routes return
-`503` in the same window, and run on the GUI thread. `/type` and `/key` need a
+thread, which happens during startup. The `/player/*` transport and state
+routes return `503` in the same way until `PlayerBridge.init_player` registers
+its thread. The input and screenshot routes return `503` in the same window,
+and run on the GUI thread. `/type` and `/key` need a
 focused item, so click a field first or press `Ctrl+F` for search; without one
 they return `409`. Requests that carry an `Origin` header are refused with
 `403`, so a browser page cannot drive the channel.
