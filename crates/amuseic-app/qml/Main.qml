@@ -3672,7 +3672,6 @@ ApplicationWindow {
         }
     }
 
-    // Context-menu actions for a multi-track selection (payload.selected_tracks).
     function handleSelectionAction(actionId, tracks, extra) {
         if (actionId === "play_next") {
             playerBridge.play_next_json(JSON.stringify(tracks))
@@ -3710,8 +3709,7 @@ ApplicationWindow {
         }
     }
 
-    // Calls fn(kind, "id1,id2,...") per track kind in list order, at most 50 ids per call
-    // (Apple's per-request id limit).
+    // Apple's per-request id limit is 50.
     function forEachIdBatch(tracks, fn) {
         const kinds = []
         const groups = {}
