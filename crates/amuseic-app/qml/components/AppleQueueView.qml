@@ -1027,13 +1027,30 @@ Item {
 
                         Repeater {
                             model: root.panelOpen ? root.historyEntries : []
-                            delegate: QueueTrackRow {
+                            delegate: Item {
+                                id: historySlot
                                 required property var modelData
                                 required property int index
-                                itemObj: modelData
-                                queueIndex: -1
-                                isHistory: true
-                                showDivider: index + 1 < root.historyEntries.length
+                                width: parent ? parent.width : 0
+                                height: root.trackRowHeight
+                                readonly property bool inWindow: {
+                                    if (!flick || flick.height <= 0) return true
+                                    const p = historySlot.mapToItem(flick, 0, 0)
+                                    return p.y + height >= -height * 3
+                                        && p.y <= flick.height + height * 3
+                                }
+                                Loader {
+                                    anchors.fill: parent
+                                    active: historySlot.inWindow
+                                    sourceComponent: Component {
+                                        QueueTrackRow {
+                                            itemObj: historySlot.modelData
+                                            queueIndex: -1
+                                            isHistory: true
+                                            showDivider: historySlot.index + 1 < root.historyEntries.length
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1109,13 +1126,30 @@ Item {
 
                         Repeater {
                             model: root.panelOpen ? root.continueEntries : []
-                            delegate: QueueTrackRow {
+                            delegate: Item {
+                                id: continueSlot
                                 required property var modelData
                                 required property int index
-                                itemObj: modelData.item || ({})
-                                queueIndex: modelData.queueIndex
-                                isHistory: false
-                                showDivider: index + 1 < root.continueEntries.length
+                                width: parent ? parent.width : 0
+                                height: root.trackRowHeight
+                                readonly property bool inWindow: {
+                                    if (!flick || flick.height <= 0) return true
+                                    const p = continueSlot.mapToItem(flick, 0, 0)
+                                    return p.y + height >= -height * 3
+                                        && p.y <= flick.height + height * 3
+                                }
+                                Loader {
+                                    anchors.fill: parent
+                                    active: continueSlot.inWindow
+                                    sourceComponent: Component {
+                                        QueueTrackRow {
+                                            itemObj: continueSlot.modelData.item || ({})
+                                            queueIndex: continueSlot.modelData.queueIndex
+                                            isHistory: false
+                                            showDivider: continueSlot.index + 1 < root.continueEntries.length
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1195,13 +1229,30 @@ Item {
 
                         Repeater {
                             model: root.panelOpen ? root.autoplayEntries : []
-                            delegate: QueueTrackRow {
+                            delegate: Item {
+                                id: autoplaySlot
                                 required property var modelData
                                 required property int index
-                                itemObj: modelData.item || ({})
-                                queueIndex: modelData.queueIndex
-                                isHistory: false
-                                showDivider: index + 1 < root.autoplayEntries.length
+                                width: parent ? parent.width : 0
+                                height: root.trackRowHeight
+                                readonly property bool inWindow: {
+                                    if (!flick || flick.height <= 0) return true
+                                    const p = autoplaySlot.mapToItem(flick, 0, 0)
+                                    return p.y + height >= -height * 3
+                                        && p.y <= flick.height + height * 3
+                                }
+                                Loader {
+                                    anchors.fill: parent
+                                    active: autoplaySlot.inWindow
+                                    sourceComponent: Component {
+                                        QueueTrackRow {
+                                            itemObj: autoplaySlot.modelData.item || ({})
+                                            queueIndex: autoplaySlot.modelData.queueIndex
+                                            isHistory: false
+                                            showDivider: autoplaySlot.index + 1 < root.autoplayEntries.length
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
