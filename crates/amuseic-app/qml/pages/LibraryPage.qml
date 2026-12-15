@@ -942,8 +942,12 @@ ColumnLayout {
                 id: trackSlot
                 required property var modelData
                 required property int index
+                property real measuredHeight: 0
+                property bool measured: false
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(44, trackItem.implicitHeight)
+                Layout.preferredHeight: trackLoader.item
+                    ? Math.max(44, trackLoader.item.implicitHeight)
+                    : (measuredHeight > 0 ? measuredHeight : 44)
                 readonly property bool inRenderWindow: {
                     if (root.viewportHeight <= 0 || height <= 0) return true
                     const top = libraryTracksCol.y + y
@@ -952,25 +956,36 @@ ColumnLayout {
                     return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
                 }
 
-                TrackRow {
-                    id: trackItem
+                Loader {
+                    id: trackLoader
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    active: trackSlot.inRenderWindow || !trackSlot.measured
                     visible: trackSlot.inRenderWindow
-                    trackData: trackSlot.modelData
-                    rowIndex: trackSlot.index
-                    selection: songsSelection
-                    isPlaylist: true
-                    showNumber: false
-                    showArtwork: true
-                    activeTrackId: root.activeTrackId
-                    highlightedTrackId: root.highlightedTrackId
-                    isPlaying: root.isPlaying
-                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
-                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
-                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                    onItemChanged: {
+                        if (!item) return
+                        trackSlot.measuredHeight = Math.max(44, item.implicitHeight)
+                        trackSlot.measured = true
+                    }
+                    sourceComponent: Component {
+                        TrackRow {
+                            id: trackItem
+                            trackData: trackSlot.modelData
+                            rowIndex: trackSlot.index
+                            selection: songsSelection
+                            isPlaylist: true
+                            showNumber: false
+                            showArtwork: true
+                            activeTrackId: root.activeTrackId
+                            highlightedTrackId: root.highlightedTrackId
+                            isPlaying: root.isPlaying
+                            onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
+                            onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                            onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                            onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                            onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                        }
+                    }
                 }
             }
         }

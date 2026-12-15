@@ -2077,8 +2077,12 @@ ColumnLayout {
                     index === 0 || Number(modelData.disc_number || 0) !== Number(root.sortedTracks[index - 1].disc_number || 0)
                 )
                 readonly property int discHeaderH: showDiscHeader ? (index === 0 ? 30 : 44) : 0
+                property real measuredHeight: 0
+                property bool measured: false
                 Layout.fillWidth: true
-                Layout.preferredHeight: discHeaderH + Math.max(44, detailTrackItem.implicitHeight)
+                Layout.preferredHeight: discHeaderH + (detailTrackLoader.item
+                    ? Math.max(44, detailTrackLoader.item.implicitHeight)
+                    : (measuredHeight > 0 ? measuredHeight : 44))
                 readonly property bool inRenderWindow: {
                     if (root.viewportHeight <= 0 || height <= 0) return true
                     const baseY = parent ? parent.y : 0
@@ -2108,42 +2112,52 @@ ColumnLayout {
                     }
                 }
 
-                TrackRow {
-                    id: detailTrackItem
+                Loader {
+                    id: detailTrackLoader
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.topMargin: detailTrackSlot.discHeaderH
+                    active: detailTrackSlot.inRenderWindow || !detailTrackSlot.measured
                     visible: detailTrackSlot.inRenderWindow
                     opacity: detailTrackList.dragFromIndex === detailTrackSlot.index ? 0.35 : 1.0
-                    trackData: detailTrackSlot.modelData
-                    rowIndex: detailTrackSlot.index
-                    selection: detailTrackSelection
-                    isPlaylist: root.isPlaylist
-                    hasAmbientBg: root.hasAmbientBg
-                    isDarkAmbient: root.effectiveDark
-                    showNumber: !root.isPlaylist
-                    showArtwork: root.isPlaylist || root.isArtist
-                    activeTrackId: root.activeTrackId
-                    highlightedTrackId: root.highlightedTrackId
-                    isPlaying: root.isPlaying
-                    onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
-                    onContextMenuRequested: (payload, gx, gy) => {
-                        if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
-                            const enriched = Object.assign({}, payload, {
-                                playlist_id: root.resourceId,
-                                can_edit: true,
-                                track_index: detailTrackSlot.index,
-                                track_count: root.tracks.length
-                            })
-                            root.contextMenuRequested(enriched, gx, gy)
-                        } else {
-                            root.contextMenuRequested(payload, gx, gy)
+                    onItemChanged: {
+                        if (!item) return
+                        detailTrackSlot.measuredHeight = Math.max(44, item.implicitHeight)
+                        detailTrackSlot.measured = true
+                    }
+                    sourceComponent: Component {
+                        TrackRow {
+                            trackData: detailTrackSlot.modelData
+                            rowIndex: detailTrackSlot.index
+                            selection: detailTrackSelection
+                            isPlaylist: root.isPlaylist
+                            hasAmbientBg: root.hasAmbientBg
+                            isDarkAmbient: root.effectiveDark
+                            showNumber: !root.isPlaylist
+                            showArtwork: root.isPlaylist || root.isArtist
+                            activeTrackId: root.activeTrackId
+                            highlightedTrackId: root.highlightedTrackId
+                            isPlaying: root.isPlaying
+                            onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
+                            onContextMenuRequested: (payload, gx, gy) => {
+                                if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
+                                    const enriched = Object.assign({}, payload, {
+                                        playlist_id: root.resourceId,
+                                        can_edit: true,
+                                        track_index: detailTrackSlot.index,
+                                        track_count: root.tracks.length
+                                    })
+                                    root.contextMenuRequested(enriched, gx, gy)
+                                } else {
+                                    root.contextMenuRequested(payload, gx, gy)
+                                }
+                            }
+                            onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                            onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                            onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
                         }
                     }
-                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
                 }
 
                 Rectangle {
@@ -2183,7 +2197,7 @@ ColumnLayout {
                     onCentroidChanged: {
                         if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.index) return
                         const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
-                        detailTrackList.dragY = curY - detailTrackItem.height / 2
+                        detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
                         let bestIdx = detailTrackList.dragFromIndex
                         let bestDist = 1e9
                         for (let i = 0; i < detailTrackList.children.length; i++) {
@@ -2205,7 +2219,7 @@ ColumnLayout {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: detailTrackList.dragY - detailTrackSlot.y
-                    height: detailTrackItem.height
+                    height: detailTrackSlot.height - detailTrackSlot.discHeaderH
                     radius: 8
                     z: 100
                     color: root.hasAmbientBg ? (root.effectiveDark ? "#eb26262a" : "#ebffffff") : (Theme.isDark ? "#eb26262a" : "#ebf5f5f7")

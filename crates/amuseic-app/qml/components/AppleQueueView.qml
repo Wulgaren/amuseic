@@ -1026,7 +1026,7 @@ Item {
                         }
 
                         Repeater {
-                            model: root.historyEntries
+                            model: root.panelOpen ? root.historyEntries : []
                             delegate: QueueTrackRow {
                                 required property var modelData
                                 required property int index
@@ -1108,7 +1108,7 @@ Item {
                         }
 
                         Repeater {
-                            model: root.continueEntries
+                            model: root.panelOpen ? root.continueEntries : []
                             delegate: QueueTrackRow {
                                 required property var modelData
                                 required property int index
@@ -1194,7 +1194,7 @@ Item {
                         }
 
                         Repeater {
-                            model: root.autoplayEntries
+                            model: root.panelOpen ? root.autoplayEntries : []
                             delegate: QueueTrackRow {
                                 required property var modelData
                                 required property int index

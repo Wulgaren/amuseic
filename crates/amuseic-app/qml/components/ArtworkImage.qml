@@ -70,10 +70,6 @@ Item {
             : root.effectiveScale
         let bw = _bucketPx(Math.ceil(root.width * imgScale))
         let bh = _bucketPx(Math.ceil(root.height * imgScale))
-        if (root.width >= 120 && root.height >= 120) {
-            bw = Math.max(632, bw)
-            bh = Math.max(632, bh)
-        }
         if (bw > root._lockedW) root._lockedW = bw
         if (bh > root._lockedH) root._lockedH = bh
     }
