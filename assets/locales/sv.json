@@ -2570,5 +2570,17 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Nollställ"
+  },
+  "Amuseic.Settings.Advanced.StartupSection": {
+    "description": "Section title for startup behavior settings.",
+    "value": "Start"
+  },
+  "Amuseic.Settings.Advanced.StartTab": {
+    "description": "Label for choosing which page opens on launch.",
+    "value": "Startflik"
+  },
+  "Amuseic.Settings.Advanced.StartTabDesc": {
+    "description": "Description for the startup tab setting.",
+    "value": "Sida som visas när AMuseic startar."
   }
 }
