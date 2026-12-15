@@ -1849,6 +1849,7 @@ ApplicationWindow {
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && pageModel.route_kind === "home"
                         isAuthenticated: authBridge.is_authenticated
+                        pageActive: entryHost.isActive || entryHost.isPeeking
                         subtitle: pageModel.subtitle
                         editorialNotes: pageModel.editorial_notes
                         heroArtworkUrl: pageModel.hero_artwork_url
@@ -1868,6 +1869,7 @@ ApplicationWindow {
                     CatalogPage {
                         id: catalogPage
                         Layout.fillWidth: true
+                        pageActive: entryHost.isActive || entryHost.isPeeking
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && (pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts" || pageModel.route_kind === "charts" || pageModel.route_kind === "replay")
                         routeKind: pageModel.route_kind
@@ -1933,6 +1935,7 @@ ApplicationWindow {
                         isAuthenticated: authBridge.is_authenticated
                         appBridge: bridge
                         isActiveEntry: entryHost.isActive
+                        pageActive: entryHost.isActive || entryHost.isPeeking
                         hasActiveQuery: entryHost.routePath.startsWith("/search?term=")
                         shelves: entryHost.isSearchRoute ? entryHost.parsedShelves : []
                         tracks: entryHost.isSearchRoute ? entryHost.parsedTracks : []
@@ -1996,6 +1999,7 @@ ApplicationWindow {
                         externalHeroBackdrop: entryHost.artistHeroFlush
                         heroBackdropSource: artistViewportBackdrop.heroBackdropSource
                         heroHeight: root.artistHeroHeight
+                        pageActive: entryHost.isActive || entryHost.isPeeking
                         routeKind: pageModel.route_kind
                         title: pageModel.title
                         subtitle: pageModel.subtitle
@@ -2182,6 +2186,7 @@ ApplicationWindow {
                         visible: root.activeSeeAllShelf === null && !pageModel.loading && pageModel.error_message.length === 0
                                  && pageModel.route_kind === "library"
                         isAuthenticated: authBridge.is_authenticated
+                        pageActive: entryHost.isActive || entryHost.isPeeking
                         currentPath: entryHost.routePath
                         title: pageModel.title
                         subtitle: pageModel.subtitle

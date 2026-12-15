@@ -12,6 +12,7 @@ ColumnLayout {
     property string subtitle: ""
     property var shelves: []
     property var tracks: []
+    property bool pageActive: true
     property int gutter: 40
     property real scrollY: 0
     property real viewportHeight: 0
@@ -375,7 +376,7 @@ ColumnLayout {
                         bottomMargin: 96
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: root.sortedArtistsList
+                        model: root.pageActive ? root.sortedArtistsList : []
                         delegate: Rectangle {
                             required property var modelData
                             required property int index
@@ -650,7 +651,7 @@ ColumnLayout {
                                 readonly property int cardW: Math.min(200, Math.max(140, Math.floor((width - (cols - 1) * spacing) / cols)))
 
                                 Repeater {
-                                    model: root.selectedArtistAlbums
+                                    model: root.pageActive ? root.selectedArtistAlbums : []
                                     delegate: LockupCard {
                                         required property var modelData
                                         itemData: modelData
@@ -793,7 +794,7 @@ ColumnLayout {
             cellHeight: libraryGridHost.cardHeight + libraryGridHost.spacing
             cacheBuffer: Math.max(400, Math.round(height * 0.5))
             reuseItems: false
-            model: root.primaryItems
+            model: root.pageActive ? root.primaryItems : []
             contentY: y
 
             onCountChanged: Qt.callLater(() => { libraryGrid.contentY = Qt.binding(() => libraryGrid.y) })
@@ -960,7 +961,7 @@ ColumnLayout {
                     id: trackLoader
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    active: trackSlot.inRenderWindow || !trackSlot.measured
+                    active: root.pageActive && (trackSlot.inRenderWindow || !trackSlot.measured)
                     visible: trackSlot.inRenderWindow
                     onItemChanged: {
                         if (!item) return

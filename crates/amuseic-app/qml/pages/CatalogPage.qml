@@ -16,6 +16,7 @@ ColumnLayout {
     property string subtitle: ""
     property var shelves: []
     property var tracks: []
+    property bool pageActive: true
     property int gutter: 25
     property real scrollY: 0
     property real viewportHeight: 0
@@ -666,7 +667,7 @@ ColumnLayout {
                 // Build each shelf once so its height is exact, then unload it
                 // when it scrolls out of the render window. measuredHeight keeps
                 // the scroll extent stable while it is unloaded.
-                active: shelfSlot.inRenderWindow || !shelfSlot.measured
+                active: root.pageActive && (shelfSlot.inRenderWindow || !shelfSlot.measured)
                 visible: shelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
@@ -1039,7 +1040,7 @@ ColumnLayout {
                     id: catalogTrackLoader
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    active: catalogTrackSlot.inRenderWindow || !catalogTrackSlot.measured
+                    active: root.pageActive && (catalogTrackSlot.inRenderWindow || !catalogTrackSlot.measured)
                     visible: catalogTrackSlot.inRenderWindow
                     onItemChanged: {
                         if (!item) return

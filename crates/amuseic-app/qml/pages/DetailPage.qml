@@ -162,6 +162,7 @@ ColumnLayout {
     property var shelves: []
     property var tracks: []
     property int gutter: 40
+    property bool pageActive: true
     property real scrollY: 0
     property real viewportHeight: 0
     property int heroHeight: 480
@@ -2118,7 +2119,7 @@ ColumnLayout {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.topMargin: detailTrackSlot.discHeaderH
-                    active: detailTrackSlot.inRenderWindow || !detailTrackSlot.measured
+                    active: root.pageActive && (detailTrackSlot.inRenderWindow || !detailTrackSlot.measured)
                     visible: detailTrackSlot.inRenderWindow
                     opacity: detailTrackList.dragFromIndex === detailTrackSlot.index ? 0.35 : 1.0
                     onItemChanged: {
@@ -2915,8 +2916,12 @@ ColumnLayout {
         delegate: Item {
             id: detailShelfSlot
             required property var modelData
+            property real measuredHeight: 0
+            property bool measured: false
             Layout.fillWidth: true
-            Layout.preferredHeight: detailShelfLoader.item ? Math.max(1, detailShelfLoader.item.implicitHeight) : 260
+            Layout.preferredHeight: detailShelfLoader.item
+                ? Math.max(1, detailShelfLoader.item.implicitHeight)
+                : (measuredHeight > 0 ? measuredHeight : 260)
             readonly property bool inRenderWindow: {
                 if (root.viewportHeight <= 0 || height <= 0) return true
                 const top = y
@@ -2929,7 +2934,13 @@ ColumnLayout {
                 id: detailShelfLoader
                 anchors.left: parent.left
                 anchors.right: parent.right
+                active: root.pageActive && (detailShelfSlot.inRenderWindow || !detailShelfSlot.measured)
                 visible: detailShelfSlot.inRenderWindow
+                onItemChanged: {
+                    if (!item) return
+                    detailShelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
+                    detailShelfSlot.measured = true
+                }
                 sourceComponent: {
                 const k = modelData.kind || "lockup"
                 if (k === "hero") return detailHeroComp
