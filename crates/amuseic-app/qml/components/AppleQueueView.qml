@@ -1035,9 +1035,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = historySlot.mapToItem(flick, 0, 0)
-                                    return p.y + height >= -height * 3
-                                        && p.y <= flick.height + height * 3
+                                    const p = historySlot.mapToItem(queueCol, 0, 0)
+                                    return p.y + height >= flick.contentY - height * 3
+                                        && p.y <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
@@ -1134,9 +1134,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = continueSlot.mapToItem(flick, 0, 0)
-                                    return p.y + height >= -height * 3
-                                        && p.y <= flick.height + height * 3
+                                    const p = continueSlot.mapToItem(queueCol, 0, 0)
+                                    return p.y + height >= flick.contentY - height * 3
+                                        && p.y <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
@@ -1237,9 +1237,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = autoplaySlot.mapToItem(flick, 0, 0)
-                                    return p.y + height >= -height * 3
-                                        && p.y <= flick.height + height * 3
+                                    const p = autoplaySlot.mapToItem(queueCol, 0, 0)
+                                    return p.y + height >= flick.contentY - height * 3
+                                        && p.y <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
