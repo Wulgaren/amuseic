@@ -972,6 +972,7 @@ Item {
                     spacing: 0
 
                     Column {
+                        id: historySection
                         width: parent.width
                         visible: root.historyEntries.length > 0
                         spacing: 0
@@ -1035,9 +1036,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = historySlot.mapToItem(queueCol, 0, 0)
-                                    return p.y + height >= flick.contentY - height * 3
-                                        && p.y <= flick.contentY + flick.height + height * 3
+                                    const top = historySection.y + historySlot.y
+                                    return top + height >= flick.contentY - height * 3
+                                        && top <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
@@ -1056,6 +1057,7 @@ Item {
                     }
 
                     Column {
+                        id: continueSection
                         width: parent.width
                         visible: root.showContinueSection
                         spacing: 0
@@ -1134,9 +1136,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = continueSlot.mapToItem(queueCol, 0, 0)
-                                    return p.y + height >= flick.contentY - height * 3
-                                        && p.y <= flick.contentY + flick.height + height * 3
+                                    const top = continueSection.y + continueSlot.y
+                                    return top + height >= flick.contentY - height * 3
+                                        && top <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
@@ -1170,6 +1172,7 @@ Item {
                     }
 
                     Column {
+                        id: autoplaySection
                         width: parent.width
                         visible: root.showAutoplaySection
                         spacing: 0
@@ -1237,9 +1240,9 @@ Item {
                                 height: root.trackRowHeight
                                 readonly property bool inWindow: {
                                     if (!flick || flick.height <= 0) return true
-                                    const p = autoplaySlot.mapToItem(queueCol, 0, 0)
-                                    return p.y + height >= flick.contentY - height * 3
-                                        && p.y <= flick.contentY + flick.height + height * 3
+                                    const top = autoplaySection.y + autoplaySlot.y
+                                    return top + height >= flick.contentY - height * 3
+                                        && top <= flick.contentY + flick.height + height * 3
                                 }
                                 Loader {
                                     anchors.fill: parent
