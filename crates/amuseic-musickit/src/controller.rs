@@ -226,7 +226,7 @@ impl MusicKitController {
             instance,
             client,
             backend,
-            resolver: MKPlayableAssetResolver,
+            resolver: MKPlayableAssetResolver::default(),
             activity,
             media_controls,
             inner,
@@ -326,6 +326,7 @@ impl MusicKitController {
         let mut g = self.inner.write().await;
         g.locale_sf = storefront.to_ascii_lowercase();
         g.locale_lang = lang.to_owned();
+        self.resolver.clear_cache();
     }
 
     pub async fn snapshot(&self) -> PlaybackSnapshot {
@@ -1414,7 +1415,7 @@ impl MusicKitController {
                 .with_audio_quality(audio_quality);
             let Ok(resolved) = ctrl
                 .resolver
-                .resolve_asset(
+                .resolve_asset_cached(
                     &next_item,
                     &opts,
                     &ctrl.client,
@@ -1786,7 +1787,7 @@ impl MusicKitController {
             .with_audio_quality(audio_quality);
         let resolved = self
             .resolver
-            .resolve_asset(
+            .resolve_asset_cached(
                 media_item,
                 &opts,
                 &self.client,
