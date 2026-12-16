@@ -2571,15 +2571,15 @@
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "रीसेट करें"
   },
-  "Amuseic.Settings.Advanced.StartupSection": {
+  "Amuseic.Settings.General.Startup": {
     "description": "Section title for startup behavior settings.",
     "value": "स्टार्टअप"
   },
-  "Amuseic.Settings.Advanced.StartTab": {
+  "Amuseic.Settings.General.StartTab": {
     "description": "Label for choosing which page opens on launch.",
     "value": "स्टार्ट टैब"
   },
-  "Amuseic.Settings.Advanced.StartTabDesc": {
+  "Amuseic.Settings.General.StartTabDesc": {
     "description": "Description for the startup tab setting.",
     "value": "AMuseic लॉन्च होने पर दिखाया जाने वाला पेज।"
   }

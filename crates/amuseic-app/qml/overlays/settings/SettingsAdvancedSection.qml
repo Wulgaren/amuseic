@@ -9,28 +9,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 10
 
-    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Advanced.StartupSection") }
-
-    SettingsInsetGroup {
-        SettingsPopupSelectRow {
-            title: Strings.t("Amuseic.Settings.Advanced.StartTab")
-            subtitle: Strings.t("Amuseic.Settings.Advanced.StartTabDesc")
-            currentValue: Theme.startupRoute
-            options: [
-                { value: "/home", label: Strings.t("ASE.Web.Music.Home.Pageheader") },
-                { value: "/library/recently-added", label: Strings.t("ASE.Web.Music.SideBar.RecentlyAdded") },
-                { value: "/library/songs", label: Strings.t("ASE.Web.Music.SideBar.Songs") },
-                { value: "/library/albums", label: Strings.t("ASE.Web.Music.SideBar.Album") },
-                { value: "/library/artist/all", label: Strings.t("ASE.Web.Music.SideBar.Artists") },
-                { value: "/new", label: Strings.t("ASE.Web.Music.New.Pageheader") },
-                { value: "/radio", label: Strings.t("ASE.Web.Music.Radio.Pageheader") },
-                { value: "/search", label: Strings.t("ASE.Web.Music.Search.Pageheader") }
-            ]
-            onOptionSelected: (v) => Theme.startupRoute = v
-        }
-    }
-
-    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Advanced.StorageAndCache"); topGap: 6 }
+    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Advanced.StorageAndCache") }
 
     SettingsInsetGroup {
         SettingsButtonRow {

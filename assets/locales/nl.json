@@ -2571,15 +2571,15 @@
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Begin opnieuw"
   },
-  "Amuseic.Settings.Advanced.StartupSection": {
+  "Amuseic.Settings.General.Startup": {
     "description": "Section title for startup behavior settings.",
     "value": "Opstarten"
   },
-  "Amuseic.Settings.Advanced.StartTab": {
+  "Amuseic.Settings.General.StartTab": {
     "description": "Label for choosing which page opens on launch.",
     "value": "Starttabblad"
   },
-  "Amuseic.Settings.Advanced.StartTabDesc": {
+  "Amuseic.Settings.General.StartTabDesc": {
     "description": "Description for the startup tab setting.",
     "value": "Pagina die wordt getoond wanneer AMuseic start."
   }
