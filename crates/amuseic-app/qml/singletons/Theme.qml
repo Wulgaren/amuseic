@@ -13,6 +13,7 @@ QtObject {
     property bool animatedArt: true
     property bool miniPlayerOnTop: false
     property string searchScope: "apple_music"
+    property string startupRoute: "/home"
     property bool useListeningHistory: true
     property bool libraryAddPlaylistSongs: true
     property bool libraryAddFavoriteSongs: true
@@ -155,6 +156,10 @@ QtObject {
     property string lastfmSessionKey: ""
     property string lastfmUsername: ""
     property int lastfmScrobblePercent: 50
+    property bool listenbrainzEnabled: false
+    property string listenbrainzToken: ""
+    property string listenbrainzUsername: ""
+    property int listenbrainzScrobblePercent: 50
     property bool wrapperEnabled: false
     property string wrapperUrl: ""
     property string appLanguage: "auto"
@@ -190,6 +195,10 @@ QtObject {
             lastfmSessionKey: lastfmSessionKey,
             lastfmUsername: lastfmUsername,
             lastfmScrobblePercent: lastfmScrobblePercent,
+            listenbrainzEnabled: listenbrainzEnabled,
+            listenbrainzToken: listenbrainzToken,
+            listenbrainzUsername: listenbrainzUsername,
+            listenbrainzScrobblePercent: listenbrainzScrobblePercent,
             wrapperUrl: wrapperEnabled ? wrapperUrl : ""
         })
     }
@@ -273,6 +282,7 @@ QtObject {
     }
 
     property var _appBridge: null
+    property bool settingsLoaded: false
 
     function cachedVideoUrl(url) {
         if (!url || url.length === 0) return ""
@@ -687,11 +697,13 @@ QtObject {
         _appBridge = appBridge
         if (!appBridge || typeof appBridge.load_settings_json !== "function") {
             refreshThemes()
+            settingsLoaded = true
             return
         }
         const raw = appBridge.load_settings_json()
         if (!raw || raw.length === 0) {
             refreshThemes()
+            settingsLoaded = true
             return
         }
         _loadingSettings = true
@@ -709,6 +721,12 @@ QtObject {
             if (typeof s.animatedArt === "boolean") animatedArt = s.animatedArt
             if (typeof s.miniPlayerOnTop === "boolean") miniPlayerOnTop = s.miniPlayerOnTop
             if (s.searchScope === "apple_music" || s.searchScope === "library") searchScope = s.searchScope
+            if (s.startupRoute === "/home" || s.startupRoute === "/new" || s.startupRoute === "/radio" || s.startupRoute === "/search"
+                || s.startupRoute === "/library/recently-added" || s.startupRoute === "/library/songs"
+                || s.startupRoute === "/library/albums" || s.startupRoute === "/library/artist/all"
+                || s.startupRoute === "/library/made-for-you" || s.startupRoute === "/library/downloaded") {
+                startupRoute = s.startupRoute
+            }
             if (typeof s.useListeningHistory === "boolean") useListeningHistory = s.useListeningHistory
             if (typeof s.libraryAddPlaylistSongs === "boolean") libraryAddPlaylistSongs = s.libraryAddPlaylistSongs
             if (typeof s.libraryAddFavoriteSongs === "boolean") libraryAddFavoriteSongs = s.libraryAddFavoriteSongs
@@ -805,6 +823,10 @@ QtObject {
             if (typeof s.lastfmSessionKey === "string") lastfmSessionKey = s.lastfmSessionKey
             if (typeof s.lastfmUsername === "string") lastfmUsername = s.lastfmUsername
             if (typeof s.lastfmScrobblePercent === "number") lastfmScrobblePercent = Math.max(25, Math.min(95, Math.round(s.lastfmScrobblePercent)))
+            if (typeof s.listenbrainzEnabled === "boolean") listenbrainzEnabled = s.listenbrainzEnabled
+            if (typeof s.listenbrainzToken === "string") listenbrainzToken = s.listenbrainzToken
+            if (typeof s.listenbrainzUsername === "string") listenbrainzUsername = s.listenbrainzUsername
+            if (typeof s.listenbrainzScrobblePercent === "number") listenbrainzScrobblePercent = Math.max(25, Math.min(95, Math.round(s.listenbrainzScrobblePercent)))
             if (typeof s.wrapperUrl === "string") wrapperUrl = s.wrapperUrl
             else if (typeof s.temariServerUrl === "string") wrapperUrl = s.temariServerUrl
             if (typeof s.wrapperEnabled === "boolean") wrapperEnabled = s.wrapperEnabled
@@ -827,6 +849,7 @@ QtObject {
         }
         _loadingSettings = false
         refreshThemes()
+        settingsLoaded = true
     }
 
     function saveSettings() {
@@ -853,6 +876,7 @@ QtObject {
             animatedArt: animatedArt,
             miniPlayerOnTop: miniPlayerOnTop,
             searchScope: searchScope,
+            startupRoute: startupRoute,
             useListeningHistory: useListeningHistory,
             libraryAddPlaylistSongs: libraryAddPlaylistSongs,
             libraryAddFavoriteSongs: libraryAddFavoriteSongs,
@@ -948,6 +972,10 @@ QtObject {
             lastfmSessionKey: lastfmSessionKey,
             lastfmUsername: lastfmUsername,
             lastfmScrobblePercent: lastfmScrobblePercent,
+            listenbrainzEnabled: listenbrainzEnabled,
+            listenbrainzToken: listenbrainzToken,
+            listenbrainzUsername: listenbrainzUsername,
+            listenbrainzScrobblePercent: listenbrainzScrobblePercent,
             wrapperEnabled: wrapperEnabled,
             wrapperUrl: wrapperUrl,
             appLanguage: appLanguage,
@@ -988,6 +1016,7 @@ QtObject {
         animatedArt = true
         miniPlayerOnTop = false
         searchScope = "apple_music"
+        startupRoute = "/home"
         useListeningHistory = true
         libraryAddPlaylistSongs = true
         libraryAddFavoriteSongs = true
@@ -1088,6 +1117,7 @@ QtObject {
     onAnimatedArtChanged: saveSettings()
     onMiniPlayerOnTopChanged: saveSettings()
     onSearchScopeChanged: saveSettings()
+    onStartupRouteChanged: saveSettings()
     onUseListeningHistoryChanged: saveSettings()
     onLibraryAddPlaylistSongsChanged: saveSettings()
     onLibraryAddFavoriteSongsChanged: saveSettings()
@@ -1150,6 +1180,10 @@ QtObject {
     onLastfmSessionKeyChanged: saveSettings()
     onLastfmUsernameChanged: saveSettings()
     onLastfmScrobblePercentChanged: saveSettings()
+    onListenbrainzEnabledChanged: saveSettings()
+    onListenbrainzTokenChanged: saveSettings()
+    onListenbrainzUsernameChanged: saveSettings()
+    onListenbrainzScrobblePercentChanged: saveSettings()
     onWrapperEnabledChanged: saveSettings()
     onWrapperUrlChanged: saveSettings()
     onLyricsLargerTextModeChanged: saveSettings()

@@ -9,6 +9,7 @@ import "../components"
 Item {
     id: modal
     property bool isOpen: false
+    property Item backdropSource: null
     property bool appleStoreSignedIn: false
     property bool saving: false
     property string saveError: ""
@@ -858,10 +859,16 @@ Item {
         onLoaded: if (item) item.open()
     }
 
-    visible: isOpen
+    visible: opacity > 0.01
+    opacity: isOpen ? 1.0 : 0.0
+    enabled: isOpen
     anchors.fill: parent
     clip: true
     z: Theme.zModal + 3
+
+    Behavior on opacity {
+        NumberAnimation { duration: Theme.reducedMotion ? 0 : 150; easing.type: Easing.OutQuad }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -876,16 +883,51 @@ Item {
         color: Theme.modalScrimColor
     }
 
-    Rectangle {
+    Item {
         id: dialogCard
         anchors.centerIn: parent
         width: Math.min(436, parent.width - 40)
         height: (modal.cropping ? cropCol.implicitHeight : editPlCol.implicitHeight) + 40
-        radius: Theme.radiusLg
-        color: Theme.playerBackground
-        border.width: 1
-        border.color: Theme.navigationBorderColor
-        clip: true
+        scale: modal.isOpen ? 1.0 : 0.96
+
+        Behavior on scale {
+            enabled: !Theme.reducedMotion
+            SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+        }
+
+        RectShadow {
+            radius: Theme.radiusLg
+            offsetY: 16
+            blur: 44
+            color: "#66000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: modal.visible && !Theme.increasedContrast && modal.backdropSource !== null
+            sourceItem: modal.backdropSource
+            live: modal.visible && !Theme.increasedContrast && modal.backdropSource !== null
+            blurStrength: Theme.glassBlurStrength
+            saturation: Theme.glassSaturation
+            cornerRadius: Theme.radiusLg
+            sourceRect: {
+                const _deps = dialogCard.x + dialogCard.y + dialogCard.width + dialogCard.height + modal.width + modal.height
+                if (!modal.backdropSource || modal.backdropSource.width <= 0 || modal.backdropSource.height <= 0) return Qt.rect(0, 0, 1, 1)
+                const pt = dialogCard.mapToItem(modal.backdropSource, 0, 0)
+                return Qt.rect(pt.x, pt.y, Math.max(1, dialogCard.width), Math.max(1, dialogCard.height))
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusLg
+            color: Theme.increasedContrast
+                ? Theme.playerBackground
+                : (Theme.isDark ? "#c41e1e23" : "#d8f8f8fa")
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -1141,27 +1183,33 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        visible: modal.selectedSlide > 0
+                    Item {
+                        id: leftPaddle
                         anchors.left: parent.left
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 30
-                        height: 30
-                        radius: 15
-                        color: leftChevArea.containsMouse
-                            ? Theme.playerBackground
-                            : Theme.glassMaterialBackground
-                        border.width: 1
-                        border.color: Theme.navigationBorderColor
+                        width: 28
+                        height: 52
+                        opacity: modal.selectedSlide > 0 ? 1.0 : 0.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                        FrostedPillBackdrop {
+                            anchors.fill: parent
+                            sourceItem: coverList
+                            radius: 14
+                            variant: "thinMaterial"
+                            pressed: leftChevArea.pressed
+                            active: leftPaddle.visible && modal.visible && !modal.cropping
+                        }
 
                         SvgIcon {
                             anchors.centerIn: parent
                             width: 12
                             height: 12
-                            iconWidth: 12
-                            iconHeight: 12
-                            rotation: 180
+                            iconWidth: 14
+                            iconHeight: 8
+                            rotation: 90
                             source: "qrc:/icons/chevron.svg"
                             iconColor: Theme.systemPrimary
                         }
@@ -1170,32 +1218,39 @@ Item {
                             id: leftChevArea
                             anchors.fill: parent
                             hoverEnabled: true
-                            enabled: !modal.saving
+                            enabled: !modal.saving && modal.selectedSlide > 0
                             cursorShape: Qt.PointingHandCursor
                             onClicked: modal.selectSlide(modal.selectedSlide - 1)
                         }
                     }
 
-                    Rectangle {
-                        visible: modal.selectedSlide < modal.coverSlides.length - 1
+                    Item {
+                        id: rightPaddle
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 30
-                        height: 30
-                        radius: 15
-                        color: rightChevArea.containsMouse
-                            ? Theme.playerBackground
-                            : Theme.glassMaterialBackground
-                        border.width: 1
-                        border.color: Theme.navigationBorderColor
+                        width: 28
+                        height: 52
+                        opacity: modal.selectedSlide < modal.coverSlides.length - 1 ? 1.0 : 0.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                        FrostedPillBackdrop {
+                            anchors.fill: parent
+                            sourceItem: coverList
+                            radius: 14
+                            variant: "thinMaterial"
+                            pressed: rightChevArea.pressed
+                            active: rightPaddle.visible && modal.visible && !modal.cropping
+                        }
 
                         SvgIcon {
                             anchors.centerIn: parent
                             width: 12
                             height: 12
-                            iconWidth: 12
-                            iconHeight: 12
+                            iconWidth: 14
+                            iconHeight: 8
+                            rotation: -90
                             source: "qrc:/icons/chevron.svg"
                             iconColor: Theme.systemPrimary
                         }
@@ -1204,7 +1259,7 @@ Item {
                             id: rightChevArea
                             anchors.fill: parent
                             hoverEnabled: true
-                            enabled: !modal.saving
+                            enabled: !modal.saving && modal.selectedSlide < modal.coverSlides.length - 1
                             cursorShape: Qt.PointingHandCursor
                             onClicked: modal.selectSlide(modal.selectedSlide + 1)
                         }

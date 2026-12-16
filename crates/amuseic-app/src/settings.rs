@@ -16,6 +16,7 @@ pub struct AppSettings {
     pub animated_art: bool,
     pub mini_player_on_top: bool,
     pub search_scope: String,
+    pub startup_route: String,
     pub use_listening_history: bool,
     pub notify_artists_and_shows: bool,
     pub notify_friends: bool,
@@ -107,6 +108,10 @@ pub struct AppSettings {
     pub lastfm_session_key: String,
     pub lastfm_username: String,
     pub lastfm_scrobble_percent: i32,
+    pub listenbrainz_enabled: bool,
+    pub listenbrainz_token: String,
+    pub listenbrainz_username: String,
+    pub listenbrainz_scrobble_percent: i32,
     pub wrapper_enabled: Option<bool>,
     pub wrapper_url: String,
     pub app_language: String,
@@ -140,6 +145,7 @@ impl Default for AppSettings {
             animated_art: true,
             mini_player_on_top: false,
             search_scope: "apple_music".into(),
+            startup_route: "/home".into(),
             use_listening_history: true,
             notify_artists_and_shows: true,
             notify_friends: true,
@@ -230,6 +236,10 @@ impl Default for AppSettings {
             lastfm_session_key: String::new(),
             lastfm_username: String::new(),
             lastfm_scrobble_percent: 50,
+            listenbrainz_enabled: false,
+            listenbrainz_token: String::new(),
+            listenbrainz_username: String::new(),
+            listenbrainz_scrobble_percent: 50,
             wrapper_enabled: None,
             wrapper_url: String::new(),
             app_language: "auto".into(),
@@ -257,6 +267,21 @@ impl AppSettings {
         }
         if self.search_scope != "apple_music" && self.search_scope != "library" {
             self.search_scope = "apple_music".into();
+        }
+        const STARTUP_ROUTES: [&str; 10] = [
+            "/home",
+            "/new",
+            "/radio",
+            "/search",
+            "/library/recently-added",
+            "/library/songs",
+            "/library/albums",
+            "/library/artist/all",
+            "/library/made-for-you",
+            "/library/downloaded",
+        ];
+        if !STARTUP_ROUTES.contains(&self.startup_route.trim()) {
+            self.startup_route = "/home".into();
         }
         self.glass_tint_opacity = self.glass_tint_opacity.clamp(0.15, 0.85);
         self.glass_blur_strength = self.glass_blur_strength.clamp(0.20, 1.0);
@@ -325,6 +350,7 @@ impl AppSettings {
             2
         };
         self.lastfm_scrobble_percent = self.lastfm_scrobble_percent.clamp(25, 95);
+        self.listenbrainz_scrobble_percent = self.listenbrainz_scrobble_percent.clamp(25, 95);
         if self.wrapper_url.is_empty()
             && let Some(legacy) = self.extra.get("temariServerUrl").and_then(Value::as_str)
         {
@@ -381,6 +407,23 @@ mod tests {
         assert_eq!(parsed.glass_tint_opacity, 0.42);
         assert_eq!(parsed.eq_bands.len(), 10);
         assert_eq!(parsed.wrapper_enabled, Some(false));
+    }
+
+    #[test]
+    fn startup_route_keeps_known_routes_and_rejects_unknown() {
+        let mut settings = AppSettings::default();
+        assert_eq!(settings.startup_route, "/home");
+
+        settings.startup_route = "/library/recently-added".into();
+        settings.validate();
+        assert_eq!(settings.startup_route, "/library/recently-added");
+
+        settings.startup_route = "/not-a-route".into();
+        settings.validate();
+        assert_eq!(settings.startup_route, "/home");
+
+        let parsed = AppSettings::load_from_json_str(r#"{"startupRoute":"/library/songs"}"#);
+        assert_eq!(parsed.startup_route, "/library/songs");
     }
 
     #[test]

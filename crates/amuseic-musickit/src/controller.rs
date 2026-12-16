@@ -3,7 +3,8 @@ use crate::instance::{
 };
 use crate::media_item::{MediaItem, MediaItemState};
 use crate::offline::{
-    OfflineStorageManager, OfflineStorageStats, OfflineTrackRecord, canonical_track_id,
+    CachedAudioPayload, OfflineStorageManager, OfflineStorageStats, OfflineTrackRecord,
+    canonical_track_id,
 };
 use crate::queue::{AdvanceOutcome, QueueManager};
 use crate::resolver::{MKPlayableAssetResolver, ResolverError, ResolverOptions};
@@ -173,6 +174,7 @@ pub struct MusicKitController {
     last_media_controls_pos_ms: AtomicU64,
     temp_cache_sem: Arc<Semaphore>,
     offline: Arc<OfflineStorageManager>,
+    offline_redownload_inflight: AtomicBool,
     audio_analysis_cache: Arc<RwLock<HashMap<String, endpoints::AudioAnalysisPayload>>>,
 }
 
@@ -240,6 +242,7 @@ impl MusicKitController {
             last_media_controls_pos_ms: AtomicU64::new(0),
             temp_cache_sem: Arc::new(Semaphore::new(2)),
             offline: Arc::new(OfflineStorageManager::new_default()),
+            offline_redownload_inflight: AtomicBool::new(false),
             audio_analysis_cache: Arc::new(RwLock::new(HashMap::new())),
         });
 
@@ -376,8 +379,13 @@ impl MusicKitController {
                 )
             })
             .unwrap_or_else(|| {
-                cur.map(|c| c.artwork_url_for(500, 500, 2.0))
-                    .unwrap_or_default()
+                cur.map(|c| {
+                    let cid = c.play_params.catalog_id.as_deref().unwrap_or("");
+                    self.offline
+                        .offline_artwork_file_url(&c.id, cid)
+                        .unwrap_or_else(|| c.artwork_url_for(500, 500, 2.0))
+                })
+                .unwrap_or_default()
             });
         let subtitle = if !eff_album.is_empty() && !eff_artist.is_empty() {
             format!("{eff_artist} · {eff_album}")
@@ -1348,14 +1356,22 @@ impl MusicKitController {
                     if !ctrl.prefetch_is_current(cur_seq, prefetch_seq) {
                         return;
                     }
+                    let local_art = ctrl
+                        .offline
+                        .offline_artwork_file_url(&next_item.id, next_cid)
+                        .unwrap_or_else(|| next_item.artwork_url_for(300, 300, 2.0));
                     let meta = MediaMetadata {
                         title: next_item.title.clone(),
                         artist: next_item.artist_name.clone(),
                         album: next_item.album_name.clone(),
-                        artwork_url: next_item.artwork_url_for(300, 300, 2.0),
+                        artwork_url: local_art,
                         duration_ms: next_item.duration_ms,
                         is_preview: false,
                         audio_format: hit.format,
+                    };
+                    let (preloaded_bytes, offline_segments) = match hit.payload {
+                        CachedAudioPayload::Segmented(seg) => (None, Some(seg)),
+                        CachedAudioPayload::Progressive(bytes) => (Some(bytes), None),
                     };
                     let src = LoadSource {
                         url: if hit.is_offline_download {
@@ -1369,7 +1385,8 @@ impl MusicKitController {
                         catalog_id: next_item.play_params.catalog_id.clone(),
                         is_library: next_item.is_library_item(),
                         loudness_db: next_loudness_db,
-                        preloaded_bytes: Some(hit.bytes),
+                        preloaded_bytes,
+                        offline_segments,
                         ..Default::default()
                     };
                     let _ = ctrl.backend.prepare_next(src, plan).await;
@@ -1445,6 +1462,7 @@ impl MusicKitController {
                     is_library: eff_is_library,
                     loudness_db: None,
                     preloaded_bytes: None,
+                    offline_segments: None,
                 };
                 ctrl.backend.prefetch_next_stream(src).await;
                 return;
@@ -1499,6 +1517,7 @@ impl MusicKitController {
                 is_library: eff_is_library,
                 loudness_db: next_loudness_db,
                 preloaded_bytes: None,
+                offline_segments: None,
             };
             let _ = ctrl.backend.prepare_next(src, plan).await;
         });
@@ -1691,16 +1710,24 @@ impl MusicKitController {
         let hit = self
             .offline
             .load_local_audio(&media_item.id, cid, audio_quality)?;
+        let local_art = self
+            .offline
+            .offline_artwork_file_url(&media_item.id, cid)
+            .unwrap_or_else(|| media_item.artwork_url_for(300, 300, 2.0));
         let meta = MediaMetadata {
             title: media_item.title.clone(),
             artist: media_item.artist_name.clone(),
             album: media_item.album_name.clone(),
-            artwork_url: media_item.artwork_url_for(300, 300, 2.0),
+            artwork_url: local_art,
             duration_ms: media_item.duration_ms,
             is_preview: false,
             audio_format: hit.format,
         };
         self.media_controls.update_metadata(&meta);
+        let (preloaded_bytes, offline_segments) = match hit.payload {
+            CachedAudioPayload::Segmented(seg) => (None, Some(seg)),
+            CachedAudioPayload::Progressive(bytes) => (Some(bytes), None),
+        };
         Some(PlaySource::LocalAudio(LoadSource {
             url: if hit.is_offline_download {
                 format!("offline://{}", media_item.id)
@@ -1712,7 +1739,8 @@ impl MusicKitController {
             adam_id: (!media_item.id.is_empty()).then(|| media_item.id.clone()),
             catalog_id: media_item.play_params.catalog_id.clone(),
             is_library: media_item.is_library_item(),
-            preloaded_bytes: Some(hit.bytes),
+            preloaded_bytes,
+            offline_segments,
             ..Default::default()
         }))
     }
@@ -1818,6 +1846,7 @@ impl MusicKitController {
             is_library: eff_is_library,
             loudness_db: None,
             preloaded_bytes: None,
+            offline_segments: None,
         };
 
         if is_video_item {
@@ -2101,7 +2130,6 @@ impl MusicKitController {
                 let offline = Arc::clone(&self.offline);
                 let backend = Arc::clone(&self.backend);
                 let sem = Arc::clone(&self.temp_cache_sem);
-                let detected_fmt = self.backend.current_format();
                 let dur_ms = be_dur.max(media_item.duration_ms);
                 tokio::spawn(async move {
                     struct TempCacheGuard {
@@ -2122,22 +2150,9 @@ impl MusicKitController {
                     let Ok(_permit) = sem.acquire_owned().await else {
                         return;
                     };
-                    if let Ok((bytes, fetched_fmt)) =
-                        backend.fetch_full_audio(bg_cache_source).await
-                    {
-                        let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
-                            fetched_fmt
-                        } else {
-                            detected_fmt
-                        };
-                        let _ = offline.store_temp_cache(
-                            &tid,
-                            &cid,
-                            audio_quality,
-                            eff_fmt,
-                            dur_ms,
-                            &bytes,
-                        );
+                    if let Ok(package) = backend.fetch_raw_offline_package(bg_cache_source).await {
+                        let _ =
+                            offline.store_temp_cache(&tid, &cid, audio_quality, dur_ms, &package);
                     }
                 });
             }
@@ -2950,9 +2965,62 @@ impl MusicKitController {
         self.offline.enforce_offline_lease()
     }
 
+    pub fn resume_pending_offline_redownloads(self: &Arc<Self>) {
+        if !self.offline.has_pending_redownloads() {
+            return;
+        }
+        if self
+            .offline_redownload_inflight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+        let ctrl = Arc::clone(self);
+        tokio::spawn(async move {
+            struct RedownloadGuard(Arc<MusicKitController>);
+            impl Drop for RedownloadGuard {
+                fn drop(&mut self) {
+                    self.0
+                        .offline_redownload_inflight
+                        .store(false, Ordering::SeqCst);
+                }
+            }
+            let _guard = RedownloadGuard(Arc::clone(&ctrl));
+
+            if !ctrl
+                .instance
+                .storekit
+                .authorization_status()
+                .await
+                .is_authorized()
+            {
+                return;
+            }
+            let pending = ctrl.offline.pending_redownloads();
+            for (track, quality) in pending {
+                if let Err(err) = ctrl
+                    .download_track_for_offline_with_quality(track.clone(), Some(quality))
+                    .await
+                {
+                    tracing::warn!("legacy offline re-download failed for {}: {err}", track.id);
+                }
+            }
+        });
+    }
+
     pub async fn download_track_for_offline(
         &self,
         track: TrackItem,
+    ) -> Result<OfflineTrackRecord, ControllerError> {
+        self.download_track_for_offline_with_quality(track, None)
+            .await
+    }
+
+    pub async fn download_track_for_offline_with_quality(
+        &self,
+        track: TrackItem,
+        quality_override: Option<AudioQuality>,
     ) -> Result<OfflineTrackRecord, ControllerError> {
         if track.is_unavailable {
             return Err(ControllerError::Playback("Track is unavailable".into()));
@@ -2982,18 +3050,21 @@ impl MusicKitController {
             canon: canon.clone(),
         };
 
-        self.download_track_for_offline_inner(&canon, track).await
+        self.download_track_for_offline_inner(&canon, track, quality_override)
+            .await
     }
 
     async fn download_track_for_offline_inner(
         &self,
         canon: &str,
         track: TrackItem,
+        quality_override: Option<AudioQuality>,
     ) -> Result<OfflineTrackRecord, ControllerError> {
-        let (sf, lang, audio_quality) = {
+        let (sf, lang, default_quality) = {
             let g = self.inner.read().await;
             (g.locale_sf.clone(), g.locale_lang.clone(), g.audio_quality)
         };
+        let audio_quality = quality_override.unwrap_or(default_quality);
         let media_item = MediaItem::from_track_item(&track, None);
         if media_item.is_live
             || matches!(
@@ -3086,20 +3157,16 @@ impl MusicKitController {
             is_library: eff_is_library,
             loudness_db: None,
             preloaded_bytes: None,
+            offline_segments: None,
         };
 
         self.offline
             .update_download_progress(canon, 0.35, "downloading");
-        let (bytes, fetched_fmt) = self
+        let package = self
             .backend
-            .fetch_full_audio(load_source)
+            .fetch_raw_offline_package(load_source)
             .await
             .map_err(|e| ControllerError::Playback(e.to_string()))?;
-        let eff_fmt = if fetched_fmt != AudioFormat::Unknown {
-            fetched_fmt
-        } else {
-            resolved.audio_format
-        };
 
         self.offline
             .update_download_progress(canon, 0.85, "encrypting");
@@ -3107,7 +3174,7 @@ impl MusicKitController {
         let cid = track.catalog_id.clone();
         let rec = self
             .offline
-            .store_offline_download(track, audio_quality, eff_fmt, &bytes)
+            .store_offline_download(track, audio_quality, &package)
             .map_err(ControllerError::Playback)?;
 
         let lyrics_id = if !cid.is_empty() {
@@ -3124,6 +3191,66 @@ impl MusicKitController {
                 .offline
                 .store_offline_lyrics(&tid, &cid, "ttml", "apple", &payload.ttml);
         }
+
+        let art_url = media_item.artwork_url_for(600, 600, 1.0);
+        if (art_url.starts_with("http://") || art_url.starts_with("https://"))
+            && let Ok(resp) = self.client.http().get(&art_url).send().await
+            && resp.status().is_success()
+        {
+            let ext = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|ct| {
+                    let lower = ct.to_ascii_lowercase();
+                    if lower.contains("webp") {
+                        "webp"
+                    } else if lower.contains("png") {
+                        "png"
+                    } else {
+                        "jpg"
+                    }
+                })
+                .unwrap_or("jpg")
+                .to_owned();
+            if let Ok(bytes) = resp.bytes().await
+                && !bytes.is_empty()
+            {
+                let _ = self.offline.store_offline_artwork(&tid, &cid, &bytes, &ext);
+            }
+        }
+
+
+        let art_url = media_item.artwork_url_for(600, 600, 1.0);
+        if (art_url.starts_with("http://") || art_url.starts_with("https://"))
+            && let Ok(resp) = self.client.http().get(&art_url).send().await
+            && resp.status().is_success()
+        {
+            let ext = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|ct| {
+                    let lower = ct.to_ascii_lowercase();
+                    if lower.contains("webp") {
+                        "webp"
+                    } else if lower.contains("png") {
+                        "png"
+                    } else {
+                        "jpg"
+                    }
+                })
+                .unwrap_or("jpg")
+                .to_owned();
+            if let Ok(bytes) = resp.bytes().await
+                && !bytes.is_empty()
+            {
+                let _ = self
+                    .offline
+                    .store_offline_artwork(&tid, &cid, &bytes, &ext);
+            }
+        }
+
         Ok(rec)
     }
 

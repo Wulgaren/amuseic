@@ -32,6 +32,7 @@ Item {
     property bool videoCover: false
     property bool paused: false
     property bool forceAnimation: false
+    property bool keepVideoLoaded: false
     property bool pauseForFullScreenModal: true
     property real viewportThreshold: 0.25
 
@@ -65,11 +66,9 @@ Item {
 
     function _updateBucket() {
         if (root.width <= 0 || root.height <= 0) return
-        const imgScale = (root.width >= 120 || root.height >= 120)
-            ? Math.max(2, root.effectiveScale)
-            : root.effectiveScale
-        let bw = _bucketPx(Math.ceil(root.width * imgScale))
-        let bh = _bucketPx(Math.ceil(root.height * imgScale))
+        const imgScale = root.effectiveScale
+        const bw = _bucketPx(Math.ceil(root.width * imgScale))
+        const bh = _bucketPx(Math.ceil(root.height * imgScale))
         if (bw > root._lockedW) root._lockedW = bw
         if (bh > root._lockedH) root._lockedH = bh
     }
@@ -159,7 +158,7 @@ Item {
         && (root.forceAnimation || (Theme.effectiveAnimatedArt && !Theme.effectiveReducedMotion))
 
     readonly property bool wantVideoLoaded: root.videoAllowed && (
-        root.forceAnimation || (
+        root.forceAnimation || root.keepVideoLoaded || (
             root.visible
             && root.windowActive
             && !root.paused
@@ -314,7 +313,7 @@ Item {
         interval: 18000
         repeat: false
         onTriggered: {
-            if (!root.wantVideoLoaded && !root.forceAnimation) {
+            if (!root.wantVideoLoaded && !root.forceAnimation && !root.keepVideoLoaded) {
                 root._videoLoaded = false
                 root._videoOpaque = false
             }
@@ -449,7 +448,7 @@ Item {
         anchors.fill: parent
         radius: root.effectiveRadius
         verticalAlign: root.effectiveVerticalAlign
-        sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(486, 486)
+        sourceSize: (root._lockedW > 0 && root._lockedH > 0) ? Qt.size(root._lockedW, root._lockedH) : Qt.size(240, 240)
         artistPictures: root.artistPictures
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
         opacity: 0.0
