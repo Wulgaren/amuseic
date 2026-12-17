@@ -97,8 +97,9 @@ made fully transparent and click-through. The app also stays out of the Dock
 and the menu bar. It sets `AMUSEIC_HIDDEN_WINDOW=1`, which you can also export
 when you launch the binary directly. Unlike headless mode, it renders with Metal,
 so screenshots include artwork, icons and shader content, and the native window
-code (menu actions, trackpad swipes) still runs. Drive it through the same
-control channel.
+code (menu actions, trackpad swipes) still runs. Audio output is silenced for
+the process without changing the persisted mute setting. Drive it through the
+same control channel.
 
 ## Diagnosing a library that will not populate
 
