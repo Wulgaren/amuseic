@@ -1123,6 +1123,10 @@ impl MusicKitController {
         self.media_controls.set_capture_media_keys(enabled);
     }
 
+    pub fn disable_os_media_controls(&self) {
+        self.media_controls.disable();
+    }
+
     pub fn set_sound_check_enabled(&self, enabled: bool) {
         self.sound_check_enabled.store(enabled, Ordering::SeqCst);
         self.backend.set_sound_check(enabled);

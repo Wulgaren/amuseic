@@ -109,7 +109,13 @@ pub(super) fn shared_controller() -> &'static Arc<MusicKitController> {
             http,
             amuseic_api::activity::DEFAULT_PLAY_ACTIVITY_URL,
         );
-        MusicKitController::new(instance, Arc::clone(shared_client()), backend, activity)
+        let ctrl =
+            MusicKitController::new(instance, Arc::clone(shared_client()), backend, activity);
+        if hidden_window_mode() {
+            ctrl.disable_os_media_controls();
+            ctrl.set_listening_history_enabled(false);
+        }
+        ctrl
     })
 }
 
@@ -486,6 +492,12 @@ pub(crate) fn app_support_dir() -> Option<std::path::PathBuf> {
     std::env::var("HOME")
         .ok()
         .map(|h| std::path::PathBuf::from(h).join(".config").join("amuseic"))
+}
+
+/// Set by `scripts/run-debug.sh --hidden` for an invisible test instance, which stays muted and
+/// keeps out of the user's media keys, Now Playing, listening history and scrobblers.
+pub(crate) fn hidden_window_mode() -> bool {
+    std::env::var("AMUSEIC_HIDDEN_WINDOW").is_ok_and(|v| v == "1")
 }
 
 pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {

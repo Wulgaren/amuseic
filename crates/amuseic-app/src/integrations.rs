@@ -1,4 +1,4 @@
-use crate::bridge::state::{log_error, log_info};
+use crate::bridge::state::{hidden_window_mode, log_error, log_info};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -480,7 +480,12 @@ impl DiscordState {
 }
 
 impl IntegrationManager {
-    pub fn update_config(&self, cfg: IntegrationConfig) -> (String, String, String) {
+    pub fn update_config(&self, mut cfg: IntegrationConfig) -> (String, String, String) {
+        if hidden_window_mode() {
+            cfg.discord_rpc_enabled = false;
+            cfg.lastfm_enabled = false;
+            cfg.listenbrainz_enabled = false;
+        }
         let prev_discord_enabled = self
             .config
             .lock()

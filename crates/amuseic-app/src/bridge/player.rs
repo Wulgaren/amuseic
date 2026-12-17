@@ -964,7 +964,7 @@ impl qobject::PlayerBridge {
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
             ctrl.set_locale(&sf, &lang).await;
-            if std::env::var("AMUSEIC_HIDDEN_WINDOW").is_ok_and(|v| v == "1")
+            if super::state::hidden_window_mode()
                 && let Err(err) = ctrl.set_output_muted(true).await
             {
                 log_error("player", &format!("hidden window mute failed: {err}"));
@@ -2056,7 +2056,8 @@ impl qobject::PlayerBridge {
     }
 
     pub fn set_listening_history(&self, enabled: bool) {
-        shared_controller().set_listening_history_enabled(enabled);
+        shared_controller()
+            .set_listening_history_enabled(enabled && !super::state::hidden_window_mode());
     }
 
     pub fn set_allow_explicit_content(&self, enabled: bool) {

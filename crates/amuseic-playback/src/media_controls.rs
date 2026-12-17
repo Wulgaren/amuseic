@@ -1,6 +1,8 @@
 use crate::traits::MediaMetadata;
 use souvlaki::{MediaControlEvent, MediaControls, MediaPlayback, MediaPosition, PlatformConfig};
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -65,6 +67,8 @@ pub struct OsMediaControls {
     cmd_tx: mpsc::Sender<OsMediaCommand>,
     #[cfg(target_os = "macos")]
     key_tap: Mutex<Option<crate::media_key_tap::MediaKeyTap>>,
+    #[cfg(target_os = "macos")]
+    disabled: AtomicBool,
     #[cfg(target_os = "windows")]
     dummy_hwnd: *mut std::ffi::c_void,
 }
@@ -173,8 +177,27 @@ impl OsMediaControls {
             cmd_tx: key_tap_tx,
             #[cfg(target_os = "macos")]
             key_tap: Mutex::new(None),
+            #[cfg(target_os = "macos")]
+            disabled: AtomicBool::new(false),
             #[cfg(target_os = "windows")]
             dummy_hwnd,
+        }
+    }
+
+    /// Leaves the OS media session and releases the media keys for the rest of the process, so a
+    /// background instance never takes Now Playing or the keyboard's media keys from another player.
+    pub fn disable(&self) {
+        if let Ok(mut guard) = self.inner.lock()
+            && let Some(mut mc) = guard.take()
+        {
+            let _ = mc.detach();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            self.disabled.store(true, Ordering::Release);
+            if let Ok(mut tap) = self.key_tap.lock() {
+                tap.take();
+            }
         }
     }
 
@@ -185,6 +208,7 @@ impl OsMediaControls {
             let Ok(mut tap) = self.key_tap.lock() else {
                 return;
             };
+            let enabled = enabled && !self.disabled.load(Ordering::Acquire);
             if enabled != tap.is_some() {
                 *tap =
                     enabled.then(|| crate::media_key_tap::MediaKeyTap::start(self.cmd_tx.clone()));
