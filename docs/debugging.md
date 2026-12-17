@@ -101,10 +101,11 @@ code (menu actions, trackpad swipes) still runs. Audio output is silenced for
 the process without changing the persisted mute setting. Drive it through the
 same control channel.
 
-A hidden instance also stays out of your accounts: it leaves the media keys
-and Now Playing to your other players, sends no plays to Apple's listening
-history, and keeps Discord, Last.fm and ListenBrainz off whatever its settings
-say.
+A hidden instance stays out of your accounts and your data: it leaves the media
+keys and Now Playing to your other players, sends no plays to Apple's listening
+history, keeps Discord, Last.fm and ListenBrainz off whatever its settings say,
+and keeps its settings, queue, themes and audio cache in an `amuseic-hidden`
+sibling of the shared data folder. The library cache and sign-in stay shared.
 
 ## Diagnosing a library that will not populate
 

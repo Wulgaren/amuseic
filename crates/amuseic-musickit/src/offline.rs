@@ -72,6 +72,22 @@ pub fn default_amuseic_save_dir() -> PathBuf {
     home.join(".config").join("amuseic")
 }
 
+/// Maps the shared data folder to this process's own: settings, queue and audio cache live here.
+/// A hidden-window run uses an `amuseic-hidden` sibling so it leaves the user's settings and
+/// downloads alone.
+pub fn instance_dir_for(shared: PathBuf) -> PathBuf {
+    let hidden = std::env::var("AMUSEIC_HIDDEN_WINDOW").is_ok_and(|v| v == "1");
+    instance_dir_for_mode(shared, hidden)
+}
+
+fn instance_dir_for_mode(shared: PathBuf, hidden: bool) -> PathBuf {
+    if hidden {
+        shared.with_file_name("amuseic-hidden")
+    } else {
+        shared
+    }
+}
+
 fn unix_now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -789,7 +805,7 @@ fn load_package_dir(
 
 impl OfflineStorageManager {
     pub fn new_default() -> Self {
-        Self::new_in_dir(default_amuseic_save_dir(), true)
+        Self::new_in_dir(instance_dir_for(default_amuseic_save_dir()), true)
     }
 
     pub fn new_in_dir(save_dir: PathBuf, allow_keyring: bool) -> Self {
@@ -1769,6 +1785,16 @@ mod tests {
             kind: "songs".to_owned(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn hidden_window_uses_its_own_instance_data_folder() {
+        let shared = PathBuf::from("/Users/me/Library/Application Support/amuseic");
+        assert_eq!(
+            instance_dir_for_mode(shared.clone(), true),
+            PathBuf::from("/Users/me/Library/Application Support/amuseic-hidden")
+        );
+        assert_eq!(instance_dir_for_mode(shared.clone(), false), shared);
     }
 
     #[test]

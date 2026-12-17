@@ -19,6 +19,11 @@ limits and integration settings (Discord, Last.fm, ListenBrainz, Wrapper). They 
 automatically by the app. You normally do not need to edit this file by hand.
 Back it up before manual changes.
 
+A hidden-window run (`scripts/run-debug.sh --hidden`, `AMUSEIC_HIDDEN_WINDOW=1`)
+keeps its settings, queue, themes and audio cache in an `amuseic-hidden` sibling
+of the shared data folder, leaving the user's files untouched. The library cache
+and sign-in stay shared.
+
 ## Custom themes directory
 
 User-installed and GitHub-downloaded themes are stored in a `themes` directory
