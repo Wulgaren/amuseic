@@ -518,7 +518,11 @@ impl LibraryStore {
         let (existing_songs, existing_albums, mut id_map) = {
             let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
             (
-                guard.songs.as_ref().map(|s| s.as_ref().clone()).unwrap_or_default(),
+                guard
+                    .songs
+                    .as_ref()
+                    .map(|s| s.as_ref().clone())
+                    .unwrap_or_default(),
                 guard.albums.clone().unwrap_or_default(),
                 guard.meta.daap_item_id_map.clone(),
             )
@@ -544,20 +548,19 @@ impl LibraryStore {
                 }
                 let key = a.title.trim().to_ascii_lowercase();
                 if !key.is_empty() {
-                    album_art_by_title.entry(key).or_insert_with(|| a.artwork_url.clone());
+                    album_art_by_title
+                        .entry(key)
+                        .or_insert_with(|| a.artwork_url.clone());
                 }
             }
         }
 
         let enrich = |mut track: TrackItem| -> TrackItem {
-            let prev = prev_by_id
-                .get(&track.id)
-                .copied()
-                .or_else(|| {
-                    (!track.catalog_id.is_empty())
-                        .then(|| prev_by_cat.get(&track.catalog_id).copied())
-                        .flatten()
-                });
+            let prev = prev_by_id.get(&track.id).copied().or_else(|| {
+                (!track.catalog_id.is_empty())
+                    .then(|| prev_by_cat.get(&track.catalog_id).copied())
+                    .flatten()
+            });
             if let Some(p) = prev {
                 if track.artwork_url.is_empty() && !p.artwork_url.is_empty() {
                     track.artwork_url = p.artwork_url.clone();
@@ -1884,11 +1887,8 @@ mod tests {
         incoming_1.title = "One More Time".into();
         let mut incoming_2 = sample_track("i.2");
         incoming_2.album_name = "Homework".into();
-        let (songs, id_map) = store.apply_daap_songs_sync(
-            vec![(101, incoming_1), (102, incoming_2)],
-            &[],
-            true,
-        );
+        let (songs, id_map) =
+            store.apply_daap_songs_sync(vec![(101, incoming_1), (102, incoming_2)], &[], true);
         assert_eq!(songs.len(), 2);
         assert_eq!(songs[0].title, "One More Time");
         assert_eq!(songs[0].artwork_url, "cached-art-1.jpg");
@@ -1898,11 +1898,7 @@ mod tests {
 
         // Incremental DAAP delta removes track 2 (daap id 102) and adds track 3.
         let incoming_3 = sample_track("i.3");
-        let (songs2, id_map2) = store.apply_daap_songs_sync(
-            vec![(103, incoming_3)],
-            &[102],
-            false,
-        );
+        let (songs2, id_map2) = store.apply_daap_songs_sync(vec![(103, incoming_3)], &[102], false);
         assert_eq!(songs2.len(), 2);
         assert!(songs2.iter().any(|t| t.id == "i.1"));
         assert!(songs2.iter().any(|t| t.id == "i.3"));
