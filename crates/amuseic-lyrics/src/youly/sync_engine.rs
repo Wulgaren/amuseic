@@ -40,6 +40,8 @@ pub struct SyncState {
     pub last_predictive_time: Option<f64>,
     pub user_offset_ms: f64,
     pub offset_latency_ms: f64,
+    #[serde(default)]
+    pub cached_pre_lead_ms: f64,
 }
 
 impl Default for SyncState {
@@ -59,6 +61,7 @@ impl Default for SyncState {
             last_predictive_time: None,
             user_offset_ms: 0.0,
             offset_latency_ms: 0.0,
+            cached_pre_lead_ms: 0.0,
         }
     }
 }
@@ -77,6 +80,7 @@ impl SyncState {
         self.scroll_gap_t = None;
         self.last_highlight_time = None;
         self.last_predictive_time = None;
+        self.cached_pre_lead_ms = 0.0;
     }
 
     pub fn set_user_offset(&mut self, offset_ms: f64) -> bool {
@@ -401,6 +405,11 @@ pub fn compute_next_boundary_ms_with_fade_durations(
 
     let lines_len = lines.len();
     let scroll_look_ahead_ms = -state.suggested_line_offset_ms;
+    let pre_lead_ms = if state.cached_pre_lead_ms.is_finite() && state.cached_pre_lead_ms > 0.0 {
+        state.cached_pre_lead_ms
+    } else {
+        0.0
+    };
     let activation_start_delay_ms = if is_word_by_word {
         ACTIVATION_START_DELAY_WBW_MS
     } else {
@@ -429,12 +438,21 @@ pub fn compute_next_boundary_ms_with_fade_durations(
         }
 
         consider(s_ms - scroll_look_ahead_ms);
+        if pre_lead_ms > 0.0 {
+            consider(s_ms - scroll_look_ahead_ms - pre_lead_ms);
+        }
         consider(s_ms - overlap_look_ahead_ms);
+        if pre_lead_ms > 0.0 {
+            consider(s_ms - overlap_look_ahead_ms - pre_lead_ms);
+        }
         consider(s_ms);
 
         if e_ms.is_finite() {
             consider(e_ms - scroll_look_ahead_ms);
             consider(e_ms - overlap_look_ahead_ms);
+            if pre_lead_ms > 0.0 {
+                consider(e_ms - overlap_look_ahead_ms - pre_lead_ms);
+            }
             consider(e_ms - last_line_end_look_ahead_ms);
             consider(e_ms);
             consider(e_ms + INACTIVE_AFTER_BASE_MS);
@@ -508,15 +526,43 @@ pub fn eval_raw_active_at(
     current_active_indices: &[usize],
     is_word_by_word: bool,
 ) -> Vec<usize> {
+    eval_raw_active_at_with_floor(
+        lines,
+        probe_time_ms,
+        scroll_look_ahead_ms,
+        overlap_look_ahead_ms,
+        last_line_end_look_ahead_ms,
+        current_active_indices,
+        None,
+        is_word_by_word,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn eval_raw_active_at_with_floor(
+    lines: &[TimedLine],
+    probe_time_ms: f64,
+    scroll_look_ahead_ms: f64,
+    overlap_look_ahead_ms: f64,
+    last_line_end_look_ahead_ms: f64,
+    sim_active_indices: &[usize],
+    last_predictive_time: Option<f64>,
+    is_word_by_word: bool,
+) -> Vec<usize> {
     let lines_len = lines.len();
     if lines_len == 0 {
         return Vec::new();
     }
-    let predictive_time = probe_time_ms + scroll_look_ahead_ms;
+    let mut predictive_time = probe_time_ms + scroll_look_ahead_ms;
+    if let Some(last_pred) = last_predictive_time
+        && predictive_time < last_pred
+    {
+        predictive_time = last_pred;
+    }
     let overlap_time = probe_time_ms + overlap_look_ahead_ms;
     let last_line_predictive_time = probe_time_ms + last_line_end_look_ahead_ms;
 
-    let hint = current_active_indices
+    let hint = sim_active_indices
         .first()
         .copied()
         .map(|v| v as isize)
@@ -525,7 +571,7 @@ pub fn eval_raw_active_at(
     let base_idx = if search_idx != -1 {
         search_idx as usize
     } else {
-        current_active_indices.first().copied().unwrap_or(0)
+        sim_active_indices.first().copied().unwrap_or(0)
     };
     let mut scan_start = base_idx.saturating_sub(2);
     while scan_start > 0 && lines[scan_start - 1].end_time_ms > overlap_time {
@@ -540,7 +586,7 @@ pub fn eval_raw_active_at(
             break;
         }
         let is_overlapping_next = !raw_active.is_empty() && line.start_time_ms < max_active_end_ms;
-        let already_active = current_active_indices.contains(&i);
+        let already_active = sim_active_indices.contains(&i);
         let start_check_time = if is_overlapping_next && !already_active {
             overlap_time
         } else {
@@ -562,6 +608,33 @@ pub fn eval_raw_active_at(
             if line.end_time_ms > max_active_end_ms {
                 max_active_end_ms = line.end_time_ms;
             }
+        }
+    }
+
+    if raw_active.is_empty() && !sim_active_indices.is_empty() {
+        for &prev_idx in sim_active_indices {
+            if let Some(prev_line) = lines.get(prev_idx) {
+                let next_after_prev = lines.get(prev_idx + 1);
+                let prev_is_last = next_after_prev.is_none_or(|nl| !nl.is_lyrics_line);
+                let prev_end_check = if prev_is_last {
+                    last_line_predictive_time
+                } else {
+                    predictive_time
+                };
+                if prev_end_check < prev_line.end_time_ms
+                    && probe_time_ms + SCROLL_LEAD_MAX >= prev_line.start_time_ms
+                {
+                    raw_active.push(prev_idx);
+                }
+            }
+        }
+    }
+
+    if !raw_active.is_empty() && !sim_active_indices.is_empty() {
+        let min_current_active = sim_active_indices[0];
+        raw_active.retain(|&idx| !(idx > 0 && idx < min_current_active));
+        if raw_active.is_empty() {
+            raw_active.extend_from_slice(sim_active_indices);
         }
     }
 
@@ -623,6 +696,7 @@ fn resolve_primary_from_raw(raw: &[usize], current_active: &[usize]) -> Option<u
     Some(primary)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn find_next_pre_lead_transition(
     lines: &[TimedLine],
     current_time_ms: f64,
@@ -634,13 +708,41 @@ pub fn find_next_pre_lead_transition(
     cur_primary_idx: usize,
     is_word_by_word: bool,
 ) -> Option<PreLeadTransition> {
+    find_next_pre_lead_transition_with_floor(
+        lines,
+        current_time_ms,
+        max_probe_ms,
+        scroll_look_ahead_ms,
+        overlap_look_ahead_ms,
+        last_line_end_look_ahead_ms,
+        current_active_indices,
+        cur_primary_idx,
+        None,
+        is_word_by_word,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn find_next_pre_lead_transition_with_floor(
+    lines: &[TimedLine],
+    current_time_ms: f64,
+    max_probe_ms: f64,
+    scroll_look_ahead_ms: f64,
+    overlap_look_ahead_ms: f64,
+    last_line_end_look_ahead_ms: f64,
+    current_active_indices: &[usize],
+    cur_primary_idx: usize,
+    last_predictive_time: Option<f64>,
+    is_word_by_word: bool,
+) -> Option<PreLeadTransition> {
     if lines.is_empty() || max_probe_ms <= 0.0 {
         return None;
     }
     let hi_ms = current_time_ms + max_probe_ms;
-    let scan_end = lines.len().min(cur_primary_idx + 8);
-    let mut boundaries: Vec<f64> = Vec::new();
-    for line in &lines[cur_primary_idx.saturating_sub(1)..scan_end] {
+    let scan_lo = cur_primary_idx.min(lines.len().saturating_sub(1));
+    let scan_end = lines.len().min(cur_primary_idx + 6);
+    let mut events: Vec<f64> = Vec::new();
+    for line in &lines[scan_lo..scan_end] {
         for t in [
             line.start_time_ms - scroll_look_ahead_ms,
             line.start_time_ms - overlap_look_ahead_ms,
@@ -649,58 +751,65 @@ pub fn find_next_pre_lead_transition(
             line.end_time_ms - last_line_end_look_ahead_ms,
         ] {
             if t.is_finite() && t > current_time_ms && t <= hi_ms {
-                boundaries.push(t);
+                events.push(t);
             }
         }
     }
-    if boundaries.is_empty() {
+    if events.is_empty() {
         return None;
     }
-    boundaries.sort_by(|a, b| a.total_cmp(b));
-    let mut dedup: Vec<f64> = Vec::with_capacity(boundaries.len());
-    for t in boundaries {
-        if dedup.last().is_none_or(|&prev| (t - prev).abs() > 0.5) {
-            dedup.push(t);
-        }
-    }
+    events.sort_by(|a, b| a.total_cmp(b));
 
-    for &t in &dedup {
-        let raw = eval_raw_active_at(
+    let mut sim_active: Vec<usize> = current_active_indices.to_vec();
+    let mut last_eval_t = f64::NEG_INFINITY;
+    let mut first_transition: Option<PreLeadTransition> = None;
+
+    for e in 0..events.len() {
+        let evt_t = events[e];
+        if evt_t - last_eval_t < 0.05 {
+            continue;
+        }
+        last_eval_t = evt_t;
+        let eval_t = (evt_t + 0.1).min(hi_ms);
+
+        let raw = eval_raw_active_at_with_floor(
             lines,
-            t + 0.5,
+            eval_t,
             scroll_look_ahead_ms,
             overlap_look_ahead_ms,
             last_line_end_look_ahead_ms,
-            current_active_indices,
+            &sim_active,
+            last_predictive_time,
             is_word_by_word,
         );
-        if let Some(target_idx) = resolve_primary_from_raw(&raw, current_active_indices)
-            && target_idx > cur_primary_idx
-        {
-            let confirm_raw = eval_raw_active_at(
-                lines,
-                t + 16.0,
-                scroll_look_ahead_ms,
-                overlap_look_ahead_ms,
-                last_line_end_look_ahead_ms,
-                current_active_indices,
-                is_word_by_word,
-            );
-            if let Some(confirm_primary) =
-                resolve_primary_from_raw(&confirm_raw, current_active_indices)
-                && confirm_primary <= cur_primary_idx
-            {
-                continue;
-            }
-            let active_group_end = raw.last().copied().unwrap_or(target_idx).max(target_idx);
-            return Some(PreLeadTransition {
-                target_idx,
-                active_group_end,
-                transition_time_ms: t,
-            });
+        if raw.is_empty() {
+            continue;
         }
+
+        let Some(next_primary) = resolve_primary_from_raw(&raw, &sim_active) else {
+            continue;
+        };
+
+        let r_last = raw.last().copied().unwrap_or(next_primary).max(next_primary);
+        if next_primary > cur_primary_idx && next_primary < lines.len() {
+            let tr = PreLeadTransition {
+                target_idx: next_primary,
+                active_group_end: r_last,
+                transition_time_ms: evt_t,
+            };
+            if e + 1 < events.len() && (events[e + 1] - evt_t) < 16.0 {
+                if first_transition.is_none() {
+                    first_transition = Some(tr);
+                }
+            } else {
+                return Some(tr);
+            }
+        }
+
+        sim_active = raw;
     }
-    None
+
+    first_transition
 }
 
 pub fn update_lyrics_highlight(

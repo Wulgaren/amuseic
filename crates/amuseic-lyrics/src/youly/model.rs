@@ -763,21 +763,21 @@ fn build_word_groups_and_syllables(
                 continue;
             }
             let wg_idx = word_groups.len();
-            let word_start_ms = render[vbuf[0]].time;
-            let last_s = render[*vbuf.last().unwrap()];
-            let word_end_ms = last_s.time + last_s.duration;
+            let word_start_ms = syllables[vbuf[0]].start_time_ms;
+            let last_s = &syllables[*vbuf.last().unwrap()];
+            let word_end_ms = last_s.end_time_ms;
             let word_duration_ms = word_end_ms - word_start_ms;
-            let combined: String = vbuf.iter().map(|&i| render[i].text.as_str()).collect();
+            let combined: String = vbuf.iter().map(|&i| syllables[i].text.as_str()).collect();
             let combined_trimmed = combined.trim();
             let word_char_len = count_graphemes(combined_trimmed);
             let allow_break = utf16_len(combined_trimmed) >= 16 || is_cjk(combined_trimmed);
             let has_trailing_space = combined.chars().last().is_some_and(|c| c.is_whitespace());
-            let is_bg_word = render[vbuf[0]].is_background;
+            let is_bg_word = syllables[vbuf[0]].is_background;
 
             if !is_bg_word {
                 for &i in &vbuf {
-                    if render[i].time < first_main_start {
-                        first_main_start = render[i].time;
+                    if syllables[i].start_time_ms < first_main_start {
+                        first_main_start = syllables[i].start_time_ms;
                     }
                 }
             } else if bg_on_top.is_none() {

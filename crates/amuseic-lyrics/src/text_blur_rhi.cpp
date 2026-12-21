@@ -174,8 +174,11 @@ public:
         if (wPx < 1.0f || hPx < 1.0f) {
             return;
         }
-        const QSize outSize(std::max(1, static_cast<int>(std::lround(wPx))),
-                            std::max(1, static_cast<int>(std::lround(hPx))));
+        const float dpr = static_cast<float>(srcTexSize.width()) / static_cast<float>(std::max(1.0, m_itemWidth));
+        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
+        const QSize blurSize = srcTexSize;
+        const float blurSigma = physSigma;
+
         m_finalViewport = QRhiViewport(vpX, vpY, wPx, hPx);
         m_rtPixelSize = rtPx;
 
@@ -184,25 +187,23 @@ public:
             return;
         }
 
-        const bool tempResized = (m_tempSize != outSize || !m_tempTex || !m_tempRt || !m_pipeH);
-        ensureTempTarget(outSize);
-        if (!m_tempRt || !m_pipeH || !m_uboH || !m_uboV || !m_srbV) {
+        const bool tempResized = (m_tempSize != blurSize || !m_tempTex || !m_tempRt || !m_cachedTex || !m_cachedRt || !m_pipeH);
+        ensureTempTarget(blurSize);
+        if (!m_tempRt || !m_cachedRt || !m_pipeH || !m_uboH || !m_uboV || !m_uboBlit || !m_srbV || !m_srbBlit) {
             return;
         }
 
-        const float dpr = wPx / static_cast<float>(std::max(1.0, m_itemWidth));
-        const float physSigma = static_cast<float>(m_sigma) * std::max(1.0f, dpr);
         const float flipY = m_rhi->isYUpInNDC() ? 1.0f : -1.0f;
         const float flipUvY = m_rhi->isYUpInFramebuffer() ? 0.0f : 1.0f;
         const bool targetInvertedY = ((ndcY0 - ndcY1) * ySign) < 0.0f;
         const float finalFlipY = targetInvertedY ? -flipY : flipY;
-        const int radius = (physSigma > 0.05f)
-            ? std::clamp(static_cast<int>(std::ceil(physSigma * 3.0f)), 1, 64)
+        const int radius = (blurSigma > 0.05f)
+            ? std::clamp(static_cast<int>(std::ceil(blurSigma * 3.0f)), 1, 64)
             : 0;
 
         m_srcRhiTex = srcRhiTex;
         const uint64_t curGen = m_srcGen->load(std::memory_order_relaxed);
-        const bool needPass1 = !m_hasValidFrame
+        const bool needBlur = !m_hasValidFrame
             || tempResized
             || m_paramsDirty
             || m_boundSrcTex != m_srcRhiTex
@@ -233,39 +234,62 @@ public:
 
         QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
 
-        if (needPass1) {
+        if (needBlur) {
+            const float invW = 1.0f / static_cast<float>(std::max(1, blurSize.width()));
+            const float invH = 1.0f / static_cast<float>(std::max(1, blurSize.height()));
+
             TextBlurUniformBlock uboH = {};
-            uboH.uTexel[0] = 1.0f / static_cast<float>(std::max(1, srcTexSize.width()));
-            uboH.uTexel[1] = 1.0f / static_cast<float>(std::max(1, srcTexSize.height()));
+            uboH.uTexel[0] = invW;
+            uboH.uTexel[1] = invH;
             uboH.uDir[0] = 1.0f;
             uboH.uDir[1] = 0.0f;
-            uboH.uSigma = physSigma;
+            uboH.uSigma = blurSigma;
             uboH.uRadius = radius;
             uboH.uFlipY = flipY;
             uboH.uFlipUvY = 1.0f;
             uboH.uOpacity = 1.0f;
             u->updateDynamicBuffer(m_uboH.get(), 0, sizeof(uboH), &uboH);
+
+            TextBlurUniformBlock uboV = {};
+            uboV.uTexel[0] = invW;
+            uboV.uTexel[1] = invH;
+            uboV.uDir[0] = 0.0f;
+            uboV.uDir[1] = 1.0f;
+            uboV.uSigma = blurSigma;
+            uboV.uRadius = radius;
+            uboV.uFlipY = flipY;
+            uboV.uFlipUvY = flipUvY;
+            uboV.uOpacity = 1.0f;
+            u->updateDynamicBuffer(m_uboV.get(), 0, sizeof(uboV), &uboV);
         }
 
-        TextBlurUniformBlock uboV = {};
-        uboV.uTexel[0] = 1.0f / static_cast<float>(std::max(1, outSize.width()));
-        uboV.uTexel[1] = 1.0f / static_cast<float>(std::max(1, outSize.height()));
-        uboV.uDir[0] = 0.0f;
-        uboV.uDir[1] = 1.0f;
-        uboV.uSigma = physSigma;
-        uboV.uRadius = radius;
-        uboV.uFlipY = finalFlipY;
-        uboV.uFlipUvY = flipUvY;
-        uboV.uOpacity = op;
-        u->updateDynamicBuffer(m_uboV.get(), 0, sizeof(uboV), &uboV);
+        TextBlurUniformBlock uboBlit = {};
+        uboBlit.uTexel[0] = 1.0f / static_cast<float>(std::max(1, blurSize.width()));
+        uboBlit.uTexel[1] = 1.0f / static_cast<float>(std::max(1, blurSize.height()));
+        uboBlit.uDir[0] = 0.0f;
+        uboBlit.uDir[1] = 0.0f;
+        uboBlit.uSigma = 0.0f;
+        uboBlit.uRadius = 0;
+        uboBlit.uFlipY = finalFlipY;
+        uboBlit.uFlipUvY = flipUvY;
+        uboBlit.uOpacity = op;
+        u->updateDynamicBuffer(m_uboBlit.get(), 0, sizeof(uboBlit), &uboBlit);
 
         cb->resourceUpdate(u);
 
-        if (needPass1) {
+        if (needBlur) {
+            const QRhiViewport offVp(0, 0, blurSize.width(), blurSize.height());
             cb->beginPass(m_tempRt.get(), Qt::transparent, {1.0f, 0});
             cb->setGraphicsPipeline(m_pipeH.get());
-            cb->setViewport(QRhiViewport(0, 0, outSize.width(), outSize.height()));
+            cb->setViewport(offVp);
             cb->setShaderResources(m_srbH.get());
+            cb->draw(3);
+            cb->endPass();
+
+            cb->beginPass(m_cachedRt.get(), Qt::transparent, {1.0f, 0});
+            cb->setGraphicsPipeline(m_pipeH.get());
+            cb->setViewport(offVp);
+            cb->setShaderResources(m_srbV.get());
             cb->draw(3);
             cb->endPass();
         }
@@ -277,7 +301,7 @@ public:
     }
 
     void render(const RenderState *state) override {
-        if (!m_canRender || !m_finalPipe || !m_srbV) {
+        if (!m_canRender || !m_finalPipe || !m_srbBlit) {
             return;
         }
         QRhiCommandBuffer *cb = commandBuffer();
@@ -307,7 +331,7 @@ public:
         cb->setGraphicsPipeline(m_finalPipe.get());
         cb->setViewport(m_finalViewport);
         cb->setScissor(QRhiScissor(sx0, sy0, sx1 - sx0, sy1 - sy0));
-        cb->setShaderResources(m_srbV.get());
+        cb->setShaderResources(m_srbBlit.get());
         cb->draw(3);
     }
 
@@ -325,12 +349,17 @@ private:
         m_srcRhiTex = nullptr;
         m_srbH.reset();
         m_srbV.reset();
+        m_srbBlit.reset();
         m_uboH.reset();
         m_uboV.reset();
+        m_uboBlit.reset();
         m_pipeH.reset();
         m_finalPipe.reset();
         m_finalRpFormat.clear();
         m_finalSampleCount = 0;
+        m_cachedRt.reset();
+        m_cachedRp.reset();
+        m_cachedTex.reset();
         m_tempRt.reset();
         m_tempRp.reset();
         m_tempTex.reset();
@@ -443,14 +472,18 @@ private:
         if (!m_rhi || size.isEmpty()) {
             return;
         }
-        if (m_tempSize == size && m_tempTex && m_tempRt && m_pipeH) {
+        if (m_tempSize == size && m_tempTex && m_tempRt && m_cachedTex && m_cachedRt && m_pipeH) {
             return;
         }
         m_tempSize = size;
         m_pipeH.reset();
         m_srbV.reset();
         m_srbH.reset();
+        m_srbBlit.reset();
         m_boundSrcTex = nullptr;
+        m_cachedRt.reset();
+        m_cachedRp.reset();
+        m_cachedTex.reset();
         m_tempRt.reset();
         m_tempRp.reset();
         m_tempTex.reset();
@@ -458,6 +491,10 @@ private:
         auto resetTemp = [this]() {
             m_pipeH.reset();
             m_srbV.reset();
+            m_srbBlit.reset();
+            m_cachedRt.reset();
+            m_cachedRp.reset();
+            m_cachedTex.reset();
             m_tempRt.reset();
             m_tempRp.reset();
             m_tempTex.reset();
@@ -483,6 +520,25 @@ private:
             return;
         }
 
+        m_cachedTex.reset(m_rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget));
+        if (!m_cachedTex->create()) {
+            resetTemp();
+            return;
+        }
+
+        QRhiTextureRenderTargetDescription cachedRtDesc(QRhiColorAttachment(m_cachedTex.get()));
+        m_cachedRt.reset(m_rhi->newTextureRenderTarget(cachedRtDesc));
+        m_cachedRp.reset(m_cachedRt->newCompatibleRenderPassDescriptor());
+        if (!m_cachedRp) {
+            resetTemp();
+            return;
+        }
+        m_cachedRt->setRenderPassDescriptor(m_cachedRp.get());
+        if (!m_cachedRt->create()) {
+            resetTemp();
+            return;
+        }
+
         if (!m_uboH) {
             m_uboH.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
             if (!m_uboH->create()) {
@@ -495,6 +551,14 @@ private:
             m_uboV.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
             if (!m_uboV->create()) {
                 m_uboV.reset();
+                resetTemp();
+                return;
+            }
+        }
+        if (!m_uboBlit) {
+            m_uboBlit.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(TextBlurUniformBlock)));
+            if (!m_uboBlit->create()) {
+                m_uboBlit.reset();
                 resetTemp();
                 return;
             }
@@ -515,6 +579,25 @@ private:
             ),
         });
         if (!m_srbV->create()) {
+            resetTemp();
+            return;
+        }
+
+        m_srbBlit.reset(m_rhi->newShaderResourceBindings());
+        m_srbBlit->setBindings({
+            QRhiShaderResourceBinding::uniformBuffer(
+                0,
+                QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                m_uboBlit.get()
+            ),
+            QRhiShaderResourceBinding::sampledTexture(
+                1,
+                QRhiShaderResourceBinding::FragmentStage,
+                m_cachedTex.get(),
+                m_sampler.get()
+            ),
+        });
+        if (!m_srbBlit->create()) {
             resetTemp();
             return;
         }
@@ -545,11 +628,16 @@ private:
 
     std::unique_ptr<QRhiBuffer> m_uboH;
     std::unique_ptr<QRhiBuffer> m_uboV;
+    std::unique_ptr<QRhiBuffer> m_uboBlit;
     std::unique_ptr<QRhiTexture> m_tempTex;
     std::unique_ptr<QRhiTextureRenderTarget> m_tempRt;
     std::unique_ptr<QRhiRenderPassDescriptor> m_tempRp;
+    std::unique_ptr<QRhiTexture> m_cachedTex;
+    std::unique_ptr<QRhiTextureRenderTarget> m_cachedRt;
+    std::unique_ptr<QRhiRenderPassDescriptor> m_cachedRp;
     std::unique_ptr<QRhiShaderResourceBindings> m_srbH;
     std::unique_ptr<QRhiShaderResourceBindings> m_srbV;
+    std::unique_ptr<QRhiShaderResourceBindings> m_srbBlit;
     std::unique_ptr<QRhiGraphicsPipeline> m_pipeH;
     std::unique_ptr<QRhiGraphicsPipeline> m_finalPipe;
     QVector<quint32> m_finalRpFormat;
@@ -651,8 +739,10 @@ void TextBlurRhiItem::setSigma(double v) {
 }
 
 extern void amuseic_lyrics_register_yourlyrics_types();
+extern void amuseic_lyrics_register_youly_state_types();
 
 extern "C" void amuseic_lyrics_register_rhi_qml_types() {
     qmlRegisterType<TextBlurRhiItem>("com.amuseic.lyrics.rhi", 1, 0, "TextBlurRhi");
+    amuseic_lyrics_register_youly_state_types();
     amuseic_lyrics_register_yourlyrics_types();
 }

@@ -222,6 +222,8 @@ fn main() {
     println!("cargo::rerun-if-changed=src/text_layout_metrics.cpp");
     println!("cargo::rerun-if-changed=src/text_blur_rhi.h");
     println!("cargo::rerun-if-changed=src/text_blur_rhi.cpp");
+    println!("cargo::rerun-if-changed=src/youly_line_state.h");
+    println!("cargo::rerun-if-changed=src/youly_line_state.cpp");
 
     let official_src_dir = official_dir.join("src");
     let official_lyrics_dir = official_src_dir.join("lyrics");
@@ -250,6 +252,10 @@ fn main() {
         (
             manifest_dir.join("src/text_blur_rhi.h"),
             "moc_text_blur_rhi.cpp",
+        ),
+        (
+            manifest_dir.join("src/youly_line_state.h"),
+            "moc_youly_line_state.cpp",
         ),
         (official_line_h.clone(), "moc_lyriclineitem.cpp"),
         (official_spring_h.clone(), "moc_lyricsspringengine.cpp"),
@@ -330,6 +336,7 @@ fn main() {
             }
             cc.file("src/text_layout_metrics.cpp")
                 .file("src/text_blur_rhi.cpp")
+                .file("src/youly_line_state.cpp")
                 .file(&official_line_cpp)
                 .file(&official_spring_cpp)
                 .file(&official_springs_cpp)
