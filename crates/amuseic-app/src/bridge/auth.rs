@@ -14,6 +14,7 @@ use amuseic_musickit::storekit::{AuthorizationStatus, StoreKit};
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Command;
@@ -22,6 +23,25 @@ use std::sync::{Arc, Mutex, OnceLock};
 fn apple_account_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<String>>> {
     static TX: OnceLock<Mutex<Option<std::sync::mpsc::Sender<String>>>> = OnceLock::new();
     TX.get_or_init(|| Mutex::new(None))
+}
+
+type PlaylistAddKey = (String, Vec<String>);
+
+fn in_flight_playlist_adds() -> &'static Mutex<HashSet<PlaylistAddKey>> {
+    static SET: OnceLock<Mutex<HashSet<PlaylistAddKey>>> = OnceLock::new();
+    SET.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+struct InFlightPlaylistAddGuard {
+    key: PlaylistAddKey,
+}
+
+impl Drop for InFlightPlaylistAddGuard {
+    fn drop(&mut self) {
+        if let Ok(mut set) = in_flight_playlist_adds().lock() {
+            set.remove(&self.key);
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -774,22 +794,31 @@ impl qobject::AuthBridge {
         track_id: &QString,
         track_kind: &QString,
     ) {
-        let pid = playlist_id.to_string();
+        let pid = playlist_id.to_string().trim().to_owned();
         let tkind = track_kind.to_string();
+        let mut seen = HashSet::new();
         let id_strings: Vec<String> = track_id
             .to_string()
             .split(',')
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty() && seen.insert((*s).to_owned()))
             .map(str::to_owned)
             .collect();
-        if id_strings.is_empty() {
+        if pid.is_empty() || id_strings.is_empty() {
             log_error("library", "Add to Playlist failed: no track ids");
             return;
         }
+        let dedup_key = (pid.clone(), id_strings.clone());
+        if let Ok(mut in_flight) = in_flight_playlist_adds().lock()
+            && !in_flight.insert(dedup_key.clone())
+        {
+            return;
+        }
+        let guard = InFlightPlaylistAddGuard { key: dedup_key };
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
+            let _guard = guard;
             let (_, lang) = current_locale();
             let ids: Vec<&str> = id_strings.iter().map(String::as_str).collect();
             match endpoints::add_to_playlist(&client, &lang, &pid, &ids, &tkind).await {
@@ -828,35 +857,26 @@ impl qobject::AuthBridge {
             return;
         }
         let pl_desc = description.to_string();
-        let tid = track_id.to_string();
+        let tid = track_id.to_string().trim().to_owned();
         let tkind = track_kind.to_string();
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
-            match endpoints::create_playlist(&client, &lang, &pl_name, &pl_desc, false).await {
-                Ok(val) => {
-                    let new_pid = val
-                        .pointer("/data/0/id")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
-                    if !new_pid.is_empty()
-                        && !tid.is_empty()
-                        && let Err(e) = endpoints::add_to_playlist(
-                            &client,
-                            &lang,
-                            &new_pid,
-                            &[tid.as_str()],
-                            &tkind,
-                        )
-                        .await
-                    {
-                        log_error(
-                            "library",
-                            &format!("Created playlist but failed to add item: {e}"),
-                        );
-                    }
+            let track_ids: Vec<&str> = if tid.is_empty() {
+                Vec::new()
+            } else {
+                tid.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            };
+            match endpoints::create_playlist_with_tracks(
+                &client, &lang, &pl_name, &pl_desc, false, &track_ids, &tkind,
+            )
+            .await
+            {
+                Ok(_) => {
                     if let Ok(pl_page) =
                         endpoints::fetch_library_all_playlists(&client, &lang).await
                     {

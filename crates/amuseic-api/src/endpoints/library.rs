@@ -1309,17 +1309,23 @@ fn normalize_resource_type<'a>(resource_type: &'a str, id: &str) -> &'a str {
     }
 }
 
+fn add_to_library_query(lang: &str, resource_type: &str, id: &str) -> AmpQuery {
+    let norm_type = normalize_resource_type(resource_type, id);
+    AmpQuery::new(lang)
+        .without_format_map()
+        .without_language()
+        .without_platform()
+        .param(format!("ids[{norm_type}]"), id)
+        .param("representation", "ids")
+}
+
 pub async fn add_to_library(
     client: &AmpClient,
     lang: &str,
     resource_type: &str,
     id: &str,
 ) -> Result<(), ApiError> {
-    let norm_type = normalize_resource_type(resource_type, id);
-    let q = AmpQuery::new(lang)
-        .without_format_map()
-        .param(format!("ids[{norm_type}]"), id)
-        .param("representation", "ids");
+    let q = add_to_library_query(lang, resource_type, id);
     client.post_json("/v1/me/library", &q, None).await?;
     Ok(())
 }
@@ -1345,7 +1351,10 @@ pub async fn delete_from_library(
         parse_related_library_id(&body)
             .ok_or_else(|| ApiError::EmptyBody(format!("{path}?relate=library")))?
     };
-    let q = AmpQuery::new(lang).without_format_map();
+    let q = AmpQuery::new(lang)
+        .without_format_map()
+        .without_language()
+        .without_platform();
     client
         .delete_json(&library_delete_path(norm_type, &library_id), &q)
         .await?;
@@ -1407,6 +1416,28 @@ pub async fn set_rating(
     Ok(())
 }
 
+fn add_to_playlist_query(lang: &str) -> AmpQuery {
+    AmpQuery::new(lang)
+        .without_platform()
+        .without_format_map()
+        .param("representation", "resources")
+}
+
+fn playlist_track_data(track_ids: &[&str], track_type: &str) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::with_capacity(track_ids.len());
+    track_ids
+        .iter()
+        .map(|id| id.trim())
+        .filter(|id| !id.is_empty() && seen.insert(*id))
+        .map(|id| {
+            serde_json::json!({
+                "id": id,
+                "type": normalize_resource_type(track_type, id),
+            })
+        })
+        .collect()
+}
+
 pub async fn add_to_playlist(
     client: &AmpClient,
     lang: &str,
@@ -1414,18 +1445,11 @@ pub async fn add_to_playlist(
     track_ids: &[&str],
     track_type: &str,
 ) -> Result<(), ApiError> {
-    let q = AmpQuery::new(lang)
-        .without_format_map()
-        .param("representation", "resources");
-    let data: Vec<Value> = track_ids
-        .iter()
-        .map(|&id| {
-            serde_json::json!({
-                "id": id,
-                "type": normalize_resource_type(track_type, id),
-            })
-        })
-        .collect();
+    let data = playlist_track_data(track_ids, track_type);
+    if data.is_empty() {
+        return Ok(());
+    }
+    let q = add_to_playlist_query(lang);
     let body = serde_json::json!({ "data": data });
     client
         .post_json(
@@ -1437,6 +1461,40 @@ pub async fn add_to_playlist(
     Ok(())
 }
 
+fn create_playlist_query(lang: &str, is_public: bool) -> AmpQuery {
+    let mut q = AmpQuery::new(lang).without_platform().without_format_map();
+    if is_public {
+        q = q.param("with", "shared");
+    }
+    q
+}
+
+fn create_playlist_body(
+    name: &str,
+    description: &str,
+    is_public: bool,
+    track_ids: &[&str],
+    track_type: &str,
+) -> Value {
+    let mut attrs = serde_json::Map::new();
+    attrs.insert("name".into(), Value::String(name.to_owned()));
+    if !description.trim().is_empty() {
+        attrs.insert("description".into(), Value::String(description.to_owned()));
+    }
+    attrs.insert("isPublic".into(), Value::Bool(is_public));
+    let data = playlist_track_data(track_ids, track_type);
+    if data.is_empty() {
+        serde_json::json!({ "attributes": attrs })
+    } else {
+        serde_json::json!({
+            "attributes": attrs,
+            "relationships": {
+                "tracks": { "data": data }
+            }
+        })
+    }
+}
+
 pub async fn create_playlist(
     client: &AmpClient,
     lang: &str,
@@ -1444,17 +1502,20 @@ pub async fn create_playlist(
     description: &str,
     is_public: bool,
 ) -> Result<Value, ApiError> {
-    let mut q = AmpQuery::new(lang).without_format_map();
-    if is_public {
-        q = q.param("with", "shared");
-    }
-    let mut attrs = serde_json::Map::new();
-    attrs.insert("name".into(), Value::String(name.to_owned()));
-    if !description.trim().is_empty() {
-        attrs.insert("description".into(), Value::String(description.to_owned()));
-    }
-    attrs.insert("isPublic".into(), Value::Bool(is_public));
-    let body = serde_json::json!({ "attributes": attrs });
+    create_playlist_with_tracks(client, lang, name, description, is_public, &[], "").await
+}
+
+pub async fn create_playlist_with_tracks(
+    client: &AmpClient,
+    lang: &str,
+    name: &str,
+    description: &str,
+    is_public: bool,
+    track_ids: &[&str],
+    track_type: &str,
+) -> Result<Value, ApiError> {
+    let q = create_playlist_query(lang, is_public);
+    let body = create_playlist_body(name, description, is_public, track_ids, track_type);
     client
         .post_json("/v1/me/library/playlists", &q, Some(body))
         .await
@@ -1784,5 +1845,59 @@ mod delete_tests {
         assert_eq!(parse_related_library_id(&body), Some("l.abc".to_owned()));
         let not_in_library = json!({ "data": [{ "id": "123", "type": "albums" }] });
         assert_eq!(parse_related_library_id(&not_in_library), None);
+    }
+}
+
+#[cfg(test)]
+mod playlist_mutation_tests {
+    use super::*;
+
+    #[test]
+    fn add_to_playlist_query_matches_web_client() {
+        let encoded = add_to_playlist_query("en-US").encode();
+        assert!(!encoded.contains("platform="));
+        assert!(!encoded.contains("format%5Bresources%5D"));
+        assert!(encoded.contains("representation=resources"));
+        assert!(encoded.contains("l=en-US"));
+    }
+
+    #[test]
+    fn add_to_library_query_matches_web_client() {
+        let encoded = add_to_library_query("en-US", "songs", "12345").encode();
+        assert!(!encoded.contains("platform="));
+        assert!(!encoded.contains("l=en-US"));
+        assert!(encoded.contains("ids%5Bsongs%5D=12345"));
+        assert!(encoded.contains("representation=ids"));
+    }
+
+    #[test]
+    fn playlist_track_data_deduplicates_preserving_order() {
+        let data = playlist_track_data(&["100", "200", "100", " ", "i.300"], "songs");
+        assert_eq!(data.len(), 3);
+        assert_eq!(data[0], serde_json::json!({ "id": "100", "type": "songs" }));
+        assert_eq!(data[1], serde_json::json!({ "id": "200", "type": "songs" }));
+        assert_eq!(
+            data[2],
+            serde_json::json!({ "id": "i.300", "type": "library-songs" })
+        );
+    }
+
+    #[test]
+    fn create_playlist_body_embeds_tracks_inline() {
+        let with_tracks = create_playlist_body("Mix", "", false, &["12345"], "songs");
+        assert_eq!(
+            with_tracks
+                .pointer("/relationships/tracks/data/0/id")
+                .and_then(Value::as_str),
+            Some("12345")
+        );
+        assert!(
+            !create_playlist_query("en-US", false)
+                .encode()
+                .contains("platform=")
+        );
+
+        let empty = create_playlist_body("Empty", "", false, &[], "");
+        assert!(empty.get("relationships").is_none());
     }
 }

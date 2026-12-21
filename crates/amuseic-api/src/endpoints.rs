@@ -30,11 +30,11 @@ pub use catalog::{
 };
 pub use concerts::{fetch_artist_concerts_page, fetch_concert_detail_page, fetch_concerts_page};
 pub use library::{
-    add_to_library, add_to_playlist, create_playlist, delete_from_library,
-    fetch_library_album_detail, fetch_library_album_detail_for_storefront, fetch_library_albums,
-    fetch_library_albums_page, fetch_library_all_playlists, fetch_library_artist_detail,
-    fetch_library_artists, fetch_library_collection_total, fetch_library_made_for_you,
-    fetch_library_music_videos, fetch_library_playlist_detail,
+    add_to_library, add_to_playlist, create_playlist, create_playlist_with_tracks,
+    delete_from_library, fetch_library_album_detail, fetch_library_album_detail_for_storefront,
+    fetch_library_albums, fetch_library_albums_page, fetch_library_all_playlists,
+    fetch_library_artist_detail, fetch_library_artists, fetch_library_collection_total,
+    fetch_library_made_for_you, fetch_library_music_videos, fetch_library_playlist_detail,
     fetch_library_playlist_detail_for_storefront, fetch_library_playlist_fingerprints,
     fetch_library_playlist_folder, fetch_library_recently_added,
     fetch_library_recently_added_top_ids, fetch_library_search, fetch_library_song_tracks,

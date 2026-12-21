@@ -2251,9 +2251,6 @@ ApplicationWindow {
                             const tkind = (td && td.kind) ? String(td.kind) : "songs"
                             if (pid && tid) {
                                 authBridge.add_to_playlist(pid, tid, tkind)
-                                if (Theme.libraryAddPlaylistSongs) {
-                                    root.maybeAddToLibrary(tkind, tid, Boolean(td && td.in_library))
-                                }
                                 pageModel.refresh_playlist_suggestions(pid)
                             }
                         }
@@ -3780,9 +3777,6 @@ ApplicationWindow {
         onClosed: root.newPlaylistModalOpen = false
         onCreateRequested: (name, description, itemId, itemKind) => {
             authBridge.create_playlist_with_item(name, description, itemId, itemKind)
-            if (itemId && Theme.libraryAddPlaylistSongs) {
-                root.maybeAddToLibrary(itemKind, itemId, Boolean(root.newPlaylistItem && root.newPlaylistItem.in_library))
-            }
             root.newPlaylistModalOpen = false
         }
     }
@@ -4079,9 +4073,6 @@ ApplicationWindow {
         }
         else if (actionId === "add_to_playlist" && id && extra && extra.id) {
             authBridge.add_to_playlist(extra.id, id, kind)
-            if (Theme.libraryAddPlaylistSongs) {
-                root.maybeAddToLibrary(kind, id, Boolean(it.in_library))
-            }
         }
     }
 
@@ -4139,9 +4130,6 @@ ApplicationWindow {
         }
         if (actionId === "add_to_playlist" && extra && extra.id) {
             forEachIdBatch(tracks, (kind, ids) => authBridge.add_to_playlist(extra.id, ids, kind))
-            if (Theme.libraryAddPlaylistSongs) {
-                forEachIdBatch(tracks.filter(t => !t.in_library && t.id && !String(t.id).startsWith("i.")), (kind, ids) => authBridge.add_to_library(kind, ids))
-            }
             return
         }
         if (actionId === "favorite" || actionId === "unfavorite") {
