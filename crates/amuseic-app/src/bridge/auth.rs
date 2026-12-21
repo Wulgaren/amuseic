@@ -684,25 +684,47 @@ impl qobject::AuthBridge {
 
     pub fn delete_from_library(self: Pin<&mut Self>, kind: &QString, id: &QString) {
         let kind_s = kind.to_string();
-        let id_s = id.to_string();
+        let ids: Vec<String> = id
+            .to_string()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
-            match endpoints::delete_from_library(&client, &sf, &lang, &kind_s, &id_s).await {
-                Ok(()) => {
-                    let store = super::state::shared_library_store();
-                    store.remove_item_locally(&id_s);
-                    // A track's album_id may be the catalog id, so drop cached album pages that could list it.
-                    if kind_s.contains("song") {
-                        store.invalidate_details_of_kind(LibraryDetailKind::Album);
+            let mut removed = false;
+            let mut failed = 0usize;
+            for id_s in &ids {
+                match endpoints::delete_from_library(&client, &sf, &lang, &kind_s, id_s).await {
+                    Ok(()) => {
+                        super::state::shared_library_store().remove_item_locally(id_s);
+                        removed = true;
                     }
-                    queue_library_toast(&qt_thread, "Amuseic.Library.Removed");
-                    queue_library_mutated(qt_thread, "Removed from Library".into());
-                    super::library_sync::spawn_library_sync(false);
+                    Err(e) => {
+                        failed += 1;
+                        log_error("library", &format!("Could not remove {id_s}: {e}"));
+                    }
                 }
-                Err(e) => log_error("library", &format!("Could not remove: {e}")),
             }
+            if !removed {
+                return;
+            }
+            let store = super::state::shared_library_store();
+            // A track's album_id may be the catalog id, so drop cached album pages that could list it.
+            if kind_s.contains("song") {
+                store.invalidate_details_of_kind(LibraryDetailKind::Album);
+            }
+            if failed == 0 {
+                queue_library_toast(&qt_thread, "Amuseic.Library.Removed");
+            }
+            queue_library_mutated(qt_thread, "Removed from Library".into());
+            super::library_sync::spawn_library_sync(false);
         });
     }
 
@@ -855,28 +877,31 @@ impl qobject::AuthBridge {
         });
     }
 
-    pub fn remove_from_playlist(self: Pin<&mut Self>, playlist_id: &QString, track_id: &QString) {
+    pub fn remove_from_playlist(self: Pin<&mut Self>, playlist_id: &QString, track_ids: &QString) {
         let pid = playlist_id.to_string();
-        let tid = track_id.to_string();
-        if pid.is_empty() || tid.is_empty() {
+        let id_strings: Vec<String> = track_ids
+            .to_string()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if pid.is_empty() || id_strings.is_empty() {
             return;
         }
-        let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
+            let ids: Vec<&str> = id_strings.iter().map(String::as_str).collect();
             match amuseic_api::extended_endpoints::remove_library_playlist_tracks(
-                &client,
-                &lang,
-                &pid,
-                &[tid.as_str()],
+                &client, &lang, &pid, &ids,
             )
             .await
             {
                 Ok(()) => {
                     super::state::shared_library_store()
                         .invalidate_detail(LibraryDetailKind::Playlist, &pid);
-                    queue_library_mutated(qt_thread, "Removed track from playlist".into());
+                    log_info("library", "Removed track(s) from playlist");
                 }
                 Err(e) => log_error("library", &format!("Remove from playlist failed: {e}")),
             }
