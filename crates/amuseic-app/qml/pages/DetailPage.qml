@@ -135,6 +135,17 @@ ColumnLayout {
     property bool isFavorited: false
     property bool canEdit: false
     property bool isPublic: false
+    property bool hasCollaboration: false
+    property bool isCollaborativeHost: false
+    property string collaboratorsJson: "[]"
+    readonly property var parsedCollaborators: {
+        try {
+            const arr = JSON.parse(root.collaboratorsJson || "[]")
+            return Array.isArray(arr) ? arr : []
+        } catch (e) {
+            return []
+        }
+    }
     property string followState: ""
     property bool isOwnProfile: false
     property bool isPrivateProfile: false
@@ -243,6 +254,7 @@ ColumnLayout {
     signal findFriendsRequested()
     signal acceptAllFollowRequestsRequested(var profileIds)
     signal editPlaylistRequested()
+    signal manageCollaborationRequested()
     signal addSuggestedTrackRequested(string playlistId, var trackData)
     signal refreshSuggestionsRequested(string playlistId)
     signal reorderPlaylistTrackRequested(string playlistId, int fromIndex, int toIndex)
@@ -960,6 +972,78 @@ ColumnLayout {
                 }
             }
 
+            Rectangle {
+                visible: root.isPlaylist && root.hasCollaboration && root.parsedCollaborators.length > 0
+                Layout.topMargin: 2
+                implicitWidth: collabPillRow.implicitWidth + 14
+                implicitHeight: 24
+                radius: 12
+                color: collabPillMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+                border.width: 1
+                border.color: Theme.navigationBorderColor
+
+                RowLayout {
+                    id: collabPillRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Row {
+                        spacing: -6
+                        Repeater {
+                            model: root.parsedCollaborators.slice(0, 4)
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                width: 18
+                                height: 18
+                                radius: 9
+                                z: 4 - index
+                                color: Theme.systemQuinary
+                                border.width: 1
+                                border.color: root.effectiveDark ? "#2c2c30" : "#ffffff"
+
+                                ArtworkImage {
+                                    visible: (modelData.artwork_url || "").length > 0
+                                    anchors.fill: parent
+                                    anchors.margins: 1
+                                    circular: true
+                                    lazyLoad: false
+                                    sourceUrl: modelData.artwork_url || ""
+                                }
+
+                                Text {
+                                    visible: (modelData.artwork_url || "").length === 0
+                                    anchors.centerIn: parent
+                                    text: ((modelData.name || modelData.handle || "?").replace(/^@/, "").slice(0, 1)).toUpperCase()
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    color: root.fgPrimary
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.parsedCollaborators.length === 1
+                            ? "1 Collaborator"
+                            : (root.parsedCollaborators.length + " Collaborators")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.subheadSize
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: collabPillMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.manageCollaborationRequested()
+                }
+            }
+
             ColumnLayout {
                 visible: !root.isProfile && root.detailSocialBadges.length > 0
                 Layout.fillWidth: true
@@ -1459,6 +1543,7 @@ ColumnLayout {
                     }
                 }
 
+
                 Rectangle {
                     visible: root.isProfile && root.isOwnProfile
                     width: 136
@@ -1618,6 +1703,32 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         onPressed: root.playRequested(root.headerPayload(), true)
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isPlaylist && (root.canEdit || root.hasCollaboration)
+                    width: Math.max(112, detailCollabTxt.implicitWidth + 32)
+                    height: 36
+                    radius: 18
+                    color: detailCollabMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    Text {
+                        id: detailCollabTxt
+                        anchors.centerIn: parent
+                        text: root.hasCollaboration ? "Collaborators" : "Collaborate"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailCollabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.manageCollaborationRequested()
                     }
                 }
 
@@ -1922,6 +2033,11 @@ ColumnLayout {
                 }
             }
 
+            TrackSelection {
+                id: topSongsSelection
+                tracks: root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : []
+            }
+
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
@@ -1939,6 +2055,7 @@ ColumnLayout {
                         Layout.preferredWidth: 1
                         trackData: modelData
                         rowIndex: index
+                        selection: topSongsSelection
                         showNumber: false
                         showArtwork: true
                         hasAmbientBg: root.hasAmbientBg
@@ -1967,6 +2084,7 @@ ColumnLayout {
         property int dragFromIndex: -1
         property int dragTargetIndex: -1
         property real dragY: 0
+        property bool dragExporting: false
         readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default"
 
         Item {
@@ -2176,27 +2294,46 @@ ColumnLayout {
                     id: trackDragHandler
                     enabled: detailTrackList.canReorderPlaylist && detailTrackSlot.inRenderWindow && !Theme.fullScreenModalOpen
                     target: null
-                    xAxis.enabled: false
+                    xAxis.enabled: true
                     yAxis.enabled: true
                     dragThreshold: 8
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
                     cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
                     onActiveChanged: {
                         if (active) {
+                            detailTrackList.dragExporting = false
                             detailTrackList.dragFromIndex = detailTrackSlot.index
                             detailTrackList.dragTargetIndex = detailTrackSlot.index
                             detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
                         } else if (detailTrackList.dragFromIndex === detailTrackSlot.index) {
-                            const fromIdx = detailTrackList.dragFromIndex
-                            const toIdx = detailTrackList.dragTargetIndex
-                            detailTrackList.dragFromIndex = -1
-                            detailTrackList.dragTargetIndex = -1
-                            if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-                                root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                            if (detailTrackList.dragExporting) {
+                                detailTrackList.dragExporting = false
+                                detailTrackList.dragFromIndex = -1
+                                detailTrackList.dragTargetIndex = -1
+                                detailTrackSelection.endDrag()
+                            } else {
+                                const fromIdx = detailTrackList.dragFromIndex
+                                const toIdx = detailTrackList.dragTargetIndex
+                                detailTrackList.dragFromIndex = -1
+                                detailTrackList.dragTargetIndex = -1
+                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                                    root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                }
                             }
                         }
                     }
                     onCentroidChanged: {
                         if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.index) return
+                        const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
+                        if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
+                            detailTrackList.dragExporting = true
+                            detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
+                            detailTrackSelection.beginDrag(detailTrackSlot.index, centroid.scenePosition.x, centroid.scenePosition.y)
+                        }
+                        if (detailTrackList.dragExporting) {
+                            detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                            return
+                        }
                         const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
                         detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
                         let bestIdx = detailTrackList.dragFromIndex
@@ -2216,7 +2353,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index
+                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index && !detailTrackList.dragExporting
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: detailTrackList.dragY - detailTrackSlot.y
@@ -2369,6 +2506,10 @@ ColumnLayout {
         border.width: 1
         border.color: root.hasAmbientBg ? (root.effectiveDark ? "#18ffffff" : "#10000000") : Theme.navigationBorderColor
 
+        TrackSelection {
+            id: suggestedSongsSelection
+        }
+
         ColumnLayout {
             id: sugCardCol
             anchors.left: parent.left
@@ -2511,6 +2652,26 @@ ColumnLayout {
                                 }
                                 if (sugItem.isUnavailable) return
                                 root.playTrackListRequested(root.suggestedSongsShelf ? (root.suggestedSongsShelf.tracks || []) : [sugItem.modelData], sugItem.index)
+                            }
+                        }
+
+                        DragHandler {
+                            target: null
+                            enabled: !sugItem.isUnavailable && !Theme.fullScreenModalOpen
+                            dragThreshold: 8
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                            cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                            onActiveChanged: {
+                                if (active) {
+                                    suggestedSongsSelection.beginTracksDrag([sugItem.modelData], centroid.scenePosition.x, centroid.scenePosition.y)
+                                } else {
+                                    suggestedSongsSelection.endDrag()
+                                }
+                            }
+                            onCentroidChanged: {
+                                if (active) {
+                                    suggestedSongsSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                                }
                             }
                         }
 

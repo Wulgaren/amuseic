@@ -108,11 +108,15 @@ Item {
     property string _toastText: ""
     property bool _toastVisible: false
 
+    function _nowMs() {
+        return bridge.monotonic_ms();
+    }
+
     function _effectiveAnimWallMs(nowWallMs) {
         if (root._animClockAnchorWallMs <= 0) {
             root._animClockMs = nowWallMs;
             root._animClockAnchorWallMs = nowWallMs;
-            root._animClockRunning = root.isPlaying || root._pauseSettleActive;
+            root._animClockRunning = true;
             return root._animClockMs;
         }
         if (root._animClockRunning) {
@@ -144,7 +148,7 @@ Item {
             : root.timingOffsetToastTemplate.replace("@@offset@@", offsetText));
         root._forceNextScroll = true;
         if (root.active && root.visible && root.assembledData.lines && root.assembledData.lines.length > 0) {
-            const now = Date.now();
+            const now = root._nowMs();
             if (!root.isPlaying) {
                 root._pauseSettleActive = true;
                 pauseSettleTimer.restart();
@@ -189,7 +193,7 @@ Item {
         userScrollIdleTimer.stop();
         root._forceNextScroll = true;
         if (root.active) {
-            const now = Date.now();
+            const now = root._nowMs();
             if (!root.isPlaying) {
                 root._pauseSettleActive = true;
                 pauseSettleTimer.restart();
@@ -368,7 +372,10 @@ Item {
     property bool userScrolling: false
     onUserScrollingChanged: bridge.set_user_scrolled(userScrolling)
     property var assembledData: ({ lines: [], isDualSide: false, isMixedDirection: false, isWordByWord: true })
-    property var _lineStates: ([])
+
+    YouLyStateStore {
+        id: stateStore
+    }
 
     YouLyRendererBridge {
         id: bridge
@@ -404,84 +411,42 @@ Item {
             root.userScrolling = false;
             root._forceNextScroll = true;
             flick.contentY = 0;
-            root._lineStates = [];
             root.assembledData = nextData;
             root._settingContentY = false;
             remeasureTimer.restart();
         }
 
-        onFrame_jsonChanged: {
-            const raw = bridge.frame_json;
-            if (!raw || raw.length <= 2) return;
-            try {
-                const snap = JSON.parse(raw);
-                if (snap.primaryActiveIndex !== undefined) {
-                    root._primaryActiveIndex = snap.primaryActiveIndex;
-                }
-                const lines = snap.lines;
-                if (Array.isArray(lines)) {
-                    if (!snap.isDelta) {
-                        root._lineStates = new Array(lines.length);
-                    }
-                    for (let i = 0; i < lines.length; ++i) {
-                        const ln = lines[i];
-                        const idx = ln.index;
-                        if (idx >= 0 && idx < lineRepeater.count) {
-                            const item = lineRepeater.itemAt(idx);
-                            if (item) item.applyEvalState(ln);
-                        }
-                        if (snap.isDelta && root._lineStates[idx]) {
-                            const prev = root._lineStates[idx];
-                            if (ln.wordsUnchanged) {
-                                ln.words = prev.words;
-                            } else if (ln.wordsDelta && prev.words && ln.words) {
-                                const mergedWords = prev.words.slice();
-                                for (let j = 0; j < ln.words.length; ++j) {
-                                    const nw = ln.words[j];
-                                    let replaced = false;
-                                    for (let k = 0; k < mergedWords.length; ++k) {
-                                        if (mergedWords[k].track === nw.track && mergedWords[k].wordIndex === nw.wordIndex) {
-                                            mergedWords[k] = nw;
-                                            replaced = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!replaced) mergedWords.push(nw);
-                                }
-                                ln.words = mergedWords;
-                            }
-                            ln.wordsDelta = false;
-                            ln.wordsUnchanged = false;
-                        }
-                        root._lineStates[idx] = ln;
-                        if (idx >= 0 && idx < gapOverlayRepeater.count) {
-                            const gapItem = gapOverlayRepeater.itemAt(idx);
-                            if (gapItem && gapItem.isGapLine) gapItem.evalState = ln;
-                        }
-                    }
-                }
-                if (!root._isResizing && snap.scrollCompensationTop !== undefined && snap.scrollCompensationTop !== null && Math.abs(flick.contentY - snap.scrollCompensationTop) >= 0.5) {
+        onFrame_revisionChanged: {
+            if (bridge.frame_revision === 0) return;
+            root._primaryActiveIndex = bridge.primary_active_index;
+
+            if (!root._isResizing && bridge.frame_has_scroll_compensation) {
+                const compTop = bridge.frame_scroll_compensation_top;
+                if (Math.abs(flick.contentY - compTop) >= 0.5) {
                     nativeScrollAnim.stop();
                     const maxY = Math.max(0, flick.contentHeight - flick.height);
                     root._settingContentY = true;
-                    flick.contentY = Math.max(0, Math.min(maxY, snap.scrollCompensationTop));
+                    flick.contentY = Math.max(0, Math.min(maxY, compTop));
                     root._settingContentY = false;
-                } else if (!root.userScrolling && !root._isResizing && snap.targetScrollTop !== undefined && Math.abs(flick.contentY - snap.targetScrollTop) >= 0.5) {
-                    if (snap.scrollMode === "native-smooth") {
-                        if (!nativeScrollAnim.running || Math.abs(nativeScrollAnim.to - snap.targetScrollTop) >= 0.5) {
+                }
+            } else if (!root.userScrolling && !root._isResizing) {
+                const targetTop = bridge.target_scroll_top;
+                if (Math.abs(flick.contentY - targetTop) >= 0.5) {
+                    if (bridge.frame_scroll_mode_code === 1) {
+                        if (!nativeScrollAnim.running || Math.abs(nativeScrollAnim.to - targetTop) >= 0.5) {
                             nativeScrollAnim.stop();
                             nativeScrollAnim.from = flick.contentY;
-                            nativeScrollAnim.to = snap.targetScrollTop;
+                            nativeScrollAnim.to = targetTop;
                             nativeScrollAnim.start();
                         }
                     } else {
                         nativeScrollAnim.stop();
                         root._settingContentY = true;
-                        flick.contentY = snap.targetScrollTop;
+                        flick.contentY = targetTop;
                         root._settingContentY = false;
                     }
                 }
-            } catch (e) {}
+            }
         }
 
         onLayout_generationChanged: {
@@ -490,17 +455,18 @@ Item {
     }
 
     Component.onCompleted: {
+        bridge.attach_state_store(stateStore.storeId);
         root.showTranslation = root._reqShowTranslation;
         root.showTranslit = root._reqShowTranslit;
         root._anchorPosMs = root.currentTimeMs;
-        root._anchorWallMs = Date.now();
+        root._anchorWallMs = root._nowMs();
         if (lyricsPayloadJson.length > 0) {
             bridge.load_lyrics_json(lyricsPayloadJson);
         }
     }
 
     onLyricsPayloadJsonChanged: {
-        const now = Date.now();
+        const now = root._nowMs();
         root._anchorPosMs = root.currentTimeMs;
         root._anchorWallMs = now;
         if (lyricsPayloadJson.length > 0) {
@@ -513,7 +479,6 @@ Item {
             root.userScrolling = false;
             flick.contentY = 0;
             root.assembledData = { lines: [], isDualSide: false, isMixedDirection: false, isWordByWord: true };
-            root._lineStates = [];
             root._settingContentY = false;
         }
     }
@@ -523,16 +488,16 @@ Item {
     }
 
     onCurrentTimeMsChanged: {
-        const now = Date.now();
+        const now = root._nowMs();
         const predicted = root._effectivePositionMs(now);
         const drift = Math.abs(root.currentTimeMs - predicted);
-        // Only hard-reanchor when paused or drift > 120ms
-        // so quantized backend ticks never jitter the 60/120 FPS syllable wipe edge!)
-        if (!root.isPlaying || root._anchorWallMs === 0 || drift > 120) {
+        // Hard-reanchor when paused or drift > 80ms; gently blend 8..80ms drift
+        // so quantized backend ticks don't jitter the 60/120 FPS sweep edge while staying tight to audio.
+        if (!root.isPlaying || root._anchorWallMs === 0 || drift > 80) {
             root._anchorPosMs = root.currentTimeMs;
             root._anchorWallMs = now;
-        } else if (drift > 15) {
-            root._anchorPosMs = predicted + (root.currentTimeMs - predicted) * 0.15;
+        } else if (drift > 8) {
+            root._anchorPosMs = predicted + (root.currentTimeMs - predicted) * 0.35;
             root._anchorWallMs = now;
         }
         if (drift > 1000) {
@@ -558,7 +523,7 @@ Item {
 
     onActiveChanged: {
         if (active) {
-            const now = Date.now();
+            const now = root._nowMs();
             root._anchorPosMs = root.currentTimeMs;
             root._anchorWallMs = now;
             root._forceNextScroll = true;
@@ -566,16 +531,23 @@ Item {
     }
 
     onIsPlayingChanged: {
-        const now = Date.now();
+        const now = root._nowMs();
         if (!isPlaying) {
             const dt = root._anchorWallMs > 0 ? Math.max(0, Math.min(2000, now - root._anchorWallMs)) : 0;
             root._anchorPosMs = root._anchorPosMs + dt * root.playbackRate;
             root._anchorWallMs = now;
-            // Parity with lyricsRenderer.js:3386-3447 (_syncActiveAnimationsPlaybackState):
-            // freeze active spring/BG/gap/fill animations when playback pauses.
-            root._pauseSettleActive = false;
-            pauseSettleTimer.stop();
-            root._setAnimClockRunning(now, false);
+            // Parity with lyricsRenderer.js (_syncActiveAnimationsPlaybackState):
+            // freeze media-time animations (syllable sweep, growable emphasis, active gap dots)
+            // via _anchorPosMs, while letting wall-clock transitions (scroll spring, BG vocal
+            // reflow, deactivating line drop/catch-up, gap exit) settle smoothly to completion.
+            root._setAnimClockRunning(now, true);
+            if (bridge.has_active_animations) {
+                root._pauseSettleActive = true;
+                pauseSettleTimer.restart();
+            } else {
+                root._pauseSettleActive = false;
+                pauseSettleTimer.stop();
+            }
         } else {
             root._anchorPosMs = root.currentTimeMs;
             root._anchorWallMs = now;
@@ -703,7 +675,7 @@ Item {
         if (!root.isPlaying) {
             root._pauseSettleActive = true;
             pauseSettleTimer.restart();
-            root._setAnimClockRunning(Date.now(), true);
+            root._setAnimClockRunning(root._nowMs(), true);
         }
         root.collectAndPushGeometry();
         root._tickLyricsFrame();
@@ -730,13 +702,10 @@ Item {
 
     Timer {
         id: pauseSettleTimer
-        interval: 1500
+        interval: 2500
         repeat: false
         onTriggered: {
             root._pauseSettleActive = false;
-            if (!root.isPlaying) {
-                root._setAnimClockRunning(Date.now(), false);
-            }
         }
     }
 
@@ -752,7 +721,7 @@ Item {
     readonly property bool _shouldTickLyrics: root.active && root.visible && root.windowActive && !root.isPlainTextMode && (root.isPlaying || root._pauseSettleActive) && (root.assembledData.lines && root.assembledData.lines.length > 0)
 
     function _tickLyricsFrame() {
-        const now = Date.now();
+        const now = root._nowMs();
         const posMs = root._effectivePositionMs(now);
         const animWallMs = root._effectiveAnimWallMs(now);
         const force = root._forceNextScroll;
@@ -765,6 +734,10 @@ Item {
             root.relaxScroll,
             root.lightweight
         );
+        if (!root.isPlaying && root._pauseSettleActive && !bridge.has_active_animations) {
+            root._pauseSettleActive = false;
+            pauseSettleTimer.stop();
+        }
     }
 
     FrameAnimation {
@@ -840,7 +813,7 @@ Item {
         const wasTrackTransition = root._trackTransitionPending;
         root._isResizing = false;
         root._trackTransitionPending = false;
-        const now = Date.now();
+        const now = root._nowMs();
         bridge.tick_playback(
             root._effectivePositionMs(now),
             root._effectiveAnimWallMs(now),
@@ -857,12 +830,6 @@ Item {
         }
     }
 
-    function lineEvalAt(idx) {
-        if (!root._lineStates || idx < 0 || idx >= root._lineStates.length) {
-            return null;
-        }
-        return root._lineStates[idx] || null;
-    }
 
     NumberAnimation {
         id: nativeScrollAnim
@@ -974,20 +941,22 @@ Item {
                     required property var modelData
                     required property int index
 
-                    property bool isActive: false
-                    property bool isCatchingUp: false
-                    property bool isNoFade: false
-                    property bool _isPastEval: false
-                    property string posClass: ""
-                    property real scrollTranslateY: 0
+                    readonly property var ls: stateStore.lineState(index)
+                    readonly property bool isActive: ls ? ls.isActive : false
+                    readonly property bool isCatchingUp: ls ? ls.isCatchingUp : false
+                    readonly property bool isNoFade: ls ? ls.isNoFade : false
+                    readonly property bool _isPastEval: ls ? ls.isPast : false
+                    readonly property string posClass: ls ? ls.positionClass : ""
+                    readonly property real scrollTranslateY: ls ? ls.scrollTranslateY : 0
                     property real _flipTranslateY: 0
-                    property real bgSiblingTranslateY: 0
-                    property bool isGapOpen: false
-                    property real _gapOpacity: 0
-                    property real _bgProgress: 0
-                    property real _bgOpacity: 0
-                    property bool _hasBgEval: false
-                    property var wordEvalMap: null
+                    readonly property real bgSiblingTranslateY: (modelData.bgOnTop && ls) ? ls.bgSiblingTranslateY : 0
+                    readonly property bool isGapOpen: ls ? ls.isGapOpen : false
+                    readonly property real _gapOpacity: ls ? ls.gapOpacity : 0
+                    readonly property real _bgProgress: ls ? ls.bgProgress : 0
+                    readonly property real _bgOpacity: ls ? ls.bgOpacity : 0
+                    readonly property bool _hasBgEval: ls ? ls.hasBgEval : false
+                    readonly property bool hasWordEvals: ls ? ls.hasWords : false
+                    readonly property int _wordEvalRev: ls ? ls.wordEvalRevision : 0
 
                     NumberAnimation {
                         id: lineFlipAnim
@@ -1109,64 +1078,12 @@ Item {
                         }
                     }
 
-                    function applyEvalState(ln) {
-                        if (!ln) return;
-                        const nextActive = !!ln.isActive;
-                        if (isActive !== nextActive) isActive = nextActive;
-                        const nextCatch = !!ln.isCatchingUp;
-                        if (isCatchingUp !== nextCatch) isCatchingUp = nextCatch;
-                        const nextNoFade = !!ln.isNoFade;
-                        if (isNoFade !== nextNoFade) isNoFade = nextNoFade;
-                        const nextPast = !!ln.isPast;
-                        if (_isPastEval !== nextPast) _isPastEval = nextPast;
-                        const nextPos = ln.positionClass || "";
-                        if (posClass !== nextPos) posClass = nextPos;
-                        const nextTy = ln.scrollTranslateY || 0;
-                        if (scrollTranslateY !== nextTy) scrollTranslateY = nextTy;
-                        const nextBgTy = (modelData.bgOnTop && ln.bgSiblingTranslateY) ? ln.bgSiblingTranslateY : 0;
-                        if (bgSiblingTranslateY !== nextBgTy) bgSiblingTranslateY = nextBgTy;
-                        const nextGapOpen = !!ln.isGapOpen;
-                        if (isGapOpen !== nextGapOpen) isGapOpen = nextGapOpen;
-                        const nextGapOp = ln.gapOpacity || 0;
-                        if (_gapOpacity !== nextGapOp) _gapOpacity = nextGapOp;
-                        const nextBgProg = ln.bgProgress || 0;
-                        if (_bgProgress !== nextBgProg) _bgProgress = nextBgProg;
-                        const nextBgOp = ln.bgOpacity || 0;
-                        if (_bgOpacity !== nextBgOp) _bgOpacity = nextBgOp;
-                        if (!_hasBgEval) _hasBgEval = true;
 
-                        if (ln.wordsUnchanged) return;
-                        const ws = ln.words;
-                        if (ln.wordsDelta && wordEvalMap !== null) {
-                            if (!ws || ws.length === 0) return;
-                            const m = Object.assign({}, wordEvalMap);
-                            for (let j = 0; j < ws.length; ++j) {
-                                const w = ws[j];
-                                m[(w.track << 16) | w.wordIndex] = w;
-                            }
-                            wordEvalMap = m;
-                            return;
-                        }
-                        if (!ws || ws.length === 0) {
-                            if (wordEvalMap !== null) wordEvalMap = null;
-                            return;
-                        }
-                        const m = {};
-                        for (let j = 0; j < ws.length; ++j) {
-                            const w = ws[j];
-                            m[(w.track << 16) | w.wordIndex] = w;
-                        }
-                        wordEvalMap = m;
-                    }
-
-                    Component.onCompleted: {
-                        const initial = root.lineEvalAt(index);
-                        if (initial) applyEvalState(initial);
-                    }
                     readonly property bool inViewport: {
-                        const itemTop = linesColumn.y + y + scrollTranslateY
-                        const top = flick.contentY - 260
-                        const bot = flick.contentY + flick.height + 260
+                        const itemTop = linesColumn.y + y
+                        const margin = Math.max(480, flick.height * 0.6)
+                        const top = flick.contentY - margin
+                        const bot = flick.contentY + flick.height + margin
                         return (itemTop + height) >= top && itemTop <= bot
                     }
                     readonly property bool isRightAligned: modelData.singerSide === "singer-right"
@@ -1465,7 +1382,9 @@ Item {
                     }
 
                     function findWordEval(trackId, origIdx) {
-                        return wordEvalMap ? (wordEvalMap[(trackId << 16) | origIdx] || null) : null;
+                        if (!ls || !hasWordEvals) return null;
+                        const _rev = _wordEvalRev;
+                        return ls.wordEval(trackId, origIdx) || null;
                     }
 
                     function _alignFlowRows(flowItem, repeaterItem, targetRight, flowIsRtl) {
@@ -2157,7 +2076,7 @@ Item {
 
                         onClicked: {
                             const targetMs = Math.max(0, modelData.startTimeMs + root.userOffsetMs - 50);
-                            const now = Date.now();
+                            const now = root._nowMs();
                             root.userScrolling = false;
                             userScrollIdleTimer.stop();
                             root._anchorPosMs = targetMs;
@@ -2184,6 +2103,10 @@ Item {
                         width: Math.max(1, lineRoot.width - root.lineBaseSidePad * 2) + blurPad * 2
                         height: metadataCol.implicitHeight + blurPad * 2
 
+                        onBlurActiveChanged: if (blurActive) metadataBlurSource.scheduleUpdate()
+                        onWidthChanged: if (blurActive) metadataBlurSource.scheduleUpdate()
+                        onHeightChanged: if (blurActive) metadataBlurSource.scheduleUpdate()
+
                         ShaderEffectSource {
                             id: metadataBlurSource
                             width: 1
@@ -2193,7 +2116,7 @@ Item {
                             smooth: true
                             mipmap: false
                             sourceItem: metadataBlurHost
-                            live: metadataBlurWrap.blurActive
+                            live: false
                             hideSource: metadataBlurWrap.blurActive
                             textureSize: Qt.size(Math.max(1, Math.ceil(metadataBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(metadataBlurWrap.height * root.dpr)))
                         }
@@ -2255,6 +2178,58 @@ Item {
                         visible: !lineRoot.isGapLine && !lineRoot.isMetadataLine
                         opacity: lineRoot.inViewport ? 1.0 : 0.0
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && lineRoot.animBlurSigma > 0.05
+                        readonly property real _restingScale: root.isPlainTextMode ? 1.0 : (root.relaxScroll ? 1.0 : 0.93)
+                        property bool _deactFading: false
+                        readonly property bool needsLiveBlurSource: blurActive && (
+                            lineRoot.isActive
+                            || lineRoot.isCatchingUp
+                            || lineRoot.isNoFade
+                            || lineRoot.hasWordEvals
+                            || _deactFading
+                            || Math.abs(lineRoot.bgSiblingTranslateY) > 0.01
+                            || root._displayFlipActive
+                            || Math.abs(contentCol.animScale - _restingScale) > 0.0005
+                        )
+                        Timer {
+                            id: contentBlurFadeTimer
+                            interval: 650
+                            repeat: false
+                            onTriggered: {
+                                contentBlurWrap._deactFading = false;
+                                if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) {
+                                    contentBlurSource.scheduleUpdate();
+                                }
+                            }
+                        }
+                        function _triggerDeactFade() {
+                            if (lineRoot.isNoFade) {
+                                contentBlurFadeTimer.stop();
+                                _deactFading = false;
+                                if (blurActive) Qt.callLater(contentBlurSource.scheduleUpdate);
+                                return;
+                            }
+                            _deactFading = true;
+                            contentBlurFadeTimer.restart();
+                        }
+                        Connections {
+                            target: lineRoot
+                            function onIsActiveChanged() { if (!lineRoot.isActive) contentBlurWrap._triggerDeactFade(); }
+                            function onIsCatchingUpChanged() { if (!lineRoot.isCatchingUp) contentBlurWrap._triggerDeactFade(); }
+                            function onHasWordEvalsChanged() { if (!lineRoot.hasWordEvals) contentBlurWrap._triggerDeactFade(); }
+                            function onIsNoFadeChanged() {
+                                if (lineRoot.isNoFade) {
+                                    contentBlurFadeTimer.stop();
+                                    contentBlurWrap._deactFading = false;
+                                    if (contentBlurWrap.blurActive) Qt.callLater(contentBlurSource.scheduleUpdate);
+                                }
+                            }
+                        }
+                        Connections {
+                            target: root
+                            function onLyricColorChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
+                            function onFontSizePxChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
+                            function onShowTranslitChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
+                        }
                         readonly property real padLeft: lineRoot.dualPadLeft > 0 ? lineRoot.dualPadLeft : root.lineBaseSidePad
                         readonly property real padRight: lineRoot.dualPadRight > 0 ? lineRoot.dualPadRight : root.lineBaseSidePad
                         readonly property int blurPadX: Math.max(8, Math.min(Math.floor(Math.min(padLeft, padRight)), rawBlurPad + Math.ceil(root.fontSizePx * 0.15)))
@@ -2269,6 +2244,11 @@ Item {
                         width: Math.max(1, lineRoot.width - padLeft - padRight) + blurPadX * 2
                         height: contentCol.implicitHeight + blurPadTop + blurPadBot
 
+                        onBlurActiveChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate)
+                        onWidthChanged: if (blurActive && !needsLiveBlurSource) contentBlurSource.scheduleUpdate()
+                        onHeightChanged: if (blurActive && !needsLiveBlurSource) contentBlurSource.scheduleUpdate()
+                        onNeedsLiveBlurSourceChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate)
+
                         ShaderEffectSource {
                             id: contentBlurSource
                             width: 1
@@ -2278,7 +2258,7 @@ Item {
                             smooth: true
                             mipmap: false
                             sourceItem: contentBlurHost
-                            live: contentBlurWrap.blurActive
+                            live: contentBlurWrap.needsLiveBlurSource
                             hideSource: contentBlurWrap.blurActive
                             textureSize: Qt.size(Math.max(1, Math.ceil(contentBlurWrap.width * root.dpr)), Math.max(1, Math.ceil(contentBlurWrap.height * root.dpr)))
                         }
@@ -2621,6 +2601,7 @@ Item {
                                                         readonly property int origIdx: modelData.origIdx
                                                         readonly property var wordEval: lineRoot.findWordEval(0, origIdx)
                                                         readonly property int maskState: {
+                                                            if (!lineRoot.isActive && !lineRoot.isCatchingUp) return 0;
                                                             if (wordEval) return wordEval.state;
                                                             if (!lineRoot.isActive) return 0;
                                                             return root.assembledData.isWordByWord ? 0 : 2;
@@ -2634,7 +2615,7 @@ Item {
                                                         readonly property real _opacityTarget: useMaskLayer ? 1.0 : (maskState === 0 ? 0.35 : 1.0)
                                                         onMaskStateChanged: {
                                                             if (useMaskLayer && maskState >= 1) _wasBright = true;
-                                                            else if (lineRoot.isActive && maskState === 0) _wasBright = false;
+                                                            else if ((lineRoot.isActive || lineRoot.isNoFade) && maskState === 0) _wasBright = false;
                                                             if (root._debugDeactivate && _isLastWord) {
                                                                 console.log("[youly-deact-qml] line=" + lineRoot.index + " syl=" + origIdx + " event=maskStateChanged maskState=" + maskState + " useMaskLayer=" + useMaskLayer + " _wasBright=" + _wasBright + " opTarget=" + _opacityTarget);
                                                             }
@@ -3021,6 +3002,7 @@ Item {
                                                     readonly property int origIdx: modelData.origIdx
                                                     readonly property var wordEval: lineRoot.findWordEval(2, origIdx)
                                                     readonly property int maskState: {
+                                                        if (!lineRoot.isActive && !lineRoot.isCatchingUp) return 0;
                                                         if (wordEval) return wordEval.state;
                                                         if (!lineRoot.isActive) return 0;
                                                         return root.assembledData.isWordByWord ? 0 : 2;
@@ -3029,7 +3011,7 @@ Item {
                                                     property bool _wasBright: false
                                                     onMaskStateChanged: {
                                                         if (useMaskLayer && maskState >= 1) _wasBright = true;
-                                                        else if (lineRoot.isActive && maskState === 0) _wasBright = false;
+                                                        else if ((lineRoot.isActive || lineRoot.isNoFade) && maskState === 0) _wasBright = false;
                                                     }
                                                     onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
 
@@ -3152,6 +3134,7 @@ Item {
                                             readonly property int origIdx: modelData.origIdx
                                             readonly property var wordEval: lineRoot.findWordEval(2, origIdx)
                                             readonly property int maskState: {
+                                                if (!lineRoot.isActive && !lineRoot.isCatchingUp) return 0;
                                                 if (wordEval) return wordEval.state;
                                                 if (!lineRoot.isActive) return 0;
                                                 return root.assembledData.isWordByWord ? 0 : 2;
@@ -3160,7 +3143,7 @@ Item {
                                             property bool _wasBright: false
                                             onMaskStateChanged: {
                                                 if (useMaskLayer && maskState >= 1) _wasBright = true;
-                                                else if (lineRoot.isActive && maskState === 0) _wasBright = false;
+                                                else if ((lineRoot.isActive || lineRoot.isNoFade) && maskState === 0) _wasBright = false;
                                             }
                                             onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
 
@@ -3344,6 +3327,60 @@ Item {
 
                         readonly property int blurPad: lineRoot.animBlurSigma > 0.05 ? Math.max(8, Math.ceil(root.blurAmountEm * root.fontSizePx * 3.0) + Math.ceil(root.bgPadY)) : 0
                         readonly property bool blurActive: root.active && root.visible && lineRoot.inViewport && bgContainer.visible && bgContainer.opacity > 0.005 && lineRoot.animBlurSigma > 0.05
+                        property bool _deactFading: false
+                        readonly property bool needsLiveBlurSource: blurActive && (
+                            lineRoot.isActive
+                            || lineRoot.isCatchingUp
+                            || lineRoot.isNoFade
+                            || lineRoot.hasWordEvals
+                            || _deactFading
+                            || root._displayFlipActive
+                            || Math.abs(contentCol.animScale - contentBlurWrap._restingScale) > 0.0005
+                        )
+                        Timer {
+                            id: bgBlurFadeTimer
+                            interval: 650
+                            repeat: false
+                            onTriggered: {
+                                bgContainer._deactFading = false;
+                                if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) {
+                                    bgBlurSource.scheduleUpdate();
+                                }
+                            }
+                        }
+                        function _triggerDeactFade() {
+                            if (lineRoot.isNoFade) {
+                                bgBlurFadeTimer.stop();
+                                _deactFading = false;
+                                if (blurActive) Qt.callLater(bgBlurSource.scheduleUpdate);
+                                return;
+                            }
+                            _deactFading = true;
+                            bgBlurFadeTimer.restart();
+                        }
+                        Connections {
+                            target: lineRoot
+                            function onIsActiveChanged() { if (!lineRoot.isActive) bgContainer._triggerDeactFade(); }
+                            function onIsCatchingUpChanged() { if (!lineRoot.isCatchingUp) bgContainer._triggerDeactFade(); }
+                            function onHasWordEvalsChanged() { if (!lineRoot.hasWordEvals) bgContainer._triggerDeactFade(); }
+                            function onIsNoFadeChanged() {
+                                if (lineRoot.isNoFade) {
+                                    bgBlurFadeTimer.stop();
+                                    bgContainer._deactFading = false;
+                                    if (bgContainer.blurActive) Qt.callLater(bgBlurSource.scheduleUpdate);
+                                }
+                            }
+                        }
+                        Connections {
+                            target: root
+                            function onLyricColorChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
+                            function onFontSizePxChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
+                            function onShowTranslitChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
+                        }
+                        onBlurActiveChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate)
+                        onWidthChanged: if (blurActive && !needsLiveBlurSource) bgBlurSource.scheduleUpdate()
+                        onHeightChanged: if (blurActive && !needsLiveBlurSource) bgBlurSource.scheduleUpdate()
+                        onNeedsLiveBlurSourceChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate)
 
                         ShaderEffectSource {
                             id: bgBlurSource
@@ -3354,7 +3391,7 @@ Item {
                             smooth: true
                             mipmap: false
                             sourceItem: bgBlurHost
-                            live: bgContainer.blurActive
+                            live: bgContainer.needsLiveBlurSource
                             hideSource: bgContainer.blurActive
                             textureSize: Qt.size(Math.max(1, Math.ceil(bgBlurHost.width * root.dpr)), Math.max(1, Math.ceil(bgBlurHost.height * root.dpr)))
                         }
@@ -3569,6 +3606,7 @@ Item {
                                                         readonly property int origIdx: modelData.origIdx
                                                         readonly property var wordEval: lineRoot.findWordEval(1, origIdx)
                                                         readonly property int maskState: {
+                                                            if (!lineRoot.isActive && !lineRoot.isCatchingUp) return 0;
                                                             if (wordEval) return wordEval.state;
                                                             if (!lineRoot.isActive) return 0;
                                                             return root.assembledData.isWordByWord ? 0 : 2;
@@ -3577,7 +3615,7 @@ Item {
                                                         property bool _wasBright: false
                                                         onMaskStateChanged: {
                                                             if (useMaskLayer && maskState >= 1) _wasBright = true;
-                                                            else if (lineRoot.isActive && maskState === 0) _wasBright = false;
+                                                            else if ((lineRoot.isActive || lineRoot.isNoFade) && maskState === 0) _wasBright = false;
                                                         }
                                                         onUseMaskLayerChanged: { if (useMaskLayer) _wasBright = (maskState >= 1); }
 
@@ -3782,6 +3820,7 @@ Item {
                                                     readonly property int origIdx: modelData.origIdx
                                                     readonly property var wordEval: lineRoot.findWordEval(5, origIdx)
                                                     readonly property int maskState: {
+                                                        if (!lineRoot.isActive && !lineRoot.isCatchingUp) return 0;
                                                         if (wordEval) return wordEval.state;
                                                         if (!lineRoot.isActive) return 0;
                                                         return root.assembledData.isWordByWord ? 0 : 2;
@@ -3790,7 +3829,7 @@ Item {
                                                     property bool _wasBright: false
                                                     onMaskStateChanged: {
                                                         if (useMaskLayer && maskState >= 1) _wasBright = true;
-                                                        else if (lineRoot.isActive && maskState === 0) _wasBright = false;
+                                                        else if ((lineRoot.isActive || lineRoot.isNoFade) && maskState === 0) _wasBright = false;
                                                     }
                                                     onUseMaskLayerChanged: {
                                                         if (useMaskLayer) _wasBright = (maskState >= 1);
@@ -4017,15 +4056,9 @@ Item {
                 required property int index
 
                 readonly property bool isGapLine: !!modelData.isGap
-                property var evalState: null
-                Component.onCompleted: {
-                    if (isGapLine) {
-                        const initial = root.lineEvalAt(index);
-                        if (initial) evalState = initial;
-                    }
-                }
-                readonly property bool isActive: evalState ? !!evalState.isActive : false
-                readonly property bool isGapOpen: evalState ? !!evalState.isGapOpen : false
+                readonly property var ls: isGapLine ? stateStore.lineState(index) : null
+                readonly property bool isActive: ls ? ls.isActive : false
+                readonly property bool isGapOpen: ls ? ls.isGapOpen : false
                 readonly property var lineItem: (isGapLine && index >= 0 && index < lineRepeater.count) ? lineRepeater.itemAt(index) : null
                 readonly property bool isRightAligned: modelData.singerSide === "singer-right"
                 readonly property bool isRtlLine: !!modelData.isRtl
@@ -4036,17 +4069,16 @@ Item {
                 readonly property real dualPadLeft: lineItem ? lineItem.dualPadLeft : 0
                 readonly property real dualPadRight: lineItem ? lineItem.dualPadRight : 0
 
-                visible: isGapLine && (isActive
-                    || (evalState && evalState.gapEndedScale !== undefined && evalState.gapEndedScale > 0.001))
+                visible: isGapLine && (isActive || (ls && ls.gapEndedScale > 0.001))
                 x: 0
                 y: linesColumn.y + (lineItem ? ((isGapOpen || lineItem._lastGapY <= 0) ? lineItem.y : lineItem._lastGapY) : 0)
                 width: linesColumn.width
                 height: Math.round(root.fontSizePx * 1.8)
-                opacity: evalState && evalState.gapOpacity !== undefined ? evalState.gapOpacity : 0.0
+                opacity: ls ? ls.gapOpacity : 0.0
                 z: 2
                 transform: Translate {
                     y: gapOverlayItem.visible
-                        ? ((gapOverlayItem.evalState ? (gapOverlayItem.evalState.scrollTranslateY || 0) : 0)
+                        ? ((gapOverlayItem.ls ? gapOverlayItem.ls.scrollTranslateY : 0)
                             + (gapOverlayItem.lineItem ? gapOverlayItem.lineItem._flipTranslateY : 0))
                         : 0
                 }
@@ -4061,17 +4093,17 @@ Item {
                     spacing: Math.round(root.fontSizePx * 0.2)
                     transformOrigin: Item.Center
                     scale: gapOverlayItem.isActive
-                        ? (gapOverlayItem.evalState ? (gapOverlayItem.evalState.gapLoopScale || 1.0) : 1.0)
-                        : (gapOverlayItem.evalState ? (gapOverlayItem.evalState.gapEndedScale !== undefined ? gapOverlayItem.evalState.gapEndedScale : 0.0) : 0.0)
+                        ? (gapOverlayItem.ls ? gapOverlayItem.ls.gapLoopScale : 1.0)
+                        : (gapOverlayItem.ls ? gapOverlayItem.ls.gapEndedScale : 0.0)
 
                     Repeater {
                         model: 3
                         Item {
                             required property int index
-                            readonly property real dotAlpha: (gapOverlayItem.evalState && gapOverlayItem.evalState.gapDotAlphas && index < gapOverlayItem.evalState.gapDotAlphas.length)
-                                ? gapOverlayItem.evalState.gapDotAlphas[index] : 0.35
-                            readonly property real dotScale: (gapOverlayItem.evalState && gapOverlayItem.evalState.gapDotScales && index < gapOverlayItem.evalState.gapDotScales.length)
-                                ? gapOverlayItem.evalState.gapDotScales[index] : 1.0
+                            readonly property real dotAlpha: (gapOverlayItem.ls && index < gapOverlayItem.ls.gapDotAlphas.length)
+                                ? gapOverlayItem.ls.gapDotAlphas[index] : 0.35
+                            readonly property real dotScale: (gapOverlayItem.ls && index < gapOverlayItem.ls.gapDotScales.length)
+                                ? gapOverlayItem.ls.gapDotScales[index] : 1.0
                             width: Math.round(root.fontSizePx * 0.4)
                             height: width
                             scale: dotScale

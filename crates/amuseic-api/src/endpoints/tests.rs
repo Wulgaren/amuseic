@@ -2813,8 +2813,8 @@ async fn fetch_playlist_requests_and_hydrates_more_by_curator_and_featured_artis
 
     let line = req_line.lock().unwrap().clone();
     assert!(
-        line.contains("views=featured-artists%2Cmore-by-curator"),
-        "expected views=featured-artists,more-by-curator in request: {line}"
+        line.contains("views=collaborators%2Cfeatured-artists%2Cmore-by-curator"),
+        "expected views=collaborators,featured-artists,more-by-curator in request: {line}"
     );
     assert!(
         line.contains("limit%5Bview.more-by-curator%5D=15")

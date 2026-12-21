@@ -90,6 +90,23 @@ Native macOS window chrome and the menu bar are skipped as well. `/type` and
 `/key` need a focused item (click a field, or press `Ctrl+F` for search), and
 requests carrying an `Origin` header are refused.
 
+## Hidden window (macOS)
+
+`scripts/run-debug.sh --hidden` runs the normal macOS app with every window
+made fully transparent and click-through. The app also stays out of the Dock
+and the menu bar. It sets `AMUSEIC_HIDDEN_WINDOW=1`, which you can also export
+when you launch the binary directly. Unlike headless mode, it renders with Metal,
+so screenshots include artwork, icons and shader content, and the native window
+code (menu actions, trackpad swipes) still runs. Audio output is silenced for
+the process without changing the persisted mute setting. Drive it through the
+same control channel.
+
+A hidden instance stays out of your accounts and your data: it leaves the media
+keys and Now Playing to your other players, sends no plays to Apple's listening
+history, keeps Discord, Last.fm and ListenBrainz off whatever its settings say,
+and keeps its settings, queue, themes and audio cache in an `amuseic-hidden`
+sibling of the shared data folder. The library cache and sign-in stay shared.
+
 ## Diagnosing a library that will not populate
 
 1. `scripts/amuseic-debug state` — if `library_sync_state` stays `building`

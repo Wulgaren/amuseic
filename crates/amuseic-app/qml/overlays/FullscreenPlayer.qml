@@ -958,30 +958,55 @@ Item {
                                 color: "#ebffffff"
                             }
 
-                            // Apple Music-style loading shimmer sweeping across the progress track
+                            // Apple Music-style loading shimmer masked to the rounded track
                             Rectangle {
-                                id: fsShimmerSweep
-                                visible: fsTrackBg.isLoading && parent.width > 0
-                                width: Math.max(72, parent.width * 0.72)
-                                height: parent.height
-                                radius: height / 2
-                                y: 0
-                                x: Theme.effectiveReducePlayerMotion ? ((parent.width - width) * 0.5) : -width
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: "#00ffffff" }
-                                    GradientStop { position: 0.35; color: "#e6ffffff" }
-                                    GradientStop { position: 0.65; color: "#e6ffffff" }
-                                    GradientStop { position: 1.0; color: "#00ffffff" }
+                                id: fsShimmerMask
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "#ffffff"
+                                visible: false
+                                readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
+                                layer.enabled: fsShimmerClip.visible
+                                layer.smooth: true
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)))
+                            }
+
+                            Item {
+                                id: fsShimmerClip
+                                anchors.fill: parent
+                                visible: fsTrackBg.isLoading && parent.width > 0 && parent.height > 0
+                                clip: true
+                                layer.enabled: visible
+                                layer.smooth: true
+                                layer.textureSize: fsShimmerMask.layer.textureSize
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: fsShimmerMask
                                 }
 
-                                NumberAnimation on x {
-                                    running: fsTrackBg.isLoading && root.isOpen && root.visible && fsTrackBg.visible && fsBackdropLayer.winActive && !Theme.effectiveReducePlayerMotion
-                                    from: -fsShimmerSweep.width
-                                    to: fsTrackBg.width
-                                    duration: 1500
-                                    easing.type: Easing.InOutSine
-                                    loops: Animation.Infinite
+                                Rectangle {
+                                    id: fsShimmerSweep
+                                    width: Math.max(72, parent.width * 0.72)
+                                    height: parent.height
+                                    radius: height / 2
+                                    y: 0
+                                    x: Theme.effectiveReducePlayerMotion ? ((parent.width - width) * 0.5) : -width
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.0; color: "#00ffffff" }
+                                        GradientStop { position: 0.35; color: "#e6ffffff" }
+                                        GradientStop { position: 0.65; color: "#e6ffffff" }
+                                        GradientStop { position: 1.0; color: "#00ffffff" }
+                                    }
+
+                                    NumberAnimation on x {
+                                        running: fsTrackBg.isLoading && root.isOpen && root.visible && fsTrackBg.visible && fsBackdropLayer.winActive && !Theme.effectiveReducePlayerMotion
+                                        from: -fsShimmerSweep.width
+                                        to: fsTrackBg.width
+                                        duration: 1500
+                                        easing.type: Easing.InOutSine
+                                        loops: Animation.Infinite
+                                    }
                                 }
                             }
                         }

@@ -43,6 +43,9 @@ pub struct PageModelRust {
     pub(super) is_favorited: bool,
     pub(super) can_edit: bool,
     pub(super) is_public: bool,
+    pub(super) has_collaboration: bool,
+    pub(super) is_collaborative_host: bool,
+    pub(super) collaborators_json: QString,
     pub(super) follow_state: QString,
     pub(super) is_own_profile: bool,
     pub(super) is_private_profile: bool,
@@ -101,6 +104,9 @@ impl Default for PageModelRust {
             is_favorited: false,
             can_edit: false,
             is_public: false,
+            has_collaboration: false,
+            is_collaborative_host: false,
+            collaborators_json: QString::from("[]"),
             follow_state: QString::default(),
             is_own_profile: false,
             is_private_profile: false,
@@ -174,6 +180,13 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_is_favorited(data.is_favorited);
     qobj.as_mut().set_can_edit(data.can_edit);
     qobj.as_mut().set_is_public(data.is_public);
+    qobj.as_mut().set_has_collaboration(data.has_collaboration);
+    qobj.as_mut()
+        .set_is_collaborative_host(data.is_collaborative_host);
+    let collaborators_json =
+        serde_json::to_string(&data.collaborators).unwrap_or_else(|_| "[]".into());
+    qobj.as_mut()
+        .set_collaborators_json(QString::from(&collaborators_json));
     qobj.as_mut()
         .set_follow_state(QString::from(&data.follow_state));
     qobj.as_mut().set_is_own_profile(data.is_own_profile);
@@ -415,9 +428,59 @@ impl qobject::PageModel {
                 Route::Album { id } => endpoints::fetch_album(&client, &sf, &lang, &id)
                     .await
                     .map_err(|e| e.to_string()),
-                Route::Playlist { id } => endpoints::fetch_playlist(&client, &sf, &lang, &id)
-                    .await
-                    .map_err(|e| e.to_string()),
+                Route::Playlist { id } => {
+                    let mut res = endpoints::fetch_playlist(&client, &sf, &lang, &id)
+                        .await
+                        .map_err(|e| e.to_string());
+                    if let Ok(ref mut page) = res
+                        && page.has_collaboration
+                        && !page.is_collaborative_host
+                    {
+                        let lib = super::state::shared_library_store();
+                        if let Some(items) = lib.playlists_items() {
+                            fn find_matching_lib_id(
+                                items: &[amuseic_core::models::LockupItem],
+                                cat_id: &str,
+                                lang: &str,
+                                lib: &amuseic_musickit::library_store::LibraryStore,
+                            ) -> Option<amuseic_core::models::PageData> {
+                                for it in items {
+                                    if (it.catalog_id == cat_id || it.id == cat_id)
+                                        && let Some(d) = lib.get_detail(
+                                            amuseic_musickit::library_store::LibraryDetailKind::Playlist,
+                                            &it.id,
+                                            lang,
+                                        )
+                                    {
+                                        return Some(d);
+                                    }
+                                    if !it.children.is_empty()
+                                        && let Some(found) =
+                                            find_matching_lib_id(&it.children, cat_id, lang, lib)
+                                    {
+                                        return Some(found);
+                                    }
+                                }
+                                None
+                            }
+                            if let Some(lib_detail) = find_matching_lib_id(&items, &id, &lang, lib) {
+                                if lib_detail.is_collaborative_host {
+                                    page.is_collaborative_host = true;
+                                }
+                                if lib_detail.can_edit {
+                                    page.can_edit = true;
+                                }
+                                if page.is_collaborative_host
+                                    && !page.collaborators.iter().any(|c| c.is_host)
+                                    && page.collaborators.len() == 1
+                                {
+                                    page.collaborators[0].is_host = true;
+                                }
+                            }
+                        }
+                    }
+                    res
+                }
                 Route::Artist { id } => endpoints::fetch_artist(&client, &sf, &lang, &id)
                     .await
                     .map_err(|e| e.to_string()),

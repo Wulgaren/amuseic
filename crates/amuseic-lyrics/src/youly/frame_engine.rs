@@ -34,7 +34,8 @@ use super::sweep::{
     build_target_mask_frames, eval_mask_x_px, mask_static_window,
 };
 use super::sync_engine::{
-    SyncState, find_next_pre_lead_transition, update_lyrics_highlight_with_fade_durations,
+    SyncState, find_next_pre_lead_transition_with_floor,
+    update_lyrics_highlight_with_fade_durations,
 };
 use super::text_utils::resolve_wipe_rtl;
 
@@ -57,6 +58,11 @@ fn is_empty_str(s: &str) -> bool {
 fn round_px(v: f64) -> f64 {
     let r = (v * 10.0).round() * 0.1;
     if r.abs() < 0.05 { 0.0 } else { r }
+}
+
+fn round_subpx(v: f64) -> f64 {
+    let r = (v * 100.0).round() * 0.01;
+    if r.abs() < 0.005 { 0.0 } else { r }
 }
 
 fn round_milli(v: f64) -> f64 {
@@ -210,8 +216,18 @@ pub struct FrameSnapshot {
 pub struct TickPlaybackResult {
     pub frame_json: String,
     pub has_frame_update: bool,
+    pub has_active_animations: bool,
     pub target_scroll_top: f64,
     pub primary_active_index: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct TickPlaybackFrame {
+    pub has_frame_update: bool,
+    pub has_active_animations: bool,
+    pub target_scroll_top: f64,
+    pub primary_active_index: i32,
+    pub snapshot: Option<FrameSnapshot>,
 }
 
 #[derive(Debug, Clone)]
@@ -495,7 +511,7 @@ impl YouLyFrameEngine {
                 let eased = if let Some(sp) = &st.spring_easing {
                     eval_linear_easing(&sp.points, t)
                 } else {
-                    cubic_bezier_y(t, 0.41, 0.0, 0.12, 0.99)
+                    cubic_bezier_y(t, 0.4, 0.1, 0.0, 1.0)
                 };
                 st.start_progress + (target - st.start_progress) * eased
             }
@@ -1144,17 +1160,21 @@ impl YouLyFrameEngine {
 
         self.deactivating_lines.retain(|_, st| {
             let elapsed = wall_time_ms - st.deactivate_wall_ms;
-            let still_filling = !st.no_fade
-                && !st.catch_start_t_by_track.is_empty()
-                && elapsed < FILL_TO_END_DURATION_MS;
+            let has_catch = !st.catch_start_t_by_track.is_empty();
+            let still_filling = !st.no_fade && has_catch && elapsed < FILL_TO_END_DURATION_MS;
             let still_emph = !st.no_fade
                 && st.has_growable_words
                 && (elapsed < CSS_SPRING_ELEVATION_DURATION_MS
                     || (st.max_emphasis_end_ms > 0.0
                         && word_clock_now_ms < st.max_emphasis_end_ms));
+            let elev_drop_delay = if has_catch {
+                FILL_TO_END_DURATION_MS
+            } else {
+                0.0
+            };
             let still_elev = !st.no_fade
                 && st.has_elevated_syllables
-                && elapsed < CSS_SPRING_ELEVATION_DURATION_MS;
+                && elapsed < elev_drop_delay + CSS_SPRING_ELEVATION_DURATION_MS;
             still_filling || still_emph || still_elev
         });
 
@@ -1219,6 +1239,7 @@ impl YouLyFrameEngine {
             let (_, max_probe_steps) =
                 resolve_pre_lead_window(&self.line_geoms, raw_vis_start, max_probe_target, 4);
             let max_pre_lead_ms = compute_am_stagger_delay(max_probe_steps, is_relax_scroll);
+            self.sync_state.cached_pre_lead_ms = if is_lightweight { 0.0 } else { max_pre_lead_ms };
             if max_pre_lead_ms > 0.0 {
                 let scroll_look_ahead_ms = -self.sync_state.suggested_line_offset_ms;
                 let activation_start_delay_ms = if assembled.is_word_by_word {
@@ -1228,7 +1249,7 @@ impl YouLyFrameEngine {
                 };
                 let overlap_look_ahead_ms =
                     OVERLAP_LOOK_AHEAD_MIN_MS.max(scroll_look_ahead_ms - activation_start_delay_ms);
-                if let Some(tr) = find_next_pre_lead_transition(
+                if let Some(tr) = find_next_pre_lead_transition_with_floor(
                     &assembled.lines,
                     tick.effective_time_ms,
                     max_pre_lead_ms,
@@ -1237,6 +1258,7 @@ impl YouLyFrameEngine {
                     LAST_LINE_END_LOOK_AHEAD_MS,
                     &tick.active_indices,
                     cur_p,
+                    self.sync_state.last_predictive_time,
                     assembled.is_word_by_word,
                 ) {
                     // Parity with lyricsRenderer.js:4477, 4486: store clamped final_vis_start
@@ -1275,7 +1297,7 @@ impl YouLyFrameEngine {
         pre_lead_target: Option<usize>,
         wall_time_ms: f64,
         is_force_scroll: bool,
-    ) -> (Vec<LayoutShift>, bool, bool) {
+    ) -> (Vec<LayoutShift>, Vec<LayoutShift>, bool, bool) {
         // Parity with lyricsRenderer.js:4482-4592: unify pre-lead target with gap planning
         // so an upcoming gap opens in the same frame as its pre-lead scroll.
         let effective_primary = pre_lead_target.or(tick.primary_active_index);
@@ -1353,10 +1375,12 @@ impl YouLyFrameEngine {
 
         let gap_h = (self.font_size_px * 1.8).round();
         let mut shifts_vec: Vec<LayoutShift> = Vec::new();
+        let mut physical_gap_shifts: Vec<LayoutShift> = Vec::new();
         if self.user_scrolled && !is_force_scroll && !gap_plan.to_open.is_empty() {
             // Parity with lyricsRenderer.js:7520-7557 (_openActiveGapsNow / _openGapUnanimated):
             // when a gap opens above the current viewport while user-scrolled, compensate scrollTop
-            // silently and only FLIP lines below by the unapplied remainder.
+            // silently and only FLIP lines below by the unapplied remainder, while always updating
+            // physical line_geoms and scroll_height by the full gap height.
             let mut running_scroll_top = self.container_geom.scroll_top;
             let mut running_scroll_height = self.container_geom.scroll_height;
             for &g in &gap_plan.to_open {
@@ -1374,6 +1398,10 @@ impl YouLyFrameEngine {
                     rest = gap_h - applied;
                 }
                 running_scroll_height += gap_h;
+                physical_gap_shifts.push(LayoutShift {
+                    idx: g,
+                    shift: gap_h,
+                });
                 if rest.abs() >= FLIP_EPSILON_PX {
                     shifts_vec.push(LayoutShift {
                         idx: g,
@@ -1381,13 +1409,14 @@ impl YouLyFrameEngine {
                     });
                 }
             }
-            self.container_geom.scroll_height = running_scroll_height;
         } else {
             for &g in &gap_plan.to_open {
-                shifts_vec.push(LayoutShift {
+                let sh = LayoutShift {
                     idx: g,
                     shift: gap_h,
-                });
+                };
+                shifts_vec.push(sh);
+                physical_gap_shifts.push(sh);
             }
         }
         for &g in &gap_plan.to_close {
@@ -1400,11 +1429,18 @@ impl YouLyFrameEngine {
                     .filter(|&x| x > 0.0)
                     .unwrap_or(gap_h)
             };
-            shifts_vec.push(LayoutShift { idx: g, shift: -h });
+            let sh = LayoutShift { idx: g, shift: -h };
+            shifts_vec.push(sh);
+            physical_gap_shifts.push(sh);
         }
         // Parity with lyricsRenderer.js:6760-6763: don't trigger scroll/unlock on gap close while user-scrolled.
         let has_gap_shifts = !shifts_vec.is_empty() && !(self.user_scrolled && !is_force_scroll);
-        (shifts_vec, has_gap_shifts, had_expired_gap_close)
+        (
+            shifts_vec,
+            physical_gap_shifts,
+            has_gap_shifts,
+            had_expired_gap_close,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1416,6 +1452,7 @@ impl YouLyFrameEngine {
         visible: &HashSet<usize>,
         shifts_vec: &[LayoutShift],
         all_shifts: &[LayoutShift],
+        all_physical_shifts: &[LayoutShift],
         has_gap_shifts: bool,
         had_expired_gap_close: bool,
         bg_toggled: &[BgVocalToggleEvent],
@@ -1622,8 +1659,8 @@ impl YouLyFrameEngine {
             }
         }
 
-        if !all_shifts.is_empty() {
-            for s in all_shifts {
+        if !all_physical_shifts.is_empty() {
+            for s in all_physical_shifts {
                 if let Some(g) = self.line_geoms.get_mut(s.idx) {
                     g.offset_height = (g.offset_height + s.shift).max(0.0);
                 }
@@ -1636,7 +1673,7 @@ impl YouLyFrameEngine {
         }
     }
 
-    fn build_result(
+    fn build_frame(
         &mut self,
         assembled: &AssembledLyrics,
         tick: &super::sync_engine::HighlightTickResult,
@@ -1645,10 +1682,10 @@ impl YouLyFrameEngine {
         wall_time_ms: f64,
         scroll_top: f64,
         is_lightweight: bool,
-    ) -> TickPlaybackResult {
-        let primary_idx = tick
-            .primary_active_index
-            .or(self.current_primary_idx)
+    ) -> TickPlaybackFrame {
+        let primary_idx = self
+            .current_primary_idx
+            .or(tick.primary_active_index)
             .unwrap_or(0);
         let scroll_elapsed_ms = (wall_time_ms - self.scroll_anim_t0_ms).max(0.0);
 
@@ -1769,18 +1806,33 @@ impl YouLyFrameEngine {
                             (0u8, 0.0)
                         };
 
+                        let drop_start_ms =
+                            if deact_st.catch_start_t_by_track.contains_key(&m.track) {
+                                FILL_TO_END_DURATION_MS
+                            } else {
+                                0.0
+                            };
                         let drop_lift_em = if !deact_st.no_fade
                             && (m.track == 0 || m.track == 1)
                             && !m.is_growable
-                            && elapsed_deact < CSS_SPRING_ELEVATION_DURATION_MS
+                            && elapsed_deact < drop_start_ms + CSS_SPRING_ELEVATION_DURATION_MS
                         {
                             if let Some(&lift0) =
                                 deact_st.lift_at_deact_by_word.get(&(m.track, m.word_index))
                             {
-                                let p = (elapsed_deact / CSS_SPRING_ELEVATION_DURATION_MS)
-                                    .clamp(0.0, 1.0);
-                                lift0
-                                    * (1.0 - eval_linear_easing(&SPRING_ELEVATION_TIMING_POINTS, p))
+                                if elapsed_deact < drop_start_ms {
+                                    lift0
+                                } else {
+                                    let p = ((elapsed_deact - drop_start_ms)
+                                        / CSS_SPRING_ELEVATION_DURATION_MS)
+                                        .clamp(0.0, 1.0);
+                                    lift0
+                                        * (1.0
+                                            - eval_linear_easing(
+                                                &SPRING_ELEVATION_TIMING_POINTS,
+                                                p,
+                                            ))
+                                }
                             } else {
                                 0.0
                             }
@@ -1845,7 +1897,7 @@ impl YouLyFrameEngine {
                                 word_index: m.word_index,
                                 track: m.track,
                                 state: fill_state,
-                                mask_pos_x: round_px(fill_mask_x),
+                                mask_pos_x: round_subpx(fill_mask_x),
                                 item_width: round_px(m.item_width),
                                 fade_width: round_px(m.fade_width),
                                 dim_alpha: CSS_MASK_DIM_ALPHA,
@@ -1935,7 +1987,7 @@ impl YouLyFrameEngine {
                         word_index: m.word_index,
                         track: m.track,
                         state,
-                        mask_pos_x: round_px(mask_x),
+                        mask_pos_x: round_subpx(mask_x),
                         item_width: round_px(m.item_width),
                         fade_width: round_px(m.fade_width),
                         dim_alpha: CSS_MASK_DIM_ALPHA,
@@ -1974,8 +2026,8 @@ impl YouLyFrameEngine {
                 is_no_fade,
                 is_past,
                 position_class: pos_cls.to_owned(),
-                scroll_translate_y: round_px(scroll_ty),
-                bg_sibling_translate_y: round_px(bg_sibling_ty),
+                scroll_translate_y: round_subpx(scroll_ty),
+                bg_sibling_translate_y: round_subpx(bg_sibling_ty),
                 is_gap_open: self.gap_state.open_gap_indices.contains(&i),
                 gap_opacity: round_milli(gap_opacity),
                 gap_loop_scale: round_milli(gap_loop_scale),
@@ -2048,12 +2100,15 @@ impl YouLyFrameEngine {
         self.prev_target_scroll_top = Some(target_top);
         self.prev_scroll_mode = mode_s.clone();
 
+        let has_active_animations = self.has_active_wall_animations(wall_time_ms);
+
         if !is_full && changed_lines.is_empty() && !scroll_changed {
-            return TickPlaybackResult {
-                frame_json: String::new(),
+            return TickPlaybackFrame {
                 has_frame_update: false,
+                has_active_animations,
                 target_scroll_top: target_top,
                 primary_active_index: primary_idx as i32,
+                snapshot: None,
             };
         }
 
@@ -2070,14 +2125,57 @@ impl YouLyFrameEngine {
             next_boundary_ms: tick.next_boundary_ms.unwrap_or(-1.0),
             lines: changed_lines,
         };
-        let frame_json = serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string());
 
-        TickPlaybackResult {
-            frame_json,
+        TickPlaybackFrame {
             has_frame_update: true,
+            has_active_animations,
             target_scroll_top: target_top,
             primary_active_index: snap.primary_active_index,
+            snapshot: Some(snap),
         }
+    }
+
+    pub fn has_active_wall_animations(&self, wall_time_ms: f64) -> bool {
+        let scroll_active = !self.user_scrolled
+            && self.active_scroll_plan.as_ref().is_some_and(|plan| {
+                let elapsed = (wall_time_ms - self.scroll_anim_t0_ms).max(0.0);
+                plan.line_anims
+                    .iter()
+                    .any(|a| elapsed < a.delay_ms + a.duration_ms)
+            });
+        if scroll_active {
+            return true;
+        }
+        if self
+            .additive_flips
+            .iter()
+            .any(|f| !f.is_finished(wall_time_ms))
+        {
+            return true;
+        }
+        if !self.user_scrolled
+            && self
+                .bg_sibling_flips
+                .iter()
+                .any(|f| !f.is_finished(wall_time_ms))
+        {
+            return true;
+        }
+        if !self.deactivating_lines.is_empty() {
+            return true;
+        }
+        if !self.gap_exit_wall_ms.is_empty()
+            || !self.gap_state.gap_close_scheduled.is_empty()
+            || self
+                .gap_enter_wall_ms
+                .values()
+                .any(|&t0| (wall_time_ms - t0).max(0.0) < 500.0)
+        {
+            return true;
+        }
+        self.bg_anim_states.values().any(|st| {
+            (wall_time_ms - st.start_wall_ms).max(0.0) < st.scroll_delay_ms + st.duration_ms
+        })
     }
 
     pub fn tick_playback(
@@ -2089,6 +2187,37 @@ impl YouLyFrameEngine {
         is_relax_scroll: bool,
         is_lightweight: bool,
     ) -> Option<TickPlaybackResult> {
+        let frame = self.tick_playback_frame(
+            position_ms,
+            wall_time_ms,
+            scroll_top,
+            is_force_scroll,
+            is_relax_scroll,
+            is_lightweight,
+        )?;
+        let frame_json = if let Some(snap) = frame.snapshot.as_ref() {
+            serde_json::to_string(snap).unwrap_or_else(|_| "{}".to_string())
+        } else {
+            String::new()
+        };
+        Some(TickPlaybackResult {
+            frame_json,
+            has_frame_update: frame.has_frame_update,
+            has_active_animations: frame.has_active_animations,
+            target_scroll_top: frame.target_scroll_top,
+            primary_active_index: frame.primary_active_index,
+        })
+    }
+
+    pub fn tick_playback_frame(
+        &mut self,
+        position_ms: f64,
+        wall_time_ms: f64,
+        scroll_top: f64,
+        is_force_scroll: bool,
+        is_relax_scroll: bool,
+        is_lightweight: bool,
+    ) -> Option<TickPlaybackFrame> {
         self.container_geom.scroll_top = scroll_top;
         self.pending_scroll_compensation_top = None;
         self.additive_flips.retain(|f| !f.is_finished(wall_time_ms));
@@ -2156,21 +2285,24 @@ impl YouLyFrameEngine {
             is_lightweight,
         );
 
-        let (shifts_vec, has_gap_shifts, had_expired_gap_close) = self.plan_gaps(
-            &assembled,
-            &tick,
-            &active_set,
-            prev_primary,
-            active_pre_lead
-                .as_ref()
-                .map(|p| p.target_idx)
-                .or(self.pre_lead_target_idx),
-            wall_time_ms,
-            is_force_scroll,
-        );
+        let (shifts_vec, physical_gap_shifts, has_gap_shifts, had_expired_gap_close) = self
+            .plan_gaps(
+                &assembled,
+                &tick,
+                &active_set,
+                prev_primary,
+                active_pre_lead
+                    .as_ref()
+                    .map(|p| p.target_idx)
+                    .or(self.pre_lead_target_idx),
+                wall_time_ms,
+                is_force_scroll,
+            );
 
         let mut all_shifts = shifts_vec.clone();
         all_shifts.extend_from_slice(&bg_shifts);
+        let mut all_physical_shifts = physical_gap_shifts;
+        all_physical_shifts.extend_from_slice(&bg_shifts);
 
         self.decide_scroll(
             &assembled,
@@ -2179,6 +2311,7 @@ impl YouLyFrameEngine {
             &visible,
             &shifts_vec,
             &all_shifts,
+            &all_physical_shifts,
             has_gap_shifts,
             had_expired_gap_close,
             &bg_toggled,
@@ -2205,7 +2338,7 @@ impl YouLyFrameEngine {
             self.gap_exit_start_opacity.remove(&idx);
         }
 
-        Some(self.build_result(
+        Some(self.build_frame(
             &assembled,
             &tick,
             &active_set,
@@ -2867,6 +3000,37 @@ mod tests {
             (r1.target_scroll_top - pinned_top).abs() < 1e-6,
             "next tick must preserve pinned scroll top after display-mode reflow (expected={pinned_top}, got={})",
             r1.target_scroll_top
+        );
+    }
+
+    #[test]
+    fn pause_settles_wall_animations_and_clears_has_active_animations() {
+        let mut engine = setup_engine();
+        let r0 = engine
+            .tick_playback(5100.0, 1000.0, 0.0, false, false, false)
+            .expect("r0");
+        let r1 = engine
+            .tick_playback(10200.0, 2000.0, r0.target_scroll_top, false, false, false)
+            .expect("r1");
+        assert!(
+            r1.has_active_animations,
+            "scroll spring should report active wall-clock animations immediately after trigger"
+        );
+
+        // Hold position_ms constant (paused) while advancing wall_time_ms:
+        // wall-clock scroll spring keeps animating, then clears has_active_animations once settled.
+        let r_mid = engine
+            .tick_playback(10200.0, 2120.0, r1.target_scroll_top, false, false, false)
+            .expect("r_mid");
+        assert!(r_mid.has_frame_update);
+        assert!(r_mid.has_active_animations);
+
+        let r_settled = engine
+            .tick_playback(10200.0, 5000.0, r1.target_scroll_top, false, false, false)
+            .expect("r_settled");
+        assert!(
+            !r_settled.has_active_animations,
+            "has_active_animations should become false once paused wall-clock animations settle"
         );
     }
 }

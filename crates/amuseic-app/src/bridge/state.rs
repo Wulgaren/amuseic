@@ -109,7 +109,13 @@ pub(super) fn shared_controller() -> &'static Arc<MusicKitController> {
             http,
             amuseic_api::activity::DEFAULT_PLAY_ACTIVITY_URL,
         );
-        MusicKitController::new(instance, Arc::clone(shared_client()), backend, activity)
+        let ctrl =
+            MusicKitController::new(instance, Arc::clone(shared_client()), backend, activity);
+        if hidden_window_mode() {
+            ctrl.disable_os_media_controls();
+            ctrl.set_listening_history_enabled(false);
+        }
+        ctrl
     })
 }
 
@@ -489,9 +495,17 @@ pub(crate) fn app_support_dir() -> Option<std::path::PathBuf> {
 }
 
 /// This process's own data folder (settings, queue, themes, panic log). It differs from
-/// `app_support_dir` only for an unbundled macOS build; the library cache stays shared.
+/// `app_support_dir` only for an unbundled macOS build or a hidden-window run; the library
+/// cache stays shared.
 pub(crate) fn instance_data_dir() -> Option<std::path::PathBuf> {
     app_support_dir().map(amuseic_musickit::offline::instance_dir_for)
+}
+
+/// Set by `scripts/run-debug.sh --hidden` for an invisible test instance, which stays muted,
+/// uses its own data folder, and keeps out of the user's media keys, Now Playing, listening
+/// history and scrobblers.
+pub(crate) fn hidden_window_mode() -> bool {
+    std::env::var("AMUSEIC_HIDDEN_WINDOW").is_ok_and(|v| v == "1")
 }
 
 pub(super) fn settings_file_path() -> Option<std::path::PathBuf> {

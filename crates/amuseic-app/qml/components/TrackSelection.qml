@@ -12,6 +12,7 @@ Item {
 
     property var tracks: []
     property bool dragEnabled: true
+    property bool dragging: false
     property var indices: []
     property int anchor: -1
 
@@ -68,7 +69,29 @@ Item {
 
     function beginDrag(rowIndex, sceneX, sceneY) {
         if (!isSelected(rowIndex)) select(rowIndex, 0)
-        ghost.tracks = selectedTracks()
+        const list = selectedTracks()
+        if (list.length === 0) return
+        root.dragging = true
+        ghost.tracks = list
+        ghost.x = sceneX - ghost.Drag.hotSpot.x
+        ghost.y = sceneY - ghost.Drag.hotSpot.y
+        ghost.visible = true
+        ghost.Drag.active = true
+    }
+
+    function beginTracksDrag(trackList, sceneX, sceneY) {
+        if (!root.dragEnabled || !trackList || typeof trackList.length !== "number" || trackList.length === 0) return
+        const out = []
+        for (let i = 0; i < trackList.length; i++) {
+            const t = trackList[i]
+            if (!t || typeof t !== "object") continue
+            out.push(Object.assign({}, t, {
+                artist_name: t.artist_name || t.subtitle || ""
+            }))
+        }
+        if (out.length === 0) return
+        root.dragging = true
+        ghost.tracks = out
         ghost.x = sceneX - ghost.Drag.hotSpot.x
         ghost.y = sceneY - ghost.Drag.hotSpot.y
         ghost.visible = true
@@ -85,6 +108,7 @@ Item {
             ghost.Drag.drop()
             ghost.Drag.active = false
         }
+        root.dragging = false
         ghost.visible = false
         ghost.tracks = []
     }

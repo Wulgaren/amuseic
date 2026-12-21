@@ -1,7 +1,12 @@
+pub mod collaboration;
 pub(crate) mod dmap;
 pub(crate) mod library;
 pub(crate) mod session;
 
+pub use collaboration::{
+    CollaborationResponse, CollaborativeEditCommand, CollaborativeMetadataUpdate,
+    CollaborativePosition, CollaborativeTrackEntry, CollaboratorInviteType,
+};
 pub use library::{
     DaapContainer, DaapLibrarySyncResult, DaapTrack,
     parse_containers_response as parse_daap_containers_response,

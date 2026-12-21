@@ -89,6 +89,9 @@ pub mod qobject {
         fn window_chrome_mode(self: &AppBridge) -> QString;
 
         #[qinvokable]
+        fn restart_app(self: &AppBridge);
+
+        #[qinvokable]
         fn update_macos_menu_state(self: &AppBridge, state_json: &QString);
 
         #[qsignal]
@@ -219,6 +222,11 @@ pub mod qobject {
         #[qproperty(bool, playlist_edit_busy)]
         #[qproperty(QString, playlist_edit_error)]
         #[qproperty(i32, playlist_edit_revision)]
+        #[qproperty(bool, collab_busy)]
+        #[qproperty(QString, collab_error)]
+        #[qproperty(QString, collab_invite_link)]
+        #[qproperty(i32, collab_invite_type)]
+        #[qproperty(i32, collab_revision)]
         type AuthBridge = super::AuthBridgeRust;
 
         #[qinvokable]
@@ -357,6 +365,60 @@ pub mod qobject {
         fn clear_playlist_edit_error(self: Pin<&mut AuthBridge>);
 
         #[qinvokable]
+        fn start_playlist_collaboration(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            playlist_name: &QString,
+            require_approval: bool,
+        );
+
+        #[qinvokable]
+        fn end_playlist_collaboration(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            playlist_name: &QString,
+        );
+
+        #[qinvokable]
+        fn join_playlist_collaboration(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            invite_url: &QString,
+        );
+
+        #[qinvokable]
+        fn leave_playlist_collaboration(self: Pin<&mut AuthBridge>, playlist_id: &QString);
+
+        #[qinvokable]
+        fn remove_playlist_collaborator(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            social_profile_id: &QString,
+        );
+
+        #[qinvokable]
+        fn approve_playlist_collaborator(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            social_profile_id: &QString,
+            approve: bool,
+        );
+
+        #[qinvokable]
+        fn change_playlist_invite_type(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            playlist_name: &QString,
+            require_approval: bool,
+        );
+
+        #[qinvokable]
+        fn reset_playlist_invite_link(self: Pin<&mut AuthBridge>, playlist_id: &QString);
+
+        #[qinvokable]
+        fn clear_collab_error(self: Pin<&mut AuthBridge>);
+
+        #[qinvokable]
         fn prepare_cropped_artwork_path(self: &AuthBridge) -> QString;
 
         #[qinvokable]
@@ -488,6 +550,9 @@ pub mod qobject {
         #[qproperty(bool, is_favorited)]
         #[qproperty(bool, can_edit)]
         #[qproperty(bool, is_public)]
+        #[qproperty(bool, has_collaboration)]
+        #[qproperty(bool, is_collaborative_host)]
+        #[qproperty(QString, collaborators_json)]
         #[qproperty(QString, follow_state)]
         #[qproperty(bool, is_own_profile)]
         #[qproperty(bool, is_private_profile)]

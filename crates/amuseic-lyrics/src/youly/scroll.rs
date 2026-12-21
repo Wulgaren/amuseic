@@ -59,9 +59,18 @@ pub fn get_real_viewport_start_index(
         }
         sum
     };
+    while idx > 0 {
+        let prev = idx - 1;
+        let bottom = lines[prev].offset_top + shift_at(prev) + lines[prev].offset_height;
+        if bottom > scroll_top {
+            idx = prev;
+        } else {
+            break;
+        }
+    }
     while idx < cap {
         let bottom = lines[idx].offset_top + shift_at(idx) + lines[idx].offset_height;
-        if bottom > scroll_top + 1.0 {
+        if bottom > scroll_top {
             break;
         }
         idx += 1;

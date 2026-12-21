@@ -241,6 +241,14 @@ Item {
                     showSingBadge: root.showSingPill
                     singBgColor: root.fgQuaternary
                     singFgColor: root.fgSecondary
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.albumId.length > 0
+                        hoverEnabled: true
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.albumClicked(root.albumId, root.albumName)
+                    }
                 }
 
                 Rectangle {
@@ -524,33 +532,58 @@ Item {
                             Behavior on color { ColorAnimation { duration: 120 } }
                         }
 
-                        // Apple Music-style loading shimmer sweeping across the progress track
+                        // Apple Music-style loading shimmer masked to the rounded track
                         Rectangle {
-                            id: lcdShimmerSweep
-                            visible: root.isLoading && parent.width > 0
-                            width: Math.max(56, parent.width * 0.72)
-                            height: parent.height
-                            radius: height / 2
-                            y: 0
-                            x: Theme.reducedMotion ? ((parent.width - width) * 0.5) : -width
-                            readonly property color shimmerPeak: root.darkSurface ? "#d9ffffff" : "#80141417"
-                            readonly property color shimmerEdge: root.darkSurface ? "#00ffffff" : "#00141417"
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: lcdShimmerSweep.shimmerEdge }
-                                GradientStop { position: 0.35; color: lcdShimmerSweep.shimmerPeak }
-                                GradientStop { position: 0.65; color: lcdShimmerSweep.shimmerPeak }
-                                GradientStop { position: 1.0; color: lcdShimmerSweep.shimmerEdge }
+                            id: lcdShimmerMask
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: "#ffffff"
+                            visible: false
+                            readonly property real dpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
+                            layer.enabled: lcdShimmerClip.visible
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)))
+                        }
+
+                        Item {
+                            id: lcdShimmerClip
+                            anchors.fill: parent
+                            visible: root.isLoading && parent.width > 0 && parent.height > 0
+                            clip: true
+                            layer.enabled: visible
+                            layer.smooth: true
+                            layer.textureSize: lcdShimmerMask.layer.textureSize
+                            layer.effect: MultiEffect {
+                                maskEnabled: true
+                                maskSource: lcdShimmerMask
                             }
 
-                            NumberAnimation on x {
-                                running: root.isLoading && root.visible && lcdTrackBg.visible && !Theme.reducedMotion
-                                    && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
-                                from: -lcdShimmerSweep.width
-                                to: lcdTrackBg.width
-                                duration: 1500
-                                easing.type: Easing.InOutSine
-                                loops: Animation.Infinite
+                            Rectangle {
+                                id: lcdShimmerSweep
+                                width: Math.max(56, parent.width * 0.72)
+                                height: parent.height
+                                radius: height / 2
+                                y: 0
+                                x: Theme.reducedMotion ? ((parent.width - width) * 0.5) : -width
+                                readonly property color shimmerPeak: root.darkSurface ? "#d9ffffff" : "#80141417"
+                                readonly property color shimmerEdge: root.darkSurface ? "#00ffffff" : "#00141417"
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: lcdShimmerSweep.shimmerEdge }
+                                    GradientStop { position: 0.35; color: lcdShimmerSweep.shimmerPeak }
+                                    GradientStop { position: 0.65; color: lcdShimmerSweep.shimmerPeak }
+                                    GradientStop { position: 1.0; color: lcdShimmerSweep.shimmerEdge }
+                                }
+
+                                NumberAnimation on x {
+                                    running: root.isLoading && root.visible && lcdTrackBg.visible && !Theme.reducedMotion
+                                        && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
+                                    from: -lcdShimmerSweep.width
+                                    to: lcdTrackBg.width
+                                    duration: 1500
+                                    easing.type: Easing.InOutSine
+                                    loops: Animation.Infinite
+                                }
                             }
                         }
                     }

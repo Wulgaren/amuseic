@@ -27,6 +27,10 @@ app's Keychain key, so sharing the audio cache would break playback in both.
 The library cache and sign-in stay shared, so a debug build starts signed in
 with your library.
 
+A hidden-window run (`scripts/run-debug.sh --hidden`, `AMUSEIC_HIDDEN_WINDOW=1`)
+uses `amuseic-hidden` instead of `amuseic-dev`, so it leaves your files untouched.
+The library cache and sign-in stay shared.
+
 ## Custom themes directory
 
 User-installed and GitHub-downloaded themes are stored in a `themes` directory

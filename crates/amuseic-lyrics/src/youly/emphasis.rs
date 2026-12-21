@@ -98,6 +98,7 @@ impl WordEmphasisRuntime {
             }
         };
         let span_duration_ms = params.span_duration * 1000.0;
+        let word_end_ms = params.word_span_duration * 1000.0;
         let mut chars = Vec::with_capacity(char_count);
         for i in 0..char_count {
             let start_delay_ms = (i as f64) * params.delay * 1000.0;
@@ -105,7 +106,7 @@ impl WordEmphasisRuntime {
                 char_index: i,
                 start_delay_ms,
                 span_duration_ms,
-                end_ms: span_duration_ms + start_delay_ms,
+                end_ms: word_end_ms,
                 is_active: false,
                 is_running: false,
                 anim_time_ms: 0.0,

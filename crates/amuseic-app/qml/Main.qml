@@ -15,6 +15,26 @@ import "overlays"
 ApplicationWindow {
     id: root
     objectName: "amuseicMainWindow"
+    property real _baseUiScale: -1.0
+    readonly property real _previewUiScale: {
+        if (_baseUiScale <= 0) return 1.0
+        const ratio = Theme.uiScale / _baseUiScale
+        return Math.abs(ratio - 1.0) < 0.001 ? 1.0 : ratio
+    }
+    Connections {
+        target: Theme
+        function onSettingsLoadedChanged() {
+            if (Theme.settingsLoaded && root._baseUiScale <= 0) {
+                root._baseUiScale = Theme.uiScale
+            }
+        }
+    }
+    // UI scaling is applied natively via QT_SCALE_FACTOR on restart.
+    Component.onCompleted: {
+        if (Theme.settingsLoaded && root._baseUiScale <= 0) {
+            root._baseUiScale = Theme.uiScale
+        }
+    }
     width: 1280
     height: 800
     minimumWidth: 320
@@ -192,6 +212,18 @@ ApplicationWindow {
             }
         }
         editPlaylistModal.openItem(payload)
+    }
+    function openCollaborationModal() {
+        if (!pageModel || !pageModel.resource_id) return
+        collaborationModal.openForPlaylist({
+            id: pageModel.resource_id,
+            title: pageModel.title,
+            artwork_url: pageModel.artwork_url,
+            can_edit: pageModel.can_edit,
+            has_collaboration: pageModel.has_collaboration,
+            is_host: pageModel.is_collaborative_host,
+            collaborators_json: pageModel.collaborators_json
+        })
     }
     property string artistBioTitle: ""
     property string artistBioNotes: ""
@@ -716,6 +748,11 @@ ApplicationWindow {
                 editPlaylistModal.finishSavedClose()
             }
         }
+        function onCollab_revisionChanged() {
+            if (pageModel && pageModel.route_kind === "playlist") {
+                pageModel.load_route(Router.currentPath)
+            }
+        }
         function onSocial_profile_editor_jsonChanged() {
             try {
                 const d = JSON.parse(authBridge.social_profile_editor_json || "{}")
@@ -915,6 +952,7 @@ ApplicationWindow {
         && !localeModal.visible
         && !settingsModal.visible
         && !editPlaylistModal.visible
+        && !collaborationModal.visible
         && !contextMenu.visible
         && !fullscreenPlayer.visible
         && !root.artistBioOpen
@@ -1001,6 +1039,21 @@ ApplicationWindow {
         enabled: Router.canGoForward && !fullscreenPlayer.visible
         onActivated: Router.goForward(pageFlickable.contentY)
     }
+    Shortcut {
+        sequences: ["Ctrl+=", "Ctrl++"]
+        context: Qt.ApplicationShortcut
+        onActivated: Theme.uiScale = Math.min(1.50, Math.round((Theme.uiScale + 0.05) * 20) / 20)
+    }
+    Shortcut {
+        sequence: "Ctrl+-"
+        context: Qt.ApplicationShortcut
+        onActivated: Theme.uiScale = Math.max(0.75, Math.round((Theme.uiScale - 0.05) * 20) / 20)
+    }
+    Shortcut {
+        sequence: "Ctrl+0"
+        context: Qt.ApplicationShortcut
+        onActivated: Theme.uiScale = 1.0
+    }
 
     property bool _hasExplicitLaunchRoute: Qt.application.arguments.length > 1 && Qt.application.arguments[1].startsWith("/")
     property bool _initialHomeRedirected: false
@@ -1035,6 +1088,11 @@ ApplicationWindow {
         }
         onLibrary_toast: (message_key) => libraryToast.show(Strings.t(message_key))
         onLibrary_revisionChanged: {
+            if (root._pendingPlaylistAddTitle.length > 0) {
+                const title = root._pendingPlaylistAddTitle
+                root._pendingPlaylistAddTitle = ""
+                playlistDropBanner.showStatus("Added to " + title, 2200)
+            }
             if (!pageModel.loading && (
                 pageModel.route_kind === "library"
                 || (pageModel.route_kind === "playlist" && pageModel.resource_id.startsWith("p."))
@@ -1264,6 +1322,7 @@ ApplicationWindow {
             else if (contextMenu.isOpen) contextMenu.close()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (editPlaylistModal.isOpen) editPlaylistModal.requestClose()
+            else if (collaborationModal.isOpen) collaborationModal.requestClose()
             else if (root.findFriendsOpen) { root.findFriendsOpen = false; authBridge.clear_social_search() }
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.explicitDialogOpen) { root.explicitDialogOpen = false; root._pendingExplicitAction = null }
@@ -1493,7 +1552,7 @@ ApplicationWindow {
             }
 
             function canSwipeBack() {
-                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || root.newPlaylistModalOpen || editPlaylistModal.isOpen || root.newFolderModalOpen) {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || root.newPlaylistModalOpen || editPlaylistModal.isOpen || collaborationModal.isOpen || root.newFolderModalOpen) {
                     return false
                 }
                 return root.activeSeeAllShelf !== null || Router.canGoBack
@@ -2164,6 +2223,9 @@ ApplicationWindow {
                         isFavorited: pageModel.is_favorited
                         canEdit: pageModel.can_edit
                         isPublic: pageModel.is_public
+                        hasCollaboration: pageModel.has_collaboration
+                        isCollaborativeHost: pageModel.is_collaborative_host
+                        collaboratorsJson: pageModel.collaborators_json
                         followState: pageModel.follow_state
                         isOwnProfile: pageModel.is_own_profile
                         isPrivateProfile: pageModel.is_private_profile
@@ -2251,9 +2313,6 @@ ApplicationWindow {
                             const tkind = (td && td.kind) ? String(td.kind) : "songs"
                             if (pid && tid) {
                                 authBridge.add_to_playlist(pid, tid, tkind)
-                                if (Theme.libraryAddPlaylistSongs) {
-                                    root.maybeAddToLibrary(tkind, tid, Boolean(td && td.in_library))
-                                }
                                 pageModel.refresh_playlist_suggestions(pid)
                             }
                         }
@@ -2286,6 +2345,13 @@ ApplicationWindow {
                                 bg_color: pageModel.bg_color,
                                 key_color: pageModel.key_color
                             })
+                        }
+                        onManageCollaborationRequested: () => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            root.openCollaborationModal()
                         }
                         onEditProfileRequested: () => {
                             if (!authBridge.is_authenticated) {
@@ -2580,6 +2646,8 @@ ApplicationWindow {
                     else root.newFolderModalOpen = true
                 }
                 onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+                onTracksDroppedOnPlaylist: (playlistId, playlistTitle, tracks) => root.handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks)
+                onDragHoverPlaylistChanged: (playlistTitle) => root.dragHoverPlaylistTitle = playlistTitle
             }
         }
 
@@ -2823,6 +2891,8 @@ ApplicationWindow {
                 else root.newFolderModalOpen = true
             }
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+            onTracksDroppedOnPlaylist: (playlistId, playlistTitle, tracks) => root.handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks)
+            onDragHoverPlaylistChanged: (playlistTitle) => root.dragHoverPlaylistTitle = playlistTitle
         }
 
         Loader {
@@ -2987,8 +3057,13 @@ ApplicationWindow {
                 }
                 onContextActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
                 onRestoreMainRequested: {
-                    if (root.visibility === Window.Minimized) root.showNormal()
-                    else if (!root.visible) root.show()
+                    if (root.visibility === Window.Minimized) {
+                        if (Theme.windowMaximized) root.showMaximized()
+                        else root.showNormal()
+                    } else if (!root.visible) {
+                        if (Theme.windowMaximized) root.showMaximized()
+                        else root.show()
+                    }
                     root.raise()
                     root.requestActivate()
                 }
@@ -3003,7 +3078,7 @@ ApplicationWindow {
         FullscreenPlayer {
             id: fullscreenPlayer
             hasLeftTrafficLights: root.showMacTrafficLights
-            backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible || authModal.visible || localeModal.visible || socialEditorModal.visible || findFriendsModal.visible || artistBioModal.visible || maxPinsModal.visible || explicitContentModal.visible || newPlaylistModal.visible || editPlaylistModal.visible || newFolderModal.visible || playerBar.sleepTimerMenuOpen)
+            backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible || authModal.visible || localeModal.visible || socialEditorModal.visible || findFriendsModal.visible || artistBioModal.visible || maxPinsModal.visible || explicitContentModal.visible || newPlaylistModal.visible || editPlaylistModal.visible || collaborationModal.visible || newFolderModal.visible || playerBar.sleepTimerMenuOpen)
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
             onRightPaneModeChanged: {
@@ -3048,7 +3123,7 @@ ApplicationWindow {
         Binding {
             target: Theme
             property: "fullScreenModalOpen"
-            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || editPlaylistModal.isOpen
+            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || editPlaylistModal.isOpen || collaborationModal.isOpen
         }
 
         ContextMenu {
@@ -3101,6 +3176,67 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            id: playlistDropBanner
+            property string statusMessage: ""
+            function showStatus(text, durationMs) {
+                statusMessage = text
+                playlistDropBannerTimer.interval = durationMs || 2600
+                playlistDropBannerTimer.restart()
+            }
+            readonly property string displayText: root.dragHoverPlaylistTitle.length > 0
+                ? ("Adding to " + root.dragHoverPlaylistTitle)
+                : (playlistDropBannerTimer.running ? statusMessage : "")
+            anchors.top: parent.top
+            anchors.topMargin: root.contentTopInset + 14
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 48, playlistDropBannerRow.implicitWidth + 28)
+            height: 36
+            radius: height / 2
+            z: Theme.zContextualMenus + 2
+            color: Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#d926262a" : "#e8f8f8fa")
+            border.width: 1
+            border.color: root.dragHoverPlaylistTitle.length > 0 ? Theme.accentColor : Theme.glassMaterialInnerStroke
+            opacity: displayText.length > 0 ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+
+            RowLayout {
+                id: playlistDropBannerRow
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, parent.width - 28)
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 8
+                    Layout.preferredHeight: 8
+                    radius: 4
+                    color: Theme.accentColor
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: playlistDropBanner.displayText
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.subheadSize
+                    font.weight: Font.Medium
+                    color: Theme.systemPrimary
+                }
+            }
+
+            Timer {
+                id: playlistDropBannerTimer
+                interval: 2600
+                onTriggered: {
+                    playlistDropBanner.statusMessage = ""
+                    root._pendingPlaylistAddTitle = ""
+                }
+            }
+        }
+
         AuthOAuthModal {
             id: authModal
             backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
@@ -3119,9 +3255,22 @@ ApplicationWindow {
             onClearWvdRequested: playerBridge.clear_wvd()
         }
 
+        Timer {
+            id: appRestartTimer
+            interval: 150
+            repeat: false
+            onTriggered: bridge.restart_app()
+        }
+
         SettingsModal {
             id: settingsModal
             appBridge: bridge
+            scaleRestartRequired: root._baseUiScale > 0 && Math.abs(Theme.uiScale - root._baseUiScale) > 0.001
+            onRestartRequested: {
+                Theme.saveSettings()
+                appRestartTimer.start()
+            }
+            onRevertScaleRequested: Theme.uiScale = root._baseUiScale
             onNotificationSettingsChanged: (artistsAndShows, friends) => authBridge.update_notification_settings(artistsAndShows, friends)
             backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
             currentStorefront: authBridge.storefront
@@ -3780,9 +3929,6 @@ ApplicationWindow {
         onClosed: root.newPlaylistModalOpen = false
         onCreateRequested: (name, description, itemId, itemKind) => {
             authBridge.create_playlist_with_item(name, description, itemId, itemKind)
-            if (itemId && Theme.libraryAddPlaylistSongs) {
-                root.maybeAddToLibrary(itemKind, itemId, Boolean(root.newPlaylistItem && root.newPlaylistItem.in_library))
-            }
             root.newPlaylistModalOpen = false
         }
     }
@@ -3805,6 +3951,44 @@ ApplicationWindow {
                 ? { playlistId: playlistId, title: title, description: description, isPublic: isPublic }
                 : null
             authBridge.save_playlist_edits(playlistId, title, description, isPublic, metadataChanged, coverMode, imagePath, recipeId, paletteJson)
+        }
+    }
+
+    CollaborationModal {
+        id: collaborationModal
+        backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
+        appleStoreSignedIn: playerBridge.apple_store_signed_in
+        busy: authBridge.collab_busy
+        errorText: authBridge.collab_error
+        inviteLink: authBridge.collab_invite_link
+        inviteType: authBridge.collab_invite_type
+        onClosed: collaborationModal.isOpen = false
+        onClearErrorRequested: authBridge.clear_collab_error()
+        onStartCollaborationRequested: (pid, title, requireApproval) => authBridge.start_playlist_collaboration(pid, title, requireApproval)
+        onEndCollaborationRequested: (pid, title) => authBridge.end_playlist_collaboration(pid, title)
+        onJoinCollaborationRequested: (pid, inviteUrl) => authBridge.join_playlist_collaboration(pid, inviteUrl)
+        onLeaveCollaborationRequested: (pid) => authBridge.leave_playlist_collaboration(pid)
+        onRemoveCollaboratorRequested: (pid, profileId) => authBridge.remove_playlist_collaborator(pid, profileId)
+        onApproveCollaboratorRequested: (pid, profileId, approve) => authBridge.approve_playlist_collaborator(pid, profileId, approve)
+        onChangeInviteTypeRequested: (pid, title, requireApproval) => authBridge.change_playlist_invite_type(pid, title, requireApproval)
+        onResetInviteLinkRequested: (pid) => authBridge.reset_playlist_invite_link(pid)
+        onCopyLinkRequested: (url) => clipboardHelper.copyText(url)
+    }
+
+    Connections {
+        target: pageModel
+        function onLoadingChanged() {
+            if (!pageModel.loading && collaborationModal.isOpen && pageModel.route_kind === "playlist") {
+                collaborationModal.syncFromPage({
+                    id: pageModel.resource_id,
+                    title: pageModel.title,
+                    artwork_url: pageModel.artwork_url,
+                    can_edit: pageModel.can_edit,
+                    has_collaboration: pageModel.has_collaboration,
+                    is_host: pageModel.is_collaborative_host,
+                    collaborators_json: pageModel.collaborators_json
+                })
+            }
         }
     }
 
@@ -4079,9 +4263,6 @@ ApplicationWindow {
         }
         else if (actionId === "add_to_playlist" && id && extra && extra.id) {
             authBridge.add_to_playlist(extra.id, id, kind)
-            if (Theme.libraryAddPlaylistSongs) {
-                root.maybeAddToLibrary(kind, id, Boolean(it.in_library))
-            }
         }
     }
 
@@ -4139,9 +4320,6 @@ ApplicationWindow {
         }
         if (actionId === "add_to_playlist" && extra && extra.id) {
             forEachIdBatch(tracks, (kind, ids) => authBridge.add_to_playlist(extra.id, ids, kind))
-            if (Theme.libraryAddPlaylistSongs) {
-                forEachIdBatch(tracks.filter(t => !t.in_library && t.id && !String(t.id).startsWith("i.")), (kind, ids) => authBridge.add_to_library(kind, ids))
-            }
             return
         }
         if (actionId === "favorite" || actionId === "unfavorite") {
@@ -4220,6 +4398,29 @@ ApplicationWindow {
             const ids = groups[kinds[k]]
             for (let i = 0; i < ids.length; i += 50) fn(kinds[k], ids.slice(i, i + 50).join(","))
         }
+    }
+
+    property string dragHoverPlaylistTitle: ""
+    property string _pendingPlaylistAddTitle: ""
+
+    function handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks) {
+        root.dragHoverPlaylistTitle = ""
+        if (!playlistId || !tracks || typeof tracks.length !== "number" || tracks.length === 0) return
+        if (!authBridge.is_authenticated) {
+            authModal.open()
+            return
+        }
+        const valid = []
+        for (let i = 0; i < tracks.length; i++) {
+            const t = tracks[i]
+            if (t && t.id && !t.is_unavailable) valid.push(t)
+        }
+        if (valid.length === 0) return
+        const targetName = (playlistTitle && playlistTitle.length > 0) ? playlistTitle : "Playlist"
+        root._pendingPlaylistAddTitle = targetName
+        const prefix = valid.length > 1 ? ("Adding " + valid.length + " songs to ") : "Adding to "
+        playlistDropBanner.showStatus(prefix + targetName + "…", 6000)
+        forEachIdBatch(valid, (kind, ids) => authBridge.add_to_playlist(playlistId, ids, kind))
     }
 
     function safeJsonArray(str) {

@@ -101,6 +101,39 @@ Rectangle {
     signal goForwardRequested()
     signal settingsRequested()
     signal contextMenuRequested(var payload, real gx, real gy)
+    signal tracksDroppedOnPlaylist(string playlistId, string playlistTitle, var tracks)
+    signal dragHoverPlaylistChanged(string playlistTitle)
+
+    function extractDraggedTracks(drop) {
+        const src = drop ? drop.source : null
+        const raw = src ? src.tracks : null
+        const out = []
+        if (!raw || typeof raw.length !== "number") return out
+        for (let i = 0; i < raw.length; i++) {
+            if (raw[i]) out.push(raw[i])
+        }
+        return out
+    }
+
+    function canEditPlaylistById(playlistId) {
+        if (!playlistId || playlistId.length === 0) return false
+        function findIn(list) {
+            if (!list || typeof list.length !== "number") return null
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i]
+                if (!it) continue
+                if ((it.id || "") === playlistId) return it
+                if (it.is_folder && it.children && typeof it.children.length === "number") {
+                    const found = findIn(it.children)
+                    if (found) return found
+                }
+            }
+            return null
+        }
+        const found = findIn(root.playlistsList)
+        if (!found) return false
+        return !found.is_folder && !found.is_favorite_songs && (!!found.can_edit || !!found.has_collaboration)
+    }
 
     function syncStageLabel(st) {
         switch (st) {
@@ -377,8 +410,10 @@ Rectangle {
                 Repeater {
                     model: root.isAuthenticated ? root.pinsList : []
                     delegate: Item {
+                        id: pinSlot
                         required property var modelData
                         readonly property bool isSelected: Router.currentPath === (modelData.route_path || "")
+                        readonly property bool canDropTracks: root.canEditPlaylistById(modelData.id || "")
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.navItemHeight
 
@@ -387,9 +422,13 @@ Rectangle {
                             anchors.leftMargin: 12
                             anchors.rightMargin: 12
                             radius: Theme.radiusSm + 2
-                            color: isSelected
-                                ? (root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
-                                : (pinRowMouse.containsMouse || pinMoreMouse.containsMouse ? Theme.systemQuinary : "transparent")
+                            color: pinDropArea.containsDrag
+                                ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, root.ambientIsDark ? 0.24 : 0.16)
+                                : (isSelected
+                                    ? (root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
+                                    : (pinRowMouse.containsMouse || pinMoreMouse.containsMouse ? Theme.systemQuinary : "transparent"))
+                            border.width: pinDropArea.containsDrag ? 1.5 : 0
+                            border.color: Theme.accentColor
                             scale: pinRowMouse.pressed ? 0.98 : 1.0
                             Behavior on scale {
                                 enabled: !Theme.reducedMotion
@@ -484,6 +523,27 @@ Rectangle {
                                     }
                                 }
                             }
+
+                            DropArea {
+                                id: pinDropArea
+                                anchors.fill: parent
+                                z: 5
+                                enabled: pinSlot.canDropTracks && (modelData.id || "").length > 0
+                                keys: ["amuseic-tracks"]
+                                onEntered: (drag) => {
+                                    drag.accepted = true
+                                    root.dragHoverPlaylistChanged(modelData.title || "")
+                                }
+                                onExited: root.dragHoverPlaylistChanged("")
+                                onDropped: (drop) => {
+                                    root.dragHoverPlaylistChanged("")
+                                    const list = root.extractDraggedTracks(drop)
+                                    if (list.length > 0) {
+                                        drop.accept()
+                                        root.tracksDroppedOnPlaylist(modelData.id || "", modelData.title || "", list)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -558,6 +618,11 @@ Rectangle {
                                         ? "qrc:/icons/folder.svg"
                                         : (playlistSlot.modelData.isFav ? "qrc:/icons/favorite.svg" : "qrc:/icons/library-all-playlists.svg")
                                     routePath: playlistSlot.itemObj.route_path || "/library/all-playlists/"
+                                    dropPlaylistId: playlistSlot.itemObj.id || ""
+                                    canDropTracks: !playlistSlot.itemObj.is_folder
+                                        && !playlistSlot.modelData.isFav
+                                        && !playlistSlot.itemObj.is_favorite_songs
+                                        && (!!playlistSlot.itemObj.can_edit || !!playlistSlot.itemObj.has_collaboration)
                                     onToggleExpand: root.toggleFolderExpanded(playlistSlot.itemObj.id || "")
                                     contextPayload: playlistSlot.itemObj.is_folder ? null : {
                                         id: playlistSlot.itemObj.id || "",
@@ -1312,6 +1377,8 @@ Rectangle {
         property bool isExpanded: true
         property string routePath: ""
         property var contextPayload: null
+        property string dropPlaylistId: ""
+        property bool canDropTracks: false
         signal toggleExpand()
         readonly property bool isSelected: Router.currentPath === routePath
             || (routePath === "/search" && Router.currentPath.startsWith("/search"))
@@ -1326,9 +1393,13 @@ Rectangle {
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             radius: Theme.radiusSm + 2
-            color: isSelected
-                ? (root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
-                : (rowMouse.pressed ? Theme.systemQuaternary : (rowMouse.containsMouse ? Theme.systemQuinary : "transparent"))
+            color: trackDropArea.containsDrag
+                ? Qt.rgba(Theme.accentColor.r, Theme.accentColor.g, Theme.accentColor.b, root.ambientIsDark ? 0.24 : 0.16)
+                : (isSelected
+                    ? (root.ambientIsDark ? "#1affffff" : Theme.navSidebarSelectedState)
+                    : (rowMouse.pressed ? Theme.systemQuaternary : (rowMouse.containsMouse ? Theme.systemQuinary : "transparent")))
+            border.width: trackDropArea.containsDrag ? 1.5 : 0
+            border.color: Theme.accentColor
             scale: rowMouse.pressed ? 0.98 : 1.0
             Behavior on scale {
                 enabled: !Theme.reducedMotion
@@ -1350,6 +1421,27 @@ Rectangle {
                     root.accountMenuOpen = false
                     Router.switchRoot(routePath)
                     root.itemActivated()
+                }
+            }
+
+            DropArea {
+                id: trackDropArea
+                anchors.fill: parent
+                z: 5
+                enabled: canDropTracks && dropPlaylistId.length > 0
+                keys: ["amuseic-tracks"]
+                onEntered: (drag) => {
+                    drag.accepted = true
+                    root.dragHoverPlaylistChanged(label)
+                }
+                onExited: root.dragHoverPlaylistChanged("")
+                onDropped: (drop) => {
+                    root.dragHoverPlaylistChanged("")
+                    const list = root.extractDraggedTracks(drop)
+                    if (list.length > 0) {
+                        drop.accept()
+                        root.tracksDroppedOnPlaylist(dropPlaylistId, label, list)
+                    }
                 }
             }
 

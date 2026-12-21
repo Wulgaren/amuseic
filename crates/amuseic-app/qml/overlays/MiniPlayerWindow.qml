@@ -505,30 +505,55 @@ Window {
                         }
 
                         Rectangle {
-                            id: miniShimmerSweep
-                            visible: miniWin.isLoading && parent.width > 0
-                            width: Math.max(56, parent.width * 0.72)
-                            height: parent.height
-                            radius: 2.5
-                            y: 0
-                            x: Theme.reducedMotion ? ((parent.width - width) * 0.5) : -width
-                            readonly property color shimmerPeak: Theme.isDark ? "#d9ffffff" : "#80141417"
-                            readonly property color shimmerEdge: Theme.isDark ? "#00ffffff" : "#00141417"
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: miniShimmerSweep.shimmerEdge }
-                                GradientStop { position: 0.35; color: miniShimmerSweep.shimmerPeak }
-                                GradientStop { position: 0.65; color: miniShimmerSweep.shimmerPeak }
-                                GradientStop { position: 1.0; color: miniShimmerSweep.shimmerEdge }
+                            id: miniShimmerMask
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: "#ffffff"
+                            visible: false
+                            readonly property real dpr: (miniWin.devicePixelRatio > 0) ? miniWin.devicePixelRatio : Screen.devicePixelRatio
+                            layer.enabled: miniShimmerClip.visible
+                            layer.smooth: true
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)))
+                        }
+
+                        Item {
+                            id: miniShimmerClip
+                            anchors.fill: parent
+                            visible: miniWin.isLoading && parent.width > 0 && parent.height > 0
+                            clip: true
+                            layer.enabled: visible
+                            layer.smooth: true
+                            layer.textureSize: miniShimmerMask.layer.textureSize
+                            layer.effect: MultiEffect {
+                                maskEnabled: true
+                                maskSource: miniShimmerMask
                             }
 
-                            NumberAnimation on x {
-                                running: miniWin.isLoading && miniWin.visible && !Theme.reducedMotion
-                                from: -miniShimmerSweep.width
-                                to: miniTrackBg.width
-                                duration: 1500
-                                easing.type: Easing.InOutSine
-                                loops: Animation.Infinite
+                            Rectangle {
+                                id: miniShimmerSweep
+                                width: Math.max(56, parent.width * 0.72)
+                                height: parent.height
+                                radius: 2.5
+                                y: 0
+                                x: Theme.reducedMotion ? ((parent.width - width) * 0.5) : -width
+                                readonly property color shimmerPeak: Theme.isDark ? "#d9ffffff" : "#80141417"
+                                readonly property color shimmerEdge: Theme.isDark ? "#00ffffff" : "#00141417"
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: miniShimmerSweep.shimmerEdge }
+                                    GradientStop { position: 0.35; color: miniShimmerSweep.shimmerPeak }
+                                    GradientStop { position: 0.65; color: miniShimmerSweep.shimmerPeak }
+                                    GradientStop { position: 1.0; color: miniShimmerSweep.shimmerEdge }
+                                }
+
+                                NumberAnimation on x {
+                                    running: miniWin.isLoading && miniWin.visible && !Theme.reducedMotion
+                                    from: -miniShimmerSweep.width
+                                    to: miniTrackBg.width
+                                    duration: 1500
+                                    easing.type: Easing.InOutSine
+                                    loops: Animation.Infinite
+                                }
                             }
                         }
                     }
