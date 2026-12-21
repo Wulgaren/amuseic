@@ -31,7 +31,10 @@ pub async fn fetch_library_recently_added(
         .param("fields[albums]", LIBRARY_ALBUM_FIELDS)
         .param("omit[resource]", "autos");
 
-    let body = client.get_json("/v1/me/library/recently-added", &q).await?;
+    // The store keeps this list; a cached response would save the pre-add list after an add.
+    let body = client
+        .get_json_no_cache("/v1/me/library/recently-added", &q)
+        .await?;
     let items =
         collect_paginated_library_items(client, "/v1/me/library/recently-added", &q, body, 4)
             .await?;
@@ -282,21 +285,21 @@ pub async fn fetch_library_album_detail_for_storefront(
     let cat_album_id = cat_album
         .and_then(|c| c.get("id").and_then(Value::as_str))
         .unwrap_or(id);
-    let tracks: Vec<TrackItem> = mapper
+    let mut tracks: Vec<TrackItem> = mapper
         .related(album, "tracks")
         .into_iter()
         .enumerate()
-        .map(|(i, v)| {
-            let mut t = track_with_catalog_fallback(&mapper, v, (i + 1) as u32);
-            if t.album_id.is_empty() {
-                t.album_id = cat_album_id.to_owned();
-            }
-            if t.artist_id.is_empty() && !lib_artist_id.is_empty() {
-                t.artist_id = lib_artist_id.clone();
-            }
-            t
-        })
+        .map(|(i, v)| track_with_catalog_fallback(&mapper, v, (i + 1) as u32))
         .collect();
+    super::mapping::append_album_track_pages(client, lang, album, &mut tracks).await?;
+    for t in &mut tracks {
+        if t.album_id.is_empty() {
+            t.album_id = cat_album_id.to_owned();
+        }
+        if t.artist_id.is_empty() && !lib_artist_id.is_empty() {
+            t.artist_id = lib_artist_id.clone();
+        }
+    }
     let (bg_color, is_dark_ambient) = cat_album
         .map(bg_color_and_dark)
         .unwrap_or_else(|| bg_color_and_dark(album));
@@ -1206,7 +1209,7 @@ async fn traverse_library_song_tracks(
     Ok(tracks)
 }
 
-async fn fetch_library_song_tracks(
+pub async fn fetch_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,

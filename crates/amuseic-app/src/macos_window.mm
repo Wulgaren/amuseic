@@ -381,7 +381,22 @@ static void amuseic_build_macos_menu_bar() {
     [NSApp setMainMenu:mainMenu];
 }
 
-static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
+static NSImage *amuseic_rounded_mask_image(CGFloat radius) {
+    const CGFloat edge = radius * 2.0 + 1.0;
+    NSImage *mask = [NSImage imageWithSize:NSMakeSize(edge, edge)
+                                   flipped:NO
+                            drawingHandler:^BOOL(NSRect dstRect) {
+        [[NSColor blackColor] setFill];
+        NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:dstRect xRadius:radius yRadius:radius];
+        [path fill];
+        return YES;
+    }];
+    mask.capInsets = NSEdgeInsetsMake(radius, radius, radius, radius);
+    mask.resizingMode = NSImageResizingModeStretch;
+    return mask;
+}
+
+static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView, bool darkMode) {
     if (!nsWin || !qtView) {
         return;
     }
@@ -393,6 +408,10 @@ static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
     nsWin.collectionBehavior = (nsWin.collectionBehavior & ~NSWindowCollectionBehaviorMoveToActiveSpace)
                              | NSWindowCollectionBehaviorCanJoinAllSpaces
                              | NSWindowCollectionBehaviorFullScreenAuxiliary;
+
+    if (@available(macOS 10.14, *)) {
+        nsWin.appearance = [NSAppearance appearanceNamed:(darkMode ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+    }
 
     qtView.wantsLayer = YES;
     if (qtView.layer) {
@@ -415,7 +434,7 @@ static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
         }
     }
     if (!effectView) {
-        effectView = AMUSEIC_AUTORELEASE([[NSVisualEffectView alloc] initWithFrame:container.bounds]);
+        effectView = AMUSEIC_AUTORELEASE([[NSVisualEffectView alloc] initWithFrame:qtView.frame]);
         effectView.identifier = kAmuseicMiniVibrancyId;
         effectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         effectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -425,13 +444,18 @@ static void amuseic_apply_miniplayer_vibrancy(NSWindow *nsWin, NSView *qtView) {
         } else {
             effectView.material = NSVisualEffectMaterialSidebar;
         }
+        effectView.maskImage = amuseic_rounded_mask_image(18.0);
         effectView.wantsLayer = YES;
         effectView.layer.cornerRadius = 18.0;
         effectView.layer.masksToBounds = YES;
         [container addSubview:effectView positioned:NSWindowBelow relativeTo:qtView];
     } else {
-        effectView.frame = container.bounds;
+        effectView.frame = qtView.frame;
     }
+    if (@available(macOS 10.14, *)) {
+        effectView.appearance = [NSAppearance appearanceNamed:(darkMode ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+    }
+    [nsWin invalidateShadow];
 }
 #endif
 
@@ -466,14 +490,10 @@ static bool amuseic_item_can_scroll_left(QQuickItem *item, const QPointF &sceneP
         }
     }
     if (item->contains(local)) {
-        const QVariant cw = item->property("contentWidth");
-        const QVariant cx = item->property("contentX");
-        if (cw.isValid() && cx.isValid()) {
-            const qreal contentW = cw.toReal();
-            const qreal contentX = cx.toReal();
-            if (contentW > item->width() + 2.0 && contentX > 1.0) {
-                return true;
-            }
+        // A Flickable's start is originX - leftMargin, not 0; atXBeginning accounts for both.
+        const QVariant atStart = item->property("atXBeginning");
+        if (atStart.isValid() && !atStart.toBool()) {
+            return true;
         }
     }
     return false;
@@ -646,12 +666,37 @@ void amuseic_configure_macos_windows() {
             nsWin.alphaValue = 0.0;
             nsWin.ignoresMouseEvents = YES;
         }
-        const bool isAudioMiniPlayer = (win->title() == QStringLiteral("AMuseic MiniPlayer") || win->title() == QStringLiteral("Amuseic MiniPlayer"));
-        const bool isFloatingFrameless = !isAudioMiniPlayer
+        const bool isAudioMiniPlayer = (win->objectName() == QStringLiteral("amuseicMiniPlayerWindow")
+            || win->title() == QStringLiteral("AMuseic MiniPlayer")
+            || win->title() == QStringLiteral("Amuseic MiniPlayer"));
+        const bool isContextPopup = (win->objectName() == QStringLiteral("amuseicMiniContextWindow"))
+            || ((win->flags() & Qt::Popup) == Qt::Popup);
+        const bool isFloatingFrameless = !isAudioMiniPlayer && !isContextPopup
             && (win->flags() & Qt::WindowStaysOnTopHint)
             && (win->flags() & Qt::FramelessWindowHint);
         if (isAudioMiniPlayer) {
-            amuseic_apply_miniplayer_vibrancy(nsWin, view);
+            const QVariant darkProp = win->property("amuseicDarkAppearance");
+            const bool darkMode = darkProp.isValid() ? darkProp.toBool() : true;
+            amuseic_apply_miniplayer_vibrancy(nsWin, view, darkMode);
+            continue;
+        }
+        if (isContextPopup) {
+            // Context menu renders its own soft RectShadow; disable native NSWindow shadow
+            // so WindowServer does not draw a dark contour halo around the alpha shadow edges.
+            nsWin.opaque = NO;
+            nsWin.backgroundColor = [NSColor clearColor];
+            nsWin.hasShadow = NO;
+            nsWin.level = NSPopUpMenuWindowLevel;
+            nsWin.collectionBehavior = (nsWin.collectionBehavior & ~NSWindowCollectionBehaviorMoveToActiveSpace)
+                                     | NSWindowCollectionBehaviorCanJoinAllSpaces
+                                     | NSWindowCollectionBehaviorFullScreenAuxiliary;
+            view.wantsLayer = YES;
+            if (view.layer) {
+                view.layer.opaque = NO;
+                view.layer.backgroundColor = [[NSColor clearColor] CGColor];
+                view.layer.cornerRadius = 0.0;
+                view.layer.masksToBounds = NO;
+            }
             continue;
         }
         if (isFloatingFrameless) {

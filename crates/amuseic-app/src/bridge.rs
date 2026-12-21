@@ -271,6 +271,10 @@ pub mod qobject {
         #[qinvokable]
         fn delete_from_library(self: Pin<&mut AuthBridge>, kind: &QString, id: &QString);
 
+        /// Carries a locale key confirming an add to or removal from the library.
+        #[qsignal]
+        fn library_toast(self: Pin<&mut AuthBridge>, message_key: QString);
+
         #[qinvokable]
         fn toggle_favorite(
             self: Pin<&mut AuthBridge>,
@@ -306,7 +310,7 @@ pub mod qobject {
         fn remove_from_playlist(
             self: Pin<&mut AuthBridge>,
             playlist_id: &QString,
-            track_id: &QString,
+            track_ids: &QString,
         );
 
         #[qinvokable]
@@ -669,6 +673,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn play_payload_json(self: Pin<&mut PlayerBridge>, payload_json: &QString, shuffled: bool);
+
+        #[qinvokable]
+        fn play_library_songs_shuffled(self: Pin<&mut PlayerBridge>, context_title: &QString);
 
         #[qinvokable]
         fn play_next_json(self: Pin<&mut PlayerBridge>, payload_json: &QString);

@@ -28,9 +28,13 @@ ApplicationWindow {
     readonly property bool isLinuxCsdChrome: windowChromeMode === "linux-csd"
     readonly property int topRightWindowInset: isWindowsExpandedChrome ? 142 : (isLinuxCsdChrome ? 116 : 0)
     readonly property int topWindowControlsHeight: (isWindowsExpandedChrome || isLinuxCsdChrome) ? 38 : 0
-    flags: (isMacChrome || isWindowsExpandedChrome)
-        ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
-        : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window)
+    flags: isWindowsExpandedChrome
+        ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+           | Qt.CustomizeWindowHint | Qt.WindowMinimizeButtonHint
+           | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint)
+        : (isMacChrome
+            ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
+            : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window))
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
@@ -339,6 +343,7 @@ ApplicationWindow {
             Theme.flushSaveNow()
             playerBridge.save_playback_state()
         }
+        bridge.set_keep_awake(false)
     }
     onVisibleChanged: if (visible) bridge.configure_window()
 
@@ -362,9 +367,29 @@ ApplicationWindow {
     readonly property bool fullscreenCoversMain: fullscreenPlayer.isOpen
         && fullscreenPlayer.opacity >= 0.999
         && fullscreenPlayer.slideOffsetY <= 0.5
-    readonly property bool lyricsUiOpen: playerBridge.lyrics_open
-        || (fullscreenPlayer.isOpen && fullscreenPlayer.rightPaneMode === "lyrics")
-    onLyricsUiOpenChanged: bridge.set_keep_awake(lyricsUiOpen)
+    readonly property bool appHidden: Qt.application.state === Qt.ApplicationHidden
+        || Qt.application.state === Qt.ApplicationSuspended
+    readonly property bool mainWindowVisibleOnScreen: root.visible
+        && root.visibility !== Window.Minimized
+        && root.visibility !== Window.Hidden
+        && !root.appHidden
+    readonly property bool mainLyricsVisible: mainWindowVisibleOnScreen && (
+        fullscreenPlayer.isOpen
+            ? (fullscreenPlayer.rightPaneMode === "lyrics")
+            : playerBridge.lyrics_open
+    )
+    readonly property bool miniLyricsVisible: !root.appHidden
+        && Boolean(root.miniPlayerWindow
+            && root.miniPlayerWindow.visible
+            && root.miniPlayerWindow.visibility !== Window.Minimized
+            && root.miniPlayerWindow.visibility !== Window.Hidden
+            && root.miniPlayerWindow.paneMode === "lyrics")
+    readonly property bool lyricsUiOpen: mainLyricsVisible || miniLyricsVisible
+    readonly property bool keepAwakeForLyrics: lyricsUiOpen
+        && playerBridge.has_track
+        && playerBridge.is_playing
+        && lyricsBridge.has_lyrics
+    onKeepAwakeForLyricsChanged: bridge.set_keep_awake(keepAwakeForLyrics)
 
     readonly property bool isMobileLayout: Theme.isXSmall(width)
     readonly property int sidebarWidth: Theme.sidebarWidthFor(width)
@@ -1008,6 +1033,7 @@ ApplicationWindow {
                 pageModel.load_route(Router.currentPath)
             }
         }
+        onLibrary_toast: (message_key) => libraryToast.show(Strings.t(message_key))
         onLibrary_revisionChanged: {
             if (!pageModel.loading && (
                 pageModel.route_kind === "library"
@@ -1695,6 +1721,7 @@ ApplicationWindow {
 
             Flickable {
                 id: pageFlickable
+                readonly property real quantizedScrollY: Math.floor(contentY / 160) * 160
                 anchors.fill: parent
                 anchors.topMargin: root.contentTopInset
                 anchors.bottomMargin: root.contentBottomInset
@@ -1940,7 +1967,7 @@ ApplicationWindow {
                                 shelves: entryHost.isHomeRoute ? entryHost.parsedShelves : []
                                 tracks: entryHost.isHomeRoute ? entryHost.parsedTracks : []
                                 gutter: Theme.bodyGutterFor(root.width)
-                                scrollY: pageFlickable.contentY
+                                scrollY: pageFlickable.quantizedScrollY
                                 viewportHeight: pageFlickable.height
                                 onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                                 onSignInRequested: authModal.open()
@@ -2006,7 +2033,7 @@ ApplicationWindow {
                                 shelves: entryHost.isCatalogRoute ? entryHost.parsedShelves : []
                                 tracks: entryHost.isCatalogRoute ? entryHost.parsedTracks : []
                                 gutter: Theme.bodyGutterFor(root.width)
-                                scrollY: pageFlickable.contentY
+                                scrollY: pageFlickable.quantizedScrollY
                                 viewportHeight: pageFlickable.height
                                 onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                                 onPlayRequested: (payload) => root.playPayloadGuarded(payload, false)
@@ -2156,7 +2183,7 @@ ApplicationWindow {
                         isPlaying: playerBridge.is_playing
                         isArtist: pageModel.route_kind === "artist"
                         gutter: Theme.bodyGutterFor(root.width)
-                        scrollY: pageFlickable.contentY
+                        scrollY: pageFlickable.quantizedScrollY
                         viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
@@ -2309,7 +2336,7 @@ ApplicationWindow {
                                 shelves: entryHost.isLibraryRoute ? entryHost.parsedShelves : []
                                 tracks: entryHost.isLibraryRoute ? entryHost.parsedTracks : []
                                 gutter: Theme.bodyGutterFor(root.width)
-                                scrollY: pageFlickable.contentY
+                                scrollY: pageFlickable.quantizedScrollY
                                 viewportHeight: pageFlickable.height
                                 activeTrackId: playerBridge.track_id
                                 highlightedTrackId: root.highlightedTrackId
@@ -2325,6 +2352,7 @@ ApplicationWindow {
                                 onPlayRequested: (payload) => root.playPayloadGuarded(payload, false)
                                 onPlayShuffledRequested: (payload) => root.playPayloadGuarded(payload, true)
                                 onPlayTrackListRequested: (tracks, startIndex) => root.playTracksGuarded(tracks, startIndex, false, "", pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
+                                onShuffleSongsRequested: root.playLibrarySongsShuffled(pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath))
                                 onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                                 onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
                                 onAlbumClicked: (albid, albname, tid, tkind) => root.navigateToAlbum(albid, albname, tid, tkind)
@@ -3032,6 +3060,45 @@ ApplicationWindow {
             downloadedIds: root.parsedOfflineStats.downloaded_ids || []
             downloadingIds: root.parsedOfflineStats.downloading_ids || []
             onActionTriggered: (actionId, item, extra) => handleContextAction(actionId, item, extra)
+        }
+
+        Rectangle {
+            id: libraryToast
+            property string message: ""
+            function show(text) {
+                message = text
+                libraryToastTimer.restart()
+            }
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16 + (playerBar.visible && !root.topPlayerBarDocked ? parent.height - playerBar.y : 0)
+            anchors.horizontalCenter: playerBar.horizontalCenter
+            width: libraryToastLabel.implicitWidth + 32
+            height: 36
+            radius: height / 2
+            z: Theme.zContextualMenus
+            color: Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#c428282a" : "#d8f8f8fa")
+            border.width: 1
+            border.color: Theme.glassMaterialInnerStroke
+            opacity: libraryToastTimer.running ? 1.0 : 0.0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+            Text {
+                id: libraryToastLabel
+                anchors.centerIn: parent
+                text: libraryToast.message
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.subheadSize
+                font.weight: Font.Medium
+                color: Theme.systemPrimary
+            }
+
+            Timer {
+                id: libraryToastTimer
+                interval: 2200
+            }
         }
 
         AuthOAuthModal {
@@ -3753,13 +3820,27 @@ ApplicationWindow {
     }
 
 
+    function removeTrackFromLibraryAlbums(trackId) {
+        const entries = scrollViewportContainer._backEntries.concat(scrollViewportContainer._forwardEntries)
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i]
+            if (!entry || !entry.model || entry.model.route_kind !== "album") continue
+            if (!entry.routePath.startsWith("/library/")) continue
+            const list = safeJsonArray(entry.model.tracks_json)
+            const next = list.filter(t => (t.id || "") !== trackId && (t.catalog_id || "") !== trackId)
+            if (next.length === list.length) continue
+            entry.model.apply_playlist_tracks_json(JSON.stringify(next))
+        }
+    }
+
     function handleContextAction(actionId, item, extra) {
         const it = item || ({})
         const id = it.id || ""
         const kind = it.kind || "songs"
 
-        if (Array.isArray(it.selected_tracks) && it.selected_tracks.length > 1) {
-            handleSelectionAction(actionId, it.selected_tracks, extra)
+        const selectedTracks = it.selected_tracks ? Array.from(it.selected_tracks) : []
+        if (selectedTracks.length > 1) {
+            handleSelectionAction(actionId, selectedTracks, extra, it)
             return
         }
 
@@ -3928,10 +4009,7 @@ ApplicationWindow {
         }
         else if (actionId === "delete_library" && id) {
             if (id === pageModel.resource_id) pageModel.set_header_in_library(false)
-            else if (pageModel.route_kind === "album" && Router.currentPath.startsWith("/library/")) {
-                const list = safeJsonArray(pageModel.tracks_json).filter(t => (t.id || "") !== id)
-                pageModel.apply_playlist_tracks_json(JSON.stringify(list))
-            }
+            if (kind.indexOf("song") >= 0) removeTrackFromLibraryAlbums(id)
             authBridge.delete_from_library(kind, id)
             if (kind === "library-playlists" && pageModel.resource_id === id && Router.canGoBack) {
                 Router.goBack(0)
@@ -4007,7 +4085,7 @@ ApplicationWindow {
         }
     }
 
-    function handleSelectionAction(actionId, tracks, extra) {
+    function handleSelectionAction(actionId, tracks, extra, contextItem) {
         if (actionId === "play_next") {
             playerBridge.play_next_json(JSON.stringify(tracks))
             return
@@ -4024,8 +4102,39 @@ ApplicationWindow {
             authModal.open()
             return
         }
+        if (actionId === "remove_from_playlist" && contextItem && contextItem.playlist_id) {
+            const pid = String(contextItem.playlist_id)
+            const removable = tracks.filter(t => t && t.id)
+            if (removable.length === 0) return
+            if (pageModel.resource_id === pid) {
+                const ids = new Set(removable.map(t => String(t.id)))
+                const list = safeJsonArray(pageModel.tracks_json).filter(t => !ids.has(String((t && t.id) || "")))
+                pageModel.apply_playlist_tracks_json(JSON.stringify(list))
+            }
+            forEachIdBatch(removable, (kind, ids) => authBridge.remove_from_playlist(pid, ids))
+            return
+        }
         if (actionId === "add_library") {
             forEachIdBatch(tracks.filter(t => !t.in_library), (kind, ids) => authBridge.add_to_library(kind, ids))
+            return
+        }
+        if (actionId === "delete_library") {
+            const removable = tracks.filter(t => {
+                if (!t) return false
+                const k = String(t.kind || "").toLowerCase()
+                return !!t.in_library || k.indexOf("library-") === 0
+            })
+            for (let i = 0; i < removable.length; i++) {
+                const id = removable[i].id || ""
+                if (!id) continue
+                const kind = removable[i].kind || "songs"
+                if (id === pageModel.resource_id) pageModel.set_header_in_library(false)
+                else if (kind.indexOf("song") >= 0 && pageModel.route_kind === "album" && Router.currentPath.startsWith("/library/")) {
+                    const list = safeJsonArray(pageModel.tracks_json).filter(t => (t.id || "") !== id)
+                    pageModel.apply_playlist_tracks_json(JSON.stringify(list))
+                }
+            }
+            forEachIdBatch(removable, (kind, ids) => authBridge.delete_from_library(kind, ids))
             return
         }
         if (actionId === "add_to_playlist" && extra && extra.id) {
@@ -4054,6 +4163,12 @@ ApplicationWindow {
         root.explicitDialogMode = mode || "play"
         root._pendingExplicitAction = retryFn || null
         root.explicitDialogOpen = true
+    }
+
+    function playLibrarySongsShuffled(contextTitle) {
+        const retry = () => playerBridge.play_library_songs_shuffled(contextTitle || "")
+        root._lastPlayRetry = retry
+        retry()
     }
 
     function playPayloadGuarded(payload, shuffled) {

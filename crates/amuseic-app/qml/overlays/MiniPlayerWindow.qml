@@ -8,6 +8,8 @@ import com.amuseic.lyrics 1.0
 
 Window {
     id: miniWin
+    objectName: "amuseicMiniPlayerWindow"
+    readonly property bool amuseicDarkAppearance: Theme.isDark
     readonly property bool expanded: paneMode !== "compact"
     width: 344
     height: expanded ? 520 : 178
@@ -28,19 +30,27 @@ Window {
     property var downloadedIds: []
     property var downloadingIds: []
 
+    function syncNativeBackdrop() {
+        if (!visible || !appBridge || typeof appBridge.configure_window !== "function") return
+        appBridge.configure_window()
+        Qt.callLater(function() {
+            if (miniWin.visible && miniWin.appBridge && typeof miniWin.appBridge.configure_window === "function") {
+                miniWin.appBridge.configure_window()
+            }
+        })
+    }
+
     onVisibleChanged: {
-        if (visible && appBridge && typeof appBridge.configure_window === "function") {
-            appBridge.configure_window()
-        } else if (!visible) {
+        if (visible) {
+            syncNativeBackdrop()
+        } else {
             miniContextMenu.close()
             miniContextWindow.visible = false
         }
     }
-    onHeightChanged: {
-        if (visible && appBridge && typeof appBridge.configure_window === "function") {
-            appBridge.configure_window()
-        }
-    }
+    onHeightChanged: syncNativeBackdrop()
+    onFlagsChanged: syncNativeBackdrop()
+    onAmuseicDarkAppearanceChanged: syncNativeBackdrop()
     property string paneMode: "compact"
     property bool showVolumeBar: false
     property bool isScrubbing: false
@@ -54,9 +64,22 @@ Window {
         const scrY = miniWin.screen ? miniWin.screen.virtualY : 0
         const scrW = miniWin.screen ? miniWin.screen.width : 1920
         const scrH = miniWin.screen ? miniWin.screen.height : 1080
-        miniContextWindow.x = Math.max(scrX, Math.min(Math.round(gx - 20), scrX + scrW - miniContextWindow.width))
-        miniContextWindow.y = Math.max(scrY, Math.min(Math.round(gy - 12), scrY + scrH - miniContextWindow.height))
+        const pad = miniContextMenu.edgeMargin
+        miniContextMenu.targetItem = payload || ({})
+        miniContextMenu.playerBarActions = true
+        const desiredH = Math.ceil(miniContextMenu.contentHeightEstimate) + pad * 2
+        const winH = Math.max(320, Math.min(scrH - 24, desiredH))
+        const winW = 530
+        miniContextWindow.width = winW
+        miniContextWindow.height = winH
+        // Prefer placing the main menu on the left side of the popup window if there is room
+        // on screen for the submenu to open to the right; otherwise place it on the right.
+        const preferRightSub = (gx + winW - pad) <= (scrX + scrW - 8)
+        const targetX = preferRightSub ? Math.round(gx - pad) : Math.round(gx - (winW - 248 - pad))
+        miniContextWindow.x = Math.max(scrX + 4, Math.min(targetX, scrX + scrW - winW - 4))
+        miniContextWindow.y = Math.max(scrY + 4, Math.min(Math.round(gy - pad), scrY + scrH - winH - 4))
         miniContextWindow.visible = true
+        miniWin.syncNativeBackdrop()
         miniContextWindow.raise()
         miniContextWindow.requestActivate()
         miniContextMenu.openAt(payload, gx, gy, true)
@@ -117,7 +140,7 @@ Window {
     Rectangle {
         id: card
         anchors.fill: parent
-        anchors.margins: Qt.platform.os === "osx" ? 0 : 4
+        anchors.margins: 0
         // @style-prop MiniPlayerWindow borderRadius
         radius: 18
         clip: true
@@ -126,7 +149,7 @@ Window {
             ? (Theme.isDark ? "#18181c" : "#f5f5f7")
             : (Qt.platform.os === "osx"
                 ? (Theme.isDark ? "#6618181c" : "#78f7f7fa")
-                : (Theme.isDark ? "#cc1c1c20" : "#d9f5f5f7"))
+                : (Theme.isDark ? "#7818181c" : "#85f7f7fa"))
         // @style-prop MiniPlayerWindow borderWidth
         border.width: 1
         // @style-prop MiniPlayerWindow borderColor
@@ -760,12 +783,13 @@ Window {
 
     Window {
         id: miniContextWindow
+        objectName: "amuseicMiniContextWindow"
         visible: false
         transientParent: miniWin
         flags: Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: "transparent"
-        width: 500
-        height: 580
+        width: 530
+        height: 640
 
         onActiveChanged: {
             if (!active && visible) {
@@ -776,6 +800,7 @@ Window {
 
         ContextMenu {
             id: miniContextMenu
+            edgeMargin: 28
             isAuthenticated: miniWin.isAuthenticated
             userPlaylists: miniWin.userPlaylists
             pinsList: miniWin.pinsList

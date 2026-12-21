@@ -17,6 +17,7 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QHash>
+#include <QIcon>
 #include <QSet>
 #include <QImageReader>
 #include <QNetworkDiskCache>
@@ -3605,6 +3606,35 @@ extern "C" void amuseic_ensure_quick_controls_style() {
     // _dupenv_s used by Qt's qgetenv; qputenv updates both before QGuiApplication.
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+    }
+}
+
+extern "C" void amuseic_apply_early_application_icon() {
+#ifdef __APPLE__
+    // When launched from an .app bundle, let macOS use the native bundle icon
+    // (AppIcon.icns / Assets.car CFBundleIconName) instead of overriding it via
+    // [NSApp setApplicationIconImage:]. Only apply a fallback icon for bare
+    // dev binaries (e.g. `cargo run`).
+    if (QCoreApplication::applicationFilePath().contains(QLatin1String(".app/Contents/MacOS/"))) {
+        return;
+    }
+    QIcon appIcon(QStringLiteral(":/icons/app-icon.png"));
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral(":/icons/app-icon.ico"));
+    }
+#elif defined(_WIN32)
+    QIcon appIcon(QStringLiteral(":/icons/app-icon.ico"));
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral(":/icons/app-icon.png"));
+    }
+#else
+    QIcon appIcon(QStringLiteral(":/icons/app-icon.png"));
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral(":/icons/app-icon.ico"));
+    }
+#endif
+    if (!appIcon.isNull()) {
+        QGuiApplication::setWindowIcon(appIcon);
     }
 }
 
