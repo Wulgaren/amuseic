@@ -966,6 +966,11 @@ impl qobject::PlayerBridge {
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
             ctrl.set_locale(&sf, &lang).await;
+            if super::state::hidden_window_mode()
+                && let Err(err) = ctrl.set_output_muted(true).await
+            {
+                log_error("player", &format!("hidden window mute failed: {err}"));
+            }
             if let Some(saved) = load_persisted_playback_state() {
                 ctrl.restore_persisted_state(saved).await;
             }
@@ -2110,7 +2115,8 @@ impl qobject::PlayerBridge {
     }
 
     pub fn set_listening_history(&self, enabled: bool) {
-        shared_controller().set_listening_history_enabled(enabled);
+        shared_controller()
+            .set_listening_history_enabled(enabled && !super::state::hidden_window_mode());
     }
 
     pub fn set_allow_explicit_content(&self, enabled: bool) {

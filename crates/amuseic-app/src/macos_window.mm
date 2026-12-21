@@ -643,6 +643,11 @@ void amuseic_configure_macos_windows() {
     }
     @autoreleasepool {
     amuseic_build_macos_menu_bar();
+    // Debug runs driven through the control channel: real rendering, nothing on screen or in the Dock.
+    const bool hiddenWindows = qEnvironmentVariableIntValue("AMUSEIC_HIDDEN_WINDOW") == 1;
+    if (hiddenWindows) {
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    }
 
     for (QWindow *win : QGuiApplication::topLevelWindows()) {
         if (!win) {
@@ -656,6 +661,10 @@ void amuseic_configure_macos_windows() {
         NSWindow *nsWin = [view window];
         if (!nsWin) {
             continue;
+        }
+        if (hiddenWindows) {
+            nsWin.alphaValue = 0.0;
+            nsWin.ignoresMouseEvents = YES;
         }
         const bool isAudioMiniPlayer = (win->objectName() == QStringLiteral("amuseicMiniPlayerWindow")
             || win->title() == QStringLiteral("AMuseic MiniPlayer")
