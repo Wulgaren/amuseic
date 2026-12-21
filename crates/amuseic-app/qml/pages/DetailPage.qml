@@ -2033,6 +2033,11 @@ ColumnLayout {
                 }
             }
 
+            TrackSelection {
+                id: topSongsSelection
+                tracks: root.topSongsShelf ? (root.topSongsShelf.tracks || []).slice(0, 6) : []
+            }
+
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
@@ -2050,6 +2055,7 @@ ColumnLayout {
                         Layout.preferredWidth: 1
                         trackData: modelData
                         rowIndex: index
+                        selection: topSongsSelection
                         showNumber: false
                         showArtwork: true
                         hasAmbientBg: root.hasAmbientBg
@@ -2078,6 +2084,7 @@ ColumnLayout {
         property int dragFromIndex: -1
         property int dragTargetIndex: -1
         property real dragY: 0
+        property bool dragExporting: false
         readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default"
 
         Item {
@@ -2287,27 +2294,46 @@ ColumnLayout {
                     id: trackDragHandler
                     enabled: detailTrackList.canReorderPlaylist && detailTrackSlot.inRenderWindow && !Theme.fullScreenModalOpen
                     target: null
-                    xAxis.enabled: false
+                    xAxis.enabled: true
                     yAxis.enabled: true
                     dragThreshold: 8
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
                     cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
                     onActiveChanged: {
                         if (active) {
+                            detailTrackList.dragExporting = false
                             detailTrackList.dragFromIndex = detailTrackSlot.index
                             detailTrackList.dragTargetIndex = detailTrackSlot.index
                             detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
                         } else if (detailTrackList.dragFromIndex === detailTrackSlot.index) {
-                            const fromIdx = detailTrackList.dragFromIndex
-                            const toIdx = detailTrackList.dragTargetIndex
-                            detailTrackList.dragFromIndex = -1
-                            detailTrackList.dragTargetIndex = -1
-                            if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-                                root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                            if (detailTrackList.dragExporting) {
+                                detailTrackList.dragExporting = false
+                                detailTrackList.dragFromIndex = -1
+                                detailTrackList.dragTargetIndex = -1
+                                detailTrackSelection.endDrag()
+                            } else {
+                                const fromIdx = detailTrackList.dragFromIndex
+                                const toIdx = detailTrackList.dragTargetIndex
+                                detailTrackList.dragFromIndex = -1
+                                detailTrackList.dragTargetIndex = -1
+                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                                    root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                }
                             }
                         }
                     }
                     onCentroidChanged: {
                         if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.index) return
+                        const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
+                        if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
+                            detailTrackList.dragExporting = true
+                            detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
+                            detailTrackSelection.beginDrag(detailTrackSlot.index, centroid.scenePosition.x, centroid.scenePosition.y)
+                        }
+                        if (detailTrackList.dragExporting) {
+                            detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                            return
+                        }
                         const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
                         detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
                         let bestIdx = detailTrackList.dragFromIndex
@@ -2327,7 +2353,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index
+                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index && !detailTrackList.dragExporting
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: detailTrackList.dragY - detailTrackSlot.y
@@ -2480,6 +2506,10 @@ ColumnLayout {
         border.width: 1
         border.color: root.hasAmbientBg ? (root.effectiveDark ? "#18ffffff" : "#10000000") : Theme.navigationBorderColor
 
+        TrackSelection {
+            id: suggestedSongsSelection
+        }
+
         ColumnLayout {
             id: sugCardCol
             anchors.left: parent.left
@@ -2622,6 +2652,26 @@ ColumnLayout {
                                 }
                                 if (sugItem.isUnavailable) return
                                 root.playTrackListRequested(root.suggestedSongsShelf ? (root.suggestedSongsShelf.tracks || []) : [sugItem.modelData], sugItem.index)
+                            }
+                        }
+
+                        DragHandler {
+                            target: null
+                            enabled: !sugItem.isUnavailable && !Theme.fullScreenModalOpen
+                            dragThreshold: 8
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                            cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                            onActiveChanged: {
+                                if (active) {
+                                    suggestedSongsSelection.beginTracksDrag([sugItem.modelData], centroid.scenePosition.x, centroid.scenePosition.y)
+                                } else {
+                                    suggestedSongsSelection.endDrag()
+                                }
+                            }
+                            onCentroidChanged: {
+                                if (active) {
+                                    suggestedSongsSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                                }
                             }
                         }
 

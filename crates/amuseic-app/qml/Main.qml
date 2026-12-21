@@ -1053,6 +1053,11 @@ ApplicationWindow {
         }
         onLibrary_toast: (message_key) => libraryToast.show(Strings.t(message_key))
         onLibrary_revisionChanged: {
+            if (root._pendingPlaylistAddTitle.length > 0) {
+                const title = root._pendingPlaylistAddTitle
+                root._pendingPlaylistAddTitle = ""
+                playlistDropBanner.showStatus("Added to " + title, 2200)
+            }
             if (!pageModel.loading && (
                 pageModel.route_kind === "library"
                 || (pageModel.route_kind === "playlist" && pageModel.resource_id.startsWith("p."))
@@ -2606,6 +2611,8 @@ ApplicationWindow {
                     else root.newFolderModalOpen = true
                 }
                 onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+                onTracksDroppedOnPlaylist: (playlistId, playlistTitle, tracks) => root.handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks)
+                onDragHoverPlaylistChanged: (playlistTitle) => root.dragHoverPlaylistTitle = playlistTitle
             }
         }
 
@@ -2849,6 +2856,8 @@ ApplicationWindow {
                 else root.newFolderModalOpen = true
             }
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
+            onTracksDroppedOnPlaylist: (playlistId, playlistTitle, tracks) => root.handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks)
+            onDragHoverPlaylistChanged: (playlistTitle) => root.dragHoverPlaylistTitle = playlistTitle
         }
 
         Loader {
@@ -3124,6 +3133,67 @@ ApplicationWindow {
             Timer {
                 id: libraryToastTimer
                 interval: 2200
+            }
+        }
+
+        Rectangle {
+            id: playlistDropBanner
+            property string statusMessage: ""
+            function showStatus(text, durationMs) {
+                statusMessage = text
+                playlistDropBannerTimer.interval = durationMs || 2600
+                playlistDropBannerTimer.restart()
+            }
+            readonly property string displayText: root.dragHoverPlaylistTitle.length > 0
+                ? ("Adding to " + root.dragHoverPlaylistTitle)
+                : (playlistDropBannerTimer.running ? statusMessage : "")
+            anchors.top: parent.top
+            anchors.topMargin: root.contentTopInset + 14
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 48, playlistDropBannerRow.implicitWidth + 28)
+            height: 36
+            radius: height / 2
+            z: Theme.zContextualMenus + 2
+            color: Theme.increasedContrast
+                ? Theme.glassMaterialBackground
+                : (Theme.isDark ? "#d926262a" : "#e8f8f8fa")
+            border.width: 1
+            border.color: root.dragHoverPlaylistTitle.length > 0 ? Theme.accentColor : Theme.glassMaterialInnerStroke
+            opacity: displayText.length > 0 ? 1.0 : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+
+            RowLayout {
+                id: playlistDropBannerRow
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, parent.width - 28)
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 8
+                    Layout.preferredHeight: 8
+                    radius: 4
+                    color: Theme.accentColor
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: playlistDropBanner.displayText
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.subheadSize
+                    font.weight: Font.Medium
+                    color: Theme.systemPrimary
+                }
+            }
+
+            Timer {
+                id: playlistDropBannerTimer
+                interval: 2600
+                onTriggered: {
+                    playlistDropBanner.statusMessage = ""
+                    root._pendingPlaylistAddTitle = ""
+                }
             }
         }
 
@@ -4275,6 +4345,29 @@ ApplicationWindow {
             const ids = groups[kinds[k]]
             for (let i = 0; i < ids.length; i += 50) fn(kinds[k], ids.slice(i, i + 50).join(","))
         }
+    }
+
+    property string dragHoverPlaylistTitle: ""
+    property string _pendingPlaylistAddTitle: ""
+
+    function handleTracksDroppedOnPlaylist(playlistId, playlistTitle, tracks) {
+        root.dragHoverPlaylistTitle = ""
+        if (!playlistId || !tracks || typeof tracks.length !== "number" || tracks.length === 0) return
+        if (!authBridge.is_authenticated) {
+            authModal.open()
+            return
+        }
+        const valid = []
+        for (let i = 0; i < tracks.length; i++) {
+            const t = tracks[i]
+            if (t && t.id && !t.is_unavailable) valid.push(t)
+        }
+        if (valid.length === 0) return
+        const targetName = (playlistTitle && playlistTitle.length > 0) ? playlistTitle : "Playlist"
+        root._pendingPlaylistAddTitle = targetName
+        const prefix = valid.length > 1 ? ("Adding " + valid.length + " songs to ") : "Adding to "
+        playlistDropBanner.showStatus(prefix + targetName + "…", 6000)
+        forEachIdBatch(valid, (kind, ids) => authBridge.add_to_playlist(playlistId, ids, kind))
     }
 
     function safeJsonArray(str) {

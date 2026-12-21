@@ -30,6 +30,11 @@ ColumnLayout {
 
     spacing: 12
 
+    TrackSelection {
+        id: songGridSelection
+        tracks: root.tracks
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
@@ -110,6 +115,7 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
+            interactive: !songGridSelection.dragging
             reuseItems: false
             cacheBuffer: Math.max(600, Math.round(width * 0.75))
             model: root.columns
@@ -283,6 +289,26 @@ ColumnLayout {
                             if (songGridRow.isUnavailable) return
                             const flatIdx = colRoot.index * 4 + index
                             root.playTrackListRequested(root.tracks, flatIdx)
+                        }
+                    }
+
+                    DragHandler {
+                        target: null
+                        enabled: !songGridRow.isUnavailable && !Theme.fullScreenModalOpen
+                        dragThreshold: 8
+                        grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                        cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        onActiveChanged: {
+                            if (active) {
+                                songGridSelection.beginTracksDrag([modelData], centroid.scenePosition.x, centroid.scenePosition.y)
+                            } else {
+                                songGridSelection.endDrag()
+                            }
+                        }
+                        onCentroidChanged: {
+                            if (active) {
+                                songGridSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                            }
                         }
                     }
                 }

@@ -47,6 +47,10 @@ ColumnLayout {
 
     spacing: 12
 
+    TrackSelection {
+        id: topSearchSelection
+    }
+
     Item {
         visible: root.title.length > 0
         Layout.fillWidth: true
@@ -129,6 +133,7 @@ ColumnLayout {
             leftMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedLeftInset : 0)
             rightMargin: root.gutter + (Theme.sidebarBlurBleed ? Theme.dockedRightInset : 0)
             clip: true
+            interactive: !topSearchSelection.dragging
             reuseItems: false
             cacheBuffer: Math.max(600, Math.round(width * 0.75))
             model: root.columns
@@ -168,20 +173,38 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onPressed: (mouse) => {
-                                if (mouse.button === Qt.LeftButton && card.playOnLeftPress) {
-                                    root.playRequested(modelData)
-                                }
-                            }
                             onClicked: (mouse) => {
                                 if (mouse.button === Qt.RightButton) {
                                     const g = cardHover.mapToGlobal(mouse.x, mouse.y)
                                     root.contextMenuRequested(modelData, g.x, g.y)
                                     return
                                 }
-                                if (card.playOnLeftPress) return
+                                if (card.playOnLeftPress) {
+                                    root.playRequested(modelData)
+                                    return
+                                }
                                 if (modelData.route_path) {
                                     root.itemActivated(modelData.route_path)
+                                }
+                            }
+                        }
+
+                        DragHandler {
+                            target: null
+                            enabled: card.playOnLeftPress && !Theme.fullScreenModalOpen
+                            dragThreshold: 8
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                            cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                            onActiveChanged: {
+                                if (active) {
+                                    topSearchSelection.beginTracksDrag([modelData], centroid.scenePosition.x, centroid.scenePosition.y)
+                                } else {
+                                    topSearchSelection.endDrag()
+                                }
+                            }
+                            onCentroidChanged: {
+                                if (active) {
+                                    topSearchSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
                                 }
                             }
                         }
