@@ -1239,11 +1239,7 @@ impl YouLyFrameEngine {
             let (_, max_probe_steps) =
                 resolve_pre_lead_window(&self.line_geoms, raw_vis_start, max_probe_target, 4);
             let max_pre_lead_ms = compute_am_stagger_delay(max_probe_steps, is_relax_scroll);
-            self.sync_state.cached_pre_lead_ms = if is_lightweight {
-                0.0
-            } else {
-                max_pre_lead_ms
-            };
+            self.sync_state.cached_pre_lead_ms = if is_lightweight { 0.0 } else { max_pre_lead_ms };
             if max_pre_lead_ms > 0.0 {
                 let scroll_look_ahead_ms = -self.sync_state.suggested_line_offset_ms;
                 let activation_start_delay_ms = if assembled.is_word_by_word {
@@ -1810,11 +1806,12 @@ impl YouLyFrameEngine {
                             (0u8, 0.0)
                         };
 
-                        let drop_start_ms = if deact_st.catch_start_t_by_track.contains_key(&m.track) {
-                            FILL_TO_END_DURATION_MS
-                        } else {
-                            0.0
-                        };
+                        let drop_start_ms =
+                            if deact_st.catch_start_t_by_track.contains_key(&m.track) {
+                                FILL_TO_END_DURATION_MS
+                            } else {
+                                0.0
+                            };
                         let drop_lift_em = if !deact_st.no_fade
                             && (m.track == 0 || m.track == 1)
                             && !m.is_growable

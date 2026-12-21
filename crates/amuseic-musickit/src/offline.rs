@@ -72,9 +72,27 @@ pub fn default_amuseic_save_dir() -> PathBuf {
     home.join(".config").join("amuseic")
 }
 
+/// True for a macOS build running outside an `.app` bundle (`cargo run`, `target/debug`).
+/// Such a build stays out of the Keychain, so its audio cache key differs from the signed app's.
+pub fn is_unbundled_macos_build() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        !std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.contains(".app/Contents/MacOS/")))
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Maps the shared data folder to this process's own: settings, queue and audio cache live here.
-/// A hidden-window run uses an `amuseic-hidden` sibling so it leaves the user's settings and
-/// downloads alone.
+/// Maps the shared data folder to this process's own: settings, queue and audio cache live here.
+/// A hidden-window run uses an `amuseic-hidden` sibling, which wins over `amuseic-dev`: an
+/// unbundled macOS build uses `amuseic-dev` so it never touches the signed app's files, which
+/// it cannot decrypt.
 pub fn instance_dir_for(shared: PathBuf) -> PathBuf {
     let hidden = std::env::var("AMUSEIC_HIDDEN_WINDOW").is_ok_and(|v| v == "1");
     instance_dir_for_mode(shared, hidden)
@@ -83,6 +101,8 @@ pub fn instance_dir_for(shared: PathBuf) -> PathBuf {
 fn instance_dir_for_mode(shared: PathBuf, hidden: bool) -> PathBuf {
     if hidden {
         shared.with_file_name("amuseic-hidden")
+    } else if is_unbundled_macos_build() {
+        shared.with_file_name("amuseic-dev")
     } else {
         shared
     }
@@ -154,17 +174,7 @@ fn use_os_keyring() -> bool {
     if std::env::var_os("AMUSEIC_USE_KEYCHAIN").is_some() {
         return true;
     }
-    #[cfg(target_os = "macos")]
-    {
-        let is_bundled = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.to_str().map(|s| s.contains(".app/Contents/MacOS/")))
-            .unwrap_or(false);
-        if !is_bundled {
-            return false;
-        }
-    }
-    true
+    !is_unbundled_macos_build()
 }
 
 fn machine_binding_material() -> Vec<u8> {
@@ -1788,13 +1798,26 @@ mod tests {
     }
 
     #[test]
+    fn unbundled_macos_build_keeps_instance_data_beside_the_shared_folder() {
+        let shared = PathBuf::from("/Users/me/Library/Application Support/amuseic");
+        let instance = instance_dir_for(shared.clone());
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                instance,
+                PathBuf::from("/Users/me/Library/Application Support/amuseic-dev")
+            );
+        } else {
+            assert_eq!(instance, shared);
+        }
+    }
+
+    #[test]
     fn hidden_window_uses_its_own_instance_data_folder() {
         let shared = PathBuf::from("/Users/me/Library/Application Support/amuseic");
         assert_eq!(
-            instance_dir_for_mode(shared.clone(), true),
+            instance_dir_for_mode(shared, true),
             PathBuf::from("/Users/me/Library/Application Support/amuseic-hidden")
         );
-        assert_eq!(instance_dir_for_mode(shared.clone(), false), shared);
     }
 
     #[test]

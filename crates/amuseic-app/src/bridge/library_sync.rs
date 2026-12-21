@@ -606,7 +606,10 @@ async fn try_run_daap_sync(
         let is_full = daap_res.is_full_snapshot();
         let items_changed = daap_res.items_changed();
         let containers_changed = daap_res.containers_changed();
-        let mv_changed = daap_res.upserted_items.iter().any(DaapTrack::is_music_video)
+        let mv_changed = daap_res
+            .upserted_items
+            .iter()
+            .any(DaapTrack::is_music_video)
             || !daap_res.deleted_item_ids.is_empty();
 
         if is_full || containers_changed || missing.contains(&LibraryCollection::Playlists) {
@@ -641,7 +644,12 @@ async fn try_run_daap_sync(
             daap_res.upserted_items.len(),
             daap_res.deleted_item_ids.len()
         );
-        (daap_res.server_revision, is_full, containers_changed, summary)
+        (
+            daap_res.server_revision,
+            is_full,
+            containers_changed,
+            summary,
+        )
     };
 
     let total_steps = followups.len() as u32;

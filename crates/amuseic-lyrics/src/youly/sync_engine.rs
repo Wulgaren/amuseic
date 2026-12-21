@@ -790,7 +790,11 @@ pub fn find_next_pre_lead_transition_with_floor(
             continue;
         };
 
-        let r_last = raw.last().copied().unwrap_or(next_primary).max(next_primary);
+        let r_last = raw
+            .last()
+            .copied()
+            .unwrap_or(next_primary)
+            .max(next_primary);
         if next_primary > cur_primary_idx && next_primary < lines.len() {
             let tr = PreLeadTransition {
                 target_idx: next_primary,

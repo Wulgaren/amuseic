@@ -115,7 +115,9 @@ fn main() {
     if std::env::var_os("QT_SCALE_FACTOR").is_none() {
         let cfg_base = std::env::var_os("XDG_CONFIG_HOME")
             .map(std::path::PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+            });
         if let Some(base) = cfg_base {
             let settings_path = base.join("amuseic").join("settings.json");
             let loaded = settings::AppSettings::load_from_path(&settings_path);

@@ -3322,7 +3322,6 @@ impl MusicKitController {
             }
         }
 
-
         let art_url = media_item.artwork_url_for(600, 600, 1.0);
         if (art_url.starts_with("http://") || art_url.starts_with("https://"))
             && let Ok(resp) = self.client.http().get(&art_url).send().await
@@ -3347,9 +3346,7 @@ impl MusicKitController {
             if let Ok(bytes) = resp.bytes().await
                 && !bytes.is_empty()
             {
-                let _ = self
-                    .offline
-                    .store_offline_artwork(&tid, &cid, &bytes, &ext);
+                let _ = self.offline.store_offline_artwork(&tid, &cid, &bytes, &ext);
             }
         }
 

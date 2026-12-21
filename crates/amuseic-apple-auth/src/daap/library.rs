@@ -90,9 +90,7 @@ impl DaapLibrarySyncResult {
     }
 
     pub fn containers_changed(&self) -> bool {
-        self.upserted_containers
-            .iter()
-            .any(|c| !c.is_base_playlist)
+        self.upserted_containers.iter().any(|c| !c.is_base_playlist)
             || !self.deleted_container_ids.is_empty()
     }
 }
@@ -562,9 +560,11 @@ mod tests {
         let full_url = build_items_url("https://example.test/daap", 1, 99, 500, 0);
         assert!(full_url.ends_with("/databases/1/items?session-id=99&meta=all"));
         let delta_url = build_items_url("https://example.test/daap", 1, 99, 500, 490);
-        assert!(delta_url.ends_with(
-            "/databases/1/items?session-id=99&meta=all&revision-number=500&delta=490"
-        ));
+        assert!(
+            delta_url.ends_with(
+                "/databases/1/items?session-id=99&meta=all&revision-number=500&delta=490"
+            )
+        );
 
         let mut adbs_body = Vec::new();
         adbs_body.extend_from_slice(&atom(b"mpag", b"next-cursor-token"));
