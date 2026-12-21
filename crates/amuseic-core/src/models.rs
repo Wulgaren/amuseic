@@ -42,6 +42,8 @@ pub struct LockupItem {
     #[serde(default)]
     pub is_public: bool,
     #[serde(default)]
+    pub has_collaboration: bool,
+    #[serde(default)]
     pub is_favorite_songs: bool,
     #[serde(default)]
     pub follow_state: String,
@@ -74,6 +76,24 @@ pub struct ShelfSection {
 pub struct ArtistCredit {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlaylistCollaborator {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub handle: String,
+    #[serde(default)]
+    pub artwork_url: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub social_profile_url: String,
+    #[serde(default)]
+    pub is_host: bool,
+    #[serde(default)]
+    pub is_pending: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -112,6 +132,16 @@ pub struct TrackItem {
     pub is_popular: bool,
     #[serde(default)]
     pub is_unavailable: bool,
+    #[serde(default)]
+    pub contributor_id: String,
+    #[serde(default)]
+    pub contributor_name: String,
+    #[serde(default)]
+    pub contributor_handle: String,
+    #[serde(default)]
+    pub contributor_artwork_url: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -184,6 +214,12 @@ pub struct PageData {
     pub can_edit: bool,
     #[serde(default)]
     pub is_public: bool,
+    #[serde(default)]
+    pub has_collaboration: bool,
+    #[serde(default)]
+    pub is_collaborative_host: bool,
+    #[serde(default)]
+    pub collaborators: Vec<PlaylistCollaborator>,
     #[serde(default)]
     pub follow_state: String,
     #[serde(default)]

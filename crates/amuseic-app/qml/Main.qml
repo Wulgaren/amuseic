@@ -193,6 +193,18 @@ ApplicationWindow {
         }
         editPlaylistModal.openItem(payload)
     }
+    function openCollaborationModal() {
+        if (!pageModel || !pageModel.resource_id) return
+        collaborationModal.openForPlaylist({
+            id: pageModel.resource_id,
+            title: pageModel.title,
+            artwork_url: pageModel.artwork_url,
+            can_edit: pageModel.can_edit,
+            has_collaboration: pageModel.has_collaboration,
+            is_host: pageModel.is_collaborative_host,
+            collaborators_json: pageModel.collaborators_json
+        })
+    }
     property string artistBioTitle: ""
     property string artistBioNotes: ""
     property string artistBioArtwork: ""
@@ -716,6 +728,11 @@ ApplicationWindow {
                 editPlaylistModal.finishSavedClose()
             }
         }
+        function onCollab_revisionChanged() {
+            if (pageModel && pageModel.route_kind === "playlist") {
+                pageModel.load_route(Router.currentPath)
+            }
+        }
         function onSocial_profile_editor_jsonChanged() {
             try {
                 const d = JSON.parse(authBridge.social_profile_editor_json || "{}")
@@ -915,6 +932,7 @@ ApplicationWindow {
         && !localeModal.visible
         && !settingsModal.visible
         && !editPlaylistModal.visible
+        && !collaborationModal.visible
         && !contextMenu.visible
         && !fullscreenPlayer.visible
         && !root.artistBioOpen
@@ -1264,6 +1282,7 @@ ApplicationWindow {
             else if (contextMenu.isOpen) contextMenu.close()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (editPlaylistModal.isOpen) editPlaylistModal.requestClose()
+            else if (collaborationModal.isOpen) collaborationModal.requestClose()
             else if (root.findFriendsOpen) { root.findFriendsOpen = false; authBridge.clear_social_search() }
             else if (root.socialEditorOpen && !authBridge.social_busy) root.socialEditorOpen = false
             else if (root.explicitDialogOpen) { root.explicitDialogOpen = false; root._pendingExplicitAction = null }
@@ -1493,7 +1512,7 @@ ApplicationWindow {
             }
 
             function canSwipeBack() {
-                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || root.newPlaylistModalOpen || editPlaylistModal.isOpen || root.newFolderModalOpen) {
+                if (root.fullscreenCoversMain || settingsModal.isOpen || authModal.isOpen || localeModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || root.newPlaylistModalOpen || editPlaylistModal.isOpen || collaborationModal.isOpen || root.newFolderModalOpen) {
                     return false
                 }
                 return root.activeSeeAllShelf !== null || Router.canGoBack
@@ -2164,6 +2183,9 @@ ApplicationWindow {
                         isFavorited: pageModel.is_favorited
                         canEdit: pageModel.can_edit
                         isPublic: pageModel.is_public
+                        hasCollaboration: pageModel.has_collaboration
+                        isCollaborativeHost: pageModel.is_collaborative_host
+                        collaboratorsJson: pageModel.collaborators_json
                         followState: pageModel.follow_state
                         isOwnProfile: pageModel.is_own_profile
                         isPrivateProfile: pageModel.is_private_profile
@@ -2283,6 +2305,13 @@ ApplicationWindow {
                                 bg_color: pageModel.bg_color,
                                 key_color: pageModel.key_color
                             })
+                        }
+                        onManageCollaborationRequested: () => {
+                            if (!authBridge.is_authenticated) {
+                                authModal.open()
+                                return
+                            }
+                            root.openCollaborationModal()
                         }
                         onEditProfileRequested: () => {
                             if (!authBridge.is_authenticated) {
@@ -3000,7 +3029,7 @@ ApplicationWindow {
         FullscreenPlayer {
             id: fullscreenPlayer
             hasLeftTrafficLights: root.showMacTrafficLights
-            backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible || authModal.visible || localeModal.visible || socialEditorModal.visible || findFriendsModal.visible || artistBioModal.visible || maxPinsModal.visible || explicitContentModal.visible || newPlaylistModal.visible || editPlaylistModal.visible || newFolderModal.visible || playerBar.sleepTimerMenuOpen)
+            backdropCaptureActive: root.fullscreenCoversMain && (contextMenu.visible || castPickerModal.visible || settingsModal.visible || authModal.visible || localeModal.visible || socialEditorModal.visible || findFriendsModal.visible || artistBioModal.visible || maxPinsModal.visible || explicitContentModal.visible || newPlaylistModal.visible || editPlaylistModal.visible || collaborationModal.visible || newFolderModal.visible || playerBar.sleepTimerMenuOpen)
             playerBridge: playerBridge
             lyricsBridge: lyricsBridge
             onRightPaneModeChanged: {
@@ -3045,7 +3074,7 @@ ApplicationWindow {
         Binding {
             target: Theme
             property: "fullScreenModalOpen"
-            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || editPlaylistModal.isOpen
+            value: fullscreenPlayer.isOpen || authModal.isOpen || localeModal.isOpen || settingsModal.isOpen || root.artistBioOpen || root.socialEditorOpen || root.findFriendsOpen || editPlaylistModal.isOpen || collaborationModal.isOpen
         }
 
         ContextMenu {
@@ -3799,6 +3828,44 @@ ApplicationWindow {
                 ? { playlistId: playlistId, title: title, description: description, isPublic: isPublic }
                 : null
             authBridge.save_playlist_edits(playlistId, title, description, isPublic, metadataChanged, coverMode, imagePath, recipeId, paletteJson)
+        }
+    }
+
+    CollaborationModal {
+        id: collaborationModal
+        backdropSource: root.fullscreenCoversMain ? fullscreenPlayer : scrollViewportContainer
+        appleStoreSignedIn: playerBridge.apple_store_signed_in
+        busy: authBridge.collab_busy
+        errorText: authBridge.collab_error
+        inviteLink: authBridge.collab_invite_link
+        inviteType: authBridge.collab_invite_type
+        onClosed: collaborationModal.isOpen = false
+        onClearErrorRequested: authBridge.clear_collab_error()
+        onStartCollaborationRequested: (pid, title, requireApproval) => authBridge.start_playlist_collaboration(pid, title, requireApproval)
+        onEndCollaborationRequested: (pid, title) => authBridge.end_playlist_collaboration(pid, title)
+        onJoinCollaborationRequested: (pid, inviteUrl) => authBridge.join_playlist_collaboration(pid, inviteUrl)
+        onLeaveCollaborationRequested: (pid) => authBridge.leave_playlist_collaboration(pid)
+        onRemoveCollaboratorRequested: (pid, profileId) => authBridge.remove_playlist_collaborator(pid, profileId)
+        onApproveCollaboratorRequested: (pid, profileId, approve) => authBridge.approve_playlist_collaborator(pid, profileId, approve)
+        onChangeInviteTypeRequested: (pid, title, requireApproval) => authBridge.change_playlist_invite_type(pid, title, requireApproval)
+        onResetInviteLinkRequested: (pid) => authBridge.reset_playlist_invite_link(pid)
+        onCopyLinkRequested: (url) => clipboardHelper.copyText(url)
+    }
+
+    Connections {
+        target: pageModel
+        function onLoadingChanged() {
+            if (!pageModel.loading && collaborationModal.isOpen && pageModel.route_kind === "playlist") {
+                collaborationModal.syncFromPage({
+                    id: pageModel.resource_id,
+                    title: pageModel.title,
+                    artwork_url: pageModel.artwork_url,
+                    can_edit: pageModel.can_edit,
+                    has_collaboration: pageModel.has_collaboration,
+                    is_host: pageModel.is_collaborative_host,
+                    collaborators_json: pageModel.collaborators_json
+                })
+            }
         }
     }
 

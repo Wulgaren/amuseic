@@ -2,8 +2,9 @@ use super::mapping::{
     artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
     bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
     editorial_video_from_value, extract_resource_artists, fetch_library_user_states,
-    hydrate_artist_credits_names, hydrate_library_detail_user_states, hydrate_tracks_artists,
-    lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
+    hydrate_artist_credits_names, hydrate_library_detail_user_states,
+    hydrate_playlist_collaboration_metadata, hydrate_tracks_artists, lockup_from_value,
+    resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
@@ -683,7 +684,21 @@ pub async fn fetch_library_playlist_detail_for_storefront(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        release_date: attr_str(playlist, "lastModifiedDate"),
+        release_date: {
+            let rd = attr_str(playlist, "lastModifiedDate");
+            if rd.starts_with("1970-01-01") {
+                let cat_rd = cat
+                    .map(|c| attr_str(c, "lastModifiedDate"))
+                    .unwrap_or_default();
+                if !cat_rd.is_empty() && !cat_rd.starts_with("1970-01-01") {
+                    cat_rd
+                } else {
+                    String::new()
+                }
+            } else {
+                rd
+            }
+        },
         resource_id: id.to_owned(),
         resource_kind: "library-playlists".into(),
         catalog_id: cat
@@ -703,11 +718,25 @@ pub async fn fetch_library_playlist_detail_for_storefront(
             .pointer("/attributes/isPublic")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        has_collaboration: playlist
+            .pointer("/attributes/hasCollaboration")
+            .or_else(|| cat.and_then(|c| c.pointer("/attributes/hasCollaboration")))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_collaborative_host: playlist
+            .pointer("/attributes/isCollaborativeHost")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         tracks,
         ..Default::default()
     };
     let cat_id = cat.and_then(|c| c.get("id")).and_then(Value::as_str);
     hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
+    if page.has_collaboration
+        && let Some(cid) = cat_id
+    {
+        hydrate_playlist_collaboration_metadata(client, sf, lang, cid, &mut page).await;
+    }
     hydrate_library_detail_user_states(
         client,
         sf,

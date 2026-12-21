@@ -323,13 +323,38 @@ fn send_cover_artwork_recipe_edit(
         body.len(),
         dmap::format_body_snippet(&body)
     );
-    if !(200..300).contains(&status) {
-        return Err(AppleStoreError::Store(format!(
-            "DAAP containers/edit returned HTTP {status}{}",
-            dmap::format_body_snippet(&body)
-        )));
-    }
-    if mstt != Some(200) {
+    if !(200..300).contains(&status) || mstt != Some(200) {
+        // Collaborative playlists reject standard `containers/edit` (`mebs`) and require
+        // `ajPe -> mbcl -> ajMU -> ajAR` via `/databases/{db_id}/collaboration`.
+        let meta = crate::daap::collaboration::CollaborativeMetadataUpdate {
+            cover_artwork_recipe: Some(recipe_json.to_owned()),
+            ..Default::default()
+        };
+        let collab_body = crate::daap::collaboration::build_collaborative_edit_dmap(
+            now_secs,
+            ctx.revision,
+            ctx.daap.session_id(),
+            target_item_id,
+            None,
+            &[],
+            Some(&meta),
+        );
+        if crate::daap::collaboration::post_collaboration(
+            &ctx.daap,
+            ctx.db_id,
+            &collab_body,
+            "DAAP collaborative cover recipe",
+        )
+        .is_ok()
+        {
+            return Ok(());
+        }
+        if !(200..300).contains(&status) {
+            return Err(AppleStoreError::Store(format!(
+                "DAAP containers/edit returned HTTP {status}{}",
+                dmap::format_body_snippet(&body)
+            )));
+        }
         return Err(AppleStoreError::Store(format!(
             "DAAP containers/edit returned DMAP status {mstt:?}{}",
             dmap::format_body_snippet(&body)
@@ -956,8 +981,10 @@ fn inspect_mlit(
             b"aeCI" => {
                 aeci = dmap::decode_uint(val).map(|v| v as i64);
             }
-            b"aePG" => {
-                if let Ok(s) = std::str::from_utf8(val) {
+            b"aePG" | b"ajPG" => {
+                if aepg.is_none()
+                    && let Ok(s) = std::str::from_utf8(val)
+                {
                     aepg = Some(s.trim());
                 }
             }

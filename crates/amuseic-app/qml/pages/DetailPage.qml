@@ -135,6 +135,17 @@ ColumnLayout {
     property bool isFavorited: false
     property bool canEdit: false
     property bool isPublic: false
+    property bool hasCollaboration: false
+    property bool isCollaborativeHost: false
+    property string collaboratorsJson: "[]"
+    readonly property var parsedCollaborators: {
+        try {
+            const arr = JSON.parse(root.collaboratorsJson || "[]")
+            return Array.isArray(arr) ? arr : []
+        } catch (e) {
+            return []
+        }
+    }
     property string followState: ""
     property bool isOwnProfile: false
     property bool isPrivateProfile: false
@@ -243,6 +254,7 @@ ColumnLayout {
     signal findFriendsRequested()
     signal acceptAllFollowRequestsRequested(var profileIds)
     signal editPlaylistRequested()
+    signal manageCollaborationRequested()
     signal addSuggestedTrackRequested(string playlistId, var trackData)
     signal refreshSuggestionsRequested(string playlistId)
     signal reorderPlaylistTrackRequested(string playlistId, int fromIndex, int toIndex)
@@ -960,6 +972,78 @@ ColumnLayout {
                 }
             }
 
+            Rectangle {
+                visible: root.isPlaylist && root.hasCollaboration && root.parsedCollaborators.length > 0
+                Layout.topMargin: 2
+                implicitWidth: collabPillRow.implicitWidth + 14
+                implicitHeight: 24
+                radius: 12
+                color: collabPillMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+                border.width: 1
+                border.color: Theme.navigationBorderColor
+
+                RowLayout {
+                    id: collabPillRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Row {
+                        spacing: -6
+                        Repeater {
+                            model: root.parsedCollaborators.slice(0, 4)
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                width: 18
+                                height: 18
+                                radius: 9
+                                z: 4 - index
+                                color: Theme.systemQuinary
+                                border.width: 1
+                                border.color: root.effectiveDark ? "#2c2c30" : "#ffffff"
+
+                                ArtworkImage {
+                                    visible: (modelData.artwork_url || "").length > 0
+                                    anchors.fill: parent
+                                    anchors.margins: 1
+                                    circular: true
+                                    lazyLoad: false
+                                    sourceUrl: modelData.artwork_url || ""
+                                }
+
+                                Text {
+                                    visible: (modelData.artwork_url || "").length === 0
+                                    anchors.centerIn: parent
+                                    text: ((modelData.name || modelData.handle || "?").replace(/^@/, "").slice(0, 1)).toUpperCase()
+                                    font.family: Typography.fontFamily
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    color: root.fgPrimary
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.parsedCollaborators.length === 1
+                            ? "1 Collaborator"
+                            : (root.parsedCollaborators.length + " Collaborators")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.subheadSize
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: collabPillMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.manageCollaborationRequested()
+                }
+            }
+
             ColumnLayout {
                 visible: !root.isProfile && root.detailSocialBadges.length > 0
                 Layout.fillWidth: true
@@ -1459,6 +1543,7 @@ ColumnLayout {
                     }
                 }
 
+
                 Rectangle {
                     visible: root.isProfile && root.isOwnProfile
                     width: 136
@@ -1618,6 +1703,32 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         onPressed: root.playRequested(root.headerPayload(), true)
+                    }
+                }
+
+                Rectangle {
+                    visible: root.isPlaylist && (root.canEdit || root.hasCollaboration)
+                    width: Math.max(112, detailCollabTxt.implicitWidth + 32)
+                    height: 36
+                    radius: 18
+                    color: detailCollabMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    Text {
+                        id: detailCollabTxt
+                        anchors.centerIn: parent
+                        text: root.hasCollaboration ? "Collaborators" : "Collaborate"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: detailCollabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.manageCollaborationRequested()
                     }
                 }
 

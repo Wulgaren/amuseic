@@ -1,7 +1,7 @@
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
 use amuseic_core::artwork::{ArtworkFormat, format_artwork_url, format_artwork_url_js};
-use amuseic_core::models::{ArtistCredit, LockupItem, PageData, TrackItem};
+use amuseic_core::models::{ArtistCredit, LockupItem, PageData, PlaylistCollaborator, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -587,6 +587,10 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
             .pointer("/attributes/isPublic")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        has_collaboration: v
+            .pointer("/attributes/hasCollaboration")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         is_favorite_songs,
         follow_state: attr_str(v, "followState"),
         is_verified: v
@@ -702,6 +706,11 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
             .and_then(Value::as_f64)
             .is_some_and(|p| p >= 0.75),
         is_unavailable: !resource_is_available(v),
+        contributor_id: String::new(),
+        contributor_name: String::new(),
+        contributor_handle: String::new(),
+        contributor_artwork_url: String::new(),
+        reactions: Vec::new(),
     }
 }
 
@@ -1551,6 +1560,229 @@ pub(super) fn format_bg_hex(v: &Value) -> String {
     }
 }
 
+fn collaborator_from_value(v: &Value, meta_role: Option<&str>) -> PlaylistCollaborator {
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    let name = attr_str(v, "name");
+    let handle = attr_str(v, "handle");
+    let artwork_url = artwork_from_value(v, 120);
+    let role = {
+        let attr_role = attr_str(v, "role");
+        if !attr_role.is_empty() {
+            attr_role
+        } else {
+            meta_role.unwrap_or("").to_owned()
+        }
+    };
+    let social_profile_url = {
+        let u = attr_str(v, "socialProfileUrl");
+        if !u.is_empty() { u } else { attr_str(v, "url") }
+    };
+    let role_lc = role.to_ascii_lowercase();
+    let is_host = role_lc == "host"
+        || role_lc == "owner"
+        || role_lc == "creator"
+        || role_lc == "admin"
+        || v.pointer("/attributes/isHost").and_then(Value::as_bool) == Some(true)
+        || v.pointer("/attributes/isOwner").and_then(Value::as_bool) == Some(true);
+    let is_pending = role_lc == "pending" || role_lc == "requested" || role_lc == "invited";
+    PlaylistCollaborator {
+        id,
+        name,
+        handle,
+        artwork_url,
+        role,
+        social_profile_url,
+        is_host,
+        is_pending,
+    }
+}
+
+pub(super) fn apply_playlist_collaboration_from_body(body: &Value, page: &mut PageData) {
+    let mapper = ResourceMapper::from_response(body);
+    let Some(playlist) = primary_resource_opt(body, &mapper) else {
+        return;
+    };
+
+    if playlist
+        .pointer("/attributes/hasCollaboration")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        page.has_collaboration = true;
+    }
+    if page.release_date.is_empty() || page.release_date.starts_with("1970-01-01") {
+        let modified = attr_str(playlist, "lastModifiedDate");
+        if !modified.is_empty() && !modified.starts_with("1970-01-01") {
+            page.release_date = modified;
+        }
+    }
+    if playlist
+        .pointer("/attributes/isCollaborativeHost")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        page.is_collaborative_host = true;
+    }
+
+    let mut collaborators: Vec<PlaylistCollaborator> = Vec::new();
+    let mut collab_by_id: HashMap<String, PlaylistCollaborator> = HashMap::new();
+    if let Some(arr) = playlist
+        .pointer("/views/collaborators/data")
+        .and_then(Value::as_array)
+    {
+        for item in arr {
+            let meta_role = item.pointer("/meta/role").and_then(Value::as_str);
+            let meta_is_host = item.pointer("/meta/isHost").and_then(Value::as_bool) == Some(true)
+                || item.pointer("/meta/isOwner").and_then(Value::as_bool) == Some(true);
+            let resolved = resolve_or_inline(&mapper, item);
+            let mut c = collaborator_from_value(resolved, meta_role);
+            if meta_is_host {
+                c.is_host = true;
+            }
+            if !c.id.is_empty() || !c.name.is_empty() {
+                if !c.id.is_empty() {
+                    collab_by_id.insert(c.id.clone(), c.clone());
+                }
+                collaborators.push(c);
+            }
+        }
+    }
+
+    if !collaborators.is_empty() {
+        if page.is_collaborative_host
+            && !collaborators.iter().any(|c| c.is_host)
+            && collaborators.len() == 1
+        {
+            collaborators[0].is_host = true;
+        }
+        page.has_collaboration = true;
+        page.collaborators = collaborators;
+    }
+
+    // Map per-track contributor and reactions from relationships/tracks/data[*]/meta/associations
+    if let Some(track_refs) = playlist
+        .pointer("/relationships/tracks/data")
+        .and_then(Value::as_array)
+    {
+        let mut by_track_id: HashMap<String, (Option<PlaylistCollaborator>, Vec<String>)> =
+            HashMap::new();
+        for (idx, item) in track_refs.iter().enumerate() {
+            let tid = item.get("id").and_then(Value::as_str).unwrap_or("");
+            let contrib_ref = item
+                .pointer("/meta/associations/collaborators/data/0")
+                .or_else(|| item.pointer("/meta/collaborator"));
+            let contributor = contrib_ref.and_then(|cref| {
+                let cid = cref.get("id").and_then(Value::as_str).unwrap_or("");
+                if let Some(existing) = collab_by_id.get(cid) {
+                    return Some(existing.clone());
+                }
+                let resolved = resolve_or_inline(&mapper, cref);
+                let c = collaborator_from_value(resolved, None);
+                if c.id.is_empty() && c.name.is_empty() {
+                    None
+                } else {
+                    Some(c)
+                }
+            });
+
+            let mut reactions: Vec<String> = Vec::new();
+            if let Some(react_arr) = item
+                .pointer("/meta/associations/reactions/data")
+                .and_then(Value::as_array)
+            {
+                for r in react_arr {
+                    let resolved = resolve_or_inline(&mapper, r);
+                    let emoji = resolved
+                        .pointer("/attributes/reaction")
+                        .or_else(|| resolved.pointer("/attributes/emoji"))
+                        .or_else(|| resolved.pointer("/attributes/value"))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if let Some(e) = emoji {
+                        reactions.push(e.to_owned());
+                    }
+                }
+            }
+
+            if contributor.is_none() && reactions.is_empty() {
+                continue;
+            }
+            if !tid.is_empty() {
+                by_track_id.insert(tid.to_owned(), (contributor.clone(), reactions.clone()));
+            }
+            if let Some(tr) = page.tracks.get_mut(idx)
+                && (tr.id == tid || tr.catalog_id == tid)
+            {
+                if let Some(ref c) = contributor {
+                    tr.contributor_id = c.id.clone();
+                    tr.contributor_name = c.name.clone();
+                    tr.contributor_handle = c.handle.clone();
+                    tr.contributor_artwork_url = c.artwork_url.clone();
+                }
+                if !reactions.is_empty() {
+                    tr.reactions = reactions;
+                }
+            }
+        }
+
+        for tr in &mut page.tracks {
+            if !tr.contributor_id.is_empty() && !tr.reactions.is_empty() {
+                continue;
+            }
+            let entry = by_track_id
+                .get(&tr.catalog_id)
+                .or_else(|| by_track_id.get(&tr.id));
+            if let Some((contrib, reacts)) = entry {
+                if tr.contributor_id.is_empty()
+                    && let Some(c) = contrib
+                {
+                    tr.contributor_id = c.id.clone();
+                    tr.contributor_name = c.name.clone();
+                    tr.contributor_handle = c.handle.clone();
+                    tr.contributor_artwork_url = c.artwork_url.clone();
+                }
+                if tr.reactions.is_empty() && !reacts.is_empty() {
+                    tr.reactions = reacts.clone();
+                }
+            }
+        }
+    }
+}
+
+pub(super) async fn hydrate_playlist_collaboration_metadata(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    catalog_id: &str,
+    page: &mut PageData,
+) {
+    if catalog_id.trim().is_empty() {
+        return;
+    }
+    let q = AmpQuery::new(lang)
+        .param("omit[resource]", "autos")
+        .param("relate[playlists]", "tracks")
+        .param("fields[playlists]", "tracks,lastModifiedDate")
+        .param("limit[collaborators]", "100")
+        .param(
+            "fields[collaborators]",
+            "name,handle,artwork,socialProfileUrl,role",
+        )
+        .param("with", "lightProfiles")
+        .param("extend", "followState")
+        .param("views", "collaborators,featured-artists")
+        .param("associate[playlists:tracks]", "collaborators,reactions")
+        .param("include[playlists]", "tracks")
+        .param("include[reactions]", "social-profile");
+    if let Ok(body) = client
+        .get_json(&format!("/v1/catalog/{sf}/playlists/{catalog_id}"), &q)
+        .await
+    {
+        apply_playlist_collaboration_from_body(&body, page);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1664,5 +1896,98 @@ mod tests {
             3,
         );
         assert!(stub_catalog.is_unavailable);
+    }
+
+    #[test]
+    fn parses_playlist_collaborators_and_track_contributors() {
+        let body = json!({
+            "data": [{ "id": "pl.u-collab", "type": "playlists" }],
+            "resources": {
+                "playlists": {
+                    "pl.u-collab": {
+                        "id": "pl.u-collab",
+                        "type": "playlists",
+                        "attributes": {
+                            "name": "Shared Mix",
+                            "hasCollaboration": true,
+                            "isCollaborativeHost": true
+                        },
+                        "views": {
+                            "collaborators": {
+                                "data": [
+                                    { "id": "sp.host", "type": "social-profiles", "meta": { "role": "host" } },
+                                    { "id": "sp.friend", "type": "social-profiles", "meta": { "role": "collaborator" } },
+                                    { "id": "sp.wait", "type": "social-profiles", "meta": { "role": "pending" } }
+                                ]
+                            }
+                        },
+                        "relationships": {
+                            "tracks": {
+                                "data": [
+                                    {
+                                        "id": "1001",
+                                        "type": "songs",
+                                        "meta": {
+                                            "associations": {
+                                                "collaborators": {
+                                                    "data": [{ "id": "sp.friend", "type": "social-profiles" }]
+                                                },
+                                                "reactions": {
+                                                    "data": [{ "id": "r.1", "type": "reactions" }]
+                                                }
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "social-profiles": {
+                    "sp.host": {
+                        "id": "sp.host",
+                        "type": "social-profiles",
+                        "attributes": { "name": "Host User", "handle": "hostuser" }
+                    },
+                    "sp.friend": {
+                        "id": "sp.friend",
+                        "type": "social-profiles",
+                        "attributes": { "name": "Friend User", "handle": "frienduser" }
+                    },
+                    "sp.wait": {
+                        "id": "sp.wait",
+                        "type": "social-profiles",
+                        "attributes": { "name": "Pending User", "handle": "pendinguser" }
+                    }
+                },
+                "reactions": {
+                    "r.1": {
+                        "id": "r.1",
+                        "type": "reactions",
+                        "attributes": { "reaction": "🔥" }
+                    }
+                }
+            }
+        });
+        let mut page = PageData {
+            tracks: vec![TrackItem {
+                id: "i.lib1".into(),
+                catalog_id: "1001".into(),
+                title: "Song A".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        apply_playlist_collaboration_from_body(&body, &mut page);
+        assert!(page.has_collaboration);
+        assert!(page.is_collaborative_host);
+        assert_eq!(page.collaborators.len(), 3);
+        assert!(page.collaborators[0].is_host);
+        assert!(!page.collaborators[1].is_host);
+        assert!(page.collaborators[2].is_pending);
+        assert_eq!(page.tracks[0].contributor_id, "sp.friend");
+        assert_eq!(page.tracks[0].contributor_name, "Friend User");
+        assert_eq!(page.tracks[0].contributor_handle, "frienduser");
+        assert_eq!(page.tracks[0].reactions, vec!["🔥".to_owned()]);
     }
 }

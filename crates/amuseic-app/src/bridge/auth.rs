@@ -88,6 +88,11 @@ pub struct AuthBridgeRust {
     pub(super) playlist_edit_busy: bool,
     pub(super) playlist_edit_error: QString,
     pub(super) playlist_edit_revision: i32,
+    pub(super) collab_busy: bool,
+    pub(super) collab_error: QString,
+    pub(super) collab_invite_link: QString,
+    pub(super) collab_invite_type: i32,
+    pub(super) collab_revision: i32,
 }
 
 impl Default for AuthBridgeRust {
@@ -128,6 +133,11 @@ impl Default for AuthBridgeRust {
             playlist_edit_busy: false,
             playlist_edit_error: QString::default(),
             playlist_edit_revision: 0,
+            collab_busy: false,
+            collab_error: QString::default(),
+            collab_invite_link: QString::default(),
+            collab_invite_type: 1,
+            collab_revision: 0,
         }
     }
 }
@@ -820,14 +830,88 @@ impl qobject::AuthBridge {
         shared_runtime().spawn(async move {
             let _guard = guard;
             let (_, lang) = current_locale();
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if meta.is_collaborative && store.is_signed_in() {
+                let adam_ids =
+                    resolve_numeric_adam_ids(&client, &lang, &id_strings, &meta.cached_tracks)
+                        .await;
+                if !adam_ids.is_empty() {
+                    let store_bg = Arc::clone(&store);
+                    let gid = meta.global_id.clone();
+                    let name = meta.playlist_name.clone();
+                    let daap_res = tokio::task::spawn_blocking(move || {
+                        store_bg.daap_add_collaborative_tracks(
+                            &gid,
+                            &name,
+                            &adam_ids,
+                            amuseic_apple_auth::daap::CollaborativePosition::End,
+                        )
+                    })
+                    .await
+                    .unwrap_or_else(|e| {
+                        Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                            "Collaborative add task panicked: {e}"
+                        )))
+                    });
+                    match daap_res {
+                        Ok(_) => {
+                            invalidate_playlist_caches(&client, &pid).await;
+                            queue_library_mutated(
+                                qt_thread,
+                                "Added to collaborative playlist".into(),
+                            );
+                            return;
+                        }
+                        Err(e) => {
+                            log_error(
+                                "library",
+                                &format!("DAAP collaborative add failed, trying AMP fallback: {e}"),
+                            );
+                        }
+                    }
+                }
+            }
+
             let ids: Vec<&str> = id_strings.iter().map(String::as_str).collect();
             match endpoints::add_to_playlist(&client, &lang, &pid, &ids, &tkind).await {
                 Ok(()) => {
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Playlist, &pid);
+                    invalidate_playlist_caches(&client, &pid).await;
                     queue_library_mutated(qt_thread, "Added to Playlist".into());
                 }
-                Err(e) => log_error("library", &format!("Add to Playlist failed: {e}")),
+                Err(amp_err) => {
+                    if !meta.is_collaborative && store.is_signed_in() {
+                        let adam_ids = resolve_numeric_adam_ids(
+                            &client,
+                            &lang,
+                            &id_strings,
+                            &meta.cached_tracks,
+                        )
+                        .await;
+                        if !adam_ids.is_empty() {
+                            let gid = meta.global_id.clone();
+                            let name = meta.playlist_name.clone();
+                            let daap_res = tokio::task::spawn_blocking(move || {
+                                store.daap_add_collaborative_tracks(
+                                    &gid,
+                                    &name,
+                                    &adam_ids,
+                                    amuseic_apple_auth::daap::CollaborativePosition::End,
+                                )
+                            })
+                            .await;
+                            if matches!(daap_res, Ok(Ok(_))) {
+                                invalidate_playlist_caches(&client, &pid).await;
+                                queue_library_mutated(
+                                    qt_thread,
+                                    "Added to collaborative playlist".into(),
+                                );
+                                return;
+                            }
+                        }
+                    }
+                    log_error("library", &format!("Add to Playlist failed: {amp_err}"));
+                }
             }
         });
     }
@@ -898,7 +982,7 @@ impl qobject::AuthBridge {
     }
 
     pub fn remove_from_playlist(self: Pin<&mut Self>, playlist_id: &QString, track_ids: &QString) {
-        let pid = playlist_id.to_string();
+        let pid = playlist_id.to_string().trim().to_owned();
         let id_strings: Vec<String> = track_ids
             .to_string()
             .split(',')
@@ -909,9 +993,41 @@ impl qobject::AuthBridge {
         if pid.is_empty() || id_strings.is_empty() {
             return;
         }
+        let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if meta.is_collaborative && store.is_signed_in() {
+                let targets = resolve_collab_remove_targets(&id_strings, &meta.cached_tracks);
+                let store_bg = Arc::clone(&store);
+                let gid = meta.global_id.clone();
+                let name = meta.playlist_name.clone();
+                let daap_res = tokio::task::spawn_blocking(move || {
+                    for (idx, adam_hint) in targets {
+                        store_bg.daap_remove_collaborative_track(&gid, &name, idx, adam_hint)?;
+                    }
+                    Ok::<(), amuseic_apple_auth::AppleStoreError>(())
+                })
+                .await;
+                match daap_res {
+                    Ok(Ok(())) => {
+                        invalidate_playlist_caches(&client, &pid).await;
+                        queue_library_mutated(
+                            qt_thread,
+                            "Removed track(s) from collaborative playlist".into(),
+                        );
+                        return;
+                    }
+                    Ok(Err(e)) => log_error(
+                        "library",
+                        &format!("DAAP collaborative remove failed, trying AMP fallback: {e}"),
+                    ),
+                    Err(e) => log_error("library", &format!("DAAP remove task panicked: {e}")),
+                }
+            }
+
             let ids: Vec<&str> = id_strings.iter().map(String::as_str).collect();
             match amuseic_api::extended_endpoints::remove_library_playlist_tracks(
                 &client, &lang, &pid, &ids,
@@ -919,11 +1035,37 @@ impl qobject::AuthBridge {
             .await
             {
                 Ok(()) => {
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Playlist, &pid);
-                    log_info("library", "Removed track(s) from playlist");
+                    invalidate_playlist_caches(&client, &pid).await;
+                    queue_library_mutated(qt_thread, "Removed track(s) from playlist".into());
                 }
-                Err(e) => log_error("library", &format!("Remove from playlist failed: {e}")),
+                Err(amp_err) => {
+                    if !meta.is_collaborative && store.is_signed_in() {
+                        let targets =
+                            resolve_collab_remove_targets(&id_strings, &meta.cached_tracks);
+                        let gid = meta.global_id.clone();
+                        let name = meta.playlist_name.clone();
+                        let daap_res = tokio::task::spawn_blocking(move || {
+                            for (idx, adam_hint) in targets {
+                                store
+                                    .daap_remove_collaborative_track(&gid, &name, idx, adam_hint)?;
+                            }
+                            Ok::<(), amuseic_apple_auth::AppleStoreError>(())
+                        })
+                        .await;
+                        if matches!(daap_res, Ok(Ok(()))) {
+                            invalidate_playlist_caches(&client, &pid).await;
+                            queue_library_mutated(
+                                qt_thread,
+                                "Removed track(s) from collaborative playlist".into(),
+                            );
+                            return;
+                        }
+                    }
+                    log_error(
+                        "library",
+                        &format!("Remove from playlist failed: {amp_err}"),
+                    );
+                }
             }
         });
     }
@@ -945,6 +1087,40 @@ impl qobject::AuthBridge {
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if meta.is_collaborative && store.is_signed_in() {
+                let gid = meta.global_id.clone();
+                let old_name = meta.playlist_name.clone();
+                let new_name = pl_name.clone();
+                let new_desc = pl_desc.clone();
+                let store_bg = Arc::clone(&store);
+                let daap_res = tokio::task::spawn_blocking(move || {
+                    let upd = amuseic_apple_auth::daap::CollaborativeMetadataUpdate {
+                        name: Some(new_name),
+                        description: Some(new_desc),
+                        ..Default::default()
+                    };
+                    store_bg.daap_update_collaborative_metadata(&gid, &old_name, &upd)
+                })
+                .await;
+                if matches!(daap_res, Ok(Ok(_))) {
+                    let _ = amuseic_api::extended_endpoints::update_library_playlist(
+                        &client,
+                        &lang,
+                        &pid,
+                        None,
+                        None,
+                        Some(is_public),
+                    )
+                    .await;
+                    refresh_playlists_after_mutation(&client, &lang, &pid, None, false, &qt_thread)
+                        .await;
+                    queue_library_mutated(qt_thread, format!("Updated playlist “{pl_name}”"));
+                    return;
+                }
+            }
+
             match amuseic_api::extended_endpoints::update_library_playlist(
                 &client,
                 &lang,
@@ -956,29 +1132,39 @@ impl qobject::AuthBridge {
             .await
             {
                 Ok(_) => {
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Playlist, &pid);
-                    client
-                        .invalidate_cache_containing("/me/library/playlist-folders")
+                    refresh_playlists_after_mutation(&client, &lang, &pid, None, false, &qt_thread)
                         .await;
-                    client
-                        .invalidate_cache_containing("/me/library/playlists")
-                        .await;
-                    client.invalidate_cache_containing(&pid).await;
-                    if let Ok(pl_page) =
-                        endpoints::fetch_library_all_playlists(&client, &lang).await
-                    {
-                        let items: Vec<amuseic_core::models::LockupItem> =
-                            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
-                        super::state::shared_library_store().save_playlists(items.clone());
-                        let pl_json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
-                        let _ = qt_thread.queue(move |mut qobj| {
-                            qobj.as_mut().set_playlists_json(QString::from(&pl_json));
-                        });
-                    }
                     queue_library_mutated(qt_thread, format!("Updated playlist “{pl_name}”"));
                 }
-                Err(e) => log_error("library", &format!("Update playlist failed: {e}")),
+                Err(amp_err) => {
+                    if !meta.is_collaborative && store.is_signed_in() {
+                        let gid = meta.global_id.clone();
+                        let old_name = meta.playlist_name.clone();
+                        let new_name = pl_name.clone();
+                        let new_desc = pl_desc.clone();
+                        let daap_res = tokio::task::spawn_blocking(move || {
+                            let upd = amuseic_apple_auth::daap::CollaborativeMetadataUpdate {
+                                name: Some(new_name),
+                                description: Some(new_desc),
+                                ..Default::default()
+                            };
+                            store.daap_update_collaborative_metadata(&gid, &old_name, &upd)
+                        })
+                        .await;
+                        if matches!(daap_res, Ok(Ok(_))) {
+                            refresh_playlists_after_mutation(
+                                &client, &lang, &pid, None, false, &qt_thread,
+                            )
+                            .await;
+                            queue_library_mutated(
+                                qt_thread,
+                                format!("Updated playlist “{pl_name}”"),
+                            );
+                            return;
+                        }
+                    }
+                    log_error("library", &format!("Update playlist failed: {amp_err}"));
+                }
             }
         });
     }
@@ -1145,6 +1331,471 @@ impl qobject::AuthBridge {
         self.as_mut().set_playlist_edit_error(QString::default());
     }
 
+    pub fn clear_collab_error(mut self: Pin<&mut Self>) {
+        self.as_mut().set_collab_error(QString::default());
+    }
+
+    pub fn start_playlist_collaboration(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        playlist_name: &QString,
+        require_approval: bool,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let pl_name = playlist_name.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, resolved_name) =
+                resolve_playlist_global_id_async(&client, &lang, &pid, &pl_name).await;
+            let invite_type = if require_approval {
+                amuseic_apple_auth::daap::CollaboratorInviteType::ApprovalRequired
+            } else {
+                amuseic_apple_auth::daap::CollaboratorInviteType::Open
+            };
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_start_collaboration(&global_id, &resolved_name, invite_type)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Start collaboration task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(resp) => {
+                    refresh_playlists_after_mutation(
+                        &client,
+                        &lang,
+                        &pid,
+                        Some(true),
+                        true,
+                        &qt_thread,
+                    )
+                    .await;
+                    let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
+                    let itype = if resp.invite_type != 0 {
+                        resp.invite_type as i32
+                    } else {
+                        invite_type.as_u32() as i32
+                    };
+                    queue_collab_success(
+                        qt_thread,
+                        link,
+                        Some(itype),
+                        "Started playlist collaboration".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not start collaboration: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn end_playlist_collaboration(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        playlist_name: &QString,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let pl_name = playlist_name.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, resolved_name) =
+                resolve_playlist_global_id_async(&client, &lang, &pid, &pl_name).await;
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_end_collaboration(&global_id, &resolved_name)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "End collaboration task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(_) => {
+                    refresh_playlists_after_mutation(
+                        &client,
+                        &lang,
+                        &pid,
+                        Some(false),
+                        true,
+                        &qt_thread,
+                    )
+                    .await;
+                    queue_collab_success(
+                        qt_thread,
+                        Some(String::new()),
+                        None,
+                        "Stopped playlist collaboration".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not stop collaboration: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn join_playlist_collaboration(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        invite_url: &QString,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let invite = invite_url.to_string().trim().to_owned();
+        if pid.is_empty() && invite.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, _) = if pid.is_empty() {
+                (String::new(), String::new())
+            } else {
+                resolve_playlist_global_id_async(&client, &lang, &pid, "").await
+            };
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_join_collaboration(&global_id, &invite)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Join collaboration task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(_) => {
+                    if !pid.is_empty() {
+                        refresh_playlists_after_mutation(
+                            &client, &lang, &pid, None, false, &qt_thread,
+                        )
+                        .await;
+                    }
+                    queue_collab_success(
+                        qt_thread,
+                        None,
+                        None,
+                        "Joined collaborative playlist".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not join collaboration: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn leave_playlist_collaboration(mut self: Pin<&mut Self>, playlist_id: &QString) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, _) = resolve_playlist_global_id_async(&client, &lang, &pid, "").await;
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_leave_collaboration(&global_id, &[])
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Leave collaboration task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(_) => {
+                    refresh_playlists_after_mutation(
+                        &client,
+                        &lang,
+                        &pid,
+                        Some(false),
+                        true,
+                        &qt_thread,
+                    )
+                    .await;
+                    queue_collab_success(
+                        qt_thread,
+                        Some(String::new()),
+                        None,
+                        "Left collaborative playlist".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not leave collaboration: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn remove_playlist_collaborator(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        social_profile_id: &QString,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let spid = social_profile_id.to_string().trim().to_owned();
+        if pid.is_empty() || spid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, _) = resolve_playlist_global_id_async(&client, &lang, &pid, "").await;
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_leave_collaboration(&global_id, &[spid.as_str()])
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Remove collaborator task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(_) => {
+                    invalidate_playlist_caches(&client, &pid).await;
+                    queue_collab_success(qt_thread, None, None, "Removed collaborator".into());
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not remove collaborator: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn approve_playlist_collaborator(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        social_profile_id: &QString,
+        approve: bool,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let spid = social_profile_id.to_string().trim().to_owned();
+        if pid.is_empty() || spid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, _) = resolve_playlist_global_id_async(&client, &lang, &pid, "").await;
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_approve_collaborator(&global_id, &spid, approve)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Approve collaborator task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(_) => {
+                    invalidate_playlist_caches(&client, &pid).await;
+                    queue_collab_success(
+                        qt_thread,
+                        None,
+                        None,
+                        if approve {
+                            "Approved collaborator".into()
+                        } else {
+                            "Declined collaborator".into()
+                        },
+                    );
+                }
+                Err(e) => queue_collab_error(
+                    qt_thread,
+                    format!("Could not update collaborator request: {e}"),
+                ),
+            }
+        });
+    }
+
+    pub fn change_playlist_invite_type(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        playlist_name: &QString,
+        require_approval: bool,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let pl_name = playlist_name.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, resolved_name) =
+                resolve_playlist_global_id_async(&client, &lang, &pid, &pl_name).await;
+            let invite_type = if require_approval {
+                amuseic_apple_auth::daap::CollaboratorInviteType::ApprovalRequired
+            } else {
+                amuseic_apple_auth::daap::CollaboratorInviteType::Open
+            };
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_change_collaboration_invite_type(&global_id, &resolved_name, invite_type)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Change invite type task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(resp) => {
+                    invalidate_playlist_caches(&client, &pid).await;
+                    let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
+                    let itype = if resp.invite_type != 0 {
+                        resp.invite_type as i32
+                    } else {
+                        invite_type.as_u32() as i32
+                    };
+                    queue_collab_success(
+                        qt_thread,
+                        link,
+                        Some(itype),
+                        "Updated collaboration invite setting".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not update invite setting: {e}"))
+                }
+            }
+        });
+    }
+
+    pub fn reset_playlist_invite_link(mut self: Pin<&mut Self>, playlist_id: &QString) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        if pid.is_empty() {
+            return;
+        }
+        self.as_mut().set_collab_busy(true);
+        self.as_mut().set_collab_error(QString::default());
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if !store.is_signed_in() {
+                queue_collab_error(
+                    qt_thread,
+                    "Collaboration requires an active Apple Account Store session".into(),
+                );
+                return;
+            }
+            let (_, lang) = current_locale();
+            let (global_id, _) = resolve_playlist_global_id_async(&client, &lang, &pid, "").await;
+            let res = tokio::task::spawn_blocking(move || {
+                store.daap_refresh_collaboration_invite_link(&global_id)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                    "Refresh invite link task panicked: {e}"
+                )))
+            });
+            match res {
+                Ok(resp) => {
+                    invalidate_playlist_caches(&client, &pid).await;
+                    let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
+                    let itype = (resp.invite_type != 0).then_some(resp.invite_type as i32);
+                    queue_collab_success(
+                        qt_thread,
+                        link,
+                        itype,
+                        "Refreshed collaboration invite link".into(),
+                    );
+                }
+                Err(e) => {
+                    queue_collab_error(qt_thread, format!("Could not refresh invite link: {e}"))
+                }
+            }
+        });
+    }
+
     pub fn prepare_cropped_artwork_path(&self) -> QString {
         let ts_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1193,19 +1844,80 @@ impl qobject::AuthBridge {
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
 
-            if metadata_changed
-                && let Err(e) = amuseic_api::extended_endpoints::update_library_playlist(
-                    &client,
-                    &lang,
-                    &pid,
-                    Some(&pl_name),
-                    Some(&pl_desc),
-                    Some(is_public),
-                )
-                .await
-            {
-                queue_playlist_edit_error(qt_thread, format!("Update playlist failed: {e}"));
-                return;
+            if metadata_changed {
+                let meta = resolve_playlist_collab_meta(&pid, &lang);
+                let store = Arc::clone(shared_hls_backend().apple_store());
+                let mut updated_via_daap = false;
+                if meta.is_collaborative && store.is_signed_in() {
+                    let gid = meta.global_id.clone();
+                    let old_name = meta.playlist_name.clone();
+                    let new_name = pl_name.clone();
+                    let new_desc = pl_desc.clone();
+                    let store_bg = Arc::clone(&store);
+                    if matches!(
+                        tokio::task::spawn_blocking(move || {
+                            let upd = amuseic_apple_auth::daap::CollaborativeMetadataUpdate {
+                                name: Some(new_name),
+                                description: Some(new_desc),
+                                ..Default::default()
+                            };
+                            store_bg.daap_update_collaborative_metadata(&gid, &old_name, &upd)
+                        })
+                        .await,
+                        Ok(Ok(_))
+                    ) {
+                        updated_via_daap = true;
+                        let _ = amuseic_api::extended_endpoints::update_library_playlist(
+                            &client,
+                            &lang,
+                            &pid,
+                            None,
+                            None,
+                            Some(is_public),
+                        )
+                        .await;
+                    }
+                }
+                if !updated_via_daap
+                    && let Err(e) = amuseic_api::extended_endpoints::update_library_playlist(
+                        &client,
+                        &lang,
+                        &pid,
+                        Some(&pl_name),
+                        Some(&pl_desc),
+                        Some(is_public),
+                    )
+                    .await
+                {
+                    let mut fallback_ok = false;
+                    if !meta.is_collaborative && store.is_signed_in() {
+                        let gid = meta.global_id.clone();
+                        let old_name = meta.playlist_name.clone();
+                        let new_name = pl_name.clone();
+                        let new_desc = pl_desc.clone();
+                        if matches!(
+                            tokio::task::spawn_blocking(move || {
+                                let upd = amuseic_apple_auth::daap::CollaborativeMetadataUpdate {
+                                    name: Some(new_name),
+                                    description: Some(new_desc),
+                                    ..Default::default()
+                                };
+                                store.daap_update_collaborative_metadata(&gid, &old_name, &upd)
+                            })
+                            .await,
+                            Ok(Ok(_))
+                        ) {
+                            fallback_ok = true;
+                        }
+                    }
+                    if !fallback_ok {
+                        queue_playlist_edit_error(
+                            qt_thread,
+                            format!("Update playlist failed: {e}"),
+                        );
+                        return;
+                    }
+                }
             }
 
             if mode == "custom" && !raw_path.is_empty() {
@@ -1370,6 +2082,33 @@ impl qobject::AuthBridge {
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if meta.is_collaborative && store.is_signed_in() {
+                let store_bg = Arc::clone(&store);
+                let gid = meta.global_id.clone();
+                let name = meta.playlist_name.clone();
+                let daap_res = tokio::task::spawn_blocking(move || {
+                    store_bg.daap_move_collaborative_track(&gid, &name, from_idx, to_idx)
+                })
+                .await;
+                match daap_res {
+                    Ok(Ok(_)) => {
+                        invalidate_playlist_caches(&client, &pid).await;
+                        queue_library_mutated(
+                            qt_thread,
+                            "Reordered collaborative playlist tracks".into(),
+                        );
+                        return;
+                    }
+                    Ok(Err(e)) => log_error(
+                        "library",
+                        &format!("DAAP collaborative move failed, trying AMP fallback: {e}"),
+                    ),
+                    Err(e) => log_error("library", &format!("DAAP move task panicked: {e}")),
+                }
+            }
+
             match amuseic_api::extended_endpoints::fetch_library_playlist_track_ids(
                 &client, &lang, &pid,
             )
@@ -1391,11 +2130,32 @@ impl qobject::AuthBridge {
                     .await
                     {
                         Ok(_) => {
-                            super::state::shared_library_store()
-                                .invalidate_detail(LibraryDetailKind::Playlist, &pid);
+                            invalidate_playlist_caches(&client, &pid).await;
                             queue_library_mutated(qt_thread, "Reordered playlist tracks".into());
                         }
-                        Err(e) => log_error("library", &format!("Reorder playlist failed: {e}")),
+                        Err(amp_err) => {
+                            if !meta.is_collaborative && store.is_signed_in() {
+                                let gid = meta.global_id.clone();
+                                let name = meta.playlist_name.clone();
+                                if matches!(
+                                    tokio::task::spawn_blocking(move || {
+                                        store.daap_move_collaborative_track(
+                                            &gid, &name, from_idx, to_idx,
+                                        )
+                                    })
+                                    .await,
+                                    Ok(Ok(_))
+                                ) {
+                                    invalidate_playlist_caches(&client, &pid).await;
+                                    queue_library_mutated(
+                                        qt_thread,
+                                        "Reordered collaborative playlist tracks".into(),
+                                    );
+                                    return;
+                                }
+                            }
+                            log_error("library", &format!("Reorder playlist failed: {amp_err}"));
+                        }
                     }
                 }
                 Err(e) => log_error(
@@ -1421,6 +2181,8 @@ impl qobject::AuthBridge {
             id: String,
             #[serde(default)]
             kind: String,
+            #[serde(default)]
+            catalog_id: String,
         }
         let parsed: Vec<TrackRef> = match serde_json::from_str(&raw) {
             Ok(v) => v,
@@ -1432,7 +2194,7 @@ impl qobject::AuthBridge {
                 return;
             }
         };
-        let owned_pairs: Vec<(String, String)> = parsed
+        let owned_entries: Vec<(String, String, String)> = parsed
             .into_iter()
             .filter(|t| !t.id.trim().is_empty())
             .map(|t| {
@@ -1449,16 +2211,55 @@ impl qobject::AuthBridge {
                         }
                     }
                 };
-                (id, kind)
+                (id, kind, t.catalog_id.trim().to_owned())
             })
             .collect();
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
-            let pairs: Vec<(&str, &str)> = owned_pairs
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let store = Arc::clone(shared_hls_backend().apple_store());
+            if meta.is_collaborative && store.is_signed_in() {
+                let raw_ids: Vec<String> = owned_entries
+                    .iter()
+                    .map(|(id, _, cid)| {
+                        if !cid.is_empty() {
+                            cid.clone()
+                        } else {
+                            id.clone()
+                        }
+                    })
+                    .collect();
+                let adam_ids =
+                    resolve_numeric_adam_ids(&client, &lang, &raw_ids, &meta.cached_tracks).await;
+                let store_bg = Arc::clone(&store);
+                let gid = meta.global_id.clone();
+                let name = meta.playlist_name.clone();
+                let daap_res = tokio::task::spawn_blocking(move || {
+                    store_bg.daap_replace_collaborative_tracks(&gid, &name, &adam_ids, None)
+                })
+                .await;
+                match daap_res {
+                    Ok(Ok(_)) => {
+                        invalidate_playlist_caches(&client, &pid).await;
+                        queue_library_mutated(
+                            qt_thread,
+                            "Updated collaborative playlist tracks".into(),
+                        );
+                        return;
+                    }
+                    Ok(Err(e)) => log_error(
+                        "library",
+                        &format!("DAAP collaborative replace failed, trying AMP fallback: {e}"),
+                    ),
+                    Err(e) => log_error("library", &format!("DAAP replace task panicked: {e}")),
+                }
+            }
+
+            let pairs: Vec<(&str, &str)> = owned_entries
                 .iter()
-                .map(|(id, kind)| (id.as_str(), kind.as_str()))
+                .map(|(id, kind, _)| (id.as_str(), kind.as_str()))
                 .collect();
             match amuseic_api::extended_endpoints::reorder_library_playlist_tracks(
                 &client, &lang, &pid, &pairs,
@@ -1466,11 +2267,47 @@ impl qobject::AuthBridge {
             .await
             {
                 Ok(_) => {
-                    super::state::shared_library_store()
-                        .invalidate_detail(LibraryDetailKind::Playlist, &pid);
+                    invalidate_playlist_caches(&client, &pid).await;
                     queue_library_mutated(qt_thread, "Updated playlist tracks".into());
                 }
-                Err(e) => log_error("library", &format!("Replace playlist tracks failed: {e}")),
+                Err(amp_err) => {
+                    if !meta.is_collaborative && store.is_signed_in() {
+                        let raw_ids: Vec<String> = owned_entries
+                            .iter()
+                            .map(|(id, _, cid)| {
+                                if !cid.is_empty() {
+                                    cid.clone()
+                                } else {
+                                    id.clone()
+                                }
+                            })
+                            .collect();
+                        let adam_ids =
+                            resolve_numeric_adam_ids(&client, &lang, &raw_ids, &meta.cached_tracks)
+                                .await;
+                        let gid = meta.global_id.clone();
+                        let name = meta.playlist_name.clone();
+                        if matches!(
+                            tokio::task::spawn_blocking(move || {
+                                store
+                                    .daap_replace_collaborative_tracks(&gid, &name, &adam_ids, None)
+                            })
+                            .await,
+                            Ok(Ok(_))
+                        ) {
+                            invalidate_playlist_caches(&client, &pid).await;
+                            queue_library_mutated(
+                                qt_thread,
+                                "Updated collaborative playlist tracks".into(),
+                            );
+                            return;
+                        }
+                    }
+                    log_error(
+                        "library",
+                        &format!("Replace playlist tracks failed: {amp_err}"),
+                    );
+                }
             }
         });
     }
@@ -2359,4 +3196,260 @@ fn playlist_has_artwork(items: &[amuseic_core::models::LockupItem], playlist_id:
         }
     }
     false
+}
+
+struct PlaylistCollabMeta {
+    is_collaborative: bool,
+    playlist_name: String,
+    global_id: String,
+    cached_tracks: Vec<amuseic_core::models::TrackItem>,
+}
+
+fn find_lockup_item<'a>(
+    items: &'a [amuseic_core::models::LockupItem],
+    id: &str,
+) -> Option<&'a amuseic_core::models::LockupItem> {
+    for item in items {
+        if item.id == id {
+            return Some(item);
+        }
+        if !item.children.is_empty()
+            && let Some(found) = find_lockup_item(&item.children, id)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn resolve_playlist_collab_meta(playlist_id: &str, lang: &str) -> PlaylistCollabMeta {
+    let lib = super::state::shared_library_store();
+    let detail = lib.get_detail(LibraryDetailKind::Playlist, playlist_id, lang);
+    let mut is_collaborative = detail.as_ref().is_some_and(|d| d.has_collaboration);
+    let mut playlist_name = detail.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+    let mut global_id = detail
+        .as_ref()
+        .map(|d| d.catalog_id.clone())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| playlist_id.to_owned());
+    let cached_tracks = detail.map(|d| d.tracks).unwrap_or_default();
+
+    if let Some(items) = lib.playlists_items()
+        && let Some(item) = find_lockup_item(&items, playlist_id)
+    {
+        if item.has_collaboration {
+            is_collaborative = true;
+        }
+        if playlist_name.is_empty() {
+            playlist_name = item.title.clone();
+        }
+    }
+    if global_id.is_empty() {
+        global_id = playlist_id.to_owned();
+    }
+    PlaylistCollabMeta {
+        is_collaborative,
+        playlist_name,
+        global_id,
+        cached_tracks,
+    }
+}
+
+async fn resolve_playlist_global_id_async(
+    client: &AmpClient,
+    lang: &str,
+    playlist_id: &str,
+    name_hint: &str,
+) -> (String, String) {
+    let meta = resolve_playlist_collab_meta(playlist_id, lang);
+    let mut global_id = meta.global_id;
+    let mut name = if !name_hint.trim().is_empty() {
+        name_hint.trim().to_owned()
+    } else {
+        meta.playlist_name
+    };
+    if global_id.starts_with("pl.") {
+        return (global_id, name);
+    }
+    let (sf, _) = current_locale();
+    if let Ok(page) =
+        endpoints::fetch_library_playlist_detail_for_storefront(client, &sf, lang, playlist_id)
+            .await
+    {
+        if !page.catalog_id.is_empty() {
+            global_id = page.catalog_id;
+        }
+        if name.is_empty() {
+            name = page.title;
+        }
+    }
+    (global_id, name)
+}
+
+fn resolve_collab_remove_targets(
+    track_ids: &[String],
+    cached_tracks: &[amuseic_core::models::TrackItem],
+) -> Vec<(Option<usize>, Option<i64>)> {
+    let mut out = Vec::with_capacity(track_ids.len());
+    for raw in track_ids {
+        let trimmed = raw.trim();
+        let idx = cached_tracks
+            .iter()
+            .position(|t| t.id == trimmed || (!t.catalog_id.is_empty() && t.catalog_id == trimmed));
+        let adam_hint = idx
+            .and_then(|i| cached_tracks.get(i))
+            .and_then(|t| {
+                t.catalog_id
+                    .trim()
+                    .parse::<i64>()
+                    .ok()
+                    .or_else(|| t.id.trim().parse::<i64>().ok())
+            })
+            .or_else(|| trimmed.parse::<i64>().ok())
+            .filter(|&id| id > 0);
+        out.push((idx, adam_hint));
+    }
+    out
+}
+
+async fn resolve_numeric_adam_ids(
+    client: &AmpClient,
+    lang: &str,
+    raw_ids: &[String],
+    cached_tracks: &[amuseic_core::models::TrackItem],
+) -> Vec<i64> {
+    let mut out = Vec::with_capacity(raw_ids.len());
+    for raw in raw_ids {
+        let trimmed = raw.trim();
+        if let Ok(n) = trimmed.parse::<i64>()
+            && n > 0
+        {
+            out.push(n);
+            continue;
+        }
+        if let Some(found) = cached_tracks.iter().find(|t| t.id == trimmed)
+            && let Ok(n) = found.catalog_id.trim().parse::<i64>()
+            && n > 0
+        {
+            out.push(n);
+            continue;
+        }
+        if trimmed.starts_with("i.") {
+            let query = amuseic_api::query::AmpQuery::new(lang).param("include", "catalog");
+            if let Ok(val) = client
+                .get_json(&format!("/v1/me/library/songs/{trimmed}"), &query)
+                .await
+                && let Some(cat_id) = val
+                    .pointer("/data/0/relationships/catalog/data/0/id")
+                    .or_else(|| val.pointer("/data/0/attributes/playParams/catalogId"))
+                    .and_then(serde_json::Value::as_str)
+                && let Ok(n) = cat_id.trim().parse::<i64>()
+                && n > 0
+            {
+                out.push(n);
+            }
+        }
+    }
+    out
+}
+
+async fn invalidate_playlist_caches(client: &AmpClient, pid: &str) {
+    super::state::shared_library_store().invalidate_detail(LibraryDetailKind::Playlist, pid);
+    client
+        .invalidate_cache_containing("/me/library/playlist-folders")
+        .await;
+    client
+        .invalidate_cache_containing("/me/library/playlists")
+        .await;
+    client.invalidate_cache_containing(pid).await;
+}
+
+async fn refresh_playlists_after_mutation(
+    client: &AmpClient,
+    lang: &str,
+    pid: &str,
+    expected_collab: Option<bool>,
+    trigger_full_sync: bool,
+    qt_thread: &cxx_qt::CxxQtThread<qobject::AuthBridge>,
+) {
+    let (sf, _) = current_locale();
+    let lib = super::state::shared_library_store();
+    invalidate_playlist_caches(client, pid).await;
+
+    // Poll until AMP reflects the updated playlist detail (especially after start/stop collaboration)
+    // so reloading the route never lands on an empty transitional response.
+    let max_attempts = if expected_collab.is_some() { 6 } else { 2 };
+    let mut latest_detail: Option<amuseic_core::models::PageData> = None;
+    for attempt in 0..max_attempts {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            invalidate_playlist_caches(client, pid).await;
+        }
+        let fetched = if pid.starts_with("p.") {
+            endpoints::fetch_library_playlist_detail_for_storefront(client, &sf, lang, pid).await
+        } else {
+            endpoints::fetch_playlist(client, &sf, lang, pid).await
+        };
+        if let Ok(page) = fetched
+            && !page.title.trim().is_empty()
+        {
+            let settled = expected_collab.is_none_or(|exp| page.has_collaboration == exp);
+            latest_detail = Some(page);
+            if settled {
+                break;
+            }
+        }
+    }
+    if let Some(detail) = latest_detail
+        && pid.starts_with("p.")
+    {
+        lib.save_detail(LibraryDetailKind::Playlist, pid, lang, detail);
+    }
+
+    if let Ok(pl_page) = endpoints::fetch_library_all_playlists(client, lang).await {
+        let items: Vec<amuseic_core::models::LockupItem> =
+            pl_page.shelves.into_iter().flat_map(|s| s.items).collect();
+        if !items.is_empty() {
+            lib.save_playlists(items.clone());
+            let pl_json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".into());
+            let _ = qt_thread.queue(move |mut qobj| {
+                qobj.as_mut().set_playlists_json(QString::from(&pl_json));
+            });
+        }
+    }
+
+    if trigger_full_sync {
+        super::library_sync::spawn_library_sync(true);
+    }
+}
+
+fn queue_collab_success(
+    qt_thread: cxx_qt::CxxQtThread<qobject::AuthBridge>,
+    invite_link: Option<String>,
+    invite_type: Option<i32>,
+    msg: String,
+) {
+    log_info("library", &msg);
+    let _ = qt_thread.queue(move |mut qobj| {
+        qobj.as_mut().set_collab_busy(false);
+        qobj.as_mut().set_collab_error(QString::default());
+        if let Some(link) = invite_link {
+            qobj.as_mut().set_collab_invite_link(QString::from(&link));
+        }
+        if let Some(itype) = invite_type {
+            qobj.as_mut().set_collab_invite_type(itype);
+        }
+        let next_collab = qobj.as_ref().collab_revision.wrapping_add(1);
+        qobj.as_mut().set_collab_revision(next_collab);
+        let next_lib = qobj.as_ref().library_revision.wrapping_add(1);
+        qobj.as_mut().set_library_revision(next_lib);
+    });
+}
+
+fn queue_collab_error(qt_thread: cxx_qt::CxxQtThread<qobject::AuthBridge>, msg: String) {
+    log_error("library", &msg);
+    let _ = qt_thread.queue(move |mut qobj| {
+        qobj.as_mut().set_collab_busy(false);
+        qobj.as_mut().set_collab_error(QString::from(&msg));
+    });
 }

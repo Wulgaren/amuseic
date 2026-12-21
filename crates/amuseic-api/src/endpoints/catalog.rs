@@ -4,10 +4,11 @@ use super::library::{
     fetch_library_playlist_detail_for_storefront,
 };
 use super::mapping::{
-    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
-    bg_color_and_dark, detail_static_artwork, editorial_video_from_value, extract_resource_artists,
-    hydrate_artist_credits_names, hydrate_catalog_detail_user_states, hydrate_tracks_artists,
-    lockup_from_value, resolve_or_inline, track_with_catalog_fallback, view_lockups, view_values,
+    apply_playlist_collaboration_from_body, artist_hero_bg_color_and_dark, artwork_from_value,
+    attr_str, audio_traits_from_album_or_tracks, bg_color_and_dark, detail_static_artwork,
+    editorial_video_from_value, extract_resource_artists, hydrate_artist_credits_names,
+    hydrate_catalog_detail_user_states, hydrate_tracks_artists, lockup_from_value,
+    resolve_or_inline, track_with_catalog_fallback, view_lockups, view_values,
 };
 use crate::client::{AmpClient, ApiError};
 use crate::query::AmpQuery;
@@ -199,8 +200,12 @@ pub async fn fetch_playlist(
             "name,handle,artwork,socialProfileUrl,role",
         )
         .param("associate[playlists:tracks]", "collaborators,reactions")
+        .param("include[reactions]", "social-profile")
         .add_to_set("with", &["lightProfiles"])
-        .add_to_set("views", &["more-by-curator", "featured-artists"])
+        .add_to_set(
+            "views",
+            &["collaborators", "more-by-curator", "featured-artists"],
+        )
         .param("limit[view.more-by-curator]", "15")
         .param("limit[view.featured-artists]", "15")
         .add_to_set(
@@ -328,6 +333,7 @@ pub async fn fetch_playlist(
         tracks,
         ..Default::default()
     };
+    apply_playlist_collaboration_from_body(&body, &mut page);
     hydrate_tracks_artists(client, sf, lang, &mut page.tracks).await;
     hydrate_catalog_detail_user_states(client, sf, lang, "playlists", id, &mut page).await;
     Ok(page)

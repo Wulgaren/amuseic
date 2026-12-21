@@ -166,6 +166,7 @@ Rectangle {
     readonly property real titleColW: Math.floor(playlistFlexWidth * 0.44)
     readonly property real artistColW: Math.floor(playlistFlexWidth * 0.28)
     readonly property real albumColW: Math.max(0, playlistFlexWidth - titleColW - artistColW)
+    readonly property bool hasContributor: root.isPlaylist && Boolean(root.trackData && ((root.trackData.contributor_artwork_url && root.trackData.contributor_artwork_url.length > 0) || (root.trackData.contributor_name && root.trackData.contributor_name.length > 0)))
 
     implicitHeight: isPlaylist ? 56 : (showArtwork ? 54 : 48)
     height: implicitHeight
@@ -490,33 +491,104 @@ Rectangle {
             }
         }
 
-        Text {
+        Item {
             visible: root.isPlaylist
             Layout.fillWidth: false
             Layout.preferredWidth: root.albumColW
             Layout.minimumWidth: 0
             Layout.maximumWidth: root.albumColW
-            Layout.alignment: Qt.AlignVCenter
-            text: root.trackData.album_name || ""
-            elide: Text.ElideRight
-            font.family: Typography.fontFamily
-            font.pixelSize: Typography.calloutSize
-            font.underline: colAlbumMouse.containsMouse
-            color: colAlbumMouse.containsMouse ? root.fgPrimary : root.fgSecondary
-            opacity: root.isUnavailable ? 0.42 : 1.0
+            Layout.fillHeight: true
 
-            MouseArea {
-                id: colAlbumMouse
+            RowLayout {
                 anchors.fill: parent
-                enabled: (root.trackData.album_name || "").length > 0
-                hoverEnabled: enabled
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.albumClicked(
-                    root.trackData.album_id || "",
-                    root.trackData.album_name || "",
-                    root.trackData.id || "",
-                    root.trackData.kind || "songs"
-                )
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
+                    text: root.trackData.album_name || ""
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    font.underline: colAlbumMouse.containsMouse
+                    color: colAlbumMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                    opacity: root.isUnavailable ? 0.42 : 1.0
+
+                    MouseArea {
+                        id: colAlbumMouse
+                        anchors.fill: parent
+                        enabled: (root.trackData.album_name || "").length > 0
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.albumClicked(
+                            root.trackData.album_id || "",
+                            root.trackData.album_name || "",
+                            root.trackData.id || "",
+                            root.trackData.kind || "songs"
+                        )
+                    }
+                }
+
+                Item {
+                    id: contribAvatarWrap
+                    visible: root.hasContributor
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 11
+                        color: Theme.systemQuinary
+                        visible: !root.trackData.contributor_artwork_url || root.trackData.contributor_artwork_url.length === 0
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: ((root.trackData.contributor_name || root.trackData.contributor_handle || "?").charAt(0) || "?").toUpperCase()
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: root.fgPrimary
+                        }
+                    }
+
+                    ArtworkImage {
+                        anchors.fill: parent
+                        visible: Boolean(root.trackData.contributor_artwork_url && root.trackData.contributor_artwork_url.length > 0)
+                        sourceUrl: root.trackData.contributor_artwork_url || ""
+                        circular: true
+                        lazyLoad: false
+                        cornerRadius: 11
+                    }
+
+                    HoverHandler {
+                        id: contribHover
+                    }
+
+                    Rectangle {
+                        visible: contribHover.hovered && ((root.trackData.contributor_name || root.trackData.contributor_handle || "").length > 0)
+                        z: 20
+                        anchors.bottom: parent.top
+                        anchors.bottomMargin: 4
+                        anchors.right: parent.right
+                        implicitWidth: contribTipTxt.implicitWidth + 12
+                        implicitHeight: contribTipTxt.implicitHeight + 6
+                        radius: 6
+                        color: Theme.glassMaterialBackground
+                        border.width: 1
+                        border.color: Theme.navigationBorderColor
+
+                        Text {
+                            id: contribTipTxt
+                            anchors.centerIn: parent
+                            text: root.trackData.contributor_name || root.trackData.contributor_handle || ""
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 11
+                            color: Theme.systemPrimary
+                        }
+                    }
+                }
             }
         }
 
