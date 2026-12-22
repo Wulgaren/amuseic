@@ -611,6 +611,13 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
     } else {
         format!("daap.pl.{}", c.daap_id)
     };
+    let title = c.name.trim().to_owned();
+    let is_favorite_songs = !c.is_folder
+        && matches!(
+            title.to_ascii_lowercase().as_str(),
+            "favorite songs" | "favourite songs"
+        );
+    let can_edit = !c.is_folder && !is_favorite_songs && !id.starts_with("pl.");
     let (kind, route_path) = if c.is_folder {
         (
             "library-playlist-folders".to_owned(),
@@ -625,7 +632,7 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
     LockupItem {
         id: id.clone(),
         kind,
-        title: c.name.clone(),
+        title,
         subtitle: if c.is_folder {
             "Folder".into()
         } else {
@@ -639,6 +646,9 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             String::new()
         },
         in_library: true,
+        can_edit,
+        is_folder: c.is_folder,
+        is_favorite_songs,
         date_added_unix: c.date_added_unix,
         ..Default::default()
     }
@@ -700,9 +710,11 @@ async fn try_run_daap_sync(
 
     let now = now_unix_secs();
     let songs_need_heal = store.songs_have_synthetic_daap_ids();
+    let playlists_need_heal = store.playlists_need_heal();
     let id_map_empty = store.daap_item_id_map_is_empty();
     if !force_full
         && !songs_need_heal
+        && !playlists_need_heal
         && !id_map_empty
         && has_cached_data
         && prev_rev == server_rev
@@ -736,6 +748,7 @@ async fn try_run_daap_sync(
         || prev_rev == 0
         || store.songs_all().is_none()
         || songs_need_heal
+        || playlists_need_heal
         || id_map_empty
         || store.playlists_items().is_none();
     let need_daap_fetch = need_daap_full || prev_rev != server_rev;
@@ -822,12 +835,12 @@ async fn try_run_daap_sync(
         });
 
         if is_full || containers_changed {
-            let incoming_containers: Vec<(u32, LockupItem)> = daap_res
+            let incoming_containers: Vec<(u32, u32, LockupItem)> = daap_res
                 .upserted_containers
                 .iter()
-                .filter(|c| !c.is_base_playlist)
-                .map(|c| (c.daap_id, daap_container_to_lockup_item(c)))
-                .filter(|(daap_id, item)| *daap_id > 0 || !item.id.is_empty())
+                .filter(|c| !c.is_base_playlist && !c.is_hidden)
+                .map(|c| (c.daap_id, c.parent_id, daap_container_to_lockup_item(c)))
+                .filter(|(daap_id, _, item)| *daap_id > 0 || !item.id.is_empty())
                 .collect();
             let (playlists, cmap) = store.apply_daap_containers_sync(
                 incoming_containers,

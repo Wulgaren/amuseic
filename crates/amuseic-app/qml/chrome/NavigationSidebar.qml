@@ -37,7 +37,7 @@ Rectangle {
         const rootPlaylists = []
         for (let i = 0; i < src.length; i++) {
             const it = src[i]
-            if (!it) continue
+            if (!it || !(it.title || "").trim()) continue
             const isFav = !!it.is_favorite_songs
             if (it.is_folder) folders.push(it)
             else if (isFav) favs.push(it)
@@ -45,13 +45,16 @@ Rectangle {
         }
         const out = []
         function appendFolderTree(folder, depth) {
-            const kids = Array.isArray(folder.children) ? folder.children : []
+            const rawKids = Array.isArray(folder.children) ? folder.children : []
+            const kids = []
+            for (let j = 0; j < rawKids.length; j++) {
+                if (rawKids[j] && (rawKids[j].title || "").trim()) kids.push(rawKids[j])
+            }
             const exp = isFolderExpanded(folder.id || "")
             out.push({ item: folder, depth: depth, isFav: false, hasChildren: kids.length > 0, expanded: exp })
             if (exp) {
                 for (let j = 0; j < kids.length; j++) {
                     const ch = kids[j]
-                    if (!ch) continue
                     if (ch.is_folder) {
                         appendFolderTree(ch, depth + 1)
                     } else {
@@ -599,8 +602,10 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: 22
-                        height: 22
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.bottomMargin: 1
                         radius: 6
                         color: newFolderBtnM.containsMouse ? Theme.systemQuinary : "transparent"
 

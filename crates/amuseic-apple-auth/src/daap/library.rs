@@ -6,8 +6,8 @@ use crate::ffi::{aauth_client, aauth_store_session};
 
 const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songgenre,daap.songcomposer,daap.songcompilation,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.asset-adam-id,com.apple.itunes.store.reporting-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id";
 const DAAP_ITEMS_META_MINIMAL: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state";
-const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.playlist-global-id";
-const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
+const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.itemhidden,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.playlist-global-id";
+const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.store.playlist-global-id";
 
 const MAX_DAAP_ITEM_PAGES: usize = 200;
 
@@ -70,6 +70,7 @@ pub struct DaapContainer {
     pub name: String,
     pub parent_id: u32,
     pub is_base_playlist: bool,
+    pub is_hidden: bool,
     pub is_folder: bool,
     pub liked_state: u8,
     pub date_added_unix: u64,
@@ -568,6 +569,11 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.is_base_playlist = v != 0;
                 }
             }
+            b"mihd" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_hidden = v != 0;
+                }
+            }
             b"aeFP" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_folder = v != 0;
@@ -662,18 +668,27 @@ mod tests {
         pl.extend_from_slice(&atom(b"aePG", b"p.nahjong"));
         pl.extend_from_slice(&atom(b"minm", b"Nahjong"));
 
+        let mut hidden = Vec::new();
+        hidden.extend_from_slice(&atom(b"miid", &8u32.to_be_bytes()));
+        hidden.extend_from_slice(&atom(b"mihd", &[1u8]));
+
         let mut mlcl_body = Vec::new();
         mlcl_body.extend_from_slice(&atom(b"mlit", &base));
         mlcl_body.extend_from_slice(&atom(b"mlit", &pl));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &hidden));
         let aply = atom(b"aply", &atom(b"mlcl", &mlcl_body));
 
         let (containers, deleted) = parse_containers_response(&aply);
         assert!(deleted.is_empty());
-        assert_eq!(containers.len(), 2);
+        assert_eq!(containers.len(), 3);
         assert!(containers[0].is_base_playlist);
+        assert!(!containers[0].is_hidden);
         assert!(!containers[1].is_base_playlist);
+        assert!(!containers[1].is_hidden);
         assert_eq!(containers[1].global_id, "p.nahjong");
         assert_eq!(containers[1].name, "Nahjong");
+        assert!(containers[2].is_hidden);
+        assert!(containers[2].name.is_empty());
     }
 
     #[test]
