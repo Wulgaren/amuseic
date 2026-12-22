@@ -211,7 +211,7 @@ RowLayout {
                             Layout.preferredHeight: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/check.svg"
+                            source: "qrc:/icons/checkmark.svg"
                             iconColor: Theme.accentColor
                         }
                     }

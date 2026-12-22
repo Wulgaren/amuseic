@@ -475,7 +475,7 @@ Item {
     }
 
     Shortcut {
-        sequence: StandardKey.Save
+        sequences: [StandardKey.Save]
         enabled: inspectorRoot.visible && inspectorRoot.activeTab === "css" && !inspectorRoot.collapsed
         onActivated: inspectorRoot.applyCssDraft()
     }

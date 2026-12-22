@@ -1200,7 +1200,7 @@ Item {
                             radius: 14
                             variant: "thinMaterial"
                             pressed: leftChevArea.pressed
-                            active: leftPaddle.visible && modal.visible && !modal.cropping
+                            active: modal.visible && !modal.cropping
                         }
 
                         SvgIcon {
@@ -1241,7 +1241,7 @@ Item {
                             radius: 14
                             variant: "thinMaterial"
                             pressed: rightChevArea.pressed
-                            active: rightPaddle.visible && modal.visible && !modal.cropping
+                            active: modal.visible && !modal.cropping
                         }
 
                         SvgIcon {

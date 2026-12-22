@@ -3868,14 +3868,14 @@ ApplicationWindow {
                         spacing: 8
                         Text {
                             text: pickerTooltip.info ? pickerTooltip.info.selector : ""
-                            font.family: "Menlo, Consolas, monospace"
+                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "Monospace")
                             font.pixelSize: 11
                             font.weight: Font.Bold
                             color: "#38bdf8"
                         }
                         Text {
                             text: pickerTooltip.info ? (pickerTooltip.info.width + " × " + pickerTooltip.info.height) : ""
-                            font.family: "Menlo, Consolas, monospace"
+                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "Monospace")
                             font.pixelSize: 11
                             color: "#cbd5e1"
                         }

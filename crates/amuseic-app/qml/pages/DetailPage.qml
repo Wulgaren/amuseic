@@ -3113,6 +3113,7 @@ ColumnLayout {
                 if (k === "pending_followers") return detailPendingFollowersComp
                 if (k === "concert_list") return detailConcertListComp
                 return artistLockupComp
+                }
             }
 
             Component {
@@ -3533,7 +3534,6 @@ ColumnLayout {
                     onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
                     onSeeAllRequested: (shelfPayload) => root.seeAllRequested(shelfPayload)
                 }
-            }
             }
         }
     }

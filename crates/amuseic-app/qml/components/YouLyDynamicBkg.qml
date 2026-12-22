@@ -1,5 +1,6 @@
 import QtQuick
 import com.amuseic.rhi 1.0
+import "../singletons"
 
 // @slot YouLyDynamicBkg artworkUrl=root.artworkUrl playing=root.playing
 Item {

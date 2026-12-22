@@ -138,6 +138,11 @@ fn main() {
             std::env::set_var("QT_QUICK_CONTROLS_STYLE", "Basic");
         }
     }
+    if std::env::var_os("QML_XHR_ALLOW_FILE_READ").is_none() {
+        unsafe {
+            std::env::set_var("QML_XHR_ALLOW_FILE_READ", "1");
+        }
+    }
     unsafe {
         amuseic_ensure_quick_controls_style();
         amuseic_begin_startup_qt_log_capture();
