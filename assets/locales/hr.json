@@ -1091,6 +1091,10 @@
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "Korištenje privremene predmemorije"
   },
+  "Amuseic.Settings.Advanced.LyricsDebugSection": {
+    "description": "Section heading in Advanced settings for external lyrics debugging controls.",
+    "value": "Otklanjanje pogrešaka stihova"
+  },
   "Amuseic.Settings.Advanced.MediaKeysSection": {
     "description": "Section title in Advanced settings for media key options.",
     "value": "Medijske tipke"
@@ -1142,6 +1146,14 @@
   "Amuseic.Settings.Advanced.ResetDefaults": {
     "description": "Button label in Advanced settings to reset all preferences back to defaults.",
     "value": "Vrati zadano"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics": {
+    "description": "Toggle label in Advanced settings to show the timing offset and external lyrics debug button in the lyrics drawer.",
+    "value": "Prikaži otklanjanje pogrešaka vanjskih stihova"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc": {
+    "description": "Helper description explaining that enabling this shows the ± timing offset and provider debug controls in the lyrics drawer.",
+    "value": "Prikaži gumb za pomak vremena (±) i otklanjanje pogrešaka pružatelja u ladici stihova"
   },
   "Amuseic.Settings.Advanced.SingModelCache": {
     "description": "Row title in Advanced settings for managing downloaded Sing Mode vocal-removal model files.",

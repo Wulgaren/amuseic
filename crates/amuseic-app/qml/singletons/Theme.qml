@@ -50,6 +50,7 @@ QtObject {
     property string lyricsRenderer: "youly"
     property bool lyricsBlurInactive: true
     property bool lyricsRelaxScroll: false
+    property bool showExternalLyricsDebug: false
     property string lyricsLargerTextMode: "lyrics"
     property bool lyricsOfflineRomanization: false
     property bool lyricsCompactPronunciation: true
@@ -804,6 +805,7 @@ QtObject {
             if (s.lyricsRenderer === "youly" || s.lyricsRenderer === "yourLyrics") lyricsRenderer = s.lyricsRenderer
             if (typeof s.lyricsBlurInactive === "boolean") lyricsBlurInactive = s.lyricsBlurInactive
             if (typeof s.lyricsRelaxScroll === "boolean") lyricsRelaxScroll = s.lyricsRelaxScroll
+            if (typeof s.showExternalLyricsDebug === "boolean") showExternalLyricsDebug = s.showExternalLyricsDebug
             if (s.lyricsLargerTextMode === "lyrics" || s.lyricsLargerTextMode === "romanization") lyricsLargerTextMode = s.lyricsLargerTextMode
             if (typeof s.lyricsOfflineRomanization === "boolean") lyricsOfflineRomanization = s.lyricsOfflineRomanization
             if (typeof s.lyricsCompactPronunciation === "boolean") lyricsCompactPronunciation = s.lyricsCompactPronunciation
@@ -970,6 +972,7 @@ QtObject {
             lyricsRenderer: lyricsRenderer,
             lyricsBlurInactive: lyricsBlurInactive,
             lyricsRelaxScroll: lyricsRelaxScroll,
+            showExternalLyricsDebug: showExternalLyricsDebug,
             lyricsLargerTextMode: lyricsLargerTextMode,
             lyricsOfflineRomanization: lyricsOfflineRomanization,
             lyricsCompactPronunciation: lyricsCompactPronunciation,
@@ -1133,6 +1136,7 @@ QtObject {
         lyricsRenderer = "youly"
         lyricsBlurInactive = true
         lyricsRelaxScroll = false
+        showExternalLyricsDebug = false
         lyricsLargerTextMode = "lyrics"
         lyricsOfflineRomanization = false
         lyricsCompactPronunciation = true
@@ -1232,6 +1236,7 @@ QtObject {
     onLyricsRendererChanged: saveSettings()
     onLyricsBlurInactiveChanged: saveSettings()
     onLyricsRelaxScrollChanged: saveSettings()
+    onShowExternalLyricsDebugChanged: saveSettings()
     onGaplessPlaybackChanged: saveSettings()
     onSoundCheckChanged: saveSettings()
     onCaptureMediaKeysChanged: saveSettings()

@@ -20,12 +20,12 @@ automatically by the app. You normally do not need to edit this file by hand.
 Back it up before manual changes.
 
 On macOS, a build running outside an `.app` bundle (`cargo run`,
-`target/debug/AMuseic`, `scripts/run-debug.sh`) keeps its settings, queue,
-themes, audio cache and offline downloads in
-`~/Library/Application Support/amuseic-dev` instead. It cannot read the signed
-app's Keychain key, so sharing the audio cache would break playback in both.
-The library cache and sign-in stay shared, so a debug build starts signed in
-with your library.
+`target/debug/AMuseic`, `scripts/run-debug.sh`) keeps only its encrypted audio
+cache and offline downloads in `~/Library/Application Support/amuseic-dev`
+instead, since it cannot read the signed app's Keychain key and would otherwise
+wipe undecryptable audio files. Non-encrypted data (settings, queue, themes,
+library cache, and sign-in) stays shared in
+`~/Library/Application Support/amuseic`.
 
 A hidden-window run (`scripts/run-debug.sh --hidden`, `AMUSEIC_HIDDEN_WINDOW=1`)
 uses `amuseic-hidden` instead of `amuseic-dev`, so it leaves your files untouched.
