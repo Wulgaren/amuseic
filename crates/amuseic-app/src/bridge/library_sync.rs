@@ -835,13 +835,59 @@ async fn try_run_daap_sync(
         });
 
         if is_full || containers_changed {
-            let incoming_containers: Vec<(u32, u32, LockupItem)> = daap_res
+            let mut incoming_containers: Vec<(u32, u32, LockupItem)> = daap_res
                 .upserted_containers
                 .iter()
-                .filter(|c| !c.is_base_playlist && !c.is_hidden)
+                .filter(|c| {
+                    !c.is_base_playlist && (!c.is_hidden || c.global_id.trim().starts_with("pl."))
+                })
                 .map(|c| (c.daap_id, c.parent_id, daap_container_to_lockup_item(c)))
                 .filter(|(daap_id, _, item)| *daap_id > 0 || !item.id.is_empty())
                 .collect();
+
+            // Saved curated / subscribed Apple Music playlists (`pl.*`) arrive from
+            // DAAP with empty names and no artwork; hydrate them from the catalog API.
+            let mut curated_ids: Vec<String> = incoming_containers
+                .iter()
+                .filter(|(_, _, item)| {
+                    !item.is_folder
+                        && item.id.starts_with("pl.")
+                        && (item.title.trim().is_empty() || item.artwork_url.is_empty())
+                })
+                .map(|(_, _, item)| item.id.clone())
+                .collect();
+            curated_ids.sort();
+            curated_ids.dedup();
+            if !curated_ids.is_empty() {
+                let catalog_meta =
+                    endpoints::fetch_catalog_playlists_metadata(client, sf, lang, &curated_ids)
+                        .await;
+                if !is_current_epoch(epoch) {
+                    return Ok(());
+                }
+                for (_, _, item) in &mut incoming_containers {
+                    if let Some(meta) = catalog_meta.get(&item.id) {
+                        if item.title.trim().is_empty() && !meta.title.trim().is_empty() {
+                            item.title = meta.title.trim().to_owned();
+                        }
+                        if !meta.curator_name.trim().is_empty()
+                            && (item.subtitle.is_empty() || item.subtitle == "Playlist")
+                        {
+                            item.subtitle = meta.curator_name.trim().to_owned();
+                        }
+                        if item.artwork_url.is_empty() && !meta.artwork_url.is_empty() {
+                            item.artwork_url = meta.artwork_url.clone();
+                        }
+                        if item.bg_color.is_empty() && !meta.bg_color.is_empty() {
+                            item.bg_color = meta.bg_color.clone();
+                        }
+                        if item.share_url.is_empty() && !meta.share_url.is_empty() {
+                            item.share_url = meta.share_url.clone();
+                        }
+                    }
+                }
+            }
+
             let (playlists, cmap) = store.apply_daap_containers_sync(
                 incoming_containers,
                 &daap_res.deleted_container_ids,

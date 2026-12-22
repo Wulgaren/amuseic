@@ -1072,6 +1072,20 @@ impl qobject::PageModel {
                                 &lang,
                             ) {
                                 Ok(cached)
+                            } else if id.starts_with("pl.") {
+                                match endpoints::fetch_playlist(&client, &sf, &lang, &id).await {
+                                    Ok(mut page) => {
+                                        page.in_library = true;
+                                        shared_library_store().save_detail(
+                                            LibraryDetailKind::Playlist,
+                                            &id,
+                                            &lang,
+                                            page.clone(),
+                                        );
+                                        Ok(page)
+                                    }
+                                    Err(e) => Err(e.to_string()),
+                                }
                             } else {
                                 let cid = shared_library_store()
                                     .find_daap_container_id(&id)

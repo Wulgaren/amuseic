@@ -493,8 +493,9 @@ impl LibraryStore {
             .is_some_and(|songs| songs.iter().any(|t| t.id().starts_with("daap.")))
     }
 
-    /// Returns true if cached playlists contain legacy unnamed DAAP containers
-    /// or folder / favorite-songs entries missing required sidebar metadata.
+    /// Returns true if cached playlists contain legacy unnamed DAAP containers,
+    /// dropped curated `pl.*` playlists, or folder / favorite-songs entries
+    /// missing required sidebar metadata.
     pub fn playlists_need_heal(&self) -> bool {
         fn item_needs_heal(item: &LockupItem) -> bool {
             if item.title.trim().is_empty() {
@@ -514,12 +515,20 @@ impl LibraryStore {
             }
             item.children.iter().any(item_needs_heal)
         }
-        self.inner
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .playlists
-            .as_ref()
-            .is_some_and(|items| items.iter().any(item_needs_heal))
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let Some(items) = guard.playlists.as_ref() else {
+            return false;
+        };
+        if items.iter().any(item_needs_heal) {
+            return true;
+        }
+        // Recover curated `pl.*` playlists that were recorded in `daap_container_id_map`
+        // but previously dropped when DAAP returned them with empty titles.
+        guard
+            .meta
+            .daap_container_id_map
+            .values()
+            .any(|id| id.starts_with("pl.") && find_playlist_recursive(items, id).is_none())
     }
 
     pub fn has_all_cached_collections(&self, lang: &str) -> bool {
@@ -994,11 +1003,11 @@ impl LibraryStore {
             for (daap_id, parent_id, item) in incoming {
                 let mut item = enrich(item, false);
                 item.children.clear();
-                if daap_id > 0 && !item.id.is_empty() {
-                    container_id_map.insert(daap_id, item.id.clone());
-                }
                 if item.title.trim().is_empty() {
                     continue;
+                }
+                if daap_id > 0 && !item.id.is_empty() {
+                    container_id_map.insert(daap_id, item.id.clone());
                 }
                 if !item.id.is_empty() && !seen_ids.insert(item.id.clone()) {
                     continue;
@@ -1133,11 +1142,11 @@ impl LibraryStore {
             let mut out = prune_deleted(&existing_playlists, &deleted_ids);
             for (daap_id, parent_id, item) in incoming {
                 let item = enrich(item, true);
-                if daap_id > 0 && !item.id.is_empty() {
-                    container_id_map.insert(daap_id, item.id.clone());
-                }
                 if item.title.trim().is_empty() {
                     continue;
+                }
+                if daap_id > 0 && !item.id.is_empty() {
+                    container_id_map.insert(daap_id, item.id.clone());
                 }
                 if update_in_place(&mut out, &item) {
                     continue;

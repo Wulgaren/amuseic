@@ -1314,6 +1314,72 @@ pub async fn fetch_catalog_song_artworks(
     out
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct CatalogPlaylistMeta {
+    pub title: String,
+    pub curator_name: String,
+    pub artwork_url: String,
+    pub bg_color: String,
+    pub share_url: String,
+}
+
+pub async fn fetch_catalog_playlists_metadata(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    playlist_ids: &[String],
+) -> std::collections::HashMap<String, CatalogPlaylistMeta> {
+    let mut out = std::collections::HashMap::new();
+    if playlist_ids.is_empty() {
+        return out;
+    }
+    let parse_playlist = |res: &Value| -> Option<(String, CatalogPlaylistMeta)> {
+        let rid = res.get("id").and_then(Value::as_str)?.trim();
+        if rid.is_empty() {
+            return None;
+        }
+        let meta = CatalogPlaylistMeta {
+            title: attr_str(res, "name"),
+            curator_name: attr_str(res, "curatorName"),
+            artwork_url: artwork_from_value(res, 300),
+            bg_color: format_bg_hex(res),
+            share_url: attr_str(res, "url"),
+        };
+        if meta.title.is_empty() && meta.artwork_url.is_empty() {
+            return None;
+        }
+        Some((rid.to_owned(), meta))
+    };
+    for chunk in playlist_ids.chunks(25) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param("ids", &joined)
+            .param("fields[playlists]", "artwork,curatorName,name,url")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client
+            .get_json(&format!("/v1/catalog/{sf}/playlists"), &q)
+            .await
+        else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type("playlists") {
+            if let Some((rid, meta)) = parse_playlist(res) {
+                out.insert(rid, meta);
+            }
+        }
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&mapper, item);
+                if let Some((rid, meta)) = parse_playlist(resolved) {
+                    out.entry(rid).or_insert(meta);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn map_library_items(body: &Value) -> Vec<LockupItem> {
     let mapper = ResourceMapper::from_response(body);
     extract_data_identifiers(body)
