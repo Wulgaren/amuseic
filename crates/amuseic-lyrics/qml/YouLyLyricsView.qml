@@ -97,6 +97,7 @@ Item {
     property bool showTranslit: false
     property int _primaryActiveIndex: -1
     property bool _displayFlipActive: false
+    property bool _flipAnimating: false
     property var _pendingDisplayFlip: null
     readonly property bool isPlainTextMode: !!(lyricsBridge && lyricsBridge.has_lyrics && !lyricsBridge.is_synced)
     readonly property real userOffsetMs: bridge.user_offset_ms
@@ -670,6 +671,9 @@ Item {
                 it.applyWrapFlips(rec.wrapPos, durMs);
             }
         }
+        root._flipAnimating = true;
+        displayFlipSettleTimer.interval = durMs + 60;
+        displayFlipSettleTimer.restart();
         root._displayFlipActive = false;
         remeasureTimer.stop();
         if (!root.isPlaying) {
@@ -706,6 +710,15 @@ Item {
         repeat: false
         onTriggered: {
             root._pauseSettleActive = false;
+        }
+    }
+
+    Timer {
+        id: displayFlipSettleTimer
+        interval: 460
+        repeat: false
+        onTriggered: {
+            root._flipAnimating = false;
         }
     }
 
@@ -2222,6 +2235,7 @@ Item {
                             || _deactFading
                             || Math.abs(lineRoot.bgSiblingTranslateY) > 0.01
                             || root._displayFlipActive
+                            || root._flipAnimating
                             || Math.abs(contentCol.animScale - _restingScale) > 0.0005
                         )
                         Timer {
@@ -2263,6 +2277,7 @@ Item {
                             function onLyricColorChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
                             function onFontSizePxChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
                             function onShowTranslitChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
+                            function onReplaceWithRomanizationChanged() { if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate); }
                         }
                         readonly property real padLeft: lineRoot.dualPadLeft > 0 ? lineRoot.dualPadLeft : root.lineBaseSidePad
                         readonly property real padRight: lineRoot.dualPadRight > 0 ? lineRoot.dualPadRight : root.lineBaseSidePad
@@ -3380,6 +3395,7 @@ Item {
                             || lineRoot.hasWordEvals
                             || _deactFading
                             || root._displayFlipActive
+                            || root._flipAnimating
                             || Math.abs(contentCol.animScale - contentBlurWrap._restingScale) > 0.0005
                         )
                         Timer {
@@ -3421,6 +3437,7 @@ Item {
                             function onLyricColorChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
                             function onFontSizePxChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
                             function onShowTranslitChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
+                            function onReplaceWithRomanizationChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
                         }
                         onBlurActiveChanged: {
                             if (blurActive && !needsLiveBlurSource) {
