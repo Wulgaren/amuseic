@@ -1,4 +1,5 @@
 use amuseic_core::library_search::{LibraryQuery, SEARCH_RESULT_LIMIT};
+use amuseic_core::lockup_list::LockupList;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::song_list::{Song, SongList, SongListBuilder};
 use serde::{Deserialize, Serialize};
@@ -160,8 +161,8 @@ struct LibraryStoreInner {
     loaded_from_disk: bool,
     meta: LibrarySyncMeta,
     songs: Option<Arc<SongList>>,
-    albums: Option<Vec<LockupItem>>,
-    artists: Option<Vec<LockupItem>>,
+    albums: Option<LockupList>,
+    artists: Option<LockupList>,
     playlists: Option<Vec<LockupItem>>,
     made_for_you: Option<Vec<LockupItem>>,
     recently_added: Option<Vec<LockupItem>>,
@@ -215,10 +216,10 @@ impl LibraryStore {
             .map(|f| f.tracks);
         let albums = read_json::<LockupsFile>(&dir.join("albums.json"))
             .filter(|f| f.version == LIBRARY_STORE_VERSION)
-            .map(|f| f.items);
+            .map(|f| LockupList::from(f.items.as_slice()));
         let artists = read_json::<LockupsFile>(&dir.join("artists.json"))
             .filter(|f| f.version == LIBRARY_STORE_VERSION)
-            .map(|f| f.items);
+            .map(|f| LockupList::from(f.items.as_slice()));
         let playlists = read_json::<LockupsFile>(&dir.join("playlists.json"))
             .filter(|f| f.version == LIBRARY_STORE_VERSION)
             .map(|f| f.items);
@@ -587,7 +588,11 @@ impl LibraryStore {
             let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
             (
                 guard.songs.clone().unwrap_or_default(),
-                guard.albums.clone().unwrap_or_default(),
+                guard
+                    .albums
+                    .as_ref()
+                    .map(LockupList::to_vec)
+                    .unwrap_or_default(),
                 guard.meta.daap_item_id_map.clone(),
             )
         };
@@ -991,8 +996,16 @@ impl LibraryStore {
             (
                 guard.songs.clone().unwrap_or_default(),
                 guard.playlists.clone().unwrap_or_default(),
-                guard.albums.clone().unwrap_or_default(),
-                guard.artists.clone().unwrap_or_default(),
+                guard
+                    .albums
+                    .as_ref()
+                    .map(LockupList::to_vec)
+                    .unwrap_or_default(),
+                guard
+                    .artists
+                    .as_ref()
+                    .map(LockupList::to_vec)
+                    .unwrap_or_default(),
             )
         };
 
@@ -1208,10 +1221,10 @@ impl LibraryStore {
         let cached_album = guard
             .albums
             .as_ref()
-            .and_then(|albs| albs.iter().find(|a| a.id == trimmed));
+            .and_then(|albs| albs.iter().find(|a| a.id() == trimmed));
         let first = tracks.first()?;
         let title = cached_album
-            .map(|a| a.title.clone())
+            .map(|a| a.title().to_owned())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| {
                 if !first.album_name.is_empty() {
@@ -1221,11 +1234,11 @@ impl LibraryStore {
                 }
             });
         let subtitle = cached_album
-            .map(|a| a.subtitle.clone())
+            .map(|a| a.subtitle().to_owned())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| first.artist_name.clone());
         let artwork_url = cached_album
-            .map(|a| a.artwork_url.clone())
+            .map(|a| a.artwork_url().to_owned())
             .filter(|s| !s.is_empty())
             .or_else(|| {
                 tracks
@@ -1235,7 +1248,7 @@ impl LibraryStore {
             })
             .unwrap_or_default();
         let bg_color = cached_album
-            .map(|a| a.bg_color.clone())
+            .map(|a| a.bg_color().to_owned())
             .filter(|s| !s.is_empty())
             .or_else(|| {
                 tracks
@@ -1279,7 +1292,8 @@ impl LibraryStore {
         let mut recent_to_write = None;
         {
             let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
-            if let Some(albums) = guard.albums.as_mut() {
+            if let Some(list) = guard.albums.as_mut() {
+                let mut albums = list.to_vec();
                 let mut changed = false;
                 for a in albums.iter_mut() {
                     if (a.id == trimmed_id
@@ -1291,7 +1305,8 @@ impl LibraryStore {
                     }
                 }
                 if changed {
-                    albums_to_write = Some(albums.clone());
+                    *list = LockupList::from(albums.as_slice());
+                    albums_to_write = Some(albums);
                 }
             }
             if let Some(recent) = guard.recently_added.as_mut() {
@@ -1345,8 +1360,8 @@ impl LibraryStore {
         };
         let mut missing_ids: std::collections::HashSet<&str> = albums
             .iter()
-            .filter(|a| a.artwork_url.is_empty() || a.bg_color.is_empty())
-            .map(|a| a.id.as_str())
+            .filter(|a| a.artwork_url().is_empty() || a.bg_color().is_empty())
+            .map(|a| a.id())
             .collect();
         if missing_ids.is_empty() {
             return Vec::new();
@@ -1433,7 +1448,8 @@ impl LibraryStore {
                 }
             }
             if !album_art_map.is_empty() {
-                if let Some(albums) = guard.albums.as_mut() {
+                if let Some(list) = guard.albums.as_mut() {
+                    let mut albums = list.to_vec();
                     let mut changed = false;
                     for a in albums.iter_mut() {
                         if let Some((art, bg)) = album_art_map.get(&a.id) {
@@ -1448,7 +1464,8 @@ impl LibraryStore {
                         }
                     }
                     if changed {
-                        albums_to_write = Some(albums.clone());
+                        *list = LockupList::from(albums.as_slice());
+                        albums_to_write = Some(albums);
                     }
                 }
                 if let Some(recent) = guard.recently_added.as_mut() {
@@ -1539,8 +1556,8 @@ impl LibraryStore {
             .as_ref()
             .map(|albs| {
                 albs.iter()
-                    .filter(|a| matching_album_keys.contains(a.id.as_str()))
-                    .cloned()
+                    .filter(|a| matching_album_keys.contains(a.id()))
+                    .map(|a| a.to_item())
                     .collect()
             })
             .unwrap_or_default();
@@ -1549,14 +1566,14 @@ impl LibraryStore {
         let cached_artist = guard
             .artists
             .as_ref()
-            .and_then(|arts| arts.iter().find(|a| a.id == trimmed));
+            .and_then(|arts| arts.iter().find(|a| a.id() == trimmed));
         let first = tracks.first()?;
         let title = cached_artist
-            .map(|a| a.title.clone())
+            .map(|a| a.title().to_owned())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| first.artist_name.clone());
         let artwork_url = cached_artist
-            .map(|a| a.artwork_url.clone())
+            .map(|a| a.artwork_url().to_owned())
             .filter(|s| !s.is_empty())
             .or_else(|| {
                 tracks
@@ -1832,14 +1849,15 @@ impl LibraryStore {
 
     pub fn save_albums(&self, mut items: Vec<LockupItem>) {
         self.fill_album_items_from_songs(&mut items);
+        let list = LockupList::from(items.as_slice());
         let file = LockupsFile {
             version: LIBRARY_STORE_VERSION,
             saved_at_unix: now_unix_secs(),
-            items: items.clone(),
+            items,
         };
         {
             let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
-            guard.albums = Some(items);
+            guard.albums = Some(list);
         }
         if let Some(dir) = self.root_dir.as_deref() {
             let _ = write_json_atomic(&dir.join("albums.json"), &file);
@@ -1854,14 +1872,15 @@ impl LibraryStore {
     }
 
     pub fn save_artists(&self, items: Vec<LockupItem>) {
+        let list = LockupList::from(items.as_slice());
         let file = LockupsFile {
             version: LIBRARY_STORE_VERSION,
             saved_at_unix: now_unix_secs(),
-            items: items.clone(),
+            items,
         };
         {
             let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
-            guard.artists = Some(items);
+            guard.artists = Some(list);
         }
         if let Some(dir) = self.root_dir.as_deref() {
             let _ = write_json_atomic(&dir.join("artists.json"), &file);
@@ -1996,7 +2015,8 @@ impl LibraryStore {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .albums
-            .clone()?;
+            .as_ref()?
+            .to_vec();
         self.fill_album_items_from_songs(&mut items);
         let shelves = if items.is_empty() {
             Vec::new()
@@ -2024,7 +2044,8 @@ impl LibraryStore {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .artists
-            .clone()?;
+            .as_ref()?
+            .to_vec();
         let shelves = if items.is_empty() {
             Vec::new()
         } else {
@@ -2263,7 +2284,8 @@ impl LibraryStore {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .albums
-            .clone()?;
+            .as_ref()?
+            .to_vec();
         self.fill_album_items_from_songs(&mut albums);
         let items: Vec<LockupItem> = albums
             .into_iter()
@@ -2499,7 +2521,7 @@ impl LibraryStore {
             }
 
             if let Some(albums) = guard.albums.as_ref() {
-                let items = query.rank_items(albums, SEARCH_RESULT_LIMIT);
+                let items = query.rank_lockups(albums, SEARCH_RESULT_LIMIT);
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-albums".into(),
@@ -2513,7 +2535,7 @@ impl LibraryStore {
             }
 
             if let Some(artists) = guard.artists.as_ref() {
-                let items = query.rank_items(artists, SEARCH_RESULT_LIMIT);
+                let items = query.rank_lockups(artists, SEARCH_RESULT_LIMIT);
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-artists".into(),
@@ -2591,11 +2613,12 @@ impl LibraryStore {
                     songs_to_write = Some(Arc::clone(songs));
                 }
             }
-            if let Some(albums) = guard.albums.as_mut() {
-                let before = albums.len();
+            if let Some(list) = guard.albums.as_mut() {
+                let mut albums = list.to_vec();
                 albums.retain(|a| a.id != id && a.catalog_id != id);
-                if albums.len() != before {
-                    albums_to_write = Some(albums.clone());
+                if albums.len() != list.len() {
+                    *list = LockupList::from(albums.as_slice());
+                    albums_to_write = Some(albums);
                 }
             }
             if let Some(playlists) = guard.playlists.as_mut() {
