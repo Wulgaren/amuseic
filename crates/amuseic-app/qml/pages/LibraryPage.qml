@@ -57,11 +57,18 @@ ColumnLayout {
     readonly property bool isRecentlyAddedView: currentPath === "/library/recently-added" || currentPath === "/library/recently-added/"
     readonly property bool isAlbumsView: currentPath === "/library/albums" || currentPath === "/library/albums/"
     readonly property bool isSongsView: currentPath === "/library/songs" || currentPath === "/library/songs/"
+    readonly property bool isMusicVideosView: currentPath === "/library/music-videos" || currentPath === "/library/music-videos/"
     readonly property bool canShuffleLibrary: (isAlbumsView && rawPrimaryItems.length > 0) || (isSongsView && tracks.length > 0)
     readonly property string displayTitle: {
-        if (root.title.length > 0) return root.title
         if (isArtistsSplitView) return Strings.t("ASE.Web.Music.SideBar.Artists")
         if (isRecentlyAddedView) return Strings.t("ASE.Web.Music.SideBar.RecentlyAdded")
+        if (isAlbumsView) return Strings.t("ASE.Web.Music.SideBar.Album")
+        if (isSongsView) return Strings.t("ASE.Web.Music.SideBar.Songs")
+        if (isMusicVideosView) return Strings.t("ASE.Web.Music.SideBar.MusicVideos")
+        if (currentPath === "/library/made-for-you" || currentPath === "/library/made-for-you/") return Strings.t("ASE.Web.Music.MadeForYou")
+        if (isAllPlaylistsPage) return Strings.t("ASE.Web.Music.AllPlaylists.Pageheader")
+        if (currentPath === "/library/downloaded" || currentPath === "/library/downloaded/") return Strings.t("ASE.Web.Music.SideBar.Downloaded")
+        if (root.title.length > 0) return root.title
         return ""
     }
 
@@ -184,7 +191,7 @@ ColumnLayout {
                 { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") }
             ]
         }
-        if (tracks.length > 0 || isSongsView) {
+        if (!isMusicVideosView && (tracks.length > 0 || isSongsView)) {
             return [
                 { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
                 { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") },
@@ -361,6 +368,33 @@ ColumnLayout {
 
     spacing: root.isArtistsSplitView ? 0 : 16
 
+    Item {
+        id: libraryHeaderBar
+        visible: !root.isArtistsSplitView
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        Layout.topMargin: 14
+        Layout.preferredHeight: 42
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            // @style "LibraryPage > .title"
+            Text {
+                Layout.fillWidth: true
+                Layout.rightMargin: root.hasFilterControls ? (Math.min(240, Math.max(150, root.width * 0.24)) + 54) : 0
+                text: root.displayTitle
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.largeTitleSize
+                font.weight: Font.Bold
+                color: Theme.systemPrimary
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     Rectangle {
         visible: !root.isAuthenticated && root.currentPath !== "/library/downloaded" && root.rawPrimaryItems.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
@@ -469,7 +503,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: root.subtitle.length > 0
+                text: (!root.isMusicVideosView && root.subtitle.length > 0)
                     ? root.subtitle
                     : Strings.t("ASE.Web.Music.Error.EmptyLibraryState.Description")
                 font.family: Typography.fontFamily
@@ -951,32 +985,6 @@ ColumnLayout {
         }
     }
 
-    Item {
-        id: libraryHeaderBar
-        visible: !root.isArtistsSplitView
-        Layout.fillWidth: true
-        Layout.leftMargin: root.gutter
-        Layout.rightMargin: root.gutter
-        Layout.topMargin: 14
-        Layout.preferredHeight: 42
-
-        RowLayout {
-            anchors.fill: parent
-            spacing: 10
-
-            // @style "LibraryPage > .title"
-            Text {
-                Layout.fillWidth: true
-                Layout.rightMargin: root.hasFilterControls ? (Math.min(240, Math.max(150, root.width * 0.24)) + 54) : 0
-                text: root.displayTitle
-                font.family: Typography.fontFamily
-                font.pixelSize: Typography.largeTitleSize
-                font.weight: Font.Bold
-                color: Theme.systemPrimary
-                elide: Text.ElideRight
-            }
-        }
-    }
 
     Text {
         visible: !root.isArtistsSplitView && root.isFilterEmpty
@@ -1205,7 +1213,7 @@ ColumnLayout {
 
     Loader {
         id: libraryTracksLoader
-        active: !root.isArtistsSplitView && root.sortedTracks.length > 0
+        active: !root.isArtistsSplitView && !root.isMusicVideosView && root.sortedTracks.length > 0
         visible: active
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
@@ -1236,16 +1244,37 @@ ColumnLayout {
                     Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
                     Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
 
-                    Text {
+                    Item {
                         Layout.preferredWidth: libSongsHeader.titleW
                         Layout.minimumWidth: 0
                         Layout.maximumWidth: libSongsHeader.titleW
-                        elide: Text.ElideRight
-                        text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.sortKey === "title" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        font.weight: root.sortKey === "title" ? Font.DemiBold : Font.Normal
-                        color: (root.sortKey === "title" || hdrTitleMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        Layout.preferredHeight: 18
+                        RowLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text {
+                                Layout.maximumWidth: Math.max(0, parent.width - (root.sortKey === "title" ? 14 : 0))
+                                elide: Text.ElideRight
+                                text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: root.sortKey === "title" ? Font.DemiBold : Font.Normal
+                                color: (root.sortKey === "title" || hdrTitleMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                            }
+                            SvgIcon {
+                                visible: root.sortKey === "title"
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                iconWidth: 10
+                                iconHeight: 10
+                                rotation: root.sortAsc ? 180 : 0
+                                source: "qrc:/icons/arrow-down.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
                         MouseArea {
                             id: hdrTitleMouse
                             anchors.fill: parent
@@ -1254,16 +1283,37 @@ ColumnLayout {
                         }
                     }
 
-                    Text {
+                    Item {
                         Layout.preferredWidth: libSongsHeader.artistW
                         Layout.minimumWidth: 0
                         Layout.maximumWidth: libSongsHeader.artistW
-                        elide: Text.ElideRight
-                        text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.sortKey === "artist" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        font.weight: root.sortKey === "artist" ? Font.DemiBold : Font.Normal
-                        color: (root.sortKey === "artist" || hdrArtistMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        Layout.preferredHeight: 18
+                        RowLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text {
+                                Layout.maximumWidth: Math.max(0, parent.width - (root.sortKey === "artist" ? 14 : 0))
+                                elide: Text.ElideRight
+                                text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: root.sortKey === "artist" ? Font.DemiBold : Font.Normal
+                                color: (root.sortKey === "artist" || hdrArtistMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                            }
+                            SvgIcon {
+                                visible: root.sortKey === "artist"
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                iconWidth: 10
+                                iconHeight: 10
+                                rotation: root.sortAsc ? 180 : 0
+                                source: "qrc:/icons/arrow-down.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
                         MouseArea {
                             id: hdrArtistMouse
                             anchors.fill: parent
@@ -1272,16 +1322,37 @@ ColumnLayout {
                         }
                     }
 
-                    Text {
+                    Item {
                         Layout.preferredWidth: libSongsHeader.albumW
                         Layout.minimumWidth: 0
                         Layout.maximumWidth: libSongsHeader.albumW
-                        elide: Text.ElideRight
-                        text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.sortKey === "album" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        font.weight: root.sortKey === "album" ? Font.DemiBold : Font.Normal
-                        color: (root.sortKey === "album" || hdrAlbumMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        Layout.preferredHeight: 18
+                        RowLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text {
+                                Layout.maximumWidth: Math.max(0, parent.width - (root.sortKey === "album" ? 14 : 0))
+                                elide: Text.ElideRight
+                                text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: root.sortKey === "album" ? Font.DemiBold : Font.Normal
+                                color: (root.sortKey === "album" || hdrAlbumMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                            }
+                            SvgIcon {
+                                visible: root.sortKey === "album"
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                iconWidth: 10
+                                iconHeight: 10
+                                rotation: root.sortAsc ? 180 : 0
+                                source: "qrc:/icons/arrow-down.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
                         MouseArea {
                             id: hdrAlbumMouse
                             anchors.fill: parent
@@ -1290,16 +1361,33 @@ ColumnLayout {
                         }
                     }
 
-                    Text {
+                    Item {
                         Layout.preferredWidth: 40
                         Layout.minimumWidth: 40
                         Layout.maximumWidth: 40
-                        horizontalAlignment: Text.AlignRight
-                        text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.sortKey === "time" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        font.weight: root.sortKey === "time" ? Font.DemiBold : Font.Normal
-                        color: (root.sortKey === "time" || hdrTimeMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        Layout.preferredHeight: 18
+                        RowLayout {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Text {
+                                text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                                font.family: Typography.fontFamily
+                                font.pixelSize: 12
+                                font.weight: root.sortKey === "time" ? Font.DemiBold : Font.Normal
+                                color: (root.sortKey === "time" || hdrTimeMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                            }
+                            SvgIcon {
+                                visible: root.sortKey === "time"
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                iconWidth: 10
+                                iconHeight: 10
+                                rotation: root.sortAsc ? 180 : 0
+                                source: "qrc:/icons/arrow-down.svg"
+                                iconColor: Theme.systemPrimary
+                            }
+                        }
                         MouseArea {
                             id: hdrTimeMouse
                             anchors.fill: parent

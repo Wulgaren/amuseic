@@ -3081,14 +3081,21 @@ ApplicationWindow {
                     color: Theme.isDark ? "#ffd6d6" : "#8c1d18"
                 }
 
-                Text {
-                    text: "×"
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 15
-                    font.weight: Font.Bold
-                    color: Theme.destructiveColor
+                Item {
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 10
+                        height: 10
+                        iconWidth: 10
+                        iconHeight: 10
+                        source: "qrc:/icons/close.svg"
+                        iconColor: Theme.destructiveColor
+                    }
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: Theme.customSlotError = ""
                     }
                 }

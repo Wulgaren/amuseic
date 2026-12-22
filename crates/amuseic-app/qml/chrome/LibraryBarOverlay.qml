@@ -404,13 +404,15 @@ Item {
                             elide: Text.ElideRight
                         }
 
-                        Text {
+                        SvgIcon {
                             visible: isSel
-                            text: (root.libraryPage && root.libraryPage.sortAsc) ? "↑" : "↓"
-                            font.family: Typography.fontFamily
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            color: Theme.systemSecondary
+                            Layout.preferredWidth: 11
+                            Layout.preferredHeight: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            rotation: (root.libraryPage && root.libraryPage.sortAsc) ? 180 : 0
+                            source: "qrc:/icons/arrow-down.svg"
+                            iconColor: Theme.systemSecondary
                         }
                     }
 

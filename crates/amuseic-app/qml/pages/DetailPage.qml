@@ -2158,64 +2158,144 @@ ColumnLayout {
                 Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.titleW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.titleW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.playlistSortKey === "title" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "title" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "title" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "title" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "title"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("title")
                     }
                 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.artistW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.artistW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.playlistSortKey === "artist" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "artist" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "artist" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "artist" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "artist"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("artist")
                     }
                 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.albumW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.albumW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.playlistSortKey === "album" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "album" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "album" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "album" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "album"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("album")
                     }
                 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: 40
                     Layout.minimumWidth: 40
                     Layout.maximumWidth: 40
-                    horizontalAlignment: Text.AlignRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.playlistSortKey === "time" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "time" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+                        Text {
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "time" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "time"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("time")

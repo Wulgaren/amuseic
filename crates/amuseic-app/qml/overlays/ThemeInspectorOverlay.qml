@@ -608,7 +608,8 @@ Item {
                     spacing: 5
 
                     HeaderIconBtn {
-                        label: Theme.themeDebugPickerActive ? "⌖ Picking..." : "⌖ Pick"
+                        iconSource: "qrc:/icons/target.svg"
+                        label: Theme.themeDebugPickerActive ? "Picking..." : "Pick"
                         active: Theme.themeDebugPickerActive
                         onClicked: Theme.themeDebugPickerActive = !Theme.themeDebugPickerActive
                     }
@@ -671,7 +672,7 @@ Item {
                     }
 
                     HeaderIconBtn {
-                        label: "↻"
+                        iconSource: "qrc:/icons/refresh.svg"
                         onClicked: {
                             if (inspectorRoot.appBridge) inspectorRoot.appBridge.reload_themes()
                             else Theme.refreshThemes()
@@ -681,12 +682,15 @@ Item {
                     }
 
                     HeaderIconBtn {
-                        label: inspectorRoot.collapsed ? "▾" : "▴"
+                        iconSource: "qrc:/icons/chevron.svg"
+                        iconSize: 10
+                        iconRotation: inspectorRoot.collapsed ? 0 : 180
                         onClicked: inspectorRoot.collapsed = !inspectorRoot.collapsed
                     }
 
                     HeaderIconBtn {
-                        label: "×"
+                        iconSource: "qrc:/icons/close.svg"
+                        iconSize: 10
                         onClicked: {
                             Theme.themeDebugPickerActive = false
                             Theme.themeDebugShowBounds = false
@@ -718,7 +722,8 @@ Item {
                 }
                 TabBtn {
                     tabKey: "css"
-                    label: inspectorRoot.cssDirty ? "CSS ●" : "CSS"
+                    label: "CSS"
+                    showDot: inspectorRoot.cssDirty
                 }
                 TabBtn {
                     tabKey: "tokens"
@@ -776,16 +781,25 @@ Item {
                         }
                     }
 
-                    Text {
+                    Item {
                         visible: (inspectorRoot.activeTab === "elements" ? inspectorRoot.elementsFilter : inspectorRoot.tokensFilter).length > 0
                         anchors.right: parent.right
-                        anchors.rightMargin: 7
+                        anchors.rightMargin: 5
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "×"
-                        font.pixelSize: 13
-                        color: Theme.systemTertiary
+                        width: 16
+                        height: 16
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 9
+                            height: 9
+                            iconWidth: 9
+                            iconHeight: 9
+                            source: "qrc:/icons/close.svg"
+                            iconColor: Theme.systemTertiary
+                        }
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (inspectorRoot.activeTab === "elements") inspectorRoot.elementsFilter = ""
                                 else inspectorRoot.tokensFilter = ""
@@ -954,7 +968,10 @@ Item {
                                     }
 
                                     HeaderIconBtn {
-                                        label: "→ CSS"
+                                        iconSource: "qrc:/icons/arrow-down.svg"
+                                        iconRotation: -90
+                                        iconSize: 10
+                                        label: "CSS"
                                         active: true
                                         onClicked: inspectorRoot.exportLivePropsToCss()
                                     }
@@ -965,7 +982,8 @@ Item {
                                     }
 
                                     HeaderIconBtn {
-                                        label: "×"
+                                        iconSource: "qrc:/icons/close.svg"
+                                        iconSize: 10
                                         onClicked: {
                                             inspectorRoot.inspectedElement = null
                                             inspectorRoot.selValid = false
@@ -990,12 +1008,15 @@ Item {
                                             readonly property bool isCurrent: Boolean(inspectorRoot.inspectedElement && inspectorRoot.inspectedElement.targetItem === modelData.item)
                                             spacing: 4
 
-                                            Text {
+                                            SvgIcon {
                                                 visible: parent.index > 0
-                                                text: "›"
-                                                font.family: inspectorRoot.monoFont
-                                                font.pixelSize: 10
-                                                color: Theme.systemTertiary
+                                                width: 8
+                                                height: 8
+                                                iconWidth: 8
+                                                iconHeight: 5
+                                                rotation: -90
+                                                source: "qrc:/icons/chevron.svg"
+                                                iconColor: Theme.systemTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
 
@@ -1287,7 +1308,7 @@ Item {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "Click ⌖ Pick (or Ctrl+Shift+C) and hover any item — works in Fullscreen too."
+                                text: "Click Pick (or Ctrl+Shift+C) and hover any item — works in Fullscreen too."
                                 font.family: Typography.fontFamily
                                 font.pixelSize: 11
                                 color: Theme.systemSecondary
@@ -1729,11 +1750,14 @@ Item {
             Layout.preferredHeight: 20
             radius: 4
             color: decMa.containsMouse ? (Theme.isDark ? "#28ffffff" : "#1c000000") : (Theme.isDark ? "#14ffffff" : "#0e000000")
-            Text {
+            SvgIcon {
                 anchors.centerIn: parent
-                text: "−"
-                font.pixelSize: 11
-                color: Theme.systemPrimary
+                width: 10
+                height: 10
+                iconWidth: 10
+                iconHeight: 10
+                source: "qrc:/icons/minus.svg"
+                iconColor: Theme.systemPrimary
             }
             MouseArea {
                 id: decMa
@@ -1783,11 +1807,14 @@ Item {
             Layout.preferredHeight: 20
             radius: 4
             color: incMa.containsMouse ? (Theme.isDark ? "#28ffffff" : "#1c000000") : (Theme.isDark ? "#14ffffff" : "#0e000000")
-            Text {
+            SvgIcon {
                 anchors.centerIn: parent
-                text: "+"
-                font.pixelSize: 11
-                color: Theme.systemPrimary
+                width: 10
+                height: 10
+                iconWidth: 10
+                iconHeight: 10
+                source: "qrc:/icons/add-to-library.svg"
+                iconColor: Theme.systemPrimary
             }
             MouseArea {
                 id: incMa
@@ -1854,23 +1881,42 @@ Item {
 
     component HeaderIconBtn: Rectangle {
         property string label: ""
+        property url iconSource: ""
+        property real iconRotation: 0
+        property int iconSize: 11
         property bool active: false
         signal clicked()
         Layout.preferredHeight: 22
-        Layout.preferredWidth: btnLbl.implicitWidth + 10
+        Layout.preferredWidth: Math.max(22, btnRow.implicitWidth + 10)
         radius: 5
         color: active
             ? Theme.accentColor
             : (btnMouse.containsMouse ? (Theme.isDark ? "#28ffffff" : "#1c000000") : (Theme.isDark ? "#16ffffff" : "#10000000"))
 
-        Text {
-            id: btnLbl
+        RowLayout {
+            id: btnRow
             anchors.centerIn: parent
-            text: label
-            font.family: Typography.fontFamily
-            font.pixelSize: 10
-            font.weight: Font.Medium
-            color: active ? "#ffffff" : Theme.systemPrimary
+            spacing: 4
+
+            SvgIcon {
+                visible: iconSource.toString().length > 0
+                Layout.preferredWidth: iconSize
+                Layout.preferredHeight: iconSize
+                iconWidth: iconSize
+                iconHeight: iconSize
+                rotation: iconRotation
+                source: iconSource
+                iconColor: active ? "#ffffff" : Theme.systemPrimary
+            }
+
+            Text {
+                visible: label.length > 0
+                text: label
+                font.family: Typography.fontFamily
+                font.pixelSize: 10
+                font.weight: Font.Medium
+                color: active ? "#ffffff" : Theme.systemPrimary
+            }
         }
 
         MouseArea {
@@ -1884,19 +1930,32 @@ Item {
     component TabBtn: Rectangle {
         property string label: ""
         property string tabKey: ""
+        property bool showDot: false
         readonly property bool selected: inspectorRoot.activeTab === tabKey
         Layout.fillWidth: true
         Layout.preferredHeight: 24
         radius: 6
         color: selected ? Theme.accentColor : (tabMouse.containsMouse ? (Theme.isDark ? "#18ffffff" : "#10000000") : (Theme.isDark ? "#0effffff" : "#08000000"))
 
-        Text {
+        RowLayout {
             anchors.centerIn: parent
-            text: label
-            font.family: Typography.fontFamily
-            font.pixelSize: 10
-            font.weight: selected ? Font.DemiBold : Font.Medium
-            color: selected ? "#ffffff" : Theme.systemSecondary
+            spacing: 4
+
+            Text {
+                text: label
+                font.family: Typography.fontFamily
+                font.pixelSize: 10
+                font.weight: selected ? Font.DemiBold : Font.Medium
+                color: selected ? "#ffffff" : Theme.systemSecondary
+            }
+
+            Rectangle {
+                visible: showDot
+                Layout.preferredWidth: 5
+                Layout.preferredHeight: 5
+                radius: 2.5
+                color: selected ? "#ffffff" : Theme.accentColor
+            }
         }
 
         MouseArea {

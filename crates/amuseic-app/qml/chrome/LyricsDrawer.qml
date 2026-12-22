@@ -643,13 +643,14 @@ Item {
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
-            Text {
+            SvgIcon {
                 anchors.centerIn: parent
-                text: "±"
-                font.family: Typography.fontFamily
-                font.pixelSize: 16
-                font.weight: Font.Bold
-                color: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
+                width: 18
+                height: 18
+                iconWidth: 18
+                iconHeight: 18
+                source: "qrc:/icons/plus-minus.svg"
+                iconColor: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
                     ? (root.effDark ? "#1c1c1e" : "#ffffff")
                     : (root.effDark ? "#ffffff" : root.effFg)
             }

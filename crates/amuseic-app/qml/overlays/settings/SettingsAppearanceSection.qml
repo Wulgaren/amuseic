@@ -758,18 +758,31 @@ ColumnLayout {
 
                             Rectangle {
                                 Layout.preferredHeight: 18
-                                Layout.preferredWidth: starLbl.implicitWidth + 10
+                                Layout.preferredWidth: starRow.implicitWidth + 10
                                 radius: 4
                                 color: Theme.isDark ? "#14ffffff" : "#0c000000"
 
-                                Text {
-                                    id: starLbl
+                                RowLayout {
+                                    id: starRow
                                     anchors.centerIn: parent
-                                    text: "★ " + (repoRow.modelData.stars || 0)
-                                    font.family: Typography.fontFamily
-                                    font.pixelSize: 10
-                                    font.weight: Font.Medium
-                                    color: Theme.systemSecondary
+                                    spacing: 3
+
+                                    SvgIcon {
+                                        Layout.preferredWidth: 10
+                                        Layout.preferredHeight: 10
+                                        iconWidth: 10
+                                        iconHeight: 10
+                                        source: "qrc:/icons/favorite-filled.svg"
+                                        iconColor: Theme.systemSecondary
+                                    }
+
+                                    Text {
+                                        text: String(repoRow.modelData.stars || 0)
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: 10
+                                        font.weight: Font.Medium
+                                        color: Theme.systemSecondary
+                                    }
                                 }
                             }
 
@@ -1031,7 +1044,7 @@ ColumnLayout {
             }
 
             ActionPillButton {
-                label: "−"
+                iconSource: "qrc:/icons/minus.svg"
                 enabled: Theme.uiScale > 0.751
                 onClicked: Theme.uiScale = Math.max(0.75, Math.round((Theme.uiScale - 0.05) * 20) / 20)
             }
@@ -1045,7 +1058,7 @@ ColumnLayout {
                 color: Theme.systemPrimary
             }
             ActionPillButton {
-                label: "+"
+                iconSource: "qrc:/icons/add-to-library.svg"
                 enabled: Theme.uiScale < 1.499
                 onClicked: Theme.uiScale = Math.min(1.50, Math.round((Theme.uiScale + 0.05) * 20) / 20)
             }
@@ -1077,15 +1090,16 @@ ColumnLayout {
 
             SvgIcon {
                 visible: iconSource.toString().length > 0
-                width: 13
-                height: 13
+                Layout.preferredWidth: 13
+                Layout.preferredHeight: 13
                 iconWidth: 13
                 iconHeight: 13
                 source: iconSource
-                iconColor: Theme.systemSecondary
+                iconColor: label.length > 0 ? Theme.systemSecondary : Theme.systemPrimary
             }
 
             Text {
+                visible: label.length > 0
                 text: label
                 font.family: Typography.fontFamily
                 font.pixelSize: 12

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../../singletons"
+import "../../components"
 
 // @slot SettingsExpandRow title=title expanded=expanded
 Rectangle {
@@ -27,12 +28,14 @@ Rectangle {
             color: Theme.systemSecondary
         }
 
-        Text {
-            text: expanded ? "⌄" : "›"
-            font.family: Typography.fontFamily
-            font.pixelSize: 14
-            font.weight: Font.Medium
-            color: Theme.systemTertiary
+        SvgIcon {
+            Layout.preferredWidth: 10
+            Layout.preferredHeight: 10
+            iconWidth: 10
+            iconHeight: 6
+            rotation: expanded ? 0 : -90
+            source: "qrc:/icons/chevron.svg"
+            iconColor: Theme.systemTertiary
         }
     }
 
