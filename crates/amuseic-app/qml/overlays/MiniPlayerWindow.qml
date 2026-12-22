@@ -199,10 +199,7 @@ Window {
             id: cardHover
         }
 
-        DragHandler {
-            target: null
-            onActiveChanged: if (active) miniWin.startSystemMove()
-        }
+        WindowDragHandler {}
 
         ColumnLayout {
             anchors.fill: parent

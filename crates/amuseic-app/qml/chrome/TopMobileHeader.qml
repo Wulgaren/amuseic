@@ -22,11 +22,8 @@ Rectangle {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
-    }
 
-    DragHandler {
-        target: null
-        onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
+        WindowDragHandler {}
     }
 
     Rectangle {

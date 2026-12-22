@@ -169,11 +169,7 @@ Item {
         visible: root.docked
         z: 5
 
-        DragHandler {
-            enabled: root.docked
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
-        }
+        WindowDragHandler { enabled: root.docked }
     }
 
     Rectangle {

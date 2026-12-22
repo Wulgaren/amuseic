@@ -600,11 +600,7 @@ Window {
             id: surfaceArea
             anchors.fill: parent
 
-            DragHandler {
-                enabled: root.miniMode && !root.isScrubbing && !scrubMouse.containsMouse && !volSliderMouse.containsMouse
-                target: null
-                onActiveChanged: if (active) root.startSystemMove()
-            }
+            WindowDragHandler { enabled: root.miniMode && !root.isScrubbing && !scrubMouse.containsMouse && !volSliderMouse.containsMouse }
 
             MouseArea {
                 anchors.fill: parent
@@ -642,11 +638,7 @@ Window {
             anchors.rightMargin: root.hasRightWindowControls ? root.topRightWindowInset : 0
             height: 44
 
-            DragHandler {
-                enabled: topDragStrip.visible
-                target: null
-                onActiveChanged: if (active) root.startSystemMove()
-            }
+            WindowDragHandler { enabled: topDragStrip.visible }
 
             TapHandler {
                 enabled: topDragStrip.visible && root.isLinuxCsdChrome

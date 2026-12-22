@@ -284,6 +284,7 @@ fn main() {
         "qml/components/MoreToExploreShelf.qml",
         "qml/components/TrackRow.qml",
         "qml/components/TrackSelection.qml",
+        "qml/components/WindowDragHandler.qml",
         "qml/components/ContextMenu.qml",
         "qml/components/AppleQueueView.qml",
         "qml/components/FrostedPillBackdrop.qml",

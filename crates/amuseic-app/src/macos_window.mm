@@ -6,8 +6,10 @@
 #include <QtCore/QIODevice>
 #include <QtCore/QMetaObject>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtCore/QVariant>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QRegion>
 #include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
 #include <QtQuick/QQuickItem>
@@ -655,62 +657,112 @@ static BOOL amuseic_content_can_move_window(id self, SEL) {
     return NO;
 }
 
-static QQuickWindow *amuseic_main_quick_window() {
-    for (QWindow *win : QGuiApplication::topLevelWindows()) {
-        if (auto *quick = qobject_cast<QQuickWindow *>(win)) {
-            if (quick->isVisible() && quick->type() == Qt::Window) {
-                return quick;
+static bool amuseic_drags_window(QQuickItem *item) {
+    const auto *handler = item->findChild<QObject *>(QStringLiteral("windowDragHandler"), Qt::FindDirectChildrenOnly);
+    return handler && handler->property("enabled").toBool();
+}
+
+// Walks items in paint order: an enabled WindowDragHandler adds its item to the region, and
+// whatever takes the mouse above it is cut back out.
+static void amuseic_collect_drag_region(QQuickItem *item, QRectF clip, QRegion &region) {
+    if (!item->isVisible() || !item->isEnabled()) {
+        return;
+    }
+    const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height())) & clip;
+    if (item->clip()) {
+        if (rect.isEmpty()) {
+            return;
+        }
+        clip = rect;
+    }
+
+    QList<QQuickItem *> children = item->childItems();
+    const auto below = [](const QQuickItem *a, const QQuickItem *b) { return a->z() < b->z(); };
+    if (!std::is_sorted(children.cbegin(), children.cend(), below)) {
+        std::stable_sort(children.begin(), children.end(), below);
+    }
+    auto child = children.cbegin();
+    for (; child != children.cend() && (*child)->z() < 0; ++child) {
+        amuseic_collect_drag_region(*child, clip, region);
+    }
+    // Pointer handlers make their item accept every button, so this covers handlers too.
+    if (!rect.isEmpty() && item->acceptedMouseButtons() != Qt::NoButton) {
+        if (amuseic_drags_window(item)) {
+            region += rect.toAlignedRect();
+        } else if (!region.isEmpty()) {
+            region -= rect.toAlignedRect();
+        }
+    }
+    for (; child != children.cend(); ++child) {
+        amuseic_collect_drag_region(*child, clip, region);
+    }
+}
+
+// Hands the window's WindowDragHandler areas to AppKit, whose own drag is what gives edge snapping:
+// performWindowDragWithEvent, and so Qt's startSystemMove, does not start a drag on macOS 27.2.
+class AmuseicWindowDragRegion : public QObject {
+public:
+    explicit AmuseicWindowDragRegion(QQuickWindow *win) : QObject(win), m_window(win) {
+        m_throttle.setSingleShot(true);
+        m_throttle.setInterval(100);
+        connect(&m_throttle, &QTimer::timeout, this, [this]() { update(); });
+        // Areas and controls only move when a frame is drawn, so an idle window costs nothing.
+        connect(win, &QQuickWindow::afterAnimating, this, [this]() {
+            if (!m_throttle.isActive()) {
+                m_throttle.start();
+            }
+        });
+    }
+
+private:
+    void update() {
+        if (!m_window->isVisible() || (m_window->flags() & Qt::FramelessWindowHint)) {
+            // Qt may replace the content view before the title bar comes back.
+            m_content = nil;
+            return;
+        }
+        NSView *content = reinterpret_cast<NSView *>(m_window->winId());
+        const QRect bounds(QPoint(0, 0), m_window->size());
+        QRegion draggable;
+        amuseic_collect_drag_region(m_window->contentItem(), bounds, draggable);
+        const QRegion blocked = QRegion(bounds) - draggable;
+        if (content == m_content && blocked == m_blocked) {
+            return;
+        }
+        m_content = content;
+        m_blocked = blocked;
+
+        @autoreleasepool {
+            class_addMethod([content class], @selector(mouseDownCanMoveWindow),
+                            reinterpret_cast<IMP>(amuseic_content_can_move_window), "c@:");
+            NSMutableArray<NSView *> *blockers = [NSMutableArray array];
+            for (NSView *sub in content.subviews) {
+                if ([sub isKindOfClass:[AmuseicWindowDragBlocker class]]) {
+                    [blockers addObject:sub];
+                }
+            }
+            // Qt's content view is flipped, so scene rects apply as they are.
+            NSUInteger used = 0;
+            for (const QRect &rect : blocked) {
+                const NSRect frame = NSMakeRect(rect.x(), rect.y(), rect.width(), rect.height());
+                if (used < blockers.count) {
+                    blockers[used].frame = frame;
+                } else {
+                    [content addSubview:AMUSEIC_AUTORELEASE([[AmuseicWindowDragBlocker alloc] initWithFrame:frame])];
+                }
+                ++used;
+            }
+            for (; used < blockers.count; ++used) {
+                [blockers[used] removeFromSuperview];
             }
         }
     }
-    return nullptr;
-}
 
-// Makes two strips of the title bar drag the window natively, which is what gives edge snapping:
-// performWindowDragWithEvent, and so Qt's startSystemMove, does not start a drag on macOS 27.2.
-void amuseic_set_window_drag_strip(int32_t index, double x, double y, double width, double height) {
-    if (QGuiApplication::platformName() != QLatin1String("cocoa") || index < 0 || index > 1) {
-        return;
-    }
-    QQuickWindow *win = amuseic_main_quick_window();
-    NSView *content = win ? reinterpret_cast<NSView *>(win->winId()) : nil;
-    if (!content) {
-        return;
-    }
-    static NSRect strips[2] = {NSZeroRect, NSZeroRect};
-    strips[index] = NSMakeRect(x, y, width, height);
-
-    NSMutableArray<NSView *> *blockers = [NSMutableArray array];
-    for (NSView *sub in content.subviews) {
-        if ([sub isKindOfClass:[AmuseicWindowDragBlocker class]]) {
-            [blockers addObject:sub];
-        }
-    }
-    if (blockers.count == 0) {
-        class_addMethod([content class], @selector(mouseDownCanMoveWindow),
-                        reinterpret_cast<IMP>(amuseic_content_can_move_window), "c@:");
-        const NSAutoresizingMaskOptions masks[] = {
-            NSViewWidthSizable, NSViewHeightSizable, NSViewHeightSizable,
-            NSViewWidthSizable | NSViewHeightSizable,
-        };
-        for (NSAutoresizingMaskOptions mask : masks) {
-            NSView *blocker = AMUSEIC_AUTORELEASE([[AmuseicWindowDragBlocker alloc] initWithFrame:NSZeroRect]);
-            blocker.autoresizingMask = mask;
-            [content addSubview:blocker];
-            [blockers addObject:blocker];
-        }
-    }
-
-    // Everything around the strips: above, left, between, right. Qt's content view is flipped.
-    const CGFloat fullWidth = content.bounds.size.width;
-    const CGFloat fullHeight = content.bounds.size.height;
-    const CGFloat gapStart = NSMaxX(strips[0]);
-    const CGFloat rightStart = NSMaxX(strips[1]);
-    blockers[0].frame = NSMakeRect(0, 0, fullWidth, NSMinY(strips[0]));
-    blockers[1].frame = NSMakeRect(0, 0, NSMinX(strips[0]), fullHeight);
-    blockers[2].frame = NSMakeRect(gapStart, 0, std::max<CGFloat>(0, NSMinX(strips[1]) - gapStart), fullHeight);
-    blockers[3].frame = NSMakeRect(rightStart, 0, std::max<CGFloat>(0, fullWidth - rightStart), fullHeight);
-}
+    QQuickWindow *m_window;
+    QTimer m_throttle;
+    NSView *m_content = nil;
+    QRegion m_blocked;
+};
 
 void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
@@ -800,6 +852,7 @@ void amuseic_configure_macos_windows() {
             if (!qwin->property("_amuseicSwipeFilterInstalled").toBool()) {
                 qwin->setProperty("_amuseicSwipeFilterInstalled", true);
                 qwin->installEventFilter(new AmuseicSwipeBackFilter(qwin));
+                new AmuseicWindowDragRegion(qwin);
             }
         }
 
@@ -811,7 +864,8 @@ void amuseic_configure_macos_windows() {
         nsWin.styleMask |= NSWindowStyleMaskFullSizeContentView;
         nsWin.titlebarAppearsTransparent = YES;
         nsWin.titleVisibility = NSWindowTitleHidden;
-        nsWin.movableByWindowBackground = NO;
+        // Extends the drag region below the title bar; AmuseicWindowDragRegion limits where it applies.
+        nsWin.movableByWindowBackground = YES;
         if (@available(macOS 11.0, *)) {
             nsWin.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
             const BOOL isFullScreen = (nsWin.styleMask & NSWindowStyleMaskFullScreen) != 0;

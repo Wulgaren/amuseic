@@ -1953,10 +1953,7 @@ ApplicationWindow {
                                 color: Theme.systemPrimary
                                 elide: Text.ElideRight
 
-                                DragHandler {
-                                    target: null
-                                    onActiveChanged: if (active) root.startSystemMove()
-                                }
+                                WindowDragHandler {}
                             }
                         }
                     }
@@ -2572,10 +2569,7 @@ ApplicationWindow {
             height: root.isLinuxCsdChrome ? 36 : 16
             z: Theme.zWebChrome - 1
 
-            DragHandler {
-                target: null
-                onActiveChanged: if (active) root.startSystemMove()
-            }
+            WindowDragHandler {}
 
             TapHandler {
                 enabled: root.isLinuxCsdChrome
@@ -2858,10 +2852,6 @@ ApplicationWindow {
 
         NavigationSidebar {
             id: sidebar
-            onDragStripsChanged: (strips) => {
-                bridge.set_window_drag_strip(0, strips[0].x, strips[0].y, strips[0].width, strips[0].height)
-                bridge.set_window_drag_strip(1, strips[1].x, strips[1].y, strips[1].width, strips[1].height)
-            }
             visible: !root.isMobileLayout && !root.fullscreenCoversMain && root.sidebarDock !== "hidden" && !root.useCustomSidebarSlot
             dockSide: root.sidebarDock
             floatingCard: Theme.layoutSidebarFloating

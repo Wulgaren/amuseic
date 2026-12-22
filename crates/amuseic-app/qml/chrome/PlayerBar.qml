@@ -237,11 +237,8 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             hoverEnabled: true
-        }
-        DragHandler {
-            enabled: root.dockMode === "top-docked"
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
+
+            WindowDragHandler { enabled: root.dockMode === "top-docked" }
         }
         WheelHandler {
             acceptedDevices: PointerDevice.AllDevices

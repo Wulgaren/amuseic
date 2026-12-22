@@ -851,9 +851,6 @@ void amuseic_configure_macos_windows() {
     amuseic_install_platform_swipe_filter();
 }
 
-// Native drag strips exist only on macOS.
-void amuseic_set_window_drag_strip(int32_t, double, double, double, double) {}
-
 void amuseic_set_keep_awake(bool enabled) {
 #ifdef _WIN32
     const EXECUTION_STATE state = enabled

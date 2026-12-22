@@ -1482,10 +1482,7 @@ Item {
         height: root.hasLeftTrafficLights ? 52 : 66
         z: 10
 
-        DragHandler {
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
-        }
+        WindowDragHandler {}
 
         // @style "FullscreenPlayer > .controls"
         Rectangle {

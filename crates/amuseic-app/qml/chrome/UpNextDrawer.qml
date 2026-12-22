@@ -104,11 +104,7 @@ Item {
         height: 44
         visible: root.docked
 
-        DragHandler {
-            enabled: root.docked
-            target: null
-            onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
-        }
+        WindowDragHandler { enabled: root.docked }
     }
 
     AppleQueueView {

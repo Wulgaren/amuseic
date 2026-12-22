@@ -265,10 +265,6 @@ impl qobject::AppBridge {
         qobject::amuseic_configure_macos_windows();
     }
 
-    pub fn set_window_drag_strip(&self, index: i32, x: f64, y: f64, width: f64, height: f64) {
-        qobject::amuseic_set_window_drag_strip(index, x, y, width, height);
-    }
-
     pub fn set_keep_awake(&self, enabled: bool) {
         qobject::amuseic_set_keep_awake(enabled);
     }
