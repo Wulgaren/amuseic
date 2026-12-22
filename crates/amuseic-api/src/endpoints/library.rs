@@ -514,6 +514,24 @@ pub async fn fetch_library_all_playlists(
     Ok(page)
 }
 
+/// Looks up specific library playlists by their `p.…` ids.
+pub async fn fetch_library_playlists_by_id(
+    client: &AmpClient,
+    lang: &str,
+    ids: &[String],
+) -> Result<Vec<LockupItem>, ApiError> {
+    let mut items = Vec::with_capacity(ids.len());
+    for chunk in ids.chunks(25) {
+        let q = AmpQuery::new(lang)
+            .param("ids", chunk.join(","))
+            .param("include", "catalog")
+            .param("omit[resource]", "autos");
+        let body = client.get_json("/v1/me/library/playlists", &q).await?;
+        items.extend(map_library_items(&body));
+    }
+    Ok(items)
+}
+
 pub async fn fetch_library_playlist_folder(
     client: &AmpClient,
     lang: &str,
@@ -614,20 +632,14 @@ pub async fn fetch_library_playlist_detail_for_storefront(
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned);
-    for _ in 0..30 {
-        let Some(href) = next_tracks_href.take() else {
-            break;
-        };
-        let Ok(next_body) = crate::extended_endpoints::fetch_next_cursor(
+    while let Some(href) = next_tracks_href.take() {
+        let next_body = crate::extended_endpoints::fetch_next_cursor(
             client,
             crate::client::AmpHost::Default,
             &href,
             lang,
         )
-        .await
-        else {
-            break;
-        };
+        .await?;
         let next_mapper = ResourceMapper::from_response(&next_body);
         if let Some(arr) = next_body.get("data").and_then(Value::as_array) {
             for item in arr {

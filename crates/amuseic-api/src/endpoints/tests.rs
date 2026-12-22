@@ -3307,3 +3307,77 @@ async fn fetch_album_resolves_multi_artist_credits_for_album_and_tracks() {
     assert_eq!(page.tracks.len(), 1);
     assert_eq!(page.tracks[0].artists, expected);
 }
+
+#[tokio::test]
+async fn library_playlist_detail_loads_every_track_page_and_reports_a_failed_one() {
+    const PAGES: usize = 35;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 8192];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let path = req.split_whitespace().nth(1).unwrap_or("").to_owned();
+            let page: usize = path
+                .split("offset=")
+                .nth(1)
+                .and_then(|s| s.split('&').next())
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let id = if path.contains("p.broken") {
+                "p.broken"
+            } else {
+                "p.long"
+            };
+            let track = serde_json::json!([{
+                "id": format!("i.{page}"),
+                "type": "library-songs",
+                "attributes": { "name": format!("Track {page}") }
+            }]);
+            let next = (page + 1 < PAGES)
+                .then(|| format!("/v1/me/library/playlists/{id}/tracks?offset={}", page + 1));
+            let (status, body) = if id == "p.broken" && page == 2 {
+                ("404 Not Found", serde_json::json!({ "errors": [] }))
+            } else if path.contains("/tracks") {
+                ("200 OK", serde_json::json!({ "data": track, "next": next }))
+            } else if path.contains("/v1/me/library/playlists/") {
+                (
+                    "200 OK",
+                    serde_json::json!({ "data": [{
+                        "id": id,
+                        "type": "library-playlists",
+                        "attributes": { "name": "Shared" },
+                        "relationships": { "tracks": { "data": track, "next": next } }
+                    }], "resources": { "library-songs": { "i.0": track[0] } } }),
+                )
+            } else {
+                ("200 OK", serde_json::json!({ "data": [] }))
+            };
+            let body = body.to_string();
+            let _ = sock
+                .write_all(
+                    format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await;
+        }
+    });
+
+    let client = crate::client::AmpClient::with_base_url(format!("http://{addr}")).unwrap();
+    client.set_developer_token(Some("dev-tok".into())).await;
+    let page = fetch_library_playlist_detail_for_storefront(&client, "us", "en-us", "p.long")
+        .await
+        .unwrap();
+    assert_eq!(page.tracks.len(), PAGES);
+    assert_eq!(page.tracks[PAGES - 1].title, "Track 34");
+    assert!(
+        fetch_library_playlist_detail_for_storefront(&client, "us", "en-us", "p.broken")
+            .await
+            .is_err()
+    );
+}

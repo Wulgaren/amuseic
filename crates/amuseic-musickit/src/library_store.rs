@@ -143,6 +143,34 @@ fn nest_playlists(flat: Vec<(String, LockupItem)>) -> Vec<LockupItem> {
     take("", &mut by_folder)
 }
 
+/// Fills blank names, and covers and links that are still missing, at any depth.
+/// Returns the ids of the playlists that got a name.
+fn fill_playlist_names(
+    items: &mut [LockupItem],
+    named: &HashMap<&str, &LockupItem>,
+) -> Vec<String> {
+    let mut filled = Vec::new();
+    for item in items {
+        if item.title.trim().is_empty()
+            && let Some(source) = named.get(item.id.as_str())
+        {
+            item.title = source.title.clone();
+            for (target, value) in [
+                (&mut item.artwork_url, &source.artwork_url),
+                (&mut item.catalog_id, &source.catalog_id),
+                (&mut item.share_url, &source.share_url),
+            ] {
+                if target.is_empty() {
+                    target.clone_from(value);
+                }
+            }
+            filled.push(item.id.clone());
+        }
+        filled.extend(fill_playlist_names(&mut item.children, named));
+    }
+    filled
+}
+
 /// Removes the matching playlist at any depth and reports whether it was there.
 fn remove_playlist(items: &mut Vec<LockupItem>, id: &str) -> bool {
     let before = items.len();
@@ -972,6 +1000,9 @@ impl LibraryStore {
                         .flatten()
                 });
             if let Some(p) = prev {
+                if item.title.trim().is_empty() {
+                    item.title = p.title.clone();
+                }
                 if item.artwork_url.is_empty() && !p.artwork_url.is_empty() {
                     item.artwork_url = p.artwork_url.clone();
                 }
@@ -1039,6 +1070,44 @@ impl LibraryStore {
         let merged = nest_playlists(flat);
         self.save_playlists(merged.clone());
         (merged, container_id_map)
+    }
+
+    /// Playlists the DAAP feed sent without a name, such as ones shared by other people.
+    pub fn unnamed_playlist_ids(&self) -> Vec<String> {
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        flatten_playlists(guard.playlists.as_deref().unwrap_or_default())
+            .into_iter()
+            .filter(|(_, p)| p.title.trim().is_empty())
+            .map(|(_, p)| p.id.clone())
+            .collect()
+    }
+
+    /// Names the playlists found in `fetched` and returns the updated tree, or
+    /// `None` when no name was filled in.
+    pub fn apply_playlist_names(&self, fetched: &[LockupItem]) -> Option<Vec<LockupItem>> {
+        let named: HashMap<&str, &LockupItem> = fetched
+            .iter()
+            .filter(|p| !p.title.trim().is_empty())
+            .map(|p| (p.id.as_str(), p))
+            .collect();
+        let (mut playlists, recent) = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            (guard.playlists.clone()?, guard.recently_added.clone())
+        };
+        let filled = fill_playlist_names(&mut playlists, &named);
+        if filled.is_empty() {
+            return None;
+        }
+        self.save_playlists(playlists.clone());
+        if let Some(mut recent) = recent
+            && !fill_playlist_names(&mut recent, &named).is_empty()
+        {
+            self.save_recently_added(recent);
+        }
+        for id in &filled {
+            self.invalidate_detail(LibraryDetailKind::Playlist, id);
+        }
+        Some(playlists)
     }
 
     pub fn ensure_made_for_you_initialized(&self) {
@@ -3862,6 +3931,45 @@ mod tests {
         assert!(!store.playlists_have_synthetic_daap_ids());
         store.save_playlists(vec![sample_lockup("daap.pl.7", "library-playlists")]);
         assert!(store.playlists_have_synthetic_daap_ids());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn names_missing_from_the_daap_feed_are_filled_and_survive_later_syncs() {
+        let base = temp_base("daap-playlist-names");
+        let store = store_with_playlist_folders(&base);
+        let unnamed = || {
+            let mut shared = daap_playlist(5, 10, "p.shared");
+            shared.item.title = String::new();
+            shared
+        };
+        store.apply_daap_containers_sync(vec![unnamed()], &[], false);
+        store.rebuild_daap_derived_collections();
+        assert_eq!(store.unnamed_playlist_ids(), ["p.shared"]);
+
+        let mut fetched = sample_lockup("p.shared", "library-playlists");
+        fetched.title = "God tier".into();
+        fetched.catalog_id = "pl.u-1".into();
+        assert!(store.apply_playlist_names(&[fetched]).is_some());
+        assert!(store.unnamed_playlist_ids().is_empty());
+        assert_eq!(
+            store.local_playlist_detail("pl.u-1", Vec::new()).title,
+            "God tier"
+        );
+        let recent = store.recently_added_page().unwrap();
+        assert!(
+            recent.shelves[0]
+                .items
+                .iter()
+                .any(|i| i.title == "God tier")
+        );
+
+        store.apply_daap_containers_sync(vec![unnamed()], &[], false);
+        assert!(store.unnamed_playlist_ids().is_empty());
+
+        let mut nameless = sample_lockup("p.root", "library-playlists");
+        nameless.title = String::new();
+        assert!(store.apply_playlist_names(&[nameless]).is_none());
         let _ = std::fs::remove_dir_all(base);
     }
 }

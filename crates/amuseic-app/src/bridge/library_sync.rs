@@ -12,10 +12,10 @@ use super::state::{
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
-use amuseic_core::models::{LockupItem, TrackItem};
+use amuseic_core::models::{LockupItem, PageData, TrackItem};
 use amuseic_musickit::library_store::{
-    DaapPlaylist, LibraryCollection, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
-    RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
+    DaapPlaylist, LibraryCollection, LibraryDetailKind, LibraryProbeSnapshot, LibraryStore,
+    LibrarySyncProgress, RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
 };
 use cxx_qt_lib::QString;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static LIBRARY_SYNC_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 static LIBRARY_SYNC_PERIODIC_STARTED: AtomicBool = AtomicBool::new(false);
-static DAAP_ARTWORK_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static DAAP_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 /// Bumped on sign-out so a sync started by the previous account stops writing
 /// its snapshot and state after the session has moved on.
@@ -50,7 +50,7 @@ pub(super) fn reset_library_sync() {
     LIBRARY_SYNC_EPOCH.fetch_add(1, Ordering::AcqRel);
     LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
     LIBRARY_SYNC_PERIODIC_STARTED.store(false, Ordering::Release);
-    DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
+    DAAP_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
     shared_library_store().clear_all();
     remove_old_song_snapshots();
     publish_progress(LibrarySyncProgress::default());
@@ -645,17 +645,74 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
     }
 }
 
-fn spawn_daap_artwork_hydration(
+/// Loads a playlist page for an Apple Account session, from the detail cache when it has songs.
+pub(super) async fn load_daap_playlist(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, String> {
+    let store = shared_library_store();
+    if let Some(cached) = store
+        .get_detail(LibraryDetailKind::Playlist, id, lang)
+        .filter(|page| !page.tracks.is_empty())
+    {
+        return Ok(cached);
+    }
+    let container_id = store.find_daap_container_id(id).unwrap_or(0);
+    let playlist_id = id.to_owned();
+    let apple_store = Arc::clone(shared_hls_backend().apple_store());
+    let daap_tracks = tokio::task::spawn_blocking(move || {
+        apple_store.daap_fetch_playlist_items(container_id, &playlist_id)
+    })
+    .await
+    .map_err(|e| format!("DAAP playlist task failed: {e}"))?
+    .map_err(|e| format!("DAAP playlist items failed: {e}"))?;
+    let page = if daap_tracks.is_empty() {
+        // DAAP sends no songs for playlists shared by other people.
+        endpoints::fetch_library_playlist_detail_for_storefront(client, sf, lang, id)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        let tracks = daap_tracks.iter().map(daap_track_to_track_item).collect();
+        store.local_playlist_detail(id, tracks)
+    };
+    store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
+    Ok(page)
+}
+
+async fn hydrate_playlist_names(epoch: u64, client: &AmpClient, store: &LibraryStore, lang: &str) {
+    let unnamed = store.unnamed_playlist_ids();
+    if unnamed.is_empty() {
+        return;
+    }
+    match endpoints::fetch_library_playlists_by_id(client, lang, &unnamed).await {
+        Ok(fetched) if is_current_epoch(epoch) => {
+            if let Some(playlists) = store.apply_playlist_names(&fetched) {
+                publish_refresh(Some(playlists));
+            }
+        }
+        Ok(_) => {}
+        Err(err) => log_error(
+            "library-sync",
+            &format!("playlist name lookup failed: {err}"),
+        ),
+    }
+}
+
+/// Fills in what the DAAP feed leaves out: playlist names, then album artwork.
+fn spawn_daap_hydration(
     epoch: u64,
     client: Arc<AmpClient>,
     store: Arc<LibraryStore>,
     sf: String,
     lang: String,
 ) {
-    if DAAP_ARTWORK_HYDRATION_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+    if DAAP_HYDRATION_IN_FLIGHT.swap(true, Ordering::AcqRel) {
         return;
     }
     shared_runtime().spawn(async move {
+        hydrate_playlist_names(epoch, &client, &store, &lang).await;
         let missing = store.albums_missing_artwork_or_bg();
         if !missing.is_empty() && is_current_epoch(epoch) {
             let mut song_ids: Vec<String> = missing.into_iter().map(|(_, sid)| sid).collect();
@@ -671,7 +728,7 @@ fn spawn_daap_artwork_hydration(
             }
         }
         if is_current_epoch(epoch) {
-            DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
+            DAAP_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
         }
     });
 }
@@ -724,7 +781,7 @@ async fn try_run_daap_sync(
             "library-sync",
             &format!("library up to date via DAAP (rev {server_rev})"),
         );
-        spawn_daap_artwork_hydration(
+        spawn_daap_hydration(
             epoch,
             Arc::clone(client),
             Arc::clone(store),
@@ -918,7 +975,7 @@ async fn try_run_daap_sync(
     if any_updated {
         publish_refresh(updated_playlists);
     }
-    spawn_daap_artwork_hydration(
+    spawn_daap_hydration(
         epoch,
         Arc::clone(client),
         Arc::clone(store),

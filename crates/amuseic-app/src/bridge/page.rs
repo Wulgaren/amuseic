@@ -1066,42 +1066,7 @@ impl qobject::PageModel {
                         Ok(mock_library_playlist_detail(&id))
                     } else if has_user {
                         if is_daap_session {
-                            if let Some(cached) = shared_library_store().get_detail(
-                                LibraryDetailKind::Playlist,
-                                &id,
-                                &lang,
-                            ) {
-                                Ok(cached)
-                            } else {
-                                let cid = shared_library_store()
-                                    .find_daap_container_id(&id)
-                                    .unwrap_or(0);
-                                let pid = id.clone();
-                                let apple_store = shared_hls_backend().apple_store();
-                                match tokio::task::spawn_blocking(move || {
-                                    apple_store.daap_fetch_playlist_items(cid, &pid)
-                                })
-                                .await
-                                {
-                                    Ok(Ok(daap_tracks)) => {
-                                        let tracks: Vec<TrackItem> = daap_tracks
-                                            .iter()
-                                            .map(super::library_sync::daap_track_to_track_item)
-                                            .collect();
-                                        let page = shared_library_store()
-                                            .local_playlist_detail(&id, tracks);
-                                        shared_library_store().save_detail(
-                                            LibraryDetailKind::Playlist,
-                                            &id,
-                                            &lang,
-                                            page.clone(),
-                                        );
-                                        Ok(page)
-                                    }
-                                    Ok(Err(e)) => Err(format!("DAAP playlist items failed: {e}")),
-                                    Err(e) => Err(format!("DAAP playlist task failed: {e}")),
-                                }
-                            }
+                            super::library_sync::load_daap_playlist(&client, &sf, &lang, &id).await
                         } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Playlist,
                             &id,
