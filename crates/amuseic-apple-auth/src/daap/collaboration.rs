@@ -292,6 +292,7 @@ pub fn build_change_invite_type_dmap(
     revision: u32,
     session_id: u32,
     container_id: u32,
+    edit_session_uuid: Option<&str>,
     invite_type: CollaboratorInviteType,
 ) -> Vec<u8> {
     let metadata = CollaborativeMetadataUpdate {
@@ -303,7 +304,7 @@ pub fn build_change_invite_type_dmap(
         revision,
         session_id,
         container_id,
-        None,
+        edit_session_uuid,
         &[],
         Some(&metadata),
     )
@@ -739,9 +740,22 @@ pub(crate) fn post_collaboration(
     );
     let (status, body) = daap.post_dmap_raw(&url, dmap_body)?;
     if !(200..300).contains(&status) {
-        return Err(AppleStoreError::Store(format!(
-            "{label} returned HTTP {status}{}",
+        let parsed_err = parse_collaboration_response(&body);
+        let detail = if parsed_err.status != 0 || !parsed_err.status_message.is_empty() {
+            format!(
+                " (dmap status={}{})",
+                parsed_err.status,
+                if parsed_err.status_message.is_empty() {
+                    String::new()
+                } else {
+                    format!(", msg={}", parsed_err.status_message)
+                }
+            )
+        } else {
             dmap::format_body_snippet(&body)
+        };
+        return Err(AppleStoreError::Store(format!(
+            "{label} returned HTTP {status}{detail}"
         )));
     }
     let parsed = parse_collaboration_response(&body);
@@ -1196,11 +1210,13 @@ pub(crate) fn change_collaboration_invite_type(
     let (daap, db_id, revision) = open_session_with_db(client, session)?;
     let container_id =
         resolve_playlist_container_id(&daap, db_id, revision, playlist_global_id, playlist_name)?;
+    let edit_session = generate_collab_uuid();
     let body = build_change_invite_type_dmap(
         unix_timestamp_u32(),
         revision,
         daap.session_id(),
         container_id,
+        Some(&edit_session),
         invite_type,
     );
     post_collaboration(&daap, db_id, &body, "DAAP change collaboration invite type")

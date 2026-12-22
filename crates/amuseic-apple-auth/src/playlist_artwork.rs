@@ -330,12 +330,13 @@ fn send_cover_artwork_recipe_edit(
             cover_artwork_recipe: Some(recipe_json.to_owned()),
             ..Default::default()
         };
+        let edit_session = crate::daap::collaboration::generate_collab_uuid();
         let collab_body = crate::daap::collaboration::build_collaborative_edit_dmap(
             now_secs,
             ctx.revision,
             ctx.daap.session_id(),
             target_item_id,
-            None,
+            Some(&edit_session),
             &[],
             Some(&meta),
         );

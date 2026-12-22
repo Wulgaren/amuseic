@@ -638,7 +638,7 @@ Item {
                                             text: ((modelData.name || modelData.handle || "?").charAt(0) || "?").toUpperCase()
                                             font.family: Typography.fontFamily
                                             font.pixelSize: Typography.title3Size
-                                            font.weight: Font.SemiBold
+                                            font.weight: Font.DemiBold
                                             color: Theme.systemPrimary
                                         }
                                     }
@@ -788,7 +788,7 @@ Item {
                                             text: ((modelData.name || modelData.handle || "?").charAt(0) || "?").toUpperCase()
                                             font.family: Typography.fontFamily
                                             font.pixelSize: Typography.title3Size
-                                            font.weight: Font.SemiBold
+                                            font.weight: Font.DemiBold
                                             color: Theme.systemPrimary
                                         }
                                     }
