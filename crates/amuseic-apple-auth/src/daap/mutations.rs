@@ -92,9 +92,12 @@ fn resolve_container_daap_id(
     let target_name = playlist_name.trim();
 
     if !target_gid.is_empty()
-        && let Some(c) = containers
-            .iter()
-            .find(|c| !c.is_base_playlist && c.global_id.eq_ignore_ascii_case(target_gid))
+        && let Some(c) = containers.iter().find(|c| {
+            !c.is_base_playlist
+                && (c.universal_library_id.eq_ignore_ascii_case(target_gid)
+                    || c.global_id.eq_ignore_ascii_case(target_gid)
+                    || format!("daap.pl.{}", c.daap_id).eq_ignore_ascii_case(target_gid))
+        })
         && c.daap_id > 0
     {
         return Ok(c.daap_id);

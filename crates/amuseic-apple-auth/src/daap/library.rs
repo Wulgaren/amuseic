@@ -65,6 +65,7 @@ impl DaapTrack {
 pub struct DaapContainer {
     pub daap_id: u32,
     pub cloud_id: i64,
+    pub universal_library_id: String,
     pub global_id: String,
     pub name: String,
     pub parent_id: u32,
@@ -73,6 +74,7 @@ pub struct DaapContainer {
     pub is_folder: bool,
     pub is_subscribed: bool,
     pub is_curator_owned: bool,
+    pub is_shared: bool,
     pub liked_state: u8,
     pub date_added_unix: u64,
 }
@@ -183,7 +185,8 @@ pub(crate) fn fetch_container_items(
             .find(|c| {
                 !c.is_base_playlist
                     && (!trimmed.is_empty()
-                        && (c.global_id == trimmed
+                        && (c.universal_library_id == trimmed
+                            || c.global_id == trimmed
                             || format!("daap.pl.{}", c.daap_id) == trimmed
                             || c.name.eq_ignore_ascii_case(trimmed)))
             })
@@ -562,11 +565,10 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                 }
             }
             b"ulid" | b"aeUL" => {
-                if c.global_id.is_empty()
-                    && let Some(s) = dmap::decode_str(val)
+                if let Some(s) = dmap::decode_str(val)
                     && !s.trim().is_empty()
                 {
-                    c.global_id = s;
+                    c.universal_library_id = s;
                 }
             }
             b"minm" => {
@@ -604,6 +606,13 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.is_curator_owned = v != 0;
                 }
             }
+            b"ajSH" | b"ajiv" => {
+                if let Some(v) = dmap::decode_uint(val)
+                    && v != 0
+                {
+                    c.is_shared = true;
+                }
+            }
             b"aels" | b"aeLS" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.liked_state = v as u8;
@@ -624,7 +633,11 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
         }
     }
 
-    if c.daap_id == 0 && c.global_id.is_empty() && c.name.is_empty() {
+    if c.daap_id == 0
+        && c.universal_library_id.is_empty()
+        && c.global_id.is_empty()
+        && c.name.is_empty()
+    {
         return None;
     }
     Some(c)
@@ -787,24 +800,44 @@ mod tests {
         ulid_only.extend_from_slice(&atom(b"ulid", b"p.USERPLAYLIST1"));
         ulid_only.extend_from_slice(&atom(b"minm", b"My Mix"));
 
+        let mut published_user = Vec::new();
+        published_user.extend_from_slice(&atom(b"miid", &44u32.to_be_bytes()));
+        published_user.extend_from_slice(&atom(b"ulid", b"p.USERPUBLISHED"));
+        published_user.extend_from_slice(&atom(b"ajPG", b"pl.u-USERPUBLISHED"));
+        published_user.extend_from_slice(&atom(b"ajSH", &[1u8]));
+        published_user.extend_from_slice(&atom(b"ajSU", &[0u8]));
+        published_user.extend_from_slice(&atom(b"ajCO", &[0u8]));
+        published_user.extend_from_slice(&atom(b"minm", b"Shared Mix"));
+
         let mut mlcl_body = Vec::new();
         mlcl_body.extend_from_slice(&atom(b"mlit", &curated));
         mlcl_body.extend_from_slice(&atom(b"mlit", &ulid_only));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &published_user));
         let aply = atom(b"aply", &atom(b"mlcl", &mlcl_body));
 
         let (containers, _) = parse_containers_response(&aply);
-        assert_eq!(containers.len(), 2);
+        assert_eq!(containers.len(), 3);
         assert_eq!(
             containers[0].global_id,
             "pl.f4d106fed2bd41149aaacabb233eb5eb"
         );
+        assert!(containers[0].universal_library_id.is_empty());
         assert!(containers[0].is_subscribed);
         assert!(containers[0].is_curator_owned);
         assert!(containers[0].name.is_empty());
 
-        assert_eq!(containers[1].global_id, "p.USERPLAYLIST1");
+        assert_eq!(containers[1].universal_library_id, "p.USERPLAYLIST1");
+        assert!(containers[1].global_id.is_empty());
         assert!(!containers[1].is_subscribed);
         assert!(!containers[1].is_curator_owned);
+        assert!(!containers[1].is_shared);
         assert_eq!(containers[1].name, "My Mix");
+
+        assert_eq!(containers[2].universal_library_id, "p.USERPUBLISHED");
+        assert_eq!(containers[2].global_id, "pl.u-USERPUBLISHED");
+        assert!(containers[2].is_shared);
+        assert!(!containers[2].is_subscribed);
+        assert!(!containers[2].is_curator_owned);
+        assert_eq!(containers[2].name, "Shared Mix");
     }
 }

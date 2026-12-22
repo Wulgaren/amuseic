@@ -10,7 +10,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
-pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 1;
+pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 2;
 pub const DETAIL_STORE_VERSION: u32 = 3;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
@@ -985,7 +985,14 @@ impl LibraryStore {
                     item.is_favorite_songs = true;
                     item.can_edit = false;
                 }
-                if !item.can_edit && p.can_edit && !item.is_folder && !item.is_favorite_songs {
+                let is_curated_id =
+                    item.id.starts_with("pl.") && !item.id.starts_with("pl.u-");
+                if !item.can_edit
+                    && p.can_edit
+                    && !item.is_folder
+                    && !item.is_favorite_songs
+                    && !is_curated_id
+                {
                     item.can_edit = true;
                 }
                 if item.share_url.is_empty() && !p.share_url.is_empty() {
@@ -1828,6 +1835,20 @@ impl LibraryStore {
         None
     }
 
+    pub fn is_playlist_editable(&self, id: &str) -> Option<bool> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        guard
+            .playlists
+            .as_ref()
+            .and_then(|pls| find_playlist_recursive(pls, trimmed))
+            .map(|p| p.can_edit)
+    }
+
     pub fn local_playlist_detail(&self, id: &str, fetched_tracks: Vec<TrackItem>) -> PageData {
         let trimmed = id.trim();
         self.load_from_disk_if_needed();
@@ -1958,8 +1979,11 @@ impl LibraryStore {
         let is_dark_ambient = is_hex_color_dark(&bg_color);
         let catalog_id = cached_pl.map(|p| p.catalog_id.clone()).unwrap_or_default();
         let has_collaboration = cached_pl.map(|p| p.has_collaboration).unwrap_or(false);
+        let is_public = cached_pl.map(|p| p.is_public).unwrap_or(false);
         let share_url = cached_pl.map(|p| p.share_url.clone()).unwrap_or_default();
-        let can_edit = !trimmed.starts_with("pl.");
+        let can_edit = cached_pl
+            .map(|p| p.can_edit)
+            .unwrap_or_else(|| !trimmed.starts_with("pl.") || trimmed.starts_with("pl.u-"));
 
         PageData {
             title,
@@ -1972,6 +1996,7 @@ impl LibraryStore {
             catalog_id,
             in_library: true,
             can_edit,
+            is_public,
             has_collaboration,
             share_url,
             tracks,

@@ -1066,13 +1066,19 @@ impl qobject::PageModel {
                         Ok(mock_library_playlist_detail(&id))
                     } else if has_user {
                         if is_daap_session {
+                            let is_curated_catalog = id.starts_with("pl.")
+                                && !id.starts_with("pl.u-")
+                                && !matches!(
+                                    shared_library_store().is_playlist_editable(&id),
+                                    Some(true)
+                                );
                             if let Some(cached) = shared_library_store().get_detail(
                                 LibraryDetailKind::Playlist,
                                 &id,
                                 &lang,
                             ) {
                                 Ok(cached)
-                            } else if id.starts_with("pl.") {
+                            } else if is_curated_catalog {
                                 match endpoints::fetch_playlist(&client, &sf, &lang, &id).await {
                                     Ok(mut page) => {
                                         page.in_library = true;

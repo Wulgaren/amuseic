@@ -605,9 +605,32 @@ pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
     }
 }
 
+fn is_curated_playlist_container(c: &DaapContainer) -> bool {
+    if c.is_subscribed || c.is_curator_owned {
+        return true;
+    }
+    let gid = c.global_id.trim();
+    gid.starts_with("pl.")
+        && !gid.starts_with("pl.u-")
+        && c.universal_library_id.trim().is_empty()
+}
+
 fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
-    let id = if !c.global_id.trim().is_empty() {
-        c.global_id.trim().to_owned()
+    let ulid = c.universal_library_id.trim();
+    let gid = c.global_id.trim();
+    let is_curated = is_curated_playlist_container(c);
+    let id = if is_curated {
+        if !gid.is_empty() {
+            gid.to_owned()
+        } else if !ulid.is_empty() {
+            ulid.to_owned()
+        } else {
+            format!("daap.pl.{}", c.daap_id)
+        }
+    } else if !ulid.is_empty() {
+        ulid.to_owned()
+    } else if !gid.is_empty() {
+        gid.to_owned()
     } else {
         format!("daap.pl.{}", c.daap_id)
     };
@@ -617,11 +640,8 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             title.to_ascii_lowercase().as_str(),
             "favorite songs" | "favourite songs"
         );
-    let can_edit = !c.is_folder
-        && !is_favorite_songs
-        && !c.is_subscribed
-        && !c.is_curator_owned
-        && !id.starts_with("pl.");
+    let can_edit = !c.is_folder && !is_favorite_songs && !is_curated;
+    let is_public = !c.is_folder && (c.is_shared || gid.starts_with("pl.u-"));
     let (kind, route_path) = if c.is_folder {
         (
             "library-playlist-folders".to_owned(),
@@ -644,13 +664,14 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
         },
         route_path,
         aspect_ratio: "square".into(),
-        catalog_id: if c.global_id.starts_with("pl.") {
-            c.global_id.clone()
+        catalog_id: if gid.starts_with("pl.") {
+            gid.to_owned()
         } else {
             String::new()
         },
         in_library: true,
         can_edit,
+        is_public,
         is_folder: c.is_folder,
         is_favorite_songs,
         date_added_unix: c.date_added_unix,
@@ -852,28 +873,42 @@ async fn try_run_daap_sync(
                 .filter(|(daap_id, _, item)| *daap_id > 0 || !item.id.is_empty())
                 .collect();
 
-            // Saved curated / subscribed Apple Music playlists (`pl.*`) arrive from
-            // DAAP with empty names and no artwork; hydrate them from the catalog API.
-            let mut curated_ids: Vec<String> = incoming_containers
+            // Saved curated / subscribed playlists (`pl.*`) and published user playlists
+            // (`catalog_id = pl.u-*`) arrive from DAAP without artwork (and curated ones
+            // without titles); hydrate metadata from the catalog API without altering
+            // ownership (`id` / `can_edit`).
+            let mut lookup_ids: Vec<String> = incoming_containers
                 .iter()
-                .filter(|(_, _, item)| {
-                    !item.is_folder
-                        && item.id.starts_with("pl.")
-                        && (item.title.trim().is_empty() || item.artwork_url.is_empty())
+                .filter_map(|(_, _, item)| {
+                    if item.is_folder
+                        || (!item.title.trim().is_empty() && !item.artwork_url.is_empty())
+                    {
+                        return None;
+                    }
+                    let lookup = if item.catalog_id.starts_with("pl.") {
+                        item.catalog_id.as_str()
+                    } else {
+                        item.id.as_str()
+                    };
+                    lookup.starts_with("pl.").then(|| lookup.to_owned())
                 })
-                .map(|(_, _, item)| item.id.clone())
                 .collect();
-            curated_ids.sort();
-            curated_ids.dedup();
-            if !curated_ids.is_empty() {
+            lookup_ids.sort();
+            lookup_ids.dedup();
+            if !lookup_ids.is_empty() {
                 let catalog_meta =
-                    endpoints::fetch_catalog_playlists_metadata(client, sf, lang, &curated_ids)
+                    endpoints::fetch_catalog_playlists_metadata(client, sf, lang, &lookup_ids)
                         .await;
                 if !is_current_epoch(epoch) {
                     return Ok(());
                 }
                 for (_, _, item) in &mut incoming_containers {
-                    if let Some(meta) = catalog_meta.get(&item.id) {
+                    let lookup = if item.catalog_id.starts_with("pl.") {
+                        item.catalog_id.as_str()
+                    } else {
+                        item.id.as_str()
+                    };
+                    if let Some(meta) = catalog_meta.get(lookup) {
                         if item.title.trim().is_empty() && !meta.title.trim().is_empty() {
                             item.title = meta.title.trim().to_owned();
                         }
