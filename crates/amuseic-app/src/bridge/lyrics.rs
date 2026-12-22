@@ -271,8 +271,8 @@ fn apply_prepared_lyrics(mut qobj: Pin<&mut qobject::LyricsBridge>, prep: Prepar
     qobj.as_mut().set_has_translations(parsed.has_translations);
     qobj.as_mut()
         .set_has_transliterations(parsed.has_transliterations);
-    qobj.as_mut().set_lines_json(QString::from(&lines_json));
     qobj.as_mut().set_agents_json(QString::from(&agents_json));
+    qobj.as_mut().set_lines_json(QString::from(&lines_json));
     qobj.as_mut()
         .set_songwriters_json(QString::from(&writers_json));
     qobj.as_mut()
@@ -353,8 +353,8 @@ impl qobject::LyricsBridge {
             self.as_mut().set_is_synced(false);
             self.as_mut().set_is_word_synced(false);
             self.as_mut().set_song_id(QString::default());
-            self.as_mut().set_lines_json(QString::from("[]"));
             self.as_mut().set_agents_json(QString::from("{}"));
+            self.as_mut().set_lines_json(QString::from("[]"));
             self.as_mut().set_songwriters_json(QString::from("[]"));
             self.as_mut().set_lyrics_source(QString::default());
             self.as_mut().set_lyrics_source_url(QString::default());
@@ -420,6 +420,7 @@ impl qobject::LyricsBridge {
         self.as_mut().set_has_translations(false);
         self.as_mut().set_has_transliterations(false);
         self.as_mut().set_song_id(QString::from(&sid));
+        self.as_mut().set_agents_json(QString::from("{}"));
         self.as_mut().set_lines_json(QString::from("[]"));
         self.as_mut().set_songwriters_json(QString::from("[]"));
         self.as_mut().set_lyrics_source(QString::default());

@@ -1387,9 +1387,22 @@ Item {
                         return ls.wordEval(trackId, origIdx) || null;
                     }
 
+                    function _scheduleContentBlurRefresh() {
+                        if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) {
+                            Qt.callLater(contentBlurSource.scheduleUpdate);
+                        }
+                    }
+
+                    function _scheduleBgBlurRefresh() {
+                        if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) {
+                            Qt.callLater(bgBlurSource.scheduleUpdate);
+                        }
+                    }
+
                     function _alignFlowRows(flowItem, repeaterItem, targetRight, flowIsRtl) {
-                        if (isGapLine || isMetadataLine || !flowItem || !repeaterItem) return;
+                        if (isGapLine || isMetadataLine || !flowItem || !repeaterItem) return false;
                         const count = repeaterItem.count;
+                        let changed = false;
                         let rowStart = 0;
                         while (rowStart < count) {
                             const first = repeaterItem.itemAt(rowStart);
@@ -1416,10 +1429,14 @@ Item {
                             }
                             for (let k = rowStart; k <= rowEnd; ++k) {
                                 const it = repeaterItem.itemAt(k);
-                                if (it) it.rowShiftX = shift;
+                                if (it && Math.abs((it.rowShiftX || 0) - shift) > 0.1) {
+                                    it.rowShiftX = shift;
+                                    changed = true;
+                                }
                             }
                             rowStart = rowEnd + 1;
                         }
+                        return changed;
                     }
 
                     function _collectRtlSubrowBoxes(trackId) {
@@ -1446,11 +1463,14 @@ Item {
                         if (rtlSubrowRepeater.count !== lineRoot.rtlSubrowModels.length) return;
                         const trRight = (resolveSubtextAlign(standaloneTranslitJoined, true) === Text.AlignRight);
                         let cumExtraY = 0;
+                        let shifted = false;
                         for (let r = 0; r < rtlSubrowRepeater.count; ++r) {
                             const srItem = rtlSubrowRepeater.itemAt(r);
                             if (!srItem) continue;
                             if (srItem.subrowFlow && srItem.subrowRepeater) {
-                                _alignFlowRows(srItem.subrowFlow, srItem.subrowRepeater, trRight, standaloneTranslitIsRtl);
+                                if (_alignFlowRows(srItem.subrowFlow, srItem.subrowRepeater, trRight, standaloneTranslitIsRtl)) {
+                                    shifted = true;
+                                }
                             }
                             const rowSpec = lineRoot.rtlSubrowModels[r];
                             const srH = srItem.height;
@@ -1463,6 +1483,7 @@ Item {
                         }
                         const changed = Math.abs(cumExtraY - lineRoot.rtlTotalSubrowsHeight) > 0.5;
                         lineRoot.rtlTotalSubrowsHeight = cumExtraY;
+                        if (shifted || changed) _scheduleContentBlurRefresh();
                         let anySubrowWrapped = false;
                         for (let r = 0; r < rtlSubrowRepeater.count; ++r) {
                             const srItem = rtlSubrowRepeater.itemAt(r);
@@ -1632,11 +1653,14 @@ Item {
                         if (bgRtlSubrowRepeater.count !== lineRoot.bgRtlSubrowModels.length) return;
                         const trRight = (resolveSubtextAlign(bgStandaloneTranslitJoined, true) === Text.AlignRight);
                         let cumExtraY = 0;
+                        let shifted = false;
                         for (let r = 0; r < bgRtlSubrowRepeater.count; ++r) {
                             const srItem = bgRtlSubrowRepeater.itemAt(r);
                             if (!srItem) continue;
                             if (srItem.subrowFlow && srItem.subrowRepeater) {
-                                _alignFlowRows(srItem.subrowFlow, srItem.subrowRepeater, trRight, bgStandaloneTranslitIsRtl);
+                                if (_alignFlowRows(srItem.subrowFlow, srItem.subrowRepeater, trRight, bgStandaloneTranslitIsRtl)) {
+                                    shifted = true;
+                                }
                             }
                             const rowSpec = lineRoot.bgRtlSubrowModels[r];
                             const srH = srItem.height;
@@ -1649,6 +1673,7 @@ Item {
                         }
                         const changed = Math.abs(cumExtraY - lineRoot.bgRtlTotalSubrowsHeight) > 0.5;
                         lineRoot.bgRtlTotalSubrowsHeight = cumExtraY;
+                        if (shifted || changed) _scheduleBgBlurRefresh();
                         let anySubrowWrapped = false;
                         for (let r = 0; r < bgRtlSubrowRepeater.count; ++r) {
                             const srItem = bgRtlSubrowRepeater.itemAt(r);
@@ -1802,9 +1827,12 @@ Item {
 
                     function alignRowsIfNeeded() {
                         const mainTargetRight = isMixedDual ? isRightAligned : (isRtlLine ? !isRightAligned : isRightAligned);
-                        _alignFlowRows(mainWordFlow, mainWordRepeater, mainTargetRight, isRtlLine);
+                        let mainChanged = _alignFlowRows(mainWordFlow, mainWordRepeater, mainTargetRight, isRtlLine);
+                        let bgChanged = false;
                         if (bgWordGroups.length > 0) {
-                            _alignFlowRows(bgWordFlow, bgWordRepeater, mainTargetRight, isRtlLine);
+                            if (_alignFlowRows(bgWordFlow, bgWordRepeater, mainTargetRight, isRtlLine)) {
+                                bgChanged = true;
+                            }
                             if (lineRoot.bgUseRtlSubrows) {
                                 _layoutBgRtlSubrows();
                             } else {
@@ -1813,7 +1841,9 @@ Item {
                                 }
                                 if (bgStandaloneTranslitGroups.length > 0) {
                                     const bgTrRight = (resolveSubtextAlign(bgStandaloneTranslitJoined, true) === Text.AlignRight);
-                                    _alignFlowRows(bgTranslitFlow, bgTranslitRepeater, bgTrRight, bgStandaloneTranslitIsRtl);
+                                    if (_alignFlowRows(bgTranslitFlow, bgTranslitRepeater, bgTrRight, bgStandaloneTranslitIsRtl)) {
+                                        bgChanged = true;
+                                    }
                                 }
                             }
                         }
@@ -1825,9 +1855,13 @@ Item {
                             }
                             if (standaloneTranslitSyls.length > 0) {
                                 const trRight = (resolveSubtextAlign(standaloneTranslitJoined, true) === Text.AlignRight);
-                                _alignFlowRows(translitFlow, translitRepeater, trRight, standaloneTranslitIsRtl);
+                                if (_alignFlowRows(translitFlow, translitRepeater, trRight, standaloneTranslitIsRtl)) {
+                                    mainChanged = true;
+                                }
                             }
                         }
+                        if (mainChanged) _scheduleContentBlurRefresh();
+                        if (bgChanged) _scheduleBgBlurRefresh();
                     }
 
                     function _collectWordGroupBoxes(flowItem, wordRep, trackId) {
@@ -2244,7 +2278,16 @@ Item {
                         width: Math.max(1, lineRoot.width - padLeft - padRight) + blurPadX * 2
                         height: contentCol.implicitHeight + blurPadTop + blurPadBot
 
-                        onBlurActiveChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate)
+                        onBlurActiveChanged: {
+                            if (blurActive && !needsLiveBlurSource) {
+                                Qt.callLater(function() {
+                                    lineRoot.alignRowsIfNeeded();
+                                    if (contentBlurWrap.blurActive && !contentBlurWrap.needsLiveBlurSource) {
+                                        contentBlurSource.scheduleUpdate();
+                                    }
+                                });
+                            }
+                        }
                         onWidthChanged: if (blurActive && !needsLiveBlurSource) contentBlurSource.scheduleUpdate()
                         onHeightChanged: if (blurActive && !needsLiveBlurSource) contentBlurSource.scheduleUpdate()
                         onNeedsLiveBlurSourceChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(contentBlurSource.scheduleUpdate)
@@ -2396,6 +2439,7 @@ Item {
                             transform: Translate { y: lineRoot.bgSiblingTranslateY }
                             layoutDirection: lineRoot.isRtlLine ? Qt.RightToLeft : Qt.LeftToRight
                             spacing: 0
+                            onPositioningComplete: Qt.callLater(lineRoot.alignRowsIfNeeded)
 
                             Repeater {
                                 id: mainWordRepeater
@@ -3085,6 +3129,7 @@ Item {
                             transform: Translate { y: lineRoot.bgSiblingTranslateY }
                             layoutDirection: lineRoot.standaloneTranslitIsRtl ? Qt.RightToLeft : Qt.LeftToRight
                             spacing: 0
+                            onPositioningComplete: Qt.callLater(lineRoot.alignRowsIfNeeded)
 
                             Repeater {
                                 id: translitRepeater
@@ -3377,7 +3422,16 @@ Item {
                             function onFontSizePxChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
                             function onShowTranslitChanged() { if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate); }
                         }
-                        onBlurActiveChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate)
+                        onBlurActiveChanged: {
+                            if (blurActive && !needsLiveBlurSource) {
+                                Qt.callLater(function() {
+                                    lineRoot.alignRowsIfNeeded();
+                                    if (bgContainer.blurActive && !bgContainer.needsLiveBlurSource) {
+                                        bgBlurSource.scheduleUpdate();
+                                    }
+                                });
+                            }
+                        }
                         onWidthChanged: if (blurActive && !needsLiveBlurSource) bgBlurSource.scheduleUpdate()
                         onHeightChanged: if (blurActive && !needsLiveBlurSource) bgBlurSource.scheduleUpdate()
                         onNeedsLiveBlurSourceChanged: if (blurActive && !needsLiveBlurSource) Qt.callLater(bgBlurSource.scheduleUpdate)
@@ -3431,6 +3485,7 @@ Item {
                             width: parent.width
                             layoutDirection: lineRoot.isRtlLine ? Qt.RightToLeft : Qt.LeftToRight
                             spacing: 0
+                            onPositioningComplete: Qt.callLater(lineRoot.alignRowsIfNeeded)
 
                             Repeater {
                                 id: bgWordRepeater
@@ -3904,6 +3959,7 @@ Item {
                             opacity: 0.8
                             layoutDirection: lineRoot.bgStandaloneTranslitIsRtl ? Qt.RightToLeft : Qt.LeftToRight
                             spacing: 0
+                            onPositioningComplete: Qt.callLater(lineRoot.alignRowsIfNeeded)
 
                             Repeater {
                                 id: bgTranslitRepeater
