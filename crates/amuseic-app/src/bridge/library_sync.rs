@@ -1,10 +1,9 @@
 //! Background library synchronization coordinator.
 //!
-//! When an Apple Account Store session is signed in, sync uses Apple Cloud
-//! Library DAAP (`daap_check_revision` + `daap_sync_library`) for fast revision
-//! checks and delta/full track updates, then refreshes only the AMP collections
-//! that changed or are missing from disk. When not signed in (or if DAAP fails),
-//! it falls back cleanly to AMP probe + collection sync.
+//! When an Apple Account Store session is signed in, sync uses 100% Apple Cloud
+//! Library DAAP (`daap_check_revision` + `daap_sync_library`) for songs, music
+//! videos, playlists, and locally derived albums, artists, and recently added.
+//! Web OAuth / Media-User-Token sessions continue using AMP probe + collection sync.
 
 use super::state::{
     current_auth_bridge_thread, current_locale, log_error, log_info, shared_client,
@@ -12,8 +11,8 @@ use super::state::{
 };
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
-use amuseic_apple_auth::{AppleMusicStore, DaapTrack};
-use amuseic_core::models::LockupItem;
+use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
+use amuseic_core::models::{LockupItem, TrackItem};
 use amuseic_musickit::library_store::{
     LibraryCollection, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
     RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
@@ -68,19 +67,42 @@ pub(super) fn spawn_library_sync(force_full: bool) {
     });
 }
 
-/// Refreshes Recently Added once Apple's list reflects an add, then syncs the
-/// other collections. The list lags the add by a few seconds, and a full sync
-/// can spend minutes on songs before it publishes, so the page is refreshed
-/// here instead of waiting on it.
+/// Refreshes the library once Apple reflects an add. When signed in with an
+/// Apple Account, polls DAAP `daap_check_revision` until the revision bumps and
+/// runs a 100% DAAP delta sync (which also rebuilds Recently Added immediately).
+/// Non-Apple-Account sessions poll AMP `/me/library/recently-added`.
 pub(super) fn spawn_library_sync_after_add() {
     let epoch = LIBRARY_SYNC_EPOCH.load(Ordering::Acquire);
     shared_runtime().spawn(async move {
+        let store = shared_library_store();
+        let apple_store = Arc::clone(shared_hls_backend().apple_store());
+        if apple_store.is_signed_in() {
+            let before_rev = store.daap_revision().unwrap_or(0);
+            for delay_ms in [500u64, 1000, 2000, 3000, 5000] {
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                if !is_current_epoch(epoch) {
+                    return;
+                }
+                let rev_store = Arc::clone(&apple_store);
+                if let Ok(Ok(server_rev)) =
+                    tokio::task::spawn_blocking(move || rev_store.daap_check_revision()).await
+                    && server_rev != before_rev
+                {
+                    spawn_library_sync(false);
+                    return;
+                }
+            }
+            spawn_library_sync(false);
+            return;
+        }
         let (_, lang) = current_locale();
         let client = shared_client();
-        let store = shared_library_store();
         let before = store.recent_top_ids();
         for delay_secs in [1, 2, 3, 5, 8, 13] {
             tokio::time::sleep(std::time::Duration::from_secs(delay_secs)).await;
+            if !is_current_epoch(epoch) {
+                return;
+            }
             match endpoints::fetch_library_recently_added_top_ids(
                 client,
                 &lang,
@@ -397,7 +419,7 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
 
     let apple_store = shared_hls_backend().apple_store();
     if apple_store.is_signed_in() {
-        match try_run_daap_sync(
+        if let Err(err) = try_run_daap_sync(
             epoch,
             force_full,
             Arc::clone(apple_store),
@@ -409,14 +431,18 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
         )
         .await
         {
-            Ok(()) => return,
-            Err(err) => {
-                log_error(
-                    "library-sync",
-                    &format!("DAAP library sync failed ({err}); falling back to AMP"),
-                );
-            }
+            log_error("library-sync", &format!("DAAP library sync failed: {err}"));
+            publish_progress(LibrarySyncProgress {
+                active: false,
+                stage: "error".into(),
+                progress: 0.0,
+                completed_steps: 0,
+                total_steps: 3,
+                last_sync_unix: prev_last_sync,
+                error: err,
+            });
         }
+        return;
     }
 
     run_amp_sync(epoch, force_full, client, store, &lang, prev_last_sync).await;
@@ -517,6 +543,100 @@ async fn run_amp_sync(
     }
 }
 
+pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
+    let catalog_id = t.effective_catalog_id();
+    let lib_id = t.effective_library_id();
+    let id = if !lib_id.is_empty() {
+        lib_id
+    } else if t.daap_id > 0 {
+        format!("daap.{}", t.daap_id)
+    } else {
+        String::new()
+    };
+    let artist_id = if !t.cloud_artist_id.is_empty() {
+        t.cloud_artist_id.clone()
+    } else if t.artist_adam_id > 0 {
+        t.artist_adam_id.to_string()
+    } else {
+        String::new()
+    };
+    let genre_names = if t.genre.trim().is_empty() {
+        Vec::new()
+    } else {
+        vec![t.genre.trim().to_owned()]
+    };
+    let rating = match t.liked_state {
+        2 => 1,
+        3 => -1,
+        _ => 0,
+    };
+    TrackItem {
+        id,
+        track_number: t.track_number,
+        disc_number: t.disc_number,
+        title: t.title.clone(),
+        artist_name: t.artist_name.clone(),
+        album_name: t.album_name.clone(),
+        duration_ms: t.duration_ms,
+        is_explicit: t.is_explicit,
+        kind: if t.is_music_video() {
+            "library-music-videos".into()
+        } else {
+            "library-songs".into()
+        },
+        catalog_id,
+        artist_id,
+        album_id: t.cloud_album_id.clone(),
+        in_library: true,
+        is_favorited: t.liked_state == 2,
+        rating,
+        composer_name: t.composer.clone(),
+        genre_names,
+        date_added_unix: t.date_added_unix,
+        is_compilation: t.is_compilation,
+        ..Default::default()
+    }
+}
+
+fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
+    let id = if !c.global_id.trim().is_empty() {
+        c.global_id.trim().to_owned()
+    } else {
+        format!("daap.pl.{}", c.daap_id)
+    };
+    let (kind, route_path) = if c.is_folder {
+        (
+            "library-playlist-folders".to_owned(),
+            format!("/library/playlist-folder/{id}"),
+        )
+    } else {
+        (
+            "library-playlists".to_owned(),
+            format!("/library/playlist/{id}"),
+        )
+    };
+    LockupItem {
+        id: id.clone(),
+        kind,
+        title: c.name.clone(),
+        subtitle: if c.is_folder {
+            "Folder".into()
+        } else {
+            "Playlist".into()
+        },
+        route_path,
+        aspect_ratio: "square".into(),
+        catalog_id: if c.global_id.starts_with("pl.") {
+            c.global_id.clone()
+        } else {
+            String::new()
+        },
+        in_library: true,
+        date_added_unix: c.date_added_unix,
+        ..Default::default()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn try_run_daap_sync(
     epoch: u64,
@@ -541,13 +661,15 @@ async fn try_run_daap_sync(
 
     let now = now_unix_secs();
     let songs_need_heal = store.songs_have_synthetic_daap_ids();
+    let id_map_empty = store.daap_item_id_map_is_empty();
     if !force_full
         && !songs_need_heal
+        && !id_map_empty
         && has_cached_data
         && prev_rev == server_rev
         && store.has_all_cached_collections(lang)
     {
-        store.record_daap_commit(server_rev, None, lang, now, false);
+        store.record_daap_commit(server_rev, None, None, lang, now, false);
         publish_progress(LibrarySyncProgress {
             active: false,
             stage: "ready".into(),
@@ -564,37 +686,33 @@ async fn try_run_daap_sync(
         return Ok(());
     }
 
-    let missing = store.missing_collections();
-    let mut followups: Vec<LibraryCollection> = Vec::new();
-    let mut push_unique = |c: LibraryCollection| {
-        if !followups.contains(&c) {
-            followups.push(c);
-        }
-    };
+    let need_daap_full = force_full
+        || prev_rev == 0
+        || store.songs_all().is_none()
+        || songs_need_heal
+        || id_map_empty
+        || store.playlists_items().is_none();
+    let need_daap_fetch = need_daap_full || prev_rev != server_rev;
 
-    let (final_rev, is_full, containers_changed, delta_summary) = if force_full || prev_rev == 0 {
-        // First sync or forced full reload: fetch all collections from AMP so every track
-        // gets real AMP `i.*` library IDs, catalog IDs, artwork, and album/artist links,
-        // then anchor future launches to `server_rev`.
-        for c in LibraryCollection::ALL {
-            push_unique(c);
-        }
-        (server_rev, true, true, "full".to_owned())
-    } else if prev_rev == server_rev {
-        // Revision unchanged, but some collection is missing or legacy `daap.*` song IDs
-        // need to be healed from AMP.
-        if songs_need_heal {
-            push_unique(LibraryCollection::Songs);
-        }
-        for c in missing {
-            push_unique(c);
-        }
-        (server_rev, false, false, "heal".to_owned())
-    } else {
-        // Revision changed: ask DAAP for the delta since `prev_rev` so we only refresh
-        // the AMP collections that actually changed.
+    let mut any_updated = false;
+    let mut updated_playlists: Option<Vec<LockupItem>> = None;
+    let mut daap_id_map: Option<std::collections::HashMap<u32, String>> = None;
+    let mut daap_container_id_map: Option<std::collections::HashMap<u32, String>> = None;
+    let mut synced_collections: Vec<LibraryCollection> = Vec::new();
+
+    let (final_rev, is_full, containers_changed, delta_summary) = if need_daap_fetch {
+        let since_rev = if need_daap_full { 0 } else { prev_rev };
+        publish_progress(LibrarySyncProgress {
+            active: true,
+            stage: "songs".into(),
+            progress: 0.2,
+            completed_steps: 0,
+            total_steps: 3,
+            last_sync_unix: prev_last_sync,
+            error: String::new(),
+        });
         let sync_store = Arc::clone(&apple_store);
-        let daap_res = tokio::task::spawn_blocking(move || sync_store.daap_sync_library(prev_rev))
+        let daap_res = tokio::task::spawn_blocking(move || sync_store.daap_sync_library(since_rev))
             .await
             .map_err(|e| format!("DAAP sync task failed: {e}"))?
             .map_err(|e| e.to_string())?;
@@ -606,43 +724,105 @@ async fn try_run_daap_sync(
         let is_full = daap_res.is_full_snapshot();
         let items_changed = daap_res.items_changed();
         let containers_changed = daap_res.containers_changed();
-        let mv_changed = daap_res
-            .upserted_items
-            .iter()
-            .any(DaapTrack::is_music_video)
-            || !daap_res.deleted_item_ids.is_empty();
 
-        if is_full || containers_changed || missing.contains(&LibraryCollection::Playlists) {
-            push_unique(LibraryCollection::Playlists);
+        if is_full || items_changed {
+            let mut incoming_songs = Vec::new();
+            let mut incoming_mvs = Vec::new();
+            for t in &daap_res.upserted_items {
+                let item = daap_track_to_track_item(t);
+                if t.daap_id == 0 && item.id.is_empty() {
+                    continue;
+                }
+                if t.is_music_video() {
+                    incoming_mvs.push((t.daap_id, item));
+                } else {
+                    incoming_songs.push((t.daap_id, item));
+                }
+            }
+
+            let (songs_arc, mut id_map) = store.apply_daap_songs_sync(
+                incoming_songs,
+                &daap_res.deleted_item_ids,
+                is_full,
+            );
+            store.apply_daap_music_videos_sync(
+                incoming_mvs,
+                &daap_res.deleted_item_ids,
+                is_full,
+                &mut id_map,
+            );
+            client
+                .install_library_song_snapshot(
+                    lang,
+                    None,
+                    Arc::clone(&songs_arc),
+                    std::time::Instant::now() + std::time::Duration::from_secs(7 * 24 * 3600),
+                )
+                .await;
+            crate::library_cache::save_library_snapshot(&songs_arc, lang, None);
+            daap_id_map = Some(id_map);
+            any_updated = true;
+            synced_collections.push(LibraryCollection::Songs);
+            synced_collections.push(LibraryCollection::MusicVideos);
+            synced_collections.push(LibraryCollection::Albums);
+            synced_collections.push(LibraryCollection::Artists);
+            synced_collections.push(LibraryCollection::RecentlyAdded);
         }
-        if is_full || containers_changed || missing.contains(&LibraryCollection::MadeForYou) {
-            push_unique(LibraryCollection::MadeForYou);
+
+        publish_progress(LibrarySyncProgress {
+            active: true,
+            stage: "playlists".into(),
+            progress: 0.65,
+            completed_steps: 1,
+            total_steps: 3,
+            last_sync_unix: prev_last_sync,
+            error: String::new(),
+        });
+
+        if is_full || containers_changed {
+            let incoming_containers: Vec<(u32, LockupItem)> = daap_res
+                .upserted_containers
+                .iter()
+                .filter(|c| !c.is_base_playlist)
+                .map(|c| (c.daap_id, daap_container_to_lockup_item(c)))
+                .filter(|(daap_id, item)| *daap_id > 0 || !item.id.is_empty())
+                .collect();
+            let (playlists, cmap) = store.apply_daap_containers_sync(
+                incoming_containers,
+                &daap_res.deleted_container_ids,
+                is_full,
+            );
+            updated_playlists = Some(playlists);
+            daap_container_id_map = Some(cmap);
+            any_updated = true;
+            synced_collections.push(LibraryCollection::Playlists);
+            if !synced_collections.contains(&LibraryCollection::RecentlyAdded) {
+                synced_collections.push(LibraryCollection::RecentlyAdded);
+            }
         }
-        if is_full || items_changed || missing.contains(&LibraryCollection::RecentlyAdded) {
-            push_unique(LibraryCollection::RecentlyAdded);
+
+        publish_progress(LibrarySyncProgress {
+            active: true,
+            stage: "albums".into(),
+            progress: 0.88,
+            completed_steps: 2,
+            total_steps: 3,
+            last_sync_unix: prev_last_sync,
+            error: String::new(),
+        });
+
+        if is_full || items_changed || containers_changed {
+            store.rebuild_daap_derived_collections();
         }
-        if is_full || items_changed || missing.contains(&LibraryCollection::Albums) {
-            push_unique(LibraryCollection::Albums);
-        }
-        if is_full || items_changed || missing.contains(&LibraryCollection::Artists) {
-            push_unique(LibraryCollection::Artists);
-        }
-        if is_full
-            || items_changed
-            || songs_need_heal
-            || missing.contains(&LibraryCollection::Songs)
-        {
-            push_unique(LibraryCollection::Songs);
-        }
-        if is_full || mv_changed || missing.contains(&LibraryCollection::MusicVideos) {
-            push_unique(LibraryCollection::MusicVideos);
-        }
+        store.ensure_made_for_you_initialized();
 
         let summary = format!(
-            "delta_from={}, upserted={}, deleted={}",
+            "delta_from={}, upserted_items={}, deleted_items={}, upserted_containers={}, deleted_containers={}",
             daap_res.delta_from_revision,
             daap_res.upserted_items.len(),
-            daap_res.deleted_item_ids.len()
+            daap_res.deleted_item_ids.len(),
+            daap_res.upserted_containers.len(),
+            daap_res.deleted_container_ids.len()
         );
         (
             daap_res.server_revision,
@@ -650,55 +830,46 @@ async fn try_run_daap_sync(
             containers_changed,
             summary,
         )
-    };
-
-    let total_steps = followups.len() as u32;
-    let Some(outcome) = sync_collections(
-        epoch,
-        &followups,
-        0,
-        total_steps,
-        prev_last_sync,
-        client,
-        store,
-        lang,
-    )
-    .await
-    else {
-        return Ok(());
-    };
-
-    store.invalidate_details_after_sync(&outcome.synced, &[], force_full || containers_changed);
-    let finished_unix = now_unix_secs();
-    if let Some(err) = outcome.first_error {
-        publish_progress(LibrarySyncProgress {
-            active: false,
-            stage: "error".into(),
-            progress: 0.0,
-            completed_steps: 0,
-            total_steps,
-            last_sync_unix: prev_last_sync,
-            error: err,
-        });
     } else {
-        store.record_daap_commit(final_rev, None, lang, finished_unix, is_full);
-        publish_progress(LibrarySyncProgress {
-            active: false,
-            stage: "ready".into(),
-            progress: 1.0,
-            completed_steps: total_steps,
-            total_steps,
-            last_sync_unix: finished_unix,
-            error: String::new(),
-        });
-        log_info(
-            "library-sync",
-            &format!("library sync completed via DAAP (rev {final_rev}, {delta_summary})"),
+        store.rebuild_daap_derived_collections();
+        store.ensure_made_for_you_initialized();
+        any_updated = true;
+        (server_rev, false, false, "derived-rebuild".to_owned())
+    };
+
+    if !synced_collections.is_empty() {
+        store.invalidate_details_after_sync(
+            &synced_collections,
+            &[],
+            force_full || containers_changed,
         );
     }
 
-    if outcome.any_updated {
-        publish_refresh(outcome.updated_playlists);
+    let finished_unix = now_unix_secs();
+    store.record_daap_commit(
+        final_rev,
+        daap_id_map,
+        daap_container_id_map,
+        lang,
+        finished_unix,
+        is_full,
+    );
+    publish_progress(LibrarySyncProgress {
+        active: false,
+        stage: "ready".into(),
+        progress: 1.0,
+        completed_steps: 3,
+        total_steps: 3,
+        last_sync_unix: finished_unix,
+        error: String::new(),
+    });
+    log_info(
+        "library-sync",
+        &format!("library sync completed 100% via DAAP (rev {final_rev}, {delta_summary})"),
+    );
+
+    if any_updated {
+        publish_refresh(updated_playlists);
     }
     Ok(())
 }

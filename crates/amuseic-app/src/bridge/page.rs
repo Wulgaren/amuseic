@@ -1,7 +1,7 @@
 use super::qobject;
 use super::state::{
     current_locale, log_error, log_info, mock_auth_state, shared_client, shared_controller,
-    shared_library_store, shared_runtime, wait_for_session_boot,
+    shared_hls_backend, shared_library_store, shared_runtime, wait_for_session_boot,
 };
 use amuseic_api::endpoints;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
@@ -280,6 +280,7 @@ impl qobject::PageModel {
             let (sf, lang) = current_locale();
             let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
             let has_user = client.has_user_token().await;
+            let is_daap_session = shared_hls_backend().apple_store().is_signed_in();
 
             let is_library_songs = matches!(route, Route::LibrarySongs);
             let mut library_songs_raw_count: Option<usize> = None;
@@ -415,6 +416,13 @@ impl qobject::PageModel {
                         } else if has_user {
                             if let Some(local) = shared_library_store().search_local(&term) {
                                 Ok(local)
+                            } else if is_daap_session {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: format!("Results for “{term}”"),
+                                    subtitle: "Syncing your library…".into(),
+                                    ..Default::default()
+                                })
                             } else {
                                 endpoints::fetch_library_search(&client, &lang, &term)
                                     .await
@@ -501,6 +509,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().recently_added_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Recently Added".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_recently_added(&client, &lang).await {
                                 Ok(page) => {
@@ -525,6 +539,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().artists_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Artists".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_artists(&client, &lang, None).await {
                                 Ok(page) => {
@@ -545,7 +565,27 @@ impl qobject::PageModel {
                 }
                 Route::LibraryArtist { id } => {
                     if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        let prefer_local = is_daap_session || id.starts_with("daap-");
+                        if prefer_local {
+                            if let Some(local) = shared_library_store().local_artist_detail(&id) {
+                                Ok(local)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Artist,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Artist".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-artists".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Artist,
                             &id,
                             &lang,
@@ -576,6 +616,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().albums_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Albums".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_albums(&client, &lang, None).await {
                                 Ok(page) => {
@@ -598,7 +644,27 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_album_detail(&id))
                     } else if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        let prefer_local = is_daap_session || id.starts_with("daap-");
+                        if prefer_local {
+                            if let Some(local) = shared_library_store().local_album_detail(&id) {
+                                Ok(local)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Album,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Album".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-albums".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Album,
                             &id,
                             &lang,
@@ -637,6 +703,13 @@ impl qobject::PageModel {
                             Ok(PageData {
                                 title: "Songs".into(),
                                 tracks,
+                                ..Default::default()
+                            })
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            library_songs_raw_count = Some(0);
+                            Ok(PageData {
+                                title: "Songs".into(),
                                 ..Default::default()
                             })
                         } else {
@@ -790,6 +863,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().playlists_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "All Playlists".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_all_playlists(&client, &lang).await {
                                 Ok(page) => {
@@ -810,7 +889,26 @@ impl qobject::PageModel {
                 }
                 Route::LibraryPlaylistFolder { id } => {
                     if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        if is_daap_session {
+                            if let Some(local) = shared_library_store().local_playlist_folder(&id) {
+                                Ok(local)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::PlaylistFolder,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Playlist Folder".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-playlist-folders".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::PlaylistFolder,
                             &id,
                             &lang,
@@ -840,7 +938,44 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_playlist_detail(&id))
                     } else if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        if is_daap_session {
+                            if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Playlist,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                let cid = shared_library_store()
+                                    .find_daap_container_id(&id)
+                                    .unwrap_or(0);
+                                let pid = id.clone();
+                                let apple_store = shared_hls_backend().apple_store();
+                                match tokio::task::spawn_blocking(move || {
+                                    apple_store.daap_fetch_playlist_items(cid, &pid)
+                                })
+                                .await
+                                {
+                                    Ok(Ok(daap_tracks)) => {
+                                        let tracks: Vec<TrackItem> = daap_tracks
+                                            .iter()
+                                            .map(super::library_sync::daap_track_to_track_item)
+                                            .collect();
+                                        let page = shared_library_store()
+                                            .local_playlist_detail(&id, tracks);
+                                        shared_library_store().save_detail(
+                                            LibraryDetailKind::Playlist,
+                                            &id,
+                                            &lang,
+                                            page.clone(),
+                                        );
+                                        Ok(page)
+                                    }
+                                    Ok(Err(e)) => Err(format!("DAAP playlist items failed: {e}")),
+                                    Err(e) => Err(format!("DAAP playlist task failed: {e}")),
+                                }
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Playlist,
                             &id,
                             &lang,
@@ -874,6 +1009,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().music_videos_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Music Videos".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_music_videos(&client, &lang).await {
                                 Ok(page) => {
@@ -1055,6 +1196,8 @@ impl qobject::PageModel {
                 shared_library_store().songs_window(offset, LIBRARY_SONGS_WINDOW)
             {
                 Ok(cached)
+            } else if shared_hls_backend().apple_store().is_signed_in() {
+                Ok((Vec::new(), 0))
             } else {
                 let (sf, lang) = current_locale();
                 endpoints::fetch_library_songs_window_for_storefront(
@@ -1147,9 +1290,19 @@ impl qobject::PageModel {
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
-            let json = match endpoints::fetch_library_artist_detail(&client, &lang, &aid).await {
-                Ok(page) => serde_json::to_string(&page).unwrap_or_else(|_| "{}".into()),
-                Err(_) => "{}".into(),
+            let prefer_local =
+                shared_hls_backend().apple_store().is_signed_in() || aid.starts_with("daap-");
+            let json = if prefer_local {
+                if let Some(local) = shared_library_store().local_artist_detail(&aid) {
+                    serde_json::to_string(&local).unwrap_or_else(|_| "{}".into())
+                } else {
+                    "{}".into()
+                }
+            } else {
+                match endpoints::fetch_library_artist_detail(&client, &lang, &aid).await {
+                    Ok(page) => serde_json::to_string(&page).unwrap_or_else(|_| "{}".into()),
+                    Err(_) => "{}".into(),
+                }
             };
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.as_ref().active_artist_detail_req_id != req_id {

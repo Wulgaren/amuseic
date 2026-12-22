@@ -477,7 +477,9 @@ fn push_snapshot_to_qt(
             let tart = snap.track_artist_id.clone();
             let t_artists_empty = snap.track_artists.is_empty();
             if !tid.is_empty() {
-                if tart.is_empty() || talb.is_empty() || t_artists_empty {
+                let is_synthetic_daap = tid.starts_with("daap.");
+                let is_daap_session = shared_hls_backend().apple_store().is_signed_in();
+                if !is_synthetic_daap && (tart.is_empty() || talb.is_empty() || t_artists_empty) {
                     let tid_rel = tid.clone();
                     let tkind_rel = tkind.clone();
                     let qt_thread_rel = qt_thread_fav.clone();
@@ -512,22 +514,45 @@ fn push_snapshot_to_qt(
                         }
                     });
                 }
-                let tid_fav = tid.clone();
-                let tkind_fav = tkind.clone();
-                shared_runtime().spawn(async move {
-                    let client = Arc::clone(shared_client());
-                    let (sf, lang) = current_locale();
-                    let fav = endpoints::fetch_track_favorite_state(
-                        &client, &sf, &lang, &tkind_fav, &tid_fav,
-                    )
-                    .await;
-                    let expected = QString::from(&tid_fav);
-                    let _ = qt_thread_fav.queue(move |mut q| {
-                        if q.track_id() == &expected {
-                            q.as_mut().set_track_is_favorited(fav);
-                        }
+                let local_fav = shared_library_store()
+                    .songs_all()
+                    .and_then(|songs| {
+                        songs
+                            .iter()
+                            .find(|t| t.id == tid || (!t.catalog_id.is_empty() && t.catalog_id == tid))
+                            .map(|t| t.is_favorited)
+                    })
+                    .or_else(|| {
+                        shared_library_store().music_videos_page().and_then(|mv| {
+                            mv.tracks
+                                .iter()
+                                .find(|t| {
+                                    t.id == tid || (!t.catalog_id.is_empty() && t.catalog_id == tid)
+                                })
+                                .map(|t| t.is_favorited)
+                        })
                     });
-                });
+                if let Some(fav) = local_fav {
+                    qobj.as_mut().set_track_is_favorited(fav);
+                } else if !is_synthetic_daap && !(is_daap_session && tkind.starts_with("library-")) {
+                    let tid_fav = tid.clone();
+                    let tkind_fav = tkind.clone();
+                    shared_runtime().spawn(async move {
+                        let client = Arc::clone(shared_client());
+                        let (sf, lang) = current_locale();
+                        let fav = endpoints::fetch_track_favorite_state(
+                            &client, &sf, &lang, &tkind_fav, &tid_fav,
+                        )
+                        .await;
+                        let expected = QString::from(&tid_fav);
+                        let _ = qt_thread_fav.queue(move |mut q| {
+                            if q.track_id() == &expected {
+                                q.as_mut().set_track_is_favorited(fav);
+                            }
+                        });
+                    });
+                }
+                if !is_synthetic_daap {
                 shared_runtime().spawn(async move {
                     static ART_VIDEO_CACHE: OnceLock<StdRwLock<HashMap<String, String>>> =
                         OnceLock::new();
@@ -567,6 +592,7 @@ fn push_snapshot_to_qt(
                         });
                     }
                 });
+                }
             }
         }
     });
@@ -636,15 +662,92 @@ async fn resolve_tracks_from_payload_json(
     }
 
     if !id.is_empty() && !kind.is_empty() {
-        let tracks = endpoints::fetch_container_tracks(shared_client(), sf, lang, &kind, &id)
-            .await
-            .map_err(|e| e.to_string())?;
+        let is_daap = shared_hls_backend().apple_store().is_signed_in();
         let context_title = (!matches!(
             kind.as_str(),
             "songs" | "library-songs" | "music-videos" | "library-music-videos" | "uploaded-videos"
         ))
         .then_some(payload_title)
         .flatten();
+
+        if is_daap {
+            match kind.as_str() {
+                "library-albums" => {
+                    if let Some(page) = shared_library_store().local_album_detail(&id) {
+                        return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
+                    }
+                    return Err(format!("Library album '{id}' not found in local DAAP cache"));
+                }
+                "library-artists" => {
+                    if let Some(page) = shared_library_store().local_artist_detail(&id) {
+                        return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
+                    }
+                    return Err(format!("Library artist '{id}' not found in local DAAP cache"));
+                }
+                "library-playlists" => {
+                    if let Some(cached) = shared_library_store().get_detail(
+                        amuseic_musickit::library_store::LibraryDetailKind::Playlist,
+                        &id,
+                        lang,
+                    ) {
+                        return Ok((
+                            cached.tracks,
+                            Some(id),
+                            context_title.or(Some(cached.title)),
+                        ));
+                    }
+                    let cid = shared_library_store()
+                        .find_daap_container_id(&id)
+                        .unwrap_or(0);
+                    let apple_store = Arc::clone(shared_hls_backend().apple_store());
+                    let pid = id.clone();
+                    let daap_tracks = tokio::task::spawn_blocking(move || {
+                        apple_store.daap_fetch_playlist_items(cid, &pid)
+                    })
+                    .await
+                    .map_err(|e| format!("DAAP playlist task failed: {e}"))?
+                    .map_err(|e| e.to_string())?;
+                    let tracks: Vec<TrackItem> = daap_tracks
+                        .iter()
+                        .map(super::library_sync::daap_track_to_track_item)
+                        .collect();
+                    let page = shared_library_store().local_playlist_detail(&id, tracks);
+                    shared_library_store().save_detail(
+                        amuseic_musickit::library_store::LibraryDetailKind::Playlist,
+                        &id,
+                        lang,
+                        page.clone(),
+                    );
+                    return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
+                }
+                "library-songs" => {
+                    if let Some(songs) = shared_library_store().songs_all()
+                        && let Some(found) = songs
+                            .iter()
+                            .find(|t| t.id == id || (!t.catalog_id.is_empty() && t.catalog_id == id))
+                    {
+                        return Ok((vec![found.clone()], Some(id), context_title));
+                    }
+                    return Err(format!("Library song '{id}' not found in local DAAP cache"));
+                }
+                "library-music-videos" => {
+                    if let Some(mv_page) = shared_library_store().music_videos_page()
+                        && let Some(found) = mv_page
+                            .tracks
+                            .iter()
+                            .find(|t| t.id == id || (!t.catalog_id.is_empty() && t.catalog_id == id))
+                    {
+                        return Ok((vec![found.clone()], Some(id), context_title));
+                    }
+                    return Err(format!("Library music video '{id}' not found in local DAAP cache"));
+                }
+                _ => {}
+            }
+        }
+
+        let tracks = endpoints::fetch_container_tracks(shared_client(), sf, lang, &kind, &id)
+            .await
+            .map_err(|e| e.to_string())?;
         return Ok((tracks, Some(id), context_title));
     }
     Err("missing playable id or track payload".into())
@@ -1144,11 +1247,24 @@ impl qobject::PlayerBridge {
             wait_for_session_boot().await;
             let (sf, lang) = current_locale();
             ctrl.set_locale(&sf, &lang).await;
-            let cached = shared_library_store()
-                .songs_all()
-                .filter(|tracks| !tracks.iter().any(|t| t.id.starts_with("daap.")));
+            let is_daap = shared_hls_backend().apple_store().is_signed_in();
+            let cached = if is_daap {
+                shared_library_store().songs_all()
+            } else {
+                shared_library_store()
+                    .songs_all()
+                    .filter(|tracks| !tracks.iter().any(|t| t.id.starts_with("daap.")))
+            };
             let mut tracks = match cached {
                 Some(tracks) => (*tracks).clone(),
+                None if is_daap => {
+                    super::library_sync::spawn_library_sync(false);
+                    let msg = "Library is syncing via DAAP...".to_owned();
+                    let _ = qt_thread.queue(move |mut q| {
+                        q.as_mut().set_playback_error(QString::from(&msg));
+                    });
+                    return;
+                }
                 None => match endpoints::fetch_library_song_tracks(&client, &lang, None).await {
                     Ok(tracks) => {
                         shared_library_store().save_songs_shared(Arc::clone(&tracks));

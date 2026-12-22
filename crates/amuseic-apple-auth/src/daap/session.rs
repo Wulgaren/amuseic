@@ -1,5 +1,3 @@
-//! RAII Apple Cloud Library DAAP session (`/login` -> requests -> best-effort `/logout`).
-
 use super::dmap;
 use crate::client::{AppleStoreError, store_request_raw};
 use crate::ffi::{aauth_client, aauth_store_session};
@@ -22,7 +20,6 @@ pub(crate) struct DaapSession {
 }
 
 impl DaapSession {
-    /// Opens a DAAP session via `GET /login` and parses `mlid`.
     pub(crate) fn open(
         client: *mut aauth_client,
         session: *mut aauth_store_session,
@@ -56,7 +53,6 @@ impl DaapSession {
         &self.base_url
     }
 
-    /// Queries the current server library revision via `GET /update?revision-number=1`.
     pub(crate) fn update_revision(&self) -> Result<u32, AppleStoreError> {
         let url = format!(
             "{}/update?session-id={}&revision-number=1",
@@ -68,7 +64,6 @@ impl DaapSession {
         })
     }
 
-    /// Queries the primary cloud database id (`miid`) at `revision`.
     pub(crate) fn database_id(&self, revision: u32) -> Result<u32, AppleStoreError> {
         let url = format!(
             "{}/databases?session-id={}&revision-number={revision}&delta=0",
@@ -93,8 +88,6 @@ impl DaapSession {
         self.request("POST", url, Some(dmap_body), label)
     }
 
-    /// Sends a signed DMAP POST and returns the raw `(status, body)` for callers
-    /// that inspect DMAP status atoms (`mstt`/`musr`) directly.
     pub(crate) fn post_dmap_raw(
         &self,
         url: &str,
@@ -105,9 +98,6 @@ impl DaapSession {
         store_request_raw(self.client, self.session, url, "POST", &headers, dmap_body)
     }
 
-    /// Routes DAAP requests through `store_request_raw` (`StoreClient::request`) so
-    /// they receive `X-Apple-ActionSignature` (SAP), live session cookies, Apple
-    /// root certs, redirect re-signing, and up to 16 MiB per paginated response.
     fn request(
         &self,
         method: &str,

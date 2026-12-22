@@ -172,6 +172,9 @@ fn spawn_lyric_telemetry(
     display_transliteration: bool,
     duration_ms: u64,
 ) {
+    if lyric_id.trim().is_empty() || lyric_id.trim().starts_with("daap.") {
+        return;
+    }
     let ctrl = Arc::clone(shared_controller());
     shared_runtime().spawn(async move {
         ctrl.send_lyric_display(

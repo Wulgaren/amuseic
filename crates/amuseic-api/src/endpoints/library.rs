@@ -810,11 +810,15 @@ pub async fn fetch_library_music_videos(
     let body = client.get_json("/v1/me/library/music-videos", &q).await?;
     let mut items = Vec::new();
     let mut tracks = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut cur = Some(body);
     for _ in 0..=10 {
         let Some(page_body) = cur.take() else { break };
         let mapper = ResourceMapper::from_response(&page_body);
         for d in extract_data_identifiers(&page_body) {
+            if !d.id.is_empty() && !seen.insert(d.id.clone()) {
+                continue;
+            }
             if let Some(v) = mapper.resource(&d.id, &d.resource_type) {
                 let mut item = lockup_from_value(v);
                 item.aspect_ratio = "wide".into();
@@ -1103,6 +1107,7 @@ fn next_offset(href: &str) -> Option<usize> {
 fn absorb_library_song_page(
     resp: &AmpResponse,
     tracks: &mut Vec<TrackItem>,
+    seen: &mut std::collections::HashSet<String>,
     earliest_expiry: &mut Option<Instant>,
     all_pages_cacheable: &mut bool,
 ) -> Option<String> {
@@ -1117,6 +1122,9 @@ fn absorb_library_song_page(
     }
     let mapper = ResourceMapper::from_response(&resp.body);
     for ident in extract_data_identifiers(&resp.body) {
+        if !ident.id.is_empty() && !seen.insert(ident.id.clone()) {
+            continue;
+        }
         if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
             let num = (tracks.len() + 1) as u32;
             tracks.push(track_with_catalog_fallback(&mapper, res, num));
@@ -1159,12 +1167,14 @@ async fn traverse_library_song_tracks(
 
     let mut offset = 0usize;
     let mut tracks = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut earliest_expiry: Option<Instant> = None;
     let mut all_pages_cacheable = true;
     let first = fetch_library_song_page(client, lang, sort, offset).await?;
     let mut next = absorb_library_song_page(
         &first,
         &mut tracks,
+        &mut seen,
         &mut earliest_expiry,
         &mut all_pages_cacheable,
     );
@@ -1176,6 +1186,7 @@ async fn traverse_library_song_tracks(
             next = absorb_library_song_page(
                 &resp,
                 &mut tracks,
+                &mut seen,
                 &mut earliest_expiry,
                 &mut all_pages_cacheable,
             );
@@ -1209,6 +1220,7 @@ async fn traverse_library_song_tracks(
             let page_next = absorb_library_song_page(
                 &resp,
                 &mut tracks,
+                &mut seen,
                 &mut earliest_expiry,
                 &mut all_pages_cacheable,
             );
