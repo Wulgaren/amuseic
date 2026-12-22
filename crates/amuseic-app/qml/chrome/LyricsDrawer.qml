@@ -48,116 +48,122 @@ Item {
         hollow: true
     }
 
-    // @style LyricsDrawer kind=backdrop keep-radius
-    GlassBackdrop {
-        anchors.fill: parent
-        visible: !Theme.increasedContrast && root.backdropSource !== null
-        sourceItem: root.backdropSource
-        live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
-        blurStrength: Theme.effectiveGlassBlurStrength
-        saturation: Theme.effectiveGlassSaturation
-        downscale: 2.0
-        cornerRadius: root.docked ? 0 : root.panelRadius
-        sourceRect: {
-            if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
-            const bw = root.backdropSource.width
-            const bh = root.backdropSource.height
-            if (bw <= 0 || bh <= 0) return Qt.rect(0, 0, 1, 1)
-            const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
-            const rx = Math.max(0, Math.min(bw - 1, root.x))
-            const ry = Math.max(0, Math.min(bh - 1, root.y - srcOffsetY))
-            return Qt.rect(rx, ry, Math.max(1, root.width), Math.max(1, root.height))
-        }
-    }
+    readonly property real drawerDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
 
-    // @style LyricsDrawer keep-radius
-    Rectangle {
+    Item {
+        id: drawerBackdropContent
         anchors.fill: parent
-        radius: root.docked ? 0 : root.panelRadius
-        color: root.docked
-            ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
-            : (Theme.increasedContrast
-                ? Theme.glassMaterialBackground
-                : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
-        border.width: root.docked ? 0 : 1
-        border.color: Theme.glassMaterialInnerStroke
+
+        // @style LyricsDrawer kind=backdrop keep-radius
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: !Theme.increasedContrast && root.backdropSource !== null
+            sourceItem: root.backdropSource
+            live: root.visible && !Theme.increasedContrast && root.backdropSource !== null
+            blurStrength: Theme.effectiveGlassBlurStrength
+            saturation: Theme.effectiveGlassSaturation
+            downscale: 2.0
+            cornerRadius: root.docked ? 0 : root.panelRadius
+            sourceRect: {
+                if (!root.backdropSource) return Qt.rect(0, 0, 1, 1)
+                const bw = root.backdropSource.width
+                const bh = root.backdropSource.height
+                if (bw <= 0 || bh <= 0) return Qt.rect(0, 0, 1, 1)
+                const srcOffsetY = root.backdropSource.parent ? root.backdropSource.parent.y : 0
+                const rx = Math.max(0, Math.min(bw - 1, root.x))
+                const ry = Math.max(0, Math.min(bh - 1, root.y - srcOffsetY))
+                return Qt.rect(rx, ry, Math.max(1, root.width), Math.max(1, root.height))
+            }
+        }
+
+        // @style LyricsDrawer keep-radius
+        Rectangle {
+            anchors.fill: parent
+            radius: root.docked ? 0 : root.panelRadius
+            color: root.docked
+                ? Theme.sidebarGlassTint(root.ambientBgColor.length > 0, root.ambientIsDark)
+                : (Theme.increasedContrast
+                    ? Theme.glassMaterialBackground
+                    : (Theme.isDark ? "#eb202024" : "#f0ffffff"))
+            border.width: root.docked ? 0 : 1
+            border.color: Theme.glassMaterialInnerStroke
+
+            Rectangle {
+                visible: root.docked
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                color: Theme.navigationBorderColor
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onClicked: { root.langMenuOpen = false; root.optionsMenuOpen = false }
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.AllDevices
+            onWheel: (wheel) => { wheel.accepted = true }
+        }
 
         Rectangle {
-            visible: root.docked
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: 1
-            color: Theme.navigationBorderColor
+            id: lyricsEdgeMask
+            anchors.fill: parent
+            anchors.topMargin: root.docked ? root.topWindowInset : 0
+            visible: false
+            layer.enabled: root.visible
+            layer.smooth: true
+            layer.textureSize: Qt.size(4, Math.max(1, Math.round(height)))
+            gradient: Gradient {
+                GradientStop { position: 0.00; color: "#00ffffff" }
+                GradientStop { position: 0.12; color: "#ffffffff" }
+                GradientStop { position: 0.82; color: "#ffffffff" }
+                GradientStop { position: 1.00; color: "#00ffffff" }
+            }
         }
-    }
 
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.AllButtons
-        hoverEnabled: true
-        onClicked: { root.langMenuOpen = false; root.optionsMenuOpen = false }
-    }
-    WheelHandler {
-        acceptedDevices: PointerDevice.AllDevices
-        onWheel: (wheel) => { wheel.accepted = true }
-    }
-
-    readonly property real drawerDpr: (Window.window && Window.window.devicePixelRatio > 0) ? Window.window.devicePixelRatio : Screen.devicePixelRatio
-    Rectangle {
-        id: lyricsEdgeMask
-        anchors.fill: parent
-        anchors.topMargin: root.docked ? root.topWindowInset : 0
-        visible: false
-        layer.enabled: root.visible
-        layer.smooth: true
-        layer.textureSize: Qt.size(4, Math.max(1, Math.round(height)))
-        gradient: Gradient {
-            GradientStop { position: 0.00; color: "#00ffffff" }
-            GradientStop { position: 0.12; color: "#ffffffff" }
-            GradientStop { position: 0.82; color: "#ffffffff" }
-            GradientStop { position: 1.00; color: "#00ffffff" }
-        }
-    }
-
-    LyricsView {
-        id: drawerYouLyView
-        rendererId: Theme.lyricsRenderer
-        anchors.fill: parent
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        anchors.topMargin: root.docked ? root.topWindowInset : 0
-        anchors.bottomMargin: 0
-        playerBridge: root.playerBridge
-        lyricsBridge: root.lyricsBridge
-        fullscreenMode: false
-        defaultLyricColor: root.effFg
-        active: root.visible
-        baseFontSize: Theme.lyricsFontSize
-        blurInactiveEnabled: Theme.lyricsBlurInactive
-        replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
-        relaxScroll: true
-        compactPronunciation: Theme.lyricsCompactPronunciation
-        pronounceLatinWords: Theme.lyricsPronounceLatinWords
-        writtenByLabel: Strings.t("Amuseic.Lyrics.WrittenBy")
-        providedByLabel: Strings.t("Amuseic.Lyrics.ProvidedBy")
-        syncedByLabel: Strings.t("Amuseic.Lyrics.SyncedBy")
-        lyricsNotAvailableLabel: Strings.t("Amuseic.Lyrics.NotAvailable")
-        timingResetToastText: Strings.t("Amuseic.Lyrics.TimingReset")
-        timingOffsetToastTemplate: Strings.t("Amuseic.Lyrics.TimingOffset")
-        layer.enabled: root.visible
-        layer.smooth: true
-        layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.drawerDpr)), Math.max(1, Math.round(height * root.drawerDpr)))
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: lyricsEdgeMask
-            maskThresholdMin: 0.0
-            maskSpreadAtMin: 1.0
-        }
-        onSeekToMs: (ms) => {
-            root.langMenuOpen = false
-            root.optionsMenuOpen = false
-            if (root.playerBridge) root.playerBridge.seek_ms(ms)
+        LyricsView {
+            id: drawerYouLyView
+            rendererId: Theme.lyricsRenderer
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.topMargin: root.docked ? root.topWindowInset : 0
+            anchors.bottomMargin: 0
+            playerBridge: root.playerBridge
+            lyricsBridge: root.lyricsBridge
+            fullscreenMode: false
+            defaultLyricColor: root.effFg
+            active: root.visible
+            baseFontSize: Theme.lyricsFontSize
+            blurInactiveEnabled: Theme.lyricsBlurInactive
+            replaceWithRomanization: Theme.lyricsLargerTextMode === "romanization"
+            relaxScroll: true
+            compactPronunciation: Theme.lyricsCompactPronunciation
+            pronounceLatinWords: Theme.lyricsPronounceLatinWords
+            writtenByLabel: Strings.t("Amuseic.Lyrics.WrittenBy")
+            providedByLabel: Strings.t("Amuseic.Lyrics.ProvidedBy")
+            syncedByLabel: Strings.t("Amuseic.Lyrics.SyncedBy")
+            lyricsNotAvailableLabel: Strings.t("Amuseic.Lyrics.NotAvailable")
+            timingResetToastText: Strings.t("Amuseic.Lyrics.TimingReset")
+            timingOffsetToastTemplate: Strings.t("Amuseic.Lyrics.TimingOffset")
+            layer.enabled: root.visible
+            layer.smooth: true
+            layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.drawerDpr)), Math.max(1, Math.round(height * root.drawerDpr)))
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: lyricsEdgeMask
+                maskThresholdMin: 0.0
+                maskSpreadAtMin: 1.0
+            }
+            onSeekToMs: (ms) => {
+                root.langMenuOpen = false
+                root.optionsMenuOpen = false
+                if (root.playerBridge) root.playerBridge.seek_ms(ms)
+            }
         }
     }
 
@@ -176,23 +182,55 @@ Item {
         }
     }
 
-    Rectangle {
+    Item {
         id: langPopover
         visible: opacity > 0.01 && (root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && root.lyricsBridge && root.lyricsBridge.has_lyrics))
         opacity: root.langMenuOpen ? 1.0 : 0.0
         scale: root.langMenuOpen ? 1.0 : 0.92
         transformOrigin: Item.BottomRight
-        anchors.right: parent.right
+        anchors.right: floatingControlsRow.right
+        anchors.rightMargin: drawerSingPlatter.visible ? (drawerSingPlatter.width + floatingControlsRow.spacing) : 0
         anchors.bottom: parent.bottom
-        anchors.rightMargin: 16
         anchors.bottomMargin: 64
-        width: 196
+        width: 204
         height: langMenuCol.implicitHeight + 12
-        radius: Theme.radiusMd
-        color: root.effDark ? "#eb2c2c30" : "#f5ffffff"
-        border.width: 1
-        border.color: root.effDark ? "#28ffffff" : "#1f000000"
-        z: 10
+        z: 20
+
+        RectShadow {
+            visible: !Theme.increasedContrast && langPopover.visible
+            radius: Theme.radiusMd
+            offsetY: 8
+            blur: 24
+            color: root.effDark ? "#66000000" : "#24000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: root.visible && langPopover.visible && !Theme.increasedContrast
+            sourceItem: drawerBackdropContent
+            live: root.visible && langPopover.visible && !Theme.increasedContrast
+            blurStrength: 0.45
+            saturation: 1.0
+            iterations: 3
+            cornerRadius: Theme.radiusMd
+            sourceRect: Qt.rect(
+                langPopover.x,
+                langPopover.y,
+                Math.max(1, langPopover.width),
+                Math.max(1, langPopover.height)
+            )
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusMd
+            color: Theme.increasedContrast
+                ? (root.effDark ? "#eb2c2c30" : "#f5ffffff")
+                : (root.effDark ? "#b82c2c30" : "#d9ffffff")
+            border.width: 1
+            border.color: root.effDark ? "#28ffffff" : "#1f000000"
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -315,23 +353,55 @@ Item {
         }
     }
 
-    Rectangle {
+    Item {
         id: optionsPopover
         visible: opacity > 0.01
         opacity: (root.optionsMenuOpen && Theme.showExternalLyricsDebug) ? 1.0 : 0.0
         scale: (root.optionsMenuOpen && Theme.showExternalLyricsDebug) ? 1.0 : 0.92
         transformOrigin: Item.BottomRight
-        anchors.right: parent.right
+        anchors.right: floatingControlsRow.right
+        anchors.rightMargin: drawerSingPlatter.visible ? (drawerSingPlatter.width + floatingControlsRow.spacing) : 0
         anchors.bottom: parent.bottom
-        anchors.rightMargin: 16
         anchors.bottomMargin: 64
         width: 224
         height: optionsCol.implicitHeight + 16
-        radius: 8
-        color: root.effDark ? "#f218181a" : "#f5ffffff"
-        border.width: 1
-        border.color: root.effDark ? "#24ffffff" : "#1f000000"
-        z: 11
+        z: 21
+
+        RectShadow {
+            visible: !Theme.increasedContrast && optionsPopover.visible
+            radius: 8
+            offsetY: 8
+            blur: 24
+            color: root.effDark ? "#66000000" : "#24000000"
+            hollow: true
+        }
+
+        GlassBackdrop {
+            anchors.fill: parent
+            visible: root.visible && optionsPopover.visible && !Theme.increasedContrast
+            sourceItem: drawerBackdropContent
+            live: root.visible && optionsPopover.visible && !Theme.increasedContrast
+            blurStrength: 0.45
+            saturation: 1.0
+            iterations: 3
+            cornerRadius: 8
+            sourceRect: Qt.rect(
+                optionsPopover.x,
+                optionsPopover.y,
+                Math.max(1, optionsPopover.width),
+                Math.max(1, optionsPopover.height)
+            )
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 8
+            color: Theme.increasedContrast
+                ? (root.effDark ? "#f218181a" : "#f5ffffff")
+                : (root.effDark ? "#c818181a" : "#d9ffffff")
+            border.width: 1
+            border.color: root.effDark ? "#24ffffff" : "#1f000000"
+        }
 
         Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 140; easing.type: Easing.OutQuad } }
         Behavior on scale {
@@ -535,22 +605,43 @@ Item {
         spacing: 8
         z: 10
 
-        Rectangle {
+        Item {
             id: offsetTriggerBtn
             visible: Theme.showExternalLyricsDebug
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
             Layout.alignment: Qt.AlignBottom
-            radius: 12
-            color: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
-                ? (root.effDark ? "#e6ffffff" : Theme.accentColor)
-                : (optBtnM.containsMouse ? (root.effDark ? "#38ffffff" : "#1a000000") : (root.effDark ? "#2bffffff" : "#0f000000"))
-            border.width: 1
-            border.color: root.effDark ? "#24ffffff" : "#14000000"
             scale: optBtnM.pressed ? 0.94 : 1.0
 
             Behavior on scale { enabled: !Theme.reducedMotion; SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast } }
-            Behavior on color { ColorAnimation { duration: 110 } }
+
+            GlassBackdrop {
+                anchors.fill: parent
+                visible: root.visible && offsetTriggerBtn.visible
+                sourceItem: drawerBackdropContent
+                live: root.visible && offsetTriggerBtn.visible
+                blurStrength: 0.45
+                saturation: 1.0
+                iterations: 3
+                cornerRadius: 12
+                sourceRect: Qt.rect(
+                    floatingControlsRow.x + offsetTriggerBtn.x,
+                    floatingControlsRow.y + offsetTriggerBtn.y,
+                    Math.max(1, offsetTriggerBtn.width),
+                    Math.max(1, offsetTriggerBtn.height)
+                )
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 12
+                color: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
+                    ? (root.effDark ? "#e6ffffff" : Theme.accentColor)
+                    : (optBtnM.containsMouse ? (root.effDark ? "#38ffffff" : "#1a000000") : (root.effDark ? "#2bffffff" : "#0f000000"))
+                border.width: 1
+                border.color: root.effDark ? "#24ffffff" : "#14000000"
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
 
             Text {
                 anchors.centerIn: parent
@@ -574,22 +665,43 @@ Item {
             }
         }
 
-        Rectangle {
+        Item {
             id: langTriggerBtn
             visible: root.hasTranslations || root.hasTransliterations || (Theme.lyricsOfflineRomanization && !!(root.lyricsBridge && root.lyricsBridge.has_lyrics))
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
             Layout.alignment: Qt.AlignBottom
-            radius: 12
-            color: (root.langMenuOpen || root.showTranslation || root.showTransliteration)
-                ? (root.effDark ? "#e6ffffff" : Theme.accentColor)
-                : (langBtnM.containsMouse ? (root.effDark ? "#38ffffff" : "#1a000000") : (root.effDark ? "#2bffffff" : "#0f000000"))
-            border.width: 1
-            border.color: root.effDark ? "#24ffffff" : "#14000000"
             scale: langBtnM.pressed ? 0.94 : 1.0
 
             Behavior on scale { enabled: !Theme.reducedMotion; SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast } }
-            Behavior on color { ColorAnimation { duration: 110 } }
+
+            GlassBackdrop {
+                anchors.fill: parent
+                visible: root.visible && langTriggerBtn.visible
+                sourceItem: drawerBackdropContent
+                live: root.visible && langTriggerBtn.visible
+                blurStrength: 0.45
+                saturation: 1.0
+                iterations: 3
+                cornerRadius: 12
+                sourceRect: Qt.rect(
+                    floatingControlsRow.x + langTriggerBtn.x,
+                    floatingControlsRow.y + langTriggerBtn.y,
+                    Math.max(1, langTriggerBtn.width),
+                    Math.max(1, langTriggerBtn.height)
+                )
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 12
+                color: (root.langMenuOpen || root.showTranslation || root.showTransliteration)
+                    ? (root.effDark ? "#e6ffffff" : Theme.accentColor)
+                    : (langBtnM.containsMouse ? (root.effDark ? "#38ffffff" : "#1a000000") : (root.effDark ? "#2bffffff" : "#0f000000"))
+                border.width: 1
+                border.color: root.effDark ? "#24ffffff" : "#14000000"
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
 
             SvgIcon {
                 anchors.centerIn: parent
@@ -714,8 +826,34 @@ Item {
                         maskSpreadAtMin: 1.0
                     }
 
-                    readonly property real iconSizePx: drawerSingPlatter.draggingOrHovered ? 32 : 24
-                    readonly property real iconBottomMargin: drawerSingPlatter.draggingOrHovered ? 10 : 6
+                    property real iconScale: drawerSingPlatter.draggingOrHovered ? 1.0 : 0.75
+                    property real iconBottomMargin: !drawerSingPlatter.singEnabled ? 8.0 : (drawerSingPlatter.draggingOrHovered ? 10.0 : 6.0)
+
+                    Behavior on iconScale {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
+                    Behavior on iconBottomMargin {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
+
+                    GlassBackdrop {
+                        anchors.fill: parent
+                        visible: root.visible && drawerSingPlatter.visible
+                        sourceItem: drawerBackdropContent
+                        live: root.visible && drawerSingPlatter.visible
+                        blurStrength: 0.45
+                        saturation: 1.0
+                        iterations: 3
+                        cornerRadius: 0
+                        sourceRect: Qt.rect(
+                            floatingControlsRow.x + drawerSingPlatter.x,
+                            floatingControlsRow.y + drawerSingPlatter.y,
+                            Math.max(1, drawerSingPlatter.width),
+                            Math.max(1, drawerSingPlatter.height)
+                        )
+                    }
 
                     Rectangle {
                         anchors.fill: parent
@@ -727,13 +865,12 @@ Item {
 
                     SvgIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: drawerSingPlatter.singEnabled
-                            ? (parent.height - height - drawerSingContent.iconBottomMargin)
-                            : Math.round((parent.height - height) / 2)
-                        width: drawerSingContent.iconSizePx
-                        height: drawerSingContent.iconSizePx
-                        iconWidth: drawerSingContent.iconSizePx
-                        iconHeight: drawerSingContent.iconSizePx
+                        y: parent.height - drawerSingContent.iconBottomMargin - height * (0.5 + 0.5 * drawerSingContent.iconScale)
+                        width: 32
+                        height: 32
+                        iconWidth: 32
+                        iconHeight: 32
+                        scale: drawerSingContent.iconScale
                         source: "qrc:/icons/sing.svg"
                         iconColor: root.effDark ? "#ffffff" : root.effFg
                     }
@@ -750,13 +887,12 @@ Item {
 
                         SvgIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: drawerSingPlatter.singEnabled
-                                ? (parent.height - height - drawerSingContent.iconBottomMargin)
-                                : Math.round((parent.height - height) / 2)
-                            width: drawerSingContent.iconSizePx
-                            height: drawerSingContent.iconSizePx
-                            iconWidth: drawerSingContent.iconSizePx
-                            iconHeight: drawerSingContent.iconSizePx
+                            y: parent.height - drawerSingContent.iconBottomMargin - height * (0.5 + 0.5 * drawerSingContent.iconScale)
+                            width: 32
+                            height: 32
+                            iconWidth: 32
+                            iconHeight: 32
+                            scale: drawerSingContent.iconScale
                             source: "qrc:/icons/sing.svg"
                             iconColor: root.effDark ? "#1c1c1e" : "#ffffff"
                         }

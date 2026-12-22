@@ -1721,8 +1721,17 @@ Item {
                         maskSpreadAtMin: 1.0
                     }
 
-                    readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
-                    readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
+                    property real iconScale: fsSingPlatter.draggingOrHovered ? 1.0 : 0.75
+                    property real iconBottomMargin: !fsSingPlatter.singEnabled ? 8.0 : (fsSingPlatter.draggingOrHovered ? 10.0 : 6.0)
+
+                    Behavior on iconScale {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
+                    Behavior on iconBottomMargin {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
 
                     // @style "FullscreenPlayer > .controls" keep-radius hover=singPlatterMouse.containsMouse
                     Rectangle {
@@ -1734,13 +1743,12 @@ Item {
                     // @style "FullscreenPlayer > .controls" kind=icon
                     SvgIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: fsSingPlatter.singEnabled
-                            ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                            : Math.round((parent.height - height) / 2)
-                        width: singPlatterContent.iconSizePx
-                        height: singPlatterContent.iconSizePx
-                        iconWidth: singPlatterContent.iconSizePx
-                        iconHeight: singPlatterContent.iconSizePx
+                        y: parent.height - singPlatterContent.iconBottomMargin - height * (0.5 + 0.5 * singPlatterContent.iconScale)
+                        width: 32
+                        height: 32
+                        iconWidth: 32
+                        iconHeight: 32
+                        scale: singPlatterContent.iconScale
                         source: "qrc:/icons/sing.svg"
                         iconColor: "#ffffff"
                     }
@@ -1759,13 +1767,12 @@ Item {
                         // @style "FullscreenPlayer > .controls:selected" kind=icon
                         SvgIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: fsSingPlatter.singEnabled
-                                ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                                : Math.round((parent.height - height) / 2)
-                            width: singPlatterContent.iconSizePx
-                            height: singPlatterContent.iconSizePx
-                            iconWidth: singPlatterContent.iconSizePx
-                            iconHeight: singPlatterContent.iconSizePx
+                            y: parent.height - singPlatterContent.iconBottomMargin - height * (0.5 + 0.5 * singPlatterContent.iconScale)
+                            width: 32
+                            height: 32
+                            iconWidth: 32
+                            iconHeight: 32
+                            scale: singPlatterContent.iconScale
                             source: "qrc:/icons/sing.svg"
                             iconColor: "#1c1c1e"
                         }
