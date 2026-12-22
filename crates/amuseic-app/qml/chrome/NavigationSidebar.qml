@@ -322,22 +322,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentHeight: navColumn.implicitHeight + 20
-            interactive: root.mobileDrawerMode
             clip: true
-
-            WheelHandler {
-                enabled: !root.mobileDrawerMode
-                acceptedDevices: PointerDevice.AllDevices
-                onWheel: (wheel) => {
-                    const maxY = Math.max(0, navFlick.contentHeight - navFlick.height)
-                    if (maxY <= 0) return
-                    const delta = (wheel.pixelDelta && wheel.pixelDelta.y !== 0)
-                        ? wheel.pixelDelta.y
-                        : (wheel.angleDelta.y / 120.0) * 48.0
-                    navFlick.contentY = Math.max(0, Math.min(maxY, navFlick.contentY - delta))
-                    wheel.accepted = true
-                }
-            }
 
             ColumnLayout {
                 id: navColumn

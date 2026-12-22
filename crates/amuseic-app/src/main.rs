@@ -24,6 +24,7 @@ unsafe extern "C" {
     fn amuseic_end_startup_qt_log_capture(out_buf: *mut *mut std::ffi::c_char, out_len: *mut usize);
     fn amuseic_free_buffer(buf: *mut std::ffi::c_char);
     fn amuseic_install_image_disk_cache(qml_engine: *mut std::ffi::c_void);
+    fn amuseic_install_desktop_flickable_filter();
     fn amuseic_qml_has_root_objects() -> i32;
 }
 
@@ -151,6 +152,7 @@ fn main() {
     let mut app = QGuiApplication::new();
     unsafe {
         amuseic_apply_early_application_icon();
+        amuseic_install_desktop_flickable_filter();
     }
     let mut engine = QQmlApplicationEngine::new();
 

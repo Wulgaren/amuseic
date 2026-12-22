@@ -13,7 +13,9 @@
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QPointer>
 #include <QQuickItem>
+#include <QVector>
 #include <QQuickWindow>
 #include <QString>
 #include <QRectF>
@@ -280,4 +282,85 @@ extern "C" int amuseic_debug_key(const char *sequence_utf8) {
     QCoreApplication::sendEvent(window, &press);
     QCoreApplication::sendEvent(window, &release);
     return 1;
+}
+
+// Disables mouse click-and-drag scrolling on all QQuickFlickable / ListView / GridView
+// items across the entire UI while preserving wheel, trackpad, and touchscreen scrolling.
+class DesktopFlickableFilter final : public QObject {
+public:
+    explicit DesktopFlickableFilter(QObject *parent = nullptr) : QObject(parent) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        switch (event->type()) {
+        case QEvent::MouseButtonPress: {
+            auto *window = qobject_cast<QQuickWindow *>(watched);
+            if (!window) {
+                break;
+            }
+            auto *me = static_cast<QMouseEvent *>(event);
+            if (me->source() != Qt::MouseEventNotSynthesized) {
+                restoreAll();
+                break;
+            }
+            restoreAll();
+            if (QQuickItem *root = window->contentItem()) {
+                disableFlickablesAt(root, me->position());
+            }
+            break;
+        }
+        case QEvent::MouseButtonRelease:
+        case QEvent::Wheel:
+        case QEvent::TouchBegin:
+        case QEvent::UngrabMouse:
+        case QEvent::WindowDeactivate:
+            if (!m_disabled.isEmpty()) {
+                restoreAll();
+            }
+            break;
+        default:
+            break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void disableFlickablesAt(QQuickItem *item, const QPointF &scenePos) {
+        if (!item || !item->isVisible() || !item->isEnabled()) {
+            return;
+        }
+        const QRectF bounds(0, 0, item->width(), item->height());
+        const bool inside = bounds.isEmpty() || item->mapRectToScene(bounds).contains(scenePos);
+        if (item->clip() && !inside) {
+            return;
+        }
+        if (inside && item->inherits("QQuickFlickable") && item->property("interactive").toBool()) {
+            item->setProperty("interactive", false);
+            m_disabled.append(QPointer<QQuickItem>(item));
+        }
+        const QList<QQuickItem *> children = item->childItems();
+        for (QQuickItem *child : children) {
+            disableFlickablesAt(child, scenePos);
+        }
+    }
+
+    void restoreAll() {
+        for (const QPointer<QQuickItem> &ptr : std::as_const(m_disabled)) {
+            if (!ptr.isNull()) {
+                ptr->setProperty("interactive", true);
+            }
+        }
+        m_disabled.clear();
+    }
+
+    QVector<QPointer<QQuickItem>> m_disabled;
+};
+
+extern "C" void amuseic_install_desktop_flickable_filter() {
+    static bool installed = false;
+    if (installed || !qApp) {
+        return;
+    }
+    installed = true;
+    qApp->installEventFilter(new DesktopFlickableFilter(qApp));
 }
