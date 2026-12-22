@@ -3,18 +3,21 @@
 //! Enabled only when `AMUSEIC_DEBUG_PORT` names a port. It binds `127.0.0.1`,
 //! speaks one-request-per-connection HTTP/1.1, and answers JSON, so an agent
 //! can navigate, read page/library state, and synthesise input. The
-//! `/screenshot`, `/click`, `/type`, and `/key` routes queue work onto the GUI
+//! `/screenshot`, `/click`, `/type`, `/key`, and `/scroll` routes queue work onto the GUI
 //! thread, which makes the app drivable headless (`QT_QPA_PLATFORM=offscreen`).
 //! Nothing here runs unless the environment variable is set.
 
-use amuseic_core::library_search::{LibraryQuery, track_search_text};
+use amuseic_core::library_search::LibraryQuery;
 use amuseic_core::models::TrackItem;
+use cxx_qt_lib::QString;
 use serde_json::{Value, json};
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use super::{library_sync, state};
@@ -30,6 +33,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn amuseic_debug_type(text: *const c_char) -> c_int;
     fn amuseic_debug_key(sequence: *const c_char) -> c_int;
+    fn amuseic_debug_scroll(dy: f64) -> c_int;
     fn amuseic_free_buffer(buf: *mut c_char);
 }
 
@@ -42,20 +46,17 @@ pub(super) struct PageSnapshot {
     pub subtitle: String,
     pub loading: bool,
     pub error_message: String,
-    pub shelves: usize,
-    pub tracks: usize,
+    pub shelves_json: QString,
+    pub tracks_json: QString,
 }
 
-static PAGE: Mutex<PageSnapshot> = Mutex::new(PageSnapshot {
-    path: String::new(),
-    route_kind: String::new(),
-    title: String::new(),
-    subtitle: String::new(),
-    loading: false,
-    error_message: String::new(),
-    shelves: 0,
-    tracks: 0,
-});
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static PAGE: LazyLock<Mutex<PageSnapshot>> = LazyLock::new(Mutex::default);
+
+/// True once the channel is listening.
+pub(super) fn is_enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
 
 pub(super) fn update_page(update: impl FnOnce(&mut PageSnapshot)) {
     update(&mut PAGE.lock().unwrap_or_else(|e| e.into_inner()));
@@ -86,8 +87,7 @@ fn on_gui<T: Send + 'static>(
 
 fn navigate(path: String) -> bool {
     on_gui(move |mut qobj| {
-        qobj.as_mut()
-            .debug_navigate(cxx_qt_lib::QString::from(&path));
+        qobj.as_mut().debug_navigate(QString::from(&path));
     })
     .is_some()
 }
@@ -106,6 +106,7 @@ pub(crate) fn maybe_start() {
             return;
         }
     };
+    ENABLED.store(true, Ordering::Relaxed);
     state::log_info(
         "debug",
         &format!("control channel on http://127.0.0.1:{port}"),
@@ -248,6 +249,7 @@ fn route(method: &str, target: &str, body: &[u8]) -> (u16, Value) {
         ("POST", "/click") => click_payload(body),
         ("POST", "/type") => type_payload(body),
         ("POST", "/key") => key_payload(body),
+        ("POST", "/scroll") => scroll_payload(body),
         _ => (
             404,
             json!({ "error": format!("unknown route {method} {path}") }),
@@ -257,6 +259,12 @@ fn route(method: &str, target: &str, body: &[u8]) -> (u16, Value) {
 
 fn json_body(body: &[u8]) -> Option<Value> {
     serde_json::from_slice(body).ok()
+}
+
+fn json_len(json: &QString) -> usize {
+    serde_json::from_str::<Vec<serde::de::IgnoredAny>>(&json.to_string())
+        .map(|items| items.len())
+        .unwrap_or(0)
 }
 
 fn state_payload() -> Value {
@@ -271,8 +279,8 @@ fn state_payload() -> Value {
             "subtitle": page.subtitle,
             "loading": page.loading,
             "error": page.error_message,
-            "shelves": page.shelves,
-            "tracks": page.tracks,
+            "shelves": json_len(&page.shelves_json),
+            "tracks": json_len(&page.tracks_json),
         },
         "library_sync_state": library_sync::library_sync_state(),
         "has_user_token": state::shared_runtime().block_on(client.has_user_token()),
@@ -317,7 +325,7 @@ fn library_payload() -> Value {
     let client = state::shared_client();
     let (_, lang) = state::current_locale();
     let snapshot = state::shared_runtime().block_on(client.library_song_snapshot_status());
-    let disk = crate::library_cache::snapshot_disk_info(&lang, None);
+    let disk = songs_file_info();
     let now_unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -339,6 +347,19 @@ fn library_payload() -> Value {
     })
 }
 
+fn songs_file_info() -> Option<(PathBuf, u64, u64)> {
+    let path = state::shared_library_store()
+        .cache_dir()?
+        .join("songs.json");
+    let metadata = std::fs::metadata(&path).ok()?;
+    let saved_at = metadata.modified().ok()?;
+    let saved_at_unix = saved_at
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some((path, saved_at_unix, metadata.len()))
+}
+
 fn find_payload(query: &std::collections::HashMap<String, String>) -> (u16, Value) {
     let Some(term) = query.get("q").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
         return (400, json!({ "error": "q is required" }));
@@ -354,9 +375,8 @@ fn find_payload(query: &std::collections::HashMap<String, String>) -> (u16, Valu
         );
     };
     let matches: Vec<Value> = LibraryQuery::new(term)
-        .rank(tracks.as_slice(), track_search_text)
+        .rank_songs(&tracks, 50)
         .iter()
-        .take(50)
         .map(track_json)
         .collect();
     (200, json!({ "found": matches.len(), "tracks": matches }))
@@ -554,6 +574,20 @@ fn key_payload(body: &[u8]) -> (u16, Value) {
     }
 }
 
+fn scroll_payload(body: &[u8]) -> (u16, Value) {
+    let Some(dy) = json_body(body).and_then(|parsed| parsed["dy"].as_f64()) else {
+        return (400, json!({ "error": "body must be {\"dy\": 400}" }));
+    };
+    match on_gui(move |_| unsafe { amuseic_debug_scroll(dy) }) {
+        None => (503, json!({ "error": "gui thread not ready" })),
+        Some(1) => (200, json!({ "scrolled": dy })),
+        Some(_) => (
+            404,
+            json!({ "error": "nothing scrollable at the window centre" }),
+        ),
+    }
+}
+
 fn parse_query(query: &str) -> std::collections::HashMap<String, String> {
     query
         .split('&')
@@ -647,6 +681,12 @@ mod tests {
     fn click_body_without_target_is_rejected() {
         assert!(parse_click(&json!({ "x": 120 })).is_err());
         assert!(parse_click(&json!({})).is_err());
+    }
+
+    #[test]
+    fn scroll_without_a_distance_is_rejected() {
+        assert_eq!(scroll_payload(b"{}").0, 400);
+        assert_eq!(scroll_payload(b"{\"dy\": \"far\"}").0, 400);
     }
 
     #[test]

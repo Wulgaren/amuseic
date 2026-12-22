@@ -3096,9 +3096,11 @@ async fn library_songs_page_retries_transient_500() {
 
     assert_eq!(tracks.len(), 2);
     assert!(
-        tracks.iter().any(|t| t.title == format!("Track {OFFSET}")),
+        tracks
+            .iter()
+            .any(|t| t.title() == format!("Track {OFFSET}")),
         "retried page must be included, got {:?}",
-        tracks.iter().map(|t| &t.title).collect::<Vec<_>>()
+        tracks.iter().map(|t| t.title()).collect::<Vec<_>>()
     );
     assert_eq!(
         attempts.load(Ordering::SeqCst),

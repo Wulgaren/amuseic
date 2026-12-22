@@ -8,9 +8,10 @@ use super::mapping::{
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
-use amuseic_core::library_search::{LibraryQuery, track_search_text};
+use amuseic_core::library_search::{LibraryQuery, SEARCH_RESULT_LIMIT};
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
+use amuseic_core::song_list::{SongList, SongListBuilder};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -385,7 +386,8 @@ pub async fn fetch_library_songs(
     lang: &str,
     sort: Option<&str>,
 ) -> Result<PageData, ApiError> {
-    let mut tracks = (*fetch_library_song_tracks(client, lang, sort).await?).clone();
+    let songs = fetch_library_song_tracks(client, lang, sort).await?;
+    let mut tracks: Vec<TrackItem> = songs.iter().map(|song| song.to_track()).collect();
 
     let lib_ids: Vec<String> = tracks
         .iter()
@@ -415,7 +417,7 @@ pub async fn warm_library_song_snapshot(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let sort = sort.filter(|s| !s.is_empty());
     let load_lock = client.library_songs_load_lock();
     let _load_guard = load_lock.lock().await;
@@ -899,7 +901,7 @@ pub async fn fetch_library_search(
 
     if !query.is_empty() {
         let tracks = fetch_library_song_tracks(client, lang, None).await?;
-        let song_tracks = query.rank(tracks.as_slice(), track_search_text);
+        let song_tracks = query.rank_songs(&tracks, SEARCH_RESULT_LIMIT);
         if !song_tracks.is_empty() {
             shelves.push(ShelfSection {
                 id: "library-search-songs".into(),
@@ -1106,8 +1108,7 @@ fn next_offset(href: &str) -> Option<usize> {
 
 fn absorb_library_song_page(
     resp: &AmpResponse,
-    tracks: &mut Vec<TrackItem>,
-    seen: &mut std::collections::HashSet<String>,
+    tracks: &mut SongListBuilder,
     earliest_expiry: &mut Option<Instant>,
     all_pages_cacheable: &mut bool,
 ) -> Option<String> {
@@ -1122,12 +1123,9 @@ fn absorb_library_song_page(
     }
     let mapper = ResourceMapper::from_response(&resp.body);
     for ident in extract_data_identifiers(&resp.body) {
-        if !ident.id.is_empty() && !seen.insert(ident.id.clone()) {
-            continue;
-        }
         if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
             let num = (tracks.len() + 1) as u32;
-            tracks.push(track_with_catalog_fallback(&mapper, res, num));
+            tracks.push(&track_with_catalog_fallback(&mapper, res, num));
         }
     }
     resp.body
@@ -1162,19 +1160,17 @@ async fn traverse_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let generation = client.library_song_snapshot_generation().await;
 
     let mut offset = 0usize;
-    let mut tracks = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut tracks = SongListBuilder::default();
     let mut earliest_expiry: Option<Instant> = None;
     let mut all_pages_cacheable = true;
     let first = fetch_library_song_page(client, lang, sort, offset).await?;
     let mut next = absorb_library_song_page(
         &first,
         &mut tracks,
-        &mut seen,
         &mut earliest_expiry,
         &mut all_pages_cacheable,
     );
@@ -1186,7 +1182,6 @@ async fn traverse_library_song_tracks(
             next = absorb_library_song_page(
                 &resp,
                 &mut tracks,
-                &mut seen,
                 &mut earliest_expiry,
                 &mut all_pages_cacheable,
             );
@@ -1220,7 +1215,6 @@ async fn traverse_library_song_tracks(
             let page_next = absorb_library_song_page(
                 &resp,
                 &mut tracks,
-                &mut seen,
                 &mut earliest_expiry,
                 &mut all_pages_cacheable,
             );
@@ -1243,7 +1237,7 @@ async fn traverse_library_song_tracks(
     } else {
         None
     };
-    let tracks = Arc::new(tracks);
+    let tracks = Arc::new(tracks.finish());
     client
         .finish_library_song_snapshot(generation, lang, sort, Arc::clone(&tracks), snapshot_expiry)
         .await?;
@@ -1254,7 +1248,7 @@ pub async fn fetch_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let sort = sort.filter(|s| !s.is_empty());
     if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
         return Ok(tracks);

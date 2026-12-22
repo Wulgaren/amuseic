@@ -58,17 +58,17 @@ ColumnLayout {
     readonly property bool isSongsView: currentPath === "/library/songs" || currentPath === "/library/songs/"
     readonly property bool canShuffleLibrary: (isAlbumsView && rawPrimaryItems.length > 0) || (isSongsView && tracks.length > 0)
 
+    // The QML engine's Array.sort is not stable, so equal keys fall back to list order.
+    function sortedBy(items, keyOf, asc) {
+        const dir = asc ? 1 : -1
+        return items
+            .map((item, index) => ({ item: item, index: index, key: keyOf(item) }))
+            .sort((a, b) => a.key < b.key ? -dir : (a.key > b.key ? dir : a.index - b.index))
+            .map(entry => entry.item)
+    }
+
     readonly property var sortedArtistsList: {
-        const copy = Array.isArray(rawPrimaryItems) ? rawPrimaryItems.slice() : []
-        const dir = artistsSortAsc ? 1 : -1
-        copy.sort((a, b) => {
-            const va = String(a.title || "").toLowerCase()
-            const vb = String(b.title || "").toLowerCase()
-            if (va < vb) return -1 * dir
-            if (va > vb) return 1 * dir
-            return 0
-        })
-        return copy
+        return sortedBy(rawPrimaryItems, a => String(a.title || "").toLowerCase(), artistsSortAsc)
     }
 
     readonly property var selectedArtistItem: {
@@ -154,16 +154,8 @@ ColumnLayout {
             base = base.filter(it => !!it.is_favorited)
         }
         if (sortKey === "default" || base.length <= 1) return base
-        const copy = base.slice()
-        const dir = sortAsc ? 1 : -1
-        copy.sort((a, b) => {
-            const va = String((sortKey === "artist" ? (a.subtitle || "") : (a.title || ""))).toLowerCase()
-            const vb = String((sortKey === "artist" ? (b.subtitle || "") : (b.title || ""))).toLowerCase()
-            if (va < vb) return -1 * dir
-            if (va > vb) return 1 * dir
-            return 0
-        })
-        return copy
+        const field = sortKey === "artist" ? "subtitle" : "title"
+        return sortedBy(base, it => String(it[field] || "").toLowerCase(), sortAsc)
     }
     readonly property var sortedTracks: {
         let list = Array.isArray(tracks) ? tracks : []
@@ -171,29 +163,9 @@ ColumnLayout {
             list = list.filter(t => !!t.is_favorited)
         }
         if (sortKey === "default" || list.length <= 1) return list
-        const copy = list.slice()
-        const dir = sortAsc ? 1 : -1
-        copy.sort((a, b) => {
-            if (sortKey === "time") {
-                return (Number(a.duration_ms || 0) - Number(b.duration_ms || 0)) * dir
-            }
-            let va = ""
-            let vb = ""
-            if (sortKey === "artist") {
-                va = String(a.artist_name || "").toLowerCase()
-                vb = String(b.artist_name || "").toLowerCase()
-            } else if (sortKey === "album") {
-                va = String(a.album_name || "").toLowerCase()
-                vb = String(b.album_name || "").toLowerCase()
-            } else {
-                va = String(a.title || "").toLowerCase()
-                vb = String(b.title || "").toLowerCase()
-            }
-            if (va < vb) return -1 * dir
-            if (va > vb) return 1 * dir
-            return 0
-        })
-        return copy
+        if (sortKey === "time") return sortedBy(list, t => Number(t.duration_ms || 0), sortAsc)
+        const field = sortKey === "artist" ? "artist_name" : (sortKey === "album" ? "album_name" : "title")
+        return sortedBy(list, t => String(t[field] || "").toLowerCase(), sortAsc)
     }
 
     function toggleSort(key) {
@@ -426,11 +398,12 @@ ColumnLayout {
                         bottomMargin: 96
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: root.pageActive ? root.sortedArtistsList : []
+                        model: root.pageActive ? root.sortedArtistsList.length : 0
                         delegate: Rectangle {
-                            required property var modelData
+                            id: artistRow
                             required property int index
-                            readonly property bool isSel: root.selectedArtistItem && (root.selectedArtistItem.id || "") === (modelData.id || "")
+                            readonly property var artist: root.sortedArtistsList[index] || ({})
+                            readonly property bool isSel: root.selectedArtistItem && (root.selectedArtistItem.id || "") === (artist.id || "")
                             width: ListView.view.width
                             height: 54
                             color: isSel
@@ -450,12 +423,12 @@ ColumnLayout {
                                     height: 36
                                     cornerRadius: 18
                                     artistPictures: true
-                                    sourceUrl: modelData.artwork_url || ""
+                                    sourceUrl: artistRow.artist.artwork_url || ""
                                 }
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: modelData.title || ""
+                                    text: artistRow.artist.title || ""
                                     elide: Text.ElideRight
                                     font.family: Typography.fontFamily
                                     font.pixelSize: 13
@@ -482,10 +455,10 @@ ColumnLayout {
                                 onClicked: (mouse) => {
                                     if (mouse.button === Qt.RightButton) {
                                         const pt = artistRowM.mapToGlobal(mouse.x, mouse.y)
-                                        root.contextMenuRequested(modelData, pt.x, pt.y)
+                                        root.contextMenuRequested(artistRow.artist, pt.x, pt.y)
                                         return
                                     }
-                                    root.selectArtist(modelData)
+                                    root.selectArtist(artistRow.artist)
                                 }
                             }
                         }
@@ -914,14 +887,15 @@ ColumnLayout {
             cellHeight: libraryGridHost.cardHeight + libraryGridHost.spacing
             cacheBuffer: Math.max(400, Math.round(height * 0.5))
             reuseItems: false
-            model: root.pageActive ? root.primaryItems : []
+            // A count, not the items: handing Qt the array deep-copies the whole library.
+            model: root.pageActive ? root.primaryItems.length : 0
             contentY: y
 
             onCountChanged: Qt.callLater(() => { libraryGrid.contentY = Qt.binding(() => libraryGrid.y) })
 
             delegate: LockupCard {
-                required property var modelData
-                itemData: modelData
+                required property int index
+                itemData: root.primaryItems[index] || ({})
                 cardWidth: libraryGridHost.cardWidth
                 onActivated: (path) => root.itemActivated(path)
                 onPlayRequested: (payload) => root.playRequested(payload)
@@ -1053,56 +1027,41 @@ ColumnLayout {
             tracks: root.sortedTracks
         }
 
-        Repeater {
-            model: root.sortedTracks
-            delegate: Item {
-                id: trackSlot
-                required property var modelData
-                required property int index
-                property real measuredHeight: 0
-                property bool measured: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: trackLoader.item
-                    ? Math.max(44, trackLoader.item.implicitHeight)
-                    : (measuredHeight > 0 ? measuredHeight : 44)
-                readonly property bool inRenderWindow: {
-                    if (root.viewportHeight <= 0 || height <= 0) return true
-                    const top = libraryTracksCol.y + y
-                    const bot = top + height
-                    const pad = Math.max(360, root.viewportHeight * 0.5)
-                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
-                }
+        RowWindow {
+            id: songRows
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            count: root.sortedTracks.length
+            readonly property var firstTrackRow: rowPool.count > 0 ? rowPool.itemAt(0) : null
+            rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 56
+            extraHeight: row => firstTrackRow ? firstTrackRow.extraLinesHeight(root.sortedTracks[row]) : 0
+            spacing: libraryTracksCol.spacing
+            active: root.pageActive
+            viewTop: root.scrollY - libraryTracksCol.y - y
+            viewHeight: root.viewportHeight
 
-                Loader {
-                    id: trackLoader
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    active: root.pageActive && (trackSlot.inRenderWindow || !trackSlot.measured)
-                    visible: trackSlot.inRenderWindow
-                    onItemChanged: {
-                        if (!item) return
-                        trackSlot.measuredHeight = Math.max(44, item.implicitHeight)
-                        trackSlot.measured = true
-                    }
-                    sourceComponent: Component {
-                        TrackRow {
-                            id: trackItem
-                            trackData: trackSlot.modelData
-                            rowIndex: trackSlot.index
-                            selection: songsSelection
-                            isPlaylist: true
-                            showNumber: false
-                            showArtwork: true
-                            activeTrackId: root.activeTrackId
-                            highlightedTrackId: root.highlightedTrackId
-                            isPlaying: root.isPlaying
-                            onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
-                            onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                            onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                            onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
-                            onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                        }
-                    }
+            Repeater {
+                id: rowPool
+                model: songRows.slotCount
+                delegate: TrackRow {
+                    required property int index
+                    rowIndex: songRows.rowAt(index)
+                    visible: rowIndex >= 0
+                    y: songRows.rowTop(rowIndex)
+                    width: songRows.width
+                    trackData: root.sortedTracks[rowIndex] || ({})
+                    selection: songsSelection
+                    isPlaylist: true
+                    showNumber: false
+                    showArtwork: true
+                    activeTrackId: root.activeTrackId
+                    highlightedTrackId: root.highlightedTrackId
+                    isPlaying: root.isPlaying
+                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
                 }
             }
         }

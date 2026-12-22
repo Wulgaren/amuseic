@@ -6,8 +6,8 @@
 //! Web OAuth / Media-User-Token sessions continue using AMP probe + collection sync.
 
 use super::state::{
-    current_auth_bridge_thread, current_locale, log_error, log_info, shared_client,
-    shared_hls_backend, shared_library_store, shared_runtime, wait_for_session_boot,
+    app_support_dir, current_auth_bridge_thread, current_locale, log_error, log_info,
+    shared_client, shared_hls_backend, shared_library_store, shared_runtime, wait_for_session_boot,
 };
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
@@ -50,6 +50,7 @@ pub(super) fn reset_library_sync() {
     LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
     LIBRARY_SYNC_PERIODIC_STARTED.store(false, Ordering::Release);
     shared_library_store().clear_all();
+    remove_old_song_snapshots();
     publish_progress(LibrarySyncProgress::default());
 }
 
@@ -327,8 +328,7 @@ async fn sync_collections(
                 match endpoints::warm_library_song_snapshot(client, lang, None).await {
                     Ok(tracks) => {
                         if is_current_epoch(epoch) {
-                            store.save_songs_shared(Arc::clone(&tracks));
-                            crate::library_cache::save_library_snapshot(&tracks, lang, None);
+                            store.save_songs_shared(tracks);
                             outcome.any_updated = true;
                             outcome.synced.push(collection);
                         }
@@ -365,6 +365,22 @@ async fn sync_collections(
     Some(outcome)
 }
 
+/// Earlier versions kept a second copy of every song beside the library cache.
+fn remove_old_song_snapshots() {
+    let Some(entries) = app_support_dir().and_then(|dir| std::fs::read_dir(dir).ok()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("library-songs-")
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 async fn run_library_sync(epoch: u64, force_full: bool) {
     wait_for_session_boot().await;
     if !is_current_epoch(epoch) {
@@ -374,31 +390,19 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
     if !client.has_user_token().await {
         return;
     }
+    remove_old_song_snapshots();
     let (_, lang) = current_locale();
     let store = shared_library_store();
     let has_cached_data = store.load_from_disk_if_needed();
 
-    if let Some(tracks) = store.songs_all() {
-        if !tracks.iter().any(|t| t.id.starts_with("daap.")) {
-            client
-                .install_library_song_snapshot(
-                    &lang,
-                    None,
-                    tracks,
-                    std::time::Instant::now() + std::time::Duration::from_secs(7 * 24 * 3600),
-                )
-                .await;
-        }
-    } else if let Some((tracks, _)) = crate::library_cache::load_library_snapshot(&lang, None)
-        && !tracks.iter().any(|t| t.id.starts_with("daap."))
+    if let Some(songs) = store.songs_all()
+        && !songs.iter().any(|song| song.id().starts_with("daap."))
     {
-        let tracks = Arc::new(tracks);
-        store.save_songs_shared(Arc::clone(&tracks));
         client
             .install_library_song_snapshot(
                 &lang,
                 None,
-                tracks,
+                songs,
                 std::time::Instant::now() + std::time::Duration::from_secs(7 * 24 * 3600),
             )
             .await;
@@ -740,7 +744,7 @@ async fn try_run_daap_sync(
                 }
             }
 
-            let (songs_arc, mut id_map) = store.apply_daap_songs_sync(
+            let (songs, mut id_map) = store.apply_daap_songs_sync(
                 incoming_songs,
                 &daap_res.deleted_item_ids,
                 is_full,
@@ -755,11 +759,10 @@ async fn try_run_daap_sync(
                 .install_library_song_snapshot(
                     lang,
                     None,
-                    Arc::clone(&songs_arc),
+                    songs,
                     std::time::Instant::now() + std::time::Duration::from_secs(7 * 24 * 3600),
                 )
                 .await;
-            crate::library_cache::save_library_snapshot(&songs_arc, lang, None);
             daap_id_map = Some(id_map);
             any_updated = true;
             synced_collections.push(LibraryCollection::Songs);

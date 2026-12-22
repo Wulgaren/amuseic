@@ -229,6 +229,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.title
+                    paused: !root.Window.active
                     textColor: root.fgPrimary
                     fontSize: 13
                     fontWeight: Font.DemiBold
@@ -453,7 +454,7 @@ Item {
 
                         SequentialAnimation on x {
                             running: root.visible && lcdSubClip.overflows && !Theme.reducedMotion && !lcdSubClip.subHovered
-                                && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
+                                && root.Window.active
                             loops: Animation.Infinite
                             PauseAnimation { duration: 1500 }
                             NumberAnimation {
@@ -474,6 +475,8 @@ Item {
                     })
                 }
                 onOverflowsChanged: if (!overflows) _resetSubTrackX()
+                readonly property bool windowActive: root.Window.active
+                onWindowActiveChanged: if (!windowActive) _resetSubTrackX()
                 Connections {
                     target: root
                     function onArtistNameChanged() { lcdSubClip._resetSubTrackX() }
@@ -521,7 +524,8 @@ Item {
 
                         // @style "PlayerBar Slider::track:active" keep-radius
                         Rectangle {
-                            width: root.durationMs > 0 ? (parent.width * root.displayedFraction) : (root.isLoading ? 0 : parent.width)
+                            // Half-pixel steps: finer ones redraw the window without a visible change.
+                            width: root.durationMs > 0 ? Math.round(parent.width * root.displayedFraction * 2) / 2 : (root.isLoading ? 0 : parent.width)
                             height: parent.height
                             radius: height / 2
                             color: (scrubMouse.containsMouse || root.isScrubbing) ? Theme.accentColor : root.fgSecondary
@@ -589,7 +593,7 @@ Item {
                         height: 10
                         radius: 5
                         anchors.verticalCenter: parent.verticalCenter
-                        x: Math.max(0, Math.min(parent.width - width, parent.width * root.displayedFraction - width / 2))
+                        x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * root.displayedFraction * 2) / 2 - width / 2))
                         color: "#ffffff"
                         border.width: 1
                         border.color: root.darkSurface ? "#33ffffff" : "#22000000"

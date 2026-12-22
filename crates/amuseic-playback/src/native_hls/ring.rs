@@ -37,12 +37,11 @@ unsafe impl Sync for SpscFrameRing {}
 impl SpscFrameRing {
     pub(super) fn with_capacity(min_frames: usize) -> Self {
         let cap = min_frames.max(4096).next_power_of_two();
-        let mut v = Vec::with_capacity(cap);
-        for _ in 0..cap {
-            v.push(std::cell::UnsafeCell::new(StereoFrame::default()));
-        }
+        // SAFETY: a frame is four `f32`s, for which all-zero bytes are valid silence.
+        // Zeroed pages take no memory until audio is first written to them.
+        let buf = unsafe { Box::new_zeroed_slice(cap).assume_init() };
         Self {
-            buf: v.into_boxed_slice(),
+            buf,
             mask: cap - 1,
             read_pos: CachePadded(AtomicUsize::new(0)),
             write_pos: CachePadded(AtomicUsize::new(0)),

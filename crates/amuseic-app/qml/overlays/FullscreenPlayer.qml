@@ -206,26 +206,6 @@ Item {
     readonly property bool showTranslation: lyricsBridge ? lyricsBridge.show_translation : false
     readonly property bool showTransliteration: lyricsBridge ? lyricsBridge.show_transliteration : false
 
-    readonly property var allQueueItems: {
-        if (!root.visible) return []
-        const raw = playerBridge ? (playerBridge.queue_json || "[]") : "[]"
-        try {
-            const arr = JSON.parse(raw)
-            return Array.isArray(arr) ? arr : []
-        } catch (e) {
-            return []
-        }
-    }
-    readonly property int curQueueIdx: playerBridge ? playerBridge.current_index : -1
-    readonly property var upcomingQueue: {
-        const out = []
-        const start = curQueueIdx >= 0 ? curQueueIdx + 1 : 0
-        for (let i = start; i < allQueueItems.length; i++) {
-            out.push({ queueIndex: i, item: allQueueItems[i] })
-        }
-        return out
-    }
-
     Shortcut {
         sequence: "Space"
         enabled: root.isOpen && root.playerBridge && root.playerBridge.has_track
@@ -946,7 +926,7 @@ Item {
 
                             // @style "FullscreenPlayer Slider::track:active" keep-radius
                             Rectangle {
-                                width: root.isLiveStream ? (fsTrackBg.isLoading ? 0 : parent.width) : (parent.width * root.progressFrac)
+                                width: root.isLiveStream ? (fsTrackBg.isLoading ? 0 : parent.width) : Math.round(parent.width * root.progressFrac * 2) / 2
                                 height: parent.height
                                 radius: height / 2
                                 color: "#ebffffff"

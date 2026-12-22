@@ -17,6 +17,8 @@ scopes:
   snapshot the Songs page loads, so repeat searches reuse it instead of
   re-downloading the whole library.
 
+A library search shows the 200 best matches of each kind.
+
 The page can show suggestions and grouped catalog results. Select a result to
 open it, or use its available playback and context-menu actions. Recent
 searches are kept in the current app session and are limited to a short list.

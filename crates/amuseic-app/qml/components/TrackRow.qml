@@ -20,6 +20,11 @@ Rectangle {
     property var selection: null
     property string localReaction: ""
     property bool reactionPickerOpen: false
+    // Rows are reused for other tracks as the page scrolls.
+    onTrackIdValChanged: {
+        localReaction = ""
+        reactionPickerOpen = false
+    }
     signal reactionSelected(string trackId, string emoji)
     signal playRequested(var trackData, int rowIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
@@ -175,7 +180,12 @@ Rectangle {
     readonly property bool hasWorkLine: Boolean(root.trackData && root.trackData.work_name && String(root.trackData.work_name).length > 0)
     readonly property bool hasLyricsSnippet: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
 
-    implicitHeight: (isPlaylist ? 56 : (showArtwork ? 54 : 48)) + (hasWorkLine ? 14 : 0) + (hasLyricsSnippet ? 14 : 0)
+    readonly property real baseHeight: isPlaylist ? 56 : (showArtwork ? 54 : 48)
+    function extraLinesHeight(track) {
+        return track ? (track.work_name ? 14 : 0) + (track.lyrics_snippet ? 14 : 0) : 0
+    }
+
+    implicitHeight: baseHeight + extraLinesHeight(trackData)
     height: implicitHeight
     radius: 6
     color: root.isSelected ? rowSelected : ((!root.isUnavailable && root.rowHovered) ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent"))

@@ -9,12 +9,13 @@ use super::state::{
 use amuseic_api::endpoints;
 use amuseic_core::models::TrackItem;
 use amuseic_musickit::controller::{MusicKitController, PlaybackSnapshot};
+use amuseic_musickit::queue::{QueueItems, upcoming_window};
 use amuseic_playback::WvdDeviceInfo;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, OnceLock, RwLock as StdRwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock as StdRwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn apple_store_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<String>>> {
@@ -80,7 +81,8 @@ pub struct PlayerBridgeRust {
     pub(super) queue_open: bool,
     pub(super) current_index: i32,
     pub(super) queue_context_title: QString,
-    pub(super) queue_json: QString,
+    pub(super) upcoming_json: QString,
+    pub(super) upcoming_has_more: bool,
     pub(super) history_json: QString,
     pub(super) playback_error: QString,
     pub(super) drm_cdm_loaded: bool,
@@ -167,7 +169,8 @@ impl Default for PlayerBridgeRust {
             queue_open: false,
             current_index: -1,
             queue_context_title: QString::default(),
-            queue_json: QString::from("[]"),
+            upcoming_json: QString::from("[]"),
+            upcoming_has_more: false,
             history_json: QString::from("[]"),
             playback_error: QString::default(),
             drm_cdm_loaded: false,
@@ -307,6 +310,76 @@ fn spawn_cast_sing_refresh() {
     });
 }
 
+/// How many upcoming tracks the queue panel gets before the user scrolls for more.
+const UPCOMING_PAGE: usize = 200;
+
+/// What the queue panel was last sent.
+#[derive(Clone)]
+struct QueueView {
+    items: QueueItems,
+    history: QueueItems,
+    current_index: Option<usize>,
+    limit: usize,
+}
+
+impl QueueView {
+    fn same_upcoming(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.items, &other.items)
+            && self.current_index == other.current_index
+            && self.limit == other.limit
+    }
+
+    fn upcoming(&self) -> (String, bool) {
+        let window = upcoming_window(&self.items, self.current_index, self.limit);
+        let start = self.current_index.map_or(0, |index| index + 1);
+        let has_more = window.len() < self.items.len().saturating_sub(start);
+        (to_json_array(&window), has_more)
+    }
+}
+
+fn to_json_array<T: serde::Serialize>(items: &T) -> String {
+    serde_json::to_string(items).unwrap_or_else(|err| {
+        log_error("player", &format!("queue could not be serialized: {err}"));
+        "[]".into()
+    })
+}
+
+/// Applies `update` to the queue panel's view and sends only the parts it changed.
+fn push_queue_to_qt(
+    qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
+    update: impl FnOnce(&mut QueueView),
+) {
+    static VIEW: OnceLock<Mutex<QueueView>> = OnceLock::new();
+    let mut view = VIEW
+        .get_or_init(|| {
+            Mutex::new(QueueView {
+                items: QueueItems::default(),
+                history: QueueItems::default(),
+                current_index: None,
+                limit: UPCOMING_PAGE,
+            })
+        })
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let before = view.clone();
+    update(&mut view);
+    let upcoming = (!view.same_upcoming(&before)).then(|| view.upcoming());
+    let history =
+        (!Arc::ptr_eq(&view.history, &before.history)).then(|| to_json_array(&view.history));
+    if upcoming.is_none() && history.is_none() {
+        return;
+    }
+    let _ = qt_thread.queue(move |mut qobj| {
+        if let Some((json, has_more)) = upcoming {
+            qobj.as_mut().set_upcoming_has_more(has_more);
+            qobj.as_mut().set_upcoming_json(QString::from(&json));
+        }
+        if let Some(json) = history {
+            qobj.as_mut().set_history_json(QString::from(&json));
+        }
+    });
+}
+
 fn push_snapshot_to_qt(
     qt_thread: &cxx_qt::CxxQtThread<qobject::PlayerBridge>,
     snap: PlaybackSnapshot,
@@ -373,10 +446,13 @@ fn push_snapshot_to_qt(
             }
         });
     }
-    let queue_json = serde_json::to_string(&snap.queue).unwrap_or_else(|_| "[]".into());
-    let history_json = serde_json::to_string(&snap.history).unwrap_or_else(|_| "[]".into());
     let track_artists_json =
         serde_json::to_string(&snap.track_artists).unwrap_or_else(|_| "[]".into());
+    push_queue_to_qt(qt_thread, |view| {
+        view.items = Arc::clone(&snap.queue);
+        view.history = Arc::clone(&snap.history);
+        view.current_index = usize::try_from(snap.current_index).ok();
+    });
     let qt_thread_fav = qt_thread.clone();
     let qt_thread_artvid = qt_thread.clone();
     let _ = qt_thread.queue(move |mut qobj| {
@@ -435,14 +511,6 @@ fn push_snapshot_to_qt(
         let ctx_q = QString::from(&snap.queue_context_title);
         if qobj.queue_context_title() != &ctx_q {
             qobj.as_mut().set_queue_context_title(ctx_q);
-        }
-        let queue_q = QString::from(&queue_json);
-        if qobj.queue_json() != &queue_q {
-            qobj.as_mut().set_queue_json(queue_q);
-        }
-        let history_q = QString::from(&history_json);
-        if qobj.history_json() != &history_q {
-            qobj.as_mut().set_history_json(history_q);
         }
         qobj.as_mut().set_is_video(snap.is_video);
         qobj.as_mut().set_video_url(QString::from(&snap.video_url));
@@ -519,8 +587,8 @@ fn push_snapshot_to_qt(
                     .and_then(|songs| {
                         songs
                             .iter()
-                            .find(|t| t.id == tid || (!t.catalog_id.is_empty() && t.catalog_id == tid))
-                            .map(|t| t.is_favorited)
+                            .find(|song| song.has_id(&tid))
+                            .map(|song| song.is_favorited())
                     })
                     .or_else(|| {
                         shared_library_store().music_videos_page().and_then(|mv| {
@@ -722,11 +790,9 @@ async fn resolve_tracks_from_payload_json(
                 }
                 "library-songs" => {
                     if let Some(songs) = shared_library_store().songs_all()
-                        && let Some(found) = songs
-                            .iter()
-                            .find(|t| t.id == id || (!t.catalog_id.is_empty() && t.catalog_id == id))
+                        && let Some(found) = songs.iter().find(|song| song.has_id(&id))
                     {
-                        return Ok((vec![found.clone()], Some(id), context_title));
+                        return Ok((vec![found.to_track()], Some(id), context_title));
                     }
                     return Err(format!("Library song '{id}' not found in local DAAP cache"));
                 }
@@ -1253,10 +1319,10 @@ impl qobject::PlayerBridge {
             } else {
                 shared_library_store()
                     .songs_all()
-                    .filter(|tracks| !tracks.iter().any(|t| t.id.starts_with("daap.")))
+                    .filter(|songs| !songs.iter().any(|song| song.id().starts_with("daap.")))
             };
-            let mut tracks = match cached {
-                Some(tracks) => (*tracks).clone(),
+            let songs = match cached {
+                Some(songs) => songs,
                 None if is_daap => {
                     super::library_sync::spawn_library_sync(false);
                     let msg = "Library is syncing via DAAP...".to_owned();
@@ -1266,9 +1332,9 @@ impl qobject::PlayerBridge {
                     return;
                 }
                 None => match endpoints::fetch_library_song_tracks(&client, &lang, None).await {
-                    Ok(tracks) => {
-                        shared_library_store().save_songs_shared(Arc::clone(&tracks));
-                        (*tracks).clone()
+                    Ok(songs) => {
+                        shared_library_store().save_songs_shared(Arc::clone(&songs));
+                        songs
                     }
                     Err(err) => {
                         let msg = err.to_string();
@@ -1279,9 +1345,13 @@ impl qobject::PlayerBridge {
                     }
                 },
             };
-            if !ctrl.allow_explicit_content() && tracks.iter().any(|t| !t.is_explicit) {
-                tracks.retain(|t| !t.is_explicit);
-            }
+            let skip_explicit =
+                !ctrl.allow_explicit_content() && songs.iter().any(|song| !song.is_explicit());
+            let tracks: Vec<TrackItem> = songs
+                .iter()
+                .filter(|song| !(skip_explicit && song.is_explicit()))
+                .map(|song| song.to_track())
+                .collect();
             let start_index = if tracks.len() <= 1 {
                 0
             } else {
@@ -1512,6 +1582,15 @@ impl qobject::PlayerBridge {
         });
     }
 
+    /// Sends the queue panel at least `count` upcoming tracks; 0 goes back to one page.
+    pub fn show_upcoming(self: Pin<&mut Self>, count: i32) {
+        let limit = usize::try_from(count).unwrap_or(0).max(UPCOMING_PAGE);
+        let qt_thread = self.qt_thread();
+        shared_runtime().spawn(async move {
+            push_queue_to_qt(&qt_thread, |view| view.limit = limit);
+        });
+    }
+
     pub fn remove_queue_items(self: Pin<&mut Self>, indices: &QString) {
         let indices = parse_queue_indices(&indices.to_string());
         if indices.is_empty() {
@@ -1549,7 +1628,7 @@ impl qobject::PlayerBridge {
     }
 
     pub fn load_preview_mock(mut self: Pin<&mut Self>) {
-        let sample_queue = serde_json::json!([
+        let sample_tracks = serde_json::json!([
             {
                 "id": "1506824657-1",
                 "kind": "songs",
@@ -1578,6 +1657,14 @@ impl qobject::PlayerBridge {
                 "duration_ms": 195000
             }
         ]);
+        let sample_upcoming: serde_json::Value = sample_tracks
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .skip(1)
+            .map(|(index, item)| serde_json::json!({ "queueIndex": index, "item": item }))
+            .collect();
         self.as_mut().set_has_track(true);
         self.as_mut().set_is_playing(true);
         self.as_mut().set_is_preview(true);
@@ -1599,7 +1686,7 @@ impl qobject::PlayerBridge {
         self.as_mut().set_progress(14000.0 / 30000.0);
         self.as_mut().set_current_index(0);
         self.as_mut()
-            .set_queue_json(QString::from(&sample_queue.to_string()));
+            .set_upcoming_json(QString::from(&sample_upcoming.to_string()));
         self.as_mut().set_history_json(QString::from("[]"));
     }
 

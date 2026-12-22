@@ -665,6 +665,11 @@ pub mod qobject {
 
         #[qsignal]
         fn resolved_route(self: Pin<&mut PageModel>, route: QString);
+
+        /// The next Songs page as a JSON array. `tracks_json` already contains it, and does
+        /// not announce the change, so the page only has to parse the new songs.
+        #[qsignal]
+        fn library_songs_appended(self: Pin<&mut PageModel>, songs: QString);
     }
 
     impl cxx_qt::Threading for PageModel {}
@@ -712,7 +717,8 @@ pub mod qobject {
         #[qproperty(bool, queue_open)]
         #[qproperty(i32, current_index)]
         #[qproperty(QString, queue_context_title)]
-        #[qproperty(QString, queue_json)]
+        #[qproperty(QString, upcoming_json)]
+        #[qproperty(bool, upcoming_has_more)]
         #[qproperty(QString, history_json)]
         #[qproperty(QString, playback_error)]
         #[qproperty(bool, drm_cdm_loaded)]
@@ -823,6 +829,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn play_queue_index(self: Pin<&mut PlayerBridge>, index: i32);
+
+        #[qinvokable]
+        fn show_upcoming(self: Pin<&mut PlayerBridge>, count: i32);
 
         #[qinvokable]
         fn remove_queue_item(self: Pin<&mut PlayerBridge>, index: i32);
