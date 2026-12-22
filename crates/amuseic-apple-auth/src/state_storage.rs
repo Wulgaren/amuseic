@@ -35,6 +35,18 @@ fn use_os_keyring() -> bool {
     true
 }
 
+/// Maps the signed app's session path to this process's own. A macOS build that stays out of
+/// the Keychain cannot decrypt the signed app's session, so it uses an `amuseic-dev` sibling.
+pub fn session_path_for(shared: PathBuf) -> PathBuf {
+    if cfg!(target_os = "macos")
+        && !use_os_keyring()
+        && let (Some(dir), Some(name)) = (shared.parent(), shared.file_name())
+    {
+        return dir.with_file_name("amuseic-dev").join(name);
+    }
+    shared
+}
+
 fn keyfile_path(state_path: &Path) -> PathBuf {
     state_path.with_file_name(KEYFILE_NAME)
 }
@@ -159,7 +171,7 @@ fn load_or_create_key(state_path: &Path, allow_keyring: bool) -> Result<([u8; 32
 fn load_key_for_mode(state_path: &Path, mode: u8, allow_keyring: bool) -> Result<[u8; 32], String> {
     match mode {
         KEY_MODE_KEYCHAIN => {
-            if !allow_keyring {
+            if !allow_keyring || !use_os_keyring() {
                 return Err("OS Keychain disabled for Apple Store state".into());
             }
             read_keychain_key().ok_or_else(|| "missing Apple Store state key in OS Keychain".into())
@@ -320,6 +332,28 @@ mod tests {
         assert!(
             read_state_with_keyring(&path, false).is_err(),
             "tampered ciphertext must be rejected"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn unbundled_build_never_uses_the_signed_apps_keychain_session() {
+        let dir = temp_state_dir("keychain_mode");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("apple_store.json");
+        let mut state = b"AAST1\x01".to_vec();
+        state.extend_from_slice(&[0u8; 28]);
+        fs::write(&path, state).unwrap();
+
+        assert_eq!(
+            read_state(&path).unwrap_err(),
+            "OS Keychain disabled for Apple Store state"
+        );
+        assert_eq!(
+            session_path_for(PathBuf::from("/home/.config/amuseic/apple_store.json")),
+            PathBuf::from("/home/.config/amuseic-dev/apple_store.json")
         );
 
         let _ = fs::remove_dir_all(&dir);
