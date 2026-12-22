@@ -6,8 +6,7 @@ use crate::ffi::{aauth_client, aauth_store_session};
 
 const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songgenre,daap.songcomposer,daap.songcompilation,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.asset-adam-id,com.apple.itunes.store.reporting-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id";
 const DAAP_ITEMS_META_MINIMAL: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state";
-const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.itemhidden,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.playlist-global-id";
-const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.store.playlist-global-id";
+const DAAP_CONTAINERS_META_FALLBACK: &str = "dmap.itemid,dmap.itemname,dmap.itemhidden,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.universal-library-id";
 
 const MAX_DAAP_ITEM_PAGES: usize = 200;
 
@@ -72,6 +71,8 @@ pub struct DaapContainer {
     pub is_base_playlist: bool,
     pub is_hidden: bool,
     pub is_folder: bool,
+    pub is_subscribed: bool,
+    pub is_curator_owned: bool,
     pub liked_state: u8,
     pub date_added_unix: u64,
 }
@@ -297,8 +298,12 @@ pub(crate) fn fetch_containers_raw(
     revision: u32,
     delta: u32,
 ) -> Result<Vec<u8>, AppleStoreError> {
+    // Request `meta=all&supportedFeatures=1` (matching Apple Music's
+    // `DAAPDatabasePlaylistsRequest`) so the server includes `ajPG` (cloud
+    // global ID for `pl.*` / `p.*` playlists), `ajSU` (subscribed), `ajCO`
+    // (curator-owned), `ulid`, and folder hierarchy tags.
     let url = format!(
-        "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta={DAAP_CONTAINERS_META}",
+        "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta=all&supportedFeatures=1",
         daap.base_url(),
         daap.session_id()
     );
@@ -306,10 +311,10 @@ pub(crate) fn fetch_containers_raw(
         Ok(body) => Ok(body),
         Err(first_err) => {
             eprintln!(
-                "[amuseic-daap] primary containers meta failed ({first_err}); retrying with minimal meta"
+                "[amuseic-daap] primary containers meta=all failed ({first_err}); retrying with fallback meta"
             );
             let fallback_url = format!(
-                "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta={DAAP_CONTAINERS_META_MINIMAL}",
+                "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta={DAAP_CONTAINERS_META_FALLBACK}",
                 daap.base_url(),
                 daap.session_id()
             );
@@ -549,8 +554,18 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.cloud_id = v as i64;
                 }
             }
-            b"aePG" => {
-                if let Some(s) = dmap::decode_str(val) {
+            b"ajPG" | b"aePG" => {
+                if let Some(s) = dmap::decode_str(val)
+                    && !s.trim().is_empty()
+                {
+                    c.global_id = s;
+                }
+            }
+            b"ulid" | b"aeUL" => {
+                if c.global_id.is_empty()
+                    && let Some(s) = dmap::decode_str(val)
+                    && !s.trim().is_empty()
+                {
                     c.global_id = s;
                 }
             }
@@ -577,6 +592,16 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
             b"aeFP" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_folder = v != 0;
+                }
+            }
+            b"ajSU" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_subscribed = v != 0;
+                }
+            }
+            b"ajCO" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_curator_owned = v != 0;
                 }
             }
             b"aels" | b"aeLS" => {
@@ -747,5 +772,39 @@ mod tests {
         assert_eq!(t.liked_state, 2);
         assert_eq!(t.effective_library_id(), "i.REALULID99");
         assert_eq!(t.effective_catalog_id(), "1615466793");
+    }
+
+    #[test]
+    fn parses_curated_subscribed_container_ajpg_and_flags() {
+        let mut curated = Vec::new();
+        curated.extend_from_slice(&atom(b"miid", &42u32.to_be_bytes()));
+        curated.extend_from_slice(&atom(b"ajPG", b"pl.f4d106fed2bd41149aaacabb233eb5eb"));
+        curated.extend_from_slice(&atom(b"ajSU", &[1u8]));
+        curated.extend_from_slice(&atom(b"ajCO", &[1u8]));
+
+        let mut ulid_only = Vec::new();
+        ulid_only.extend_from_slice(&atom(b"miid", &43u32.to_be_bytes()));
+        ulid_only.extend_from_slice(&atom(b"ulid", b"p.USERPLAYLIST1"));
+        ulid_only.extend_from_slice(&atom(b"minm", b"My Mix"));
+
+        let mut mlcl_body = Vec::new();
+        mlcl_body.extend_from_slice(&atom(b"mlit", &curated));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &ulid_only));
+        let aply = atom(b"aply", &atom(b"mlcl", &mlcl_body));
+
+        let (containers, _) = parse_containers_response(&aply);
+        assert_eq!(containers.len(), 2);
+        assert_eq!(
+            containers[0].global_id,
+            "pl.f4d106fed2bd41149aaacabb233eb5eb"
+        );
+        assert!(containers[0].is_subscribed);
+        assert!(containers[0].is_curator_owned);
+        assert!(containers[0].name.is_empty());
+
+        assert_eq!(containers[1].global_id, "p.USERPLAYLIST1");
+        assert!(!containers[1].is_subscribed);
+        assert!(!containers[1].is_curator_owned);
+        assert_eq!(containers[1].name, "My Mix");
     }
 }

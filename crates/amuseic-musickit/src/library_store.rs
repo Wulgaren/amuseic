@@ -10,6 +10,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
+pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 1;
 pub const DETAIL_STORE_VERSION: u32 = 3;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
@@ -88,6 +89,8 @@ pub struct LibrarySyncMeta {
     pub daap_item_id_map: HashMap<u32, String>,
     #[serde(default)]
     pub daap_container_id_map: HashMap<u32, String>,
+    #[serde(default)]
+    pub daap_container_schema_version: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -516,6 +519,11 @@ impl LibraryStore {
             item.children.iter().any(item_needs_heal)
         }
         let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        if guard.meta.daap_revision.is_some()
+            && guard.meta.daap_container_schema_version < DAAP_CONTAINER_SCHEMA_VERSION
+        {
+            return true;
+        }
         let Some(items) = guard.playlists.as_ref() else {
             return false;
         };
@@ -594,6 +602,9 @@ impl LibraryStore {
             }
             if let Some(cmap) = container_id_map {
                 guard.meta.daap_container_id_map = cmap;
+                guard.meta.daap_container_schema_version = DAAP_CONTAINER_SCHEMA_VERSION;
+            } else if full_sync_completed {
+                guard.meta.daap_container_schema_version = DAAP_CONTAINER_SCHEMA_VERSION;
             }
             if let Some(songs) = guard.songs.as_ref() {
                 guard.meta.songs_total = Some(songs.len() as u64);

@@ -617,7 +617,11 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             title.to_ascii_lowercase().as_str(),
             "favorite songs" | "favourite songs"
         );
-    let can_edit = !c.is_folder && !is_favorite_songs && !id.starts_with("pl.");
+    let can_edit = !c.is_folder
+        && !is_favorite_songs
+        && !c.is_subscribed
+        && !c.is_curator_owned
+        && !id.starts_with("pl.");
     let (kind, route_path) = if c.is_folder {
         (
             "library-playlist-folders".to_owned(),
@@ -839,7 +843,10 @@ async fn try_run_daap_sync(
                 .upserted_containers
                 .iter()
                 .filter(|c| {
-                    !c.is_base_playlist && (!c.is_hidden || c.global_id.trim().starts_with("pl."))
+                    !c.is_base_playlist
+                        && (!c.is_hidden
+                            || c.is_subscribed
+                            || c.global_id.trim().starts_with("pl."))
                 })
                 .map(|c| (c.daap_id, c.parent_id, daap_container_to_lockup_item(c)))
                 .filter(|(daap_id, _, item)| *daap_id > 0 || !item.id.is_empty())
