@@ -237,10 +237,6 @@ ApplicationWindow {
         return Math.min(654, Math.max(324, Math.round(contentW / aspect)))
     }
     color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
-    Behavior on color {
-        enabled: !Theme.reducedMotion
-        ColorAnimation { duration: 250; easing.type: Easing.OutQuad }
-    }
 
     function openSeeAllShelf(shelfPayload) {
         if (!shelfPayload) return
@@ -1527,6 +1523,10 @@ ApplicationWindow {
                     popped.isActive = false
                     popped.isPeeking = false
                 }
+                if (fromSwipe) {
+                    swipeOffset = 0
+                    swipeAnimating = false
+                }
                 const f = _forwardEntries.slice()
                 if (popped) {
                     f.push(popped)
@@ -1542,9 +1542,8 @@ ApplicationWindow {
                 }
                 const prev = b[b.length - 1]
                 if (prev) {
-                    prev.isPeeking = false
                     prev.isActive = true
-                    if (!fromSwipe) prev.playFadeAnim()
+                    prev.isPeeking = false
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1565,10 +1564,9 @@ ApplicationWindow {
                     b[b.length - 1].isPeeking = false
                 }
                 if (next) {
-                    next.isPeeking = false
                     next.isActive = true
+                    next.isPeeking = false
                     b.push(next)
-                    next.playFadeAnim()
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1768,10 +1766,6 @@ ApplicationWindow {
                         width: scrollViewportContainer.width
                         height: scrollViewportContainer.height
                         color: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveBgHex : Theme.pageBg
-                        Behavior on color {
-                            enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 250; easing.type: Easing.OutQuad }
-                        }
 
             Image {
                 anchors.fill: parent

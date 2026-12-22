@@ -2239,7 +2239,6 @@ ColumnLayout {
             count: root.sortedTracks.length
             rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 48
             spacing: detailTrackList.spacing
-            active: root.pageActive
             viewTop: root.scrollY - detailTrackList.y - y
             viewHeight: root.viewportHeight
             pinnedRow: detailTrackList.dragFromIndex
@@ -3124,7 +3123,7 @@ ColumnLayout {
             id: detailShelfSlot
             required property var modelData
             property real measuredHeight: 0
-            property bool measured: false
+            property bool everLoaded: false
             Layout.fillWidth: true
             Layout.preferredHeight: detailShelfLoader.item
                 ? Math.max(1, detailShelfLoader.item.implicitHeight)
@@ -3136,17 +3135,26 @@ ColumnLayout {
                 const pad = Math.max(360, root.viewportHeight * 0.5)
                 return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
             }
+            onInRenderWindowChanged: if (root.pageActive && inRenderWindow && !everLoaded) everLoaded = true
+            Component.onCompleted: if (root.pageActive && inRenderWindow) everLoaded = true
+            Connections {
+                target: root
+                function onPageActiveChanged() {
+                    if (root.pageActive && detailShelfSlot.inRenderWindow && !detailShelfSlot.everLoaded) {
+                        detailShelfSlot.everLoaded = true
+                    }
+                }
+            }
 
             Loader {
                 id: detailShelfLoader
                 anchors.left: parent.left
                 anchors.right: parent.right
-                active: root.pageActive && (detailShelfSlot.inRenderWindow || !detailShelfSlot.measured)
+                active: detailShelfSlot.everLoaded
                 visible: detailShelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
                     detailShelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
-                    detailShelfSlot.measured = true
                 }
                 sourceComponent: {
                 const k = modelData.kind || "lockup"

@@ -75,8 +75,9 @@ ColumnLayout {
     }
 
     readonly property var sortedArtistsList: {
+        if (!isArtistsSplitView) return []
         let items = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
-        const q = searchQuery.trim().toLowerCase()
+        const q = debouncedSearchQuery.trim().toLowerCase()
         if (q.length > 0) {
             items = items.filter(a => String(a.title || "").toLowerCase().indexOf(q) !== -1)
         }
@@ -150,11 +151,27 @@ ColumnLayout {
     property string playlistTypeFilter: "all"
     property bool favoritesOnly: false
     property string searchQuery: ""
+    property string debouncedSearchQuery: ""
     property bool sortMenuOpen: false
+
+    Timer {
+        id: searchDebounceTimer
+        interval: 120
+        onTriggered: root.debouncedSearchQuery = root.searchQuery
+    }
+    onSearchQueryChanged: {
+        if (searchQuery.length === 0) {
+            searchDebounceTimer.stop()
+            debouncedSearchQuery = ""
+        } else {
+            searchDebounceTimer.restart()
+        }
+    }
+
     readonly property bool isAllPlaylistsPage: currentPath === "/library/all-playlists" || currentPath === "/library/all-playlists/"
     readonly property bool canFilterFavorites: currentPath !== "/library/favorite-songs" && currentPath !== "/library/favorite-songs/"
     readonly property bool hasActiveFilter: favoritesOnly || (isAllPlaylistsPage && playlistTypeFilter !== "all")
-    readonly property bool isFilterEmpty: (searchQuery.trim().length > 0 || hasActiveFilter) && primaryItems.length === 0 && sortedTracks.length === 0 && (rawPrimaryItems.length > 0 || tracks.length > 0)
+    readonly property bool isFilterEmpty: (debouncedSearchQuery.trim().length > 0 || hasActiveFilter) && primaryItems.length === 0 && sortedTracks.length === 0 && (rawPrimaryItems.length > 0 || tracks.length > 0)
     readonly property bool showGroupedRecentlyAdded: isRecentlyAddedView && sortKey === "dateAdded" && recentlyAddedGroups.length > 0
     readonly property bool hasFilterControls: rawPrimaryItems.length > 0 || tracks.length > 0 || isAllPlaylistsPage
     readonly property bool hasSearchControl: rawPrimaryItems.length > 0 || tracks.length > 0
@@ -193,7 +210,8 @@ ColumnLayout {
     }
 
     readonly property var primaryItems: {
-        let base = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
+        if (isArtistsSplitView || !Array.isArray(rawPrimaryItems) || rawPrimaryItems.length === 0) return []
+        let base = rawPrimaryItems
         if (isAllPlaylistsPage && playlistTypeFilter === "yours") {
             base = base.filter(it => !!it.can_edit || !!it.is_folder)
         } else if (isAllPlaylistsPage && playlistTypeFilter === "apple") {
@@ -202,7 +220,7 @@ ColumnLayout {
         if (favoritesOnly) {
             base = base.filter(it => !!it.is_favorited)
         }
-        const q = searchQuery.trim().toLowerCase()
+        const q = debouncedSearchQuery.trim().toLowerCase()
         if (q.length > 0) {
             base = base.filter(it => {
                 const t = String(it.title || "").toLowerCase()
@@ -245,47 +263,40 @@ ColumnLayout {
         const startOfLast3Months = new Date(now.getFullYear(), now.getMonth() - 3, 1).getTime() / 1000
         const startOfLast6Months = new Date(now.getFullYear(), now.getMonth() - 6, 1).getTime() / 1000
         const startOfThisYear = new Date(now.getFullYear(), 0, 1).getTime() / 1000
+        const labelForKey = (k, yr) => {
+            if (k === "earlier") return Strings.t("Amuseic.Library.RecentlyAdded.Earlier")
+            if (k === "today") return Strings.t("ASE.Web.Music.DatePicker.Preset.Today")
+            if (k === "yesterday") return Strings.t("Amuseic.Library.RecentlyAdded.Yesterday")
+            if (k === "this_week") return Strings.t("Amuseic.Library.RecentlyAdded.ThisWeek")
+            if (k === "this_month") return Strings.t("ASE.Web.Music.DatePicker.Preset.ThisMonth")
+            if (k === "last_month") return Strings.t("Amuseic.Library.RecentlyAdded.LastMonth")
+            if (k === "last_3_months") return Strings.t("Amuseic.Library.RecentlyAdded.Last3Months")
+            if (k === "last_6_months") return Strings.t("Amuseic.Library.RecentlyAdded.Last6Months")
+            if (k === "this_year") return Strings.t("Amuseic.Library.RecentlyAdded.ThisYear")
+            return String(yr)
+        }
         const buckets = []
         const bucketMap = {}
         for (let i = 0; i < items.length; i++) {
             const it = items[i]
             const ts = Number(it.date_added_unix || 0)
             let key = ""
-            let label = ""
-            if (ts <= 0) {
-                key = "earlier"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.Earlier")
-            } else if (ts >= startOfToday) {
-                key = "today"
-                label = Strings.t("ASE.Web.Music.DatePicker.Preset.Today")
-            } else if (ts >= startOfYesterday) {
-                key = "yesterday"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.Yesterday")
-            } else if (ts >= startOfWeek) {
-                key = "this_week"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.ThisWeek")
-            } else if (ts >= startOfThisMonth) {
-                key = "this_month"
-                label = Strings.t("ASE.Web.Music.DatePicker.Preset.ThisMonth")
-            } else if (ts >= startOfLastMonth) {
-                key = "last_month"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.LastMonth")
-            } else if (ts >= startOfLast3Months) {
-                key = "last_3_months"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.Last3Months")
-            } else if (ts >= startOfLast6Months) {
-                key = "last_6_months"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.Last6Months")
-            } else if (ts >= startOfThisYear) {
-                key = "this_year"
-                label = Strings.t("Amuseic.Library.RecentlyAdded.ThisYear")
-            } else {
-                const yr = new Date(ts * 1000).getFullYear()
+            let yr = 0
+            if (ts <= 0) key = "earlier"
+            else if (ts >= startOfToday) key = "today"
+            else if (ts >= startOfYesterday) key = "yesterday"
+            else if (ts >= startOfWeek) key = "this_week"
+            else if (ts >= startOfThisMonth) key = "this_month"
+            else if (ts >= startOfLastMonth) key = "last_month"
+            else if (ts >= startOfLast3Months) key = "last_3_months"
+            else if (ts >= startOfLast6Months) key = "last_6_months"
+            else if (ts >= startOfThisYear) key = "this_year"
+            else {
+                yr = new Date(ts * 1000).getFullYear()
                 key = "year_" + yr
-                label = String(yr)
             }
             if (!bucketMap[key]) {
-                bucketMap[key] = { key: key, label: label, items: [] }
+                bucketMap[key] = { key: key, label: labelForKey(key, yr), items: [] }
                 buckets.push(bucketMap[key])
             }
             bucketMap[key].items.push(it)
@@ -294,11 +305,12 @@ ColumnLayout {
     }
 
     readonly property var sortedTracks: {
-        let list = Array.isArray(tracks) ? tracks : []
+        if (isArtistsSplitView || !Array.isArray(tracks) || tracks.length === 0) return []
+        let list = tracks
         if (favoritesOnly) {
             list = list.filter(t => !!t.is_favorited)
         }
-        const q = searchQuery.trim().toLowerCase()
+        const q = debouncedSearchQuery.trim().toLowerCase()
         if (q.length > 0) {
             list = list.filter(t => {
                 const title = String(t.title || "").toLowerCase()
@@ -467,14 +479,16 @@ ColumnLayout {
         }
     }
 
-    // Wrapper Item keeps Flow.implicitWidth (single-row sum) out of ColumnLayout sizing.
-    Item {
-        id: artistsSplitContainer
-        visible: root.isArtistsSplitView && root.rawPrimaryItems.length > 0
+    Loader {
+        id: artistsSplitLoader
+        active: root.isArtistsSplitView && root.rawPrimaryItems.length > 0
+        visible: active
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.max(400, root.viewportHeight)
-        Layout.minimumHeight: Math.max(400, root.viewportHeight)
-        Layout.maximumHeight: Math.max(400, root.viewportHeight)
+        Layout.preferredHeight: active ? Math.max(400, root.viewportHeight) : 0
+        Layout.minimumHeight: active ? Math.max(400, root.viewportHeight) : 0
+        Layout.maximumHeight: active ? Math.max(400, root.viewportHeight) : 0
+        sourceComponent: Item {
+        id: artistsSplitContainer
 
         ColumnLayout {
             anchors.fill: parent
@@ -645,7 +659,9 @@ ColumnLayout {
                         bottomMargin: 96
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: root.pageActive ? root.sortedArtistsList.length : 0
+                        reuseItems: true
+                        cacheBuffer: 320
+                        model: root.sortedArtistsList.length
                         delegate: Rectangle {
                             id: artistRow
                             required property int index
@@ -670,6 +686,7 @@ ColumnLayout {
                                     height: 36
                                     cornerRadius: 18
                                     artistPictures: true
+                                    lazyLoad: false
                                     sourceUrl: artistRow.artist.artwork_url || ""
                                 }
 
@@ -915,7 +932,7 @@ ColumnLayout {
                                 readonly property int cardW: Math.min(200, Math.max(140, Math.floor((width - (cols - 1) * spacing) / cols)))
 
                                 Repeater {
-                                    model: root.pageActive ? root.selectedArtistAlbums : []
+                                    model: root.selectedArtistAlbums
                                     delegate: LockupCard {
                                         required property var modelData
                                         itemData: modelData
@@ -930,6 +947,7 @@ ColumnLayout {
                     }
                 }
             }
+        }
         }
     }
 
@@ -971,56 +989,135 @@ ColumnLayout {
         color: Theme.systemSecondary
     }
 
-    ColumnLayout {
-        id: recentlyAddedGroupsCol
-        visible: !root.isArtistsSplitView && root.showGroupedRecentlyAdded
+    Loader {
+        id: recentlyAddedGroupsLoader
+        active: !root.isArtistsSplitView && root.showGroupedRecentlyAdded
+        visible: active
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
-        spacing: 24
+        Layout.preferredHeight: active && item ? item.implicitHeight : 0
 
-        readonly property int gridSpacing: 20
-        readonly property int cols: {
-            const w = Math.max(300, width)
-            if (w >= 1100) return 6
-            if (w >= 860) return 5
-            if (w >= 640) return 4
-            if (w >= 440) return 3
-            return 2
-        }
-        readonly property int cardWidth: Math.max(136, Math.floor((width - (cols - 1) * gridSpacing) / cols))
+        sourceComponent: Item {
+            id: recentlyAddedGroupsHost
+            readonly property int gridSpacing: 20
+            readonly property int headerHeight: 28
+            readonly property int headerGap: 12
+            readonly property int sectionGap: 24
+            readonly property int cols: {
+                const w = Math.max(300, width)
+                if (w >= 1100) return 6
+                if (w >= 860) return 5
+                if (w >= 640) return 4
+                if (w >= 440) return 3
+                return 2
+            }
+            readonly property int cardWidth: Math.max(136, Math.floor((width - (cols - 1) * gridSpacing) / cols))
+            readonly property int cardHeight: cardWidth + 48
 
-        Repeater {
-            model: root.showGroupedRecentlyAdded ? root.recentlyAddedGroups : []
-            delegate: ColumnLayout {
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: 12
-
-                Text {
-                    Layout.fillWidth: true
-                    text: modelData.label
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.title3Size
-                    font.weight: Font.Bold
-                    color: Theme.systemPrimary
+            readonly property var layoutData: {
+                const groups = root.recentlyAddedGroups
+                const c = cols
+                const ch = cardHeight
+                const gs = gridSpacing
+                const rows = []
+                let curY = 0
+                for (let g = 0; g < groups.length; g++) {
+                    if (g > 0) curY += sectionGap
+                    const grp = groups[g]
+                    rows.push({ kind: "header", label: grp.label, y: curY, height: headerHeight })
+                    curY += headerHeight + headerGap
+                    const items = grp.items || []
+                    for (let i = 0; i < items.length; i += c) {
+                        const slice = items.slice(i, i + c)
+                        rows.push({ kind: "cards", items: slice, y: curY, height: ch })
+                        curY += ch + (i + c < items.length ? gs : 0)
+                    }
                 }
+                return { rows: rows, totalHeight: curY }
+            }
 
-                Item {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: groupFlow.implicitHeight
+            readonly property var flatRows: layoutData.rows
+            implicitHeight: layoutData.totalHeight
 
-                    Flow {
-                        id: groupFlow
-                        width: parent.width
-                        spacing: recentlyAddedGroupsCol.gridSpacing
+            readonly property real viewTop: root.scrollY - (root.y + recentlyAddedGroupsLoader.y)
+            readonly property real viewHeight: root.viewportHeight > 0 ? root.viewportHeight : 900
+            readonly property int overscan: 480
+
+            readonly property var visibleRange: {
+                const rows = flatRows
+                const n = rows.length
+                if (n === 0) return { first: 0, last: -1 }
+                const topY = viewTop - overscan
+                const botY = viewTop + viewHeight + overscan
+                let lo = 0, hi = n - 1, first = n
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1
+                    if (rows[mid].y + rows[mid].height >= topY) { first = mid; hi = mid - 1 }
+                    else lo = mid + 1
+                }
+                if (first >= n) return { first: 0, last: -1 }
+                let last = first
+                while (last + 1 < n && rows[last + 1].y <= botY) last++
+                return { first: first, last: last }
+            }
+
+            readonly property int firstRow: visibleRange.first
+            readonly property int lastRow: visibleRange.last
+            readonly property int maxVisibleRows: Math.ceil((viewHeight + overscan * 2) / Math.max(1, cardHeight + gridSpacing)) + Math.min(root.recentlyAddedGroups.length, 6) + 2
+            readonly property int slotCount: flatRows.length > 0
+                ? Math.min(flatRows.length, maxVisibleRows)
+                : 0
+
+            function rowAt(slot) {
+                if (slotCount <= 0 || lastRow < firstRow) return -1
+                const base = firstRow - (firstRow % slotCount)
+                let idx = base + slot
+                if (idx < firstRow) idx += slotCount
+                return idx <= lastRow ? idx : -1
+            }
+
+            Repeater {
+                model: recentlyAddedGroupsHost.slotCount
+                delegate: Item {
+                    id: groupRowSlot
+                    required property int index
+                    readonly property int rowIndex: recentlyAddedGroupsHost.rowAt(index)
+                    readonly property var rowData: rowIndex >= 0 ? recentlyAddedGroupsHost.flatRows[rowIndex] : null
+                    visible: rowData !== null
+                    x: 0
+                    y: rowData ? rowData.y : 0
+                    width: recentlyAddedGroupsHost.width
+                    height: rowData ? rowData.height : 0
+
+                    Text {
+                        visible: groupRowSlot.rowData !== null && groupRowSlot.rowData.kind === "header"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (groupRowSlot.rowData && groupRowSlot.rowData.kind === "header") ? groupRowSlot.rowData.label : ""
+                        textFormat: Text.PlainText
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.Bold
+                        color: Theme.systemPrimary
+                    }
+
+                    Row {
+                        visible: groupRowSlot.rowData !== null && groupRowSlot.rowData.kind === "cards"
+                        spacing: recentlyAddedGroupsHost.gridSpacing
 
                         Repeater {
-                            model: root.pageActive ? modelData.items : []
+                            model: recentlyAddedGroupsHost.cols
                             delegate: LockupCard {
-                                required property var modelData
-                                itemData: modelData
-                                cardWidth: recentlyAddedGroupsCol.cardWidth
+                                required property int index
+                                readonly property bool hasItem: groupRowSlot.rowData !== null
+                                    && groupRowSlot.rowData.kind === "cards"
+                                    && index < groupRowSlot.rowData.items.length
+                                visible: hasItem
+                                itemData: hasItem ? groupRowSlot.rowData.items[index] : ({})
+                                cardWidth: recentlyAddedGroupsHost.cardWidth
+                                lazyArtwork: false
                                 onActivated: (path) => root.itemActivated(path)
                                 onPlayRequested: (payload) => root.playRequested(payload)
                                 onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
@@ -1032,61 +1129,68 @@ ColumnLayout {
         }
     }
 
-    Item {
-        id: libraryGridHost
-        visible: !root.isArtistsSplitView && !root.showGroupedRecentlyAdded && root.primaryItems.length > 0
+    Loader {
+        id: libraryGridLoader
+        active: !root.isArtistsSplitView && !root.showGroupedRecentlyAdded && root.primaryItems.length > 0
+        visible: active
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
+        Layout.preferredHeight: active && item ? item.implicitHeight : 0
 
-        readonly property int spacing: 20
-        readonly property int cols: {
-            const w = Math.max(300, width)
-            if (w >= 1100) return 6
-            if (w >= 860) return 5
-            if (w >= 640) return 4
-            if (w >= 440) return 3
-            return 2
-        }
-        readonly property int cardWidth: Math.max(136, Math.floor((width - (cols - 1) * spacing) / cols))
-        readonly property int cardHeight: {
-            const items = root.primaryItems
-            const wide = items.length > 0 && (items[0].aspect_ratio || "") === "wide"
-            return (wide ? Math.round(cardWidth * 9 / 16) : cardWidth) + 48
-        }
-        readonly property int rowCount: Math.ceil(root.primaryItems.length / cols)
-        Layout.preferredHeight: Math.max(0, rowCount * (cardHeight + spacing) - spacing)
+        sourceComponent: Item {
+            id: libraryGridHost
+            readonly property int spacing: 20
+            readonly property int cols: {
+                const w = Math.max(300, width)
+                if (w >= 1100) return 6
+                if (w >= 860) return 5
+                if (w >= 640) return 4
+                if (w >= 440) return 3
+                return 2
+            }
+            readonly property int cardWidth: Math.max(136, Math.floor((width - (cols - 1) * spacing) / cols))
+            readonly property int cardHeight: {
+                const items = root.primaryItems
+                const wide = items.length > 0 && (items[0].aspect_ratio || "") === "wide"
+                return (wide ? Math.round(cardWidth * 9 / 16) : cardWidth) + 48
+            }
+            readonly property int rowCount: Math.ceil(root.primaryItems.length / cols)
+            implicitHeight: Math.max(0, rowCount * (cardHeight + spacing) - spacing)
 
-        // Non-interactive: the outer page Flickable scrolls, so this window tracks root.scrollY instead.
-        GridView {
-            id: libraryGrid
-            width: parent.width + parent.spacing
-            height: Math.min(parent.height, root.viewportHeight > 0 ? root.viewportHeight : parent.height)
-            y: Math.max(0, Math.min(root.scrollY - (root.y + libraryGridHost.y), libraryGridHost.height - height))
-            interactive: false
-            cellWidth: libraryGridHost.cardWidth + libraryGridHost.spacing
-            cellHeight: libraryGridHost.cardHeight + libraryGridHost.spacing
-            cacheBuffer: Math.max(400, Math.round(height * 0.5))
-            reuseItems: false
-            // A count, not the items: handing Qt the array deep-copies the whole library.
-            model: root.pageActive ? root.primaryItems.length : 0
-            contentY: y
+            // Non-interactive: the outer page Flickable scrolls, so this window tracks root.scrollY instead.
+            GridView {
+                id: libraryGrid
+                width: parent.width + parent.spacing
+                height: Math.min(parent.height, root.viewportHeight > 0 ? root.viewportHeight : parent.height)
+                y: Math.max(0, Math.min(root.scrollY - (root.y + libraryGridLoader.y), libraryGridHost.height - height))
+                interactive: false
+                cellWidth: libraryGridHost.cardWidth + libraryGridHost.spacing
+                cellHeight: libraryGridHost.cardHeight + libraryGridHost.spacing
+                cacheBuffer: Math.max(400, Math.round(height * 0.5))
+                reuseItems: true
+                // A count, not the items: handing Qt the array deep-copies the whole library.
+                model: root.primaryItems.length
+                contentY: y
 
-            onCountChanged: Qt.callLater(() => { libraryGrid.contentY = Qt.binding(() => libraryGrid.y) })
+                onCountChanged: Qt.callLater(() => { libraryGrid.contentY = Qt.binding(() => libraryGrid.y) })
 
-            delegate: LockupCard {
-                required property int index
-                itemData: root.primaryItems[index] || ({})
-                cardWidth: libraryGridHost.cardWidth
-                onActivated: (path) => root.itemActivated(path)
-                onPlayRequested: (payload) => root.playRequested(payload)
-                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                delegate: LockupCard {
+                    required property int index
+                    itemData: root.primaryItems[index] || ({})
+                    cardWidth: libraryGridHost.cardWidth
+                    lazyArtwork: false
+                    onActivated: (path) => root.itemActivated(path)
+                    onPlayRequested: (payload) => root.playRequested(payload)
+                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                }
             }
         }
     }
 
-    readonly property bool nearTracksEnd: root.viewportHeight > 0
-        && (root.scrollY + root.viewportHeight) >= (libraryTracksCol.y + libraryTracksCol.implicitHeight - 1200)
+    readonly property bool nearTracksEnd: libraryTracksLoader.active
+        && root.viewportHeight > 0
+        && (root.scrollY + root.viewportHeight) >= (libraryTracksLoader.y + libraryTracksLoader.height - 1200)
 
     function maybeLoadMoreSongs() {
         if (root.currentPath !== "/library/songs") return
@@ -1099,150 +1203,156 @@ ColumnLayout {
     // Appending a page does not change nearTracksEnd, so re-check when a load finishes.
     onMoreSongsLoadingChanged: if (!moreSongsLoading) Qt.callLater(root.maybeLoadMoreSongs)
 
-    ColumnLayout {
-        id: libraryTracksCol
-        visible: root.sortedTracks.length > 0
+    Loader {
+        id: libraryTracksLoader
+        active: !root.isArtistsSplitView && root.sortedTracks.length > 0
+        visible: active
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
-        spacing: 2
+        Layout.preferredHeight: active && item ? item.implicitHeight : 0
 
-        Item {
-            id: libSongsHeader
-            Layout.fillWidth: true
-            Layout.preferredHeight: 24
-            Layout.bottomMargin: 4
+        sourceComponent: ColumnLayout {
+            id: libraryTracksCol
+            spacing: 2
 
-            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 40 + 66 + 6 * 12))
-            readonly property real titleW: Math.floor(flexW * 0.44)
-            readonly property real artistW: Math.floor(flexW * 0.28)
-            readonly property real albumW: Math.max(0, flexW - titleW - artistW)
+            Item {
+                id: libSongsHeader
+                Layout.fillWidth: true
+                Layout.preferredHeight: 24
+                Layout.bottomMargin: 4
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 12
-                spacing: 12
+                readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 40 + 66 + 6 * 12))
+                readonly property real titleW: Math.floor(flexW * 0.44)
+                readonly property real artistW: Math.floor(flexW * 0.28)
+                readonly property real albumW: Math.max(0, flexW - titleW - artistW)
 
-                Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
-                Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 12
+                    spacing: 12
 
-                Text {
-                    Layout.preferredWidth: libSongsHeader.titleW
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: libSongsHeader.titleW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.sortKey === "title" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.sortKey === "title" ? Font.DemiBold : Font.Normal
-                    color: (root.sortKey === "title" || hdrTitleMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
-                    MouseArea {
-                        id: hdrTitleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.toggleSort("title")
+                    Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
+                    Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
+
+                    Text {
+                        Layout.preferredWidth: libSongsHeader.titleW
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: libSongsHeader.titleW
+                        elide: Text.ElideRight
+                        text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.sortKey === "title" ? (root.sortAsc ? " ↑" : " ↓") : "")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: root.sortKey === "title" ? Font.DemiBold : Font.Normal
+                        color: (root.sortKey === "title" || hdrTitleMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        MouseArea {
+                            id: hdrTitleMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.toggleSort("title")
+                        }
                     }
-                }
 
-                Text {
-                    Layout.preferredWidth: libSongsHeader.artistW
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: libSongsHeader.artistW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.sortKey === "artist" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.sortKey === "artist" ? Font.DemiBold : Font.Normal
-                    color: (root.sortKey === "artist" || hdrArtistMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
-                    MouseArea {
-                        id: hdrArtistMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.toggleSort("artist")
+                    Text {
+                        Layout.preferredWidth: libSongsHeader.artistW
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: libSongsHeader.artistW
+                        elide: Text.ElideRight
+                        text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.sortKey === "artist" ? (root.sortAsc ? " ↑" : " ↓") : "")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: root.sortKey === "artist" ? Font.DemiBold : Font.Normal
+                        color: (root.sortKey === "artist" || hdrArtistMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        MouseArea {
+                            id: hdrArtistMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.toggleSort("artist")
+                        }
                     }
-                }
 
-                Text {
-                    Layout.preferredWidth: libSongsHeader.albumW
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: libSongsHeader.albumW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.sortKey === "album" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.sortKey === "album" ? Font.DemiBold : Font.Normal
-                    color: (root.sortKey === "album" || hdrAlbumMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
-                    MouseArea {
-                        id: hdrAlbumMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.toggleSort("album")
+                    Text {
+                        Layout.preferredWidth: libSongsHeader.albumW
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: libSongsHeader.albumW
+                        elide: Text.ElideRight
+                        text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.sortKey === "album" ? (root.sortAsc ? " ↑" : " ↓") : "")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: root.sortKey === "album" ? Font.DemiBold : Font.Normal
+                        color: (root.sortKey === "album" || hdrAlbumMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        MouseArea {
+                            id: hdrAlbumMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.toggleSort("album")
+                        }
                     }
-                }
 
-                Text {
-                    Layout.preferredWidth: 40
-                    Layout.minimumWidth: 40
-                    Layout.maximumWidth: 40
-                    horizontalAlignment: Text.AlignRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.sortKey === "time" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.sortKey === "time" ? Font.DemiBold : Font.Normal
-                    color: (root.sortKey === "time" || hdrTimeMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
-                    MouseArea {
-                        id: hdrTimeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.toggleSort("time")
+                    Text {
+                        Layout.preferredWidth: 40
+                        Layout.minimumWidth: 40
+                        Layout.maximumWidth: 40
+                        horizontalAlignment: Text.AlignRight
+                        text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.sortKey === "time" ? (root.sortAsc ? " ↑" : " ↓") : "")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: root.sortKey === "time" ? Font.DemiBold : Font.Normal
+                        color: (root.sortKey === "time" || hdrTimeMouse.containsMouse) ? Theme.systemPrimary : Theme.systemSecondary
+                        MouseArea {
+                            id: hdrTimeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.toggleSort("time")
+                        }
                     }
-                }
 
-                Item { Layout.preferredWidth: 66; Layout.preferredHeight: 18 }
+                    Item { Layout.preferredWidth: 66; Layout.preferredHeight: 18 }
+                }
             }
-        }
 
-        TrackSelection {
-            id: songsSelection
-            tracks: root.sortedTracks
-        }
+            TrackSelection {
+                id: songsSelection
+                tracks: root.sortedTracks
+            }
 
-        RowWindow {
-            id: songRows
-            Layout.fillWidth: true
-            Layout.preferredHeight: implicitHeight
-            count: root.sortedTracks.length
-            readonly property var firstTrackRow: rowPool.count > 0 ? rowPool.itemAt(0) : null
-            rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 56
-            extraHeight: row => firstTrackRow ? firstTrackRow.extraLinesHeight(root.sortedTracks[row]) : 0
-            spacing: libraryTracksCol.spacing
-            active: root.pageActive
-            viewTop: root.scrollY - libraryTracksCol.y - y
-            viewHeight: root.viewportHeight
+            RowWindow {
+                id: songRows
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                count: root.sortedTracks.length
+                readonly property var firstTrackRow: rowPool.count > 0 ? rowPool.itemAt(0) : null
+                rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 56
+                extraHeight: row => firstTrackRow ? firstTrackRow.extraLinesHeight(root.sortedTracks[row]) : 0
+                spacing: libraryTracksCol.spacing
+                active: true
+                viewTop: root.scrollY - libraryTracksLoader.y - y
+                viewHeight: root.viewportHeight
 
-            Repeater {
-                id: rowPool
-                model: songRows.slotCount
-                delegate: TrackRow {
-                    required property int index
-                    rowIndex: songRows.rowAt(index)
-                    visible: rowIndex >= 0
-                    y: songRows.rowTop(rowIndex)
-                    width: songRows.width
-                    trackData: root.sortedTracks[rowIndex] || ({})
-                    selection: songsSelection
-                    isPlaylist: true
-                    showNumber: false
-                    showArtwork: true
-                    activeTrackId: root.activeTrackId
-                    highlightedTrackId: root.highlightedTrackId
-                    isPlaying: root.isPlaying
-                    onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
-                    onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
-                    onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                    onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
-                    onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                Repeater {
+                    id: rowPool
+                    model: songRows.slotCount
+                    delegate: TrackRow {
+                        required property int index
+                        rowIndex: songRows.rowAt(index)
+                        visible: rowIndex >= 0
+                        y: songRows.rowTop(rowIndex)
+                        width: songRows.width
+                        trackData: root.sortedTracks[rowIndex] || ({})
+                        selection: songsSelection
+                        isPlaylist: true
+                        showNumber: false
+                        showArtwork: true
+                        activeTrackId: root.activeTrackId
+                        highlightedTrackId: root.highlightedTrackId
+                        isPlaying: root.isPlaying
+                        onPlayRequested: (trackData, rowIndex) => root.playTrackListRequested(root.sortedTracks, rowIndex)
+                        onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                    }
                 }
             }
         }

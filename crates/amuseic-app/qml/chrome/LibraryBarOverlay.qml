@@ -311,6 +311,7 @@ Item {
 
         // @style ContextMenu kind=shadow keep-radius
         RectShadow {
+            visible: sortMenuPanel.visible
             radius: sortMenuPanel.radius
             offsetY: 8
             blur: 24
@@ -328,6 +329,7 @@ Item {
             saturation: Theme.glassSaturation
             cornerRadius: sortMenuPanel.radius
             sourceRect: {
+                if (!visible) return Qt.rect(0, 0, 1, 1)
                 const _deps = root.x + root.y + root.width + sortMenuPanel.x + sortMenuPanel.y + sortMenuPanel.width + sortMenuPanel.height
                 return root._backdropRectFor(sortMenuPanel, 0, 0)
             }
@@ -366,7 +368,7 @@ Item {
             }
 
             Repeater {
-                model: root.libraryPage ? root.libraryPage.sortOptions : []
+                model: (sortMenuPanel.visible && root.libraryPage) ? root.libraryPage.sortOptions : []
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool isSel: root.libraryPage !== null && root.libraryPage.sortKey === modelData.key
@@ -439,7 +441,7 @@ Item {
             }
 
             Repeater {
-                model: (root.libraryPage && root.libraryPage.isAllPlaylistsPage) ? [
+                model: (sortMenuPanel.visible && root.libraryPage && root.libraryPage.isAllPlaylistsPage) ? [
                     { key: "all", label: Strings.t("Amuseic.Library.FilterAll") },
                     { key: "yours", label: Strings.t("Amuseic.Library.FilterYourPlaylists") },
                     { key: "apple", label: Strings.t("ASE.Web.Music.AppleMusic") }
