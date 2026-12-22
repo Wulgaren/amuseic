@@ -7,6 +7,9 @@ void amuseic_configure_macos_windows();
 
 void amuseic_set_keep_awake(bool enabled);
 
+// Sets native drag strip `index` (0 or 1) to a window-space rect; zero size hides it.
+void amuseic_set_window_drag_strip(int32_t index, double x, double y, double width, double height);
+
 void amuseic_set_cast_keep_awake(bool enabled);
 
 QString amuseic_preferred_language();

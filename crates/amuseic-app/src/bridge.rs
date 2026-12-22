@@ -7,6 +7,7 @@ pub mod qobject {
         include!("macos_window.h");
         fn amuseic_configure_macos_windows();
         fn amuseic_set_keep_awake(enabled: bool);
+        fn amuseic_set_window_drag_strip(index: i32, x: f64, y: f64, width: f64, height: f64);
         fn amuseic_preferred_language() -> QString;
         fn amuseic_update_macos_menu_state(
             has_track: bool,
@@ -84,6 +85,16 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_keep_awake(self: &AppBridge, enabled: bool);
+
+        #[qinvokable]
+        fn set_window_drag_strip(
+            self: &AppBridge,
+            index: i32,
+            x: f64,
+            y: f64,
+            width: f64,
+            height: f64,
+        );
 
         #[qinvokable]
         fn window_chrome_mode(self: &AppBridge) -> QString;

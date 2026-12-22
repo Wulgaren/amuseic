@@ -87,6 +87,29 @@ Rectangle {
     property bool canGoForward: false
     property bool hasLeftTrafficLights: Qt.platform.os === "osx"
     property string dockSide: Theme.layoutSidebarDock
+
+    // Window-space rects for the native drag strips over the header's empty space, one per
+    // side of the nav buttons (macos_window.mm). Zero height hides a strip.
+    signal dragStripsChanged(var strips)
+    function updateDragStrips() {
+        const origin = dragHeader.mapToItem(null, 0, 0)
+        const live = root.visible && !root.mobileDrawerMode && dragHeader.height > 0
+        const backStart = sbBackBtn.mapToItem(dragHeader, 0, 0).x
+        const fwdEnd = sbFwdBtn.mapToItem(dragHeader, sbFwdBtn.width, 0).x
+        const h = live ? dragHeader.height : 0
+        root.dragStripsChanged([
+            { x: origin.x, y: origin.y, width: live ? backStart : 0, height: h },
+            { x: origin.x + fwdEnd, y: origin.y, width: live ? dragHeader.width - fwdEnd : 0, height: h }
+        ])
+    }
+    Component.onCompleted: Qt.callLater(root.updateDragStrips)
+    onXChanged: updateDragStrips()
+    onYChanged: updateDragStrips()
+    onWidthChanged: updateDragStrips()
+    onHeightChanged: updateDragStrips()
+    onVisibleChanged: updateDragStrips()
+    onDockSideChanged: updateDragStrips()
+    onMobileDrawerModeChanged: updateDragStrips()
     property bool floatingCard: Theme.layoutSidebarFloating
     property int cardRadius: Theme.layoutSidebarRadius
 
@@ -214,11 +237,15 @@ Rectangle {
         spacing: 0
 
         Item {
+            id: dragHeader
             Layout.fillWidth: true
             Layout.preferredHeight: root.mobileDrawerMode ? 56 : ((root.hasLeftTrafficLights && root.dockSide !== "right") ? 52 : 48)
+            onWidthChanged: root.updateDragStrips()
+            onHeightChanged: root.updateDragStrips()
 
+            // macOS drags from the native strips instead (see updateDragStrips).
             DragHandler {
-                enabled: !root.mobileDrawerMode
+                enabled: !root.mobileDrawerMode && !root.hasLeftTrafficLights
                 target: null
                 onActiveChanged: if (active && root.Window.window) root.Window.window.startSystemMove()
             }
@@ -232,6 +259,7 @@ Rectangle {
                 spacing: 6
 
                 Rectangle {
+                    id: sbBackBtn
                     visible: !root.mobileDrawerMode
                     width: 30
                     height: 30
@@ -267,6 +295,7 @@ Rectangle {
                 }
 
                 Rectangle {
+                    id: sbFwdBtn
                     visible: !root.mobileDrawerMode
                     width: 30
                     height: 30

@@ -633,6 +633,67 @@ private:
     qreal m_swipeOffset = 0.0;
 };
 
+// Transparent drag handle over the sidebar header's empty space. It moves the window
+// from the mouse delta, because performWindowDragWithEvent ends at once from Qt-hosted presses.
+@interface AmuseicWindowDragStrip : NSView {
+    NSPoint _mouseStart;
+    NSPoint _originStart;
+}
+@end
+
+@implementation AmuseicWindowDragStrip
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)mouseDown:(NSEvent *)event {
+    _mouseStart = [NSEvent mouseLocation];
+    _originStart = self.window.frame.origin;
+}
+- (void)mouseDragged:(NSEvent *)event {
+    const NSPoint mouse = [NSEvent mouseLocation];
+    [self.window setFrameOrigin:NSMakePoint(_originStart.x + mouse.x - _mouseStart.x,
+                                            _originStart.y + mouse.y - _mouseStart.y)];
+}
+@end
+
+static QQuickWindow *amuseic_main_quick_window() {
+    for (QWindow *win : QGuiApplication::topLevelWindows()) {
+        if (auto *quick = qobject_cast<QQuickWindow *>(win)) {
+            if (quick->isVisible() && quick->type() == Qt::Window) {
+                return quick;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void amuseic_set_window_drag_strip(int32_t index, double x, double y, double width, double height) {
+    QQuickWindow *win = amuseic_main_quick_window();
+    NSView *content = win ? reinterpret_cast<NSView *>(win->winId()) : nil;
+    if (!content || index < 0 || index > 1) {
+        return;
+    }
+    NSString *identifier = index == 0 ? @"amuseicDragStripLeft" : @"amuseicDragStripRight";
+    NSView *strip = nil;
+    for (NSView *sub in content.subviews) {
+        if ([sub.identifier isEqualToString:identifier]) {
+            strip = sub;
+            break;
+        }
+    }
+    if (!strip) {
+        strip = [[AmuseicWindowDragStrip alloc] initWithFrame:NSZeroRect];
+        strip.identifier = identifier;
+        [content addSubview:strip];
+#if !__has_feature(objc_arc)
+        [strip release];
+#endif
+    }
+    // QML gives top-left coordinates; a non-flipped content view needs them measured from the bottom.
+    const CGFloat originY = content.isFlipped ? y : content.bounds.size.height - y - height;
+    strip.frame = NSMakeRect(x, originY, width, height);
+    strip.hidden = width <= 0 || height <= 0;
+}
+
 void amuseic_configure_macos_windows() {
     amuseic_apply_app_metadata();
 
