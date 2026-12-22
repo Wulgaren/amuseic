@@ -22,6 +22,7 @@ usage: amuseic-debug <command> [args]
   click --text <text...>    click the first visible item matching text/objectName
   type <text...>            type text into the focused item
   key <sequence>            e.g. Return, Escape, Ctrl+F, Down
+  scroll <dy>               scroll the page by dy pixels, negative for up
 EOF
 }
 
@@ -108,6 +109,12 @@ case "$command" in
         [[ -n "$sequence" ]] || { usage >&2; exit 2; }
         curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
             -d "$(jq -cn --arg key "$sequence" '{key: $key}')" "$base/key" | jq .
+        ;;
+    scroll)
+        dy="${1:-}"
+        [[ -n "$dy" ]] || { usage >&2; exit 2; }
+        curl -s --fail-with-body -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -cn --argjson dy "$dy" '{dy: $dy}')" "$base/scroll" | jq .
         ;;
     ""|-h|--help)
         usage

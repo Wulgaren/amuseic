@@ -109,25 +109,8 @@ Window {
     readonly property int displayedPosMs: isScrubbing ? Math.round(durMs * scrubFraction) : posMs
     readonly property real volLevel: playerBridge ? Math.max(0.0, Math.min(1.0, playerBridge.is_muted ? 0.0 : playerBridge.volume)) : 0.7
 
-    readonly property var _parsedQueue: {
-        if (!miniWin.visible) return []
-        const raw = playerBridge ? (playerBridge.queue_json || "[]") : "[]"
-        try {
-            const arr = JSON.parse(raw)
-            return Array.isArray(arr) ? arr : []
-        } catch (e) {
-            return []
-        }
-    }
-
-    readonly property var upcomingQueue: {
-        if (!miniWin.visible) return []
-        const arr = miniWin._parsedQueue
-        const start = playerBridge && playerBridge.current_index >= 0 ? playerBridge.current_index + 1 : 0
-        const out = []
-        for (let i = start; i < arr.length; i++) out.push({ queueIndex: i, item: arr[i] })
-        return out
-    }
+    readonly property var upcomingQueue: miniWin.visible && playerBridge
+        ? JSON.parse(playerBridge.upcoming_json || "[]") : []
 
     function formatMiniTime(ms) {
         const total = Math.max(0, Math.floor(ms / 1000))
@@ -491,7 +474,7 @@ Window {
                         clip: true
 
                         Rectangle {
-                            width: Math.max(miniWin.progressFrac > 0 ? 5 : 0, parent.width * miniWin.progressFrac)
+                            width: Math.max(miniWin.progressFrac > 0 ? 5 : 0, Math.round(parent.width * miniWin.progressFrac * 2) / 2)
                             height: parent.height
                             radius: 2.5
                             color: Theme.isDark ? "#b3ffffff" : "#8c141417"
@@ -730,6 +713,7 @@ Window {
             }
 
             ListView {
+                objectName: "miniQueueList"
                 visible: miniWin.paneMode === "queue"
                 reuseItems: false
                 cacheBuffer: Math.max(600, Math.round(height * 0.75))
@@ -737,7 +721,19 @@ Window {
                 Layout.fillHeight: true
                 clip: true
                 spacing: 4
-                model: miniWin.upcomingQueue
+                // A ListView returns to the top when its model is replaced. Stay in place while
+                // the same track is next, as when more of the queue loads.
+                readonly property var entries: miniWin.upcomingQueue
+                onEntriesChanged: {
+                    const sameNext = count > 0 && entries.length > 0 && model[0].item.id === entries[0].item.id
+                    const y = contentY
+                    model = entries
+                    if (sameNext) contentY = Math.max(0, Math.min(y, contentHeight - height))
+                }
+                onAtYEndChanged: {
+                    if (atYEnd && count > 0 && miniWin.playerBridge.upcoming_has_more)
+                        miniWin.playerBridge.show_upcoming(count + 200)
+                }
 
                 delegate: Rectangle {
                     visible: !ListView.view || ((y + height) >= (ListView.view.contentY - 120) && y <= (ListView.view.contentY + ListView.view.height + 120))

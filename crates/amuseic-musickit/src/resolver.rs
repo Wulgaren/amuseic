@@ -476,7 +476,7 @@ impl MKPlayableAssetResolver {
                 .clone()
                 .filter(|s| !s.is_empty())
                 .or_else(|| item_id.strip_prefix("a.").map(ToOwned::to_owned));
-            if !item_id.is_empty() {
+            if !item_id.is_empty() && !item_id.starts_with("daap.") {
                 asset_candidates.push((item_id.to_owned(), "song".to_owned(), cat_id.clone()));
                 if normalized_kind != "song" && !normalized_kind.is_empty() {
                     asset_candidates.push((
@@ -488,8 +488,14 @@ impl MKPlayableAssetResolver {
             }
             if let Some(cid) = cat_id.as_deref()
                 && cid != item_id
+                && !cid.starts_with("daap.")
             {
                 asset_candidates.push((cid.to_owned(), "song".to_owned(), None));
+            }
+            if asset_candidates.is_empty() && item_id.starts_with("daap.") {
+                return Err(ResolverError::AssetUnavailable(
+                    "Track has no catalog or universal library ID (unmatched DAAP item)".into(),
+                ));
             }
         } else {
             asset_candidates.push((item_id.to_owned(), normalized_kind.to_owned(), None));

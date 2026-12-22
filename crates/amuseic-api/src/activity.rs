@@ -246,8 +246,18 @@ fn build_ids(
     }
 
     if event_type == PlayActivityEventType::LyricDisplay {
+        let valid_cid = catalog_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.starts_with("daap."));
+        if trimmed.starts_with("daap.") {
+            if let Some(cid) = valid_cid {
+                ids.insert("lyric-id".into(), Value::String(cid.to_owned()));
+                ids.insert("subscription-adam-id".into(), Value::String(cid.to_owned()));
+            }
+            return ids;
+        }
         ids.insert("lyric-id".into(), Value::String(trimmed.to_owned()));
-        if let Some(cid) = catalog_id.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(cid) = valid_cid {
             ids.insert("subscription-adam-id".into(), Value::String(cid.to_owned()));
         }
         return ids;
@@ -268,8 +278,13 @@ fn build_ids(
 
     let is_library = kind.starts_with("library-") || trimmed.starts_with("i.");
     if is_library {
-        ids.insert("cloud-id".into(), Value::String(trimmed.to_owned()));
-        if let Some(cid) = catalog_id.map(str::trim).filter(|s| !s.is_empty()) {
+        if !trimmed.starts_with("daap.") {
+            ids.insert("cloud-id".into(), Value::String(trimmed.to_owned()));
+        }
+        if let Some(cid) = catalog_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.starts_with("daap."))
+        {
             ids.insert("subscription-adam-id".into(), Value::String(cid.to_owned()));
         }
     } else {

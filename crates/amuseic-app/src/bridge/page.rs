@@ -1,7 +1,7 @@
 use super::qobject;
 use super::state::{
     current_locale, log_error, log_info, mock_auth_state, shared_client, shared_controller,
-    shared_library_store, shared_runtime, wait_for_session_boot,
+    shared_hls_backend, shared_library_store, shared_runtime, wait_for_session_boot,
 };
 use amuseic_api::endpoints;
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
@@ -237,22 +237,56 @@ fn apply_page_data_to_qt(
     mirror_page(qobj.as_ref());
 }
 
+#[derive(serde::Deserialize)]
+struct TrackId {
+    id: String,
+}
+
+fn track_ids(tracks_json: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<TrackId>>(tracks_json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|track| track.id)
+        .collect()
+}
+
+/// The songs not already in `loaded` as a JSON array, or `None` when there are none.
+fn new_songs_json(loaded: &[String], mut songs: Vec<TrackItem>) -> Option<String> {
+    let seen: std::collections::HashSet<&str> = loaded.iter().map(String::as_str).collect();
+    songs.retain(|song| !seen.contains(song.id.as_str()));
+    if songs.is_empty() {
+        return None;
+    }
+    serde_json::to_string(&songs)
+        .inspect_err(|e| log_error("page", &format!("encoding songs failed: {e}")))
+        .ok()
+}
+
+/// Appends a non-empty compact JSON array to another without re-encoding either.
+fn append_json_array(target: &mut QString, more: &QString) {
+    if target.len() <= 2 {
+        *target = more.clone();
+        return;
+    }
+    let more = more.to_string();
+    let body = QString::from(&format!(",{}", &more[1..more.len() - 1]));
+    let end = target.len() - 1;
+    target.insert(end, &body);
+}
+
+/// Mirrors the page for the debug channel.
 fn mirror_page(qobj: Pin<&qobject::PageModel>) {
-    let count = |json: &QString| -> usize {
-        serde_json::from_str::<Vec<serde_json::Value>>(&json.to_string())
-            .map(|items| items.len())
-            .unwrap_or(0)
-    };
-    let shelves = count(qobj.shelves_json());
-    let tracks = count(qobj.tracks_json());
+    if !super::debug_server::is_enabled() {
+        return;
+    }
     super::debug_server::update_page(|page| {
         page.route_kind = qobj.route_kind().to_string();
         page.title = qobj.title().to_string();
         page.subtitle = qobj.subtitle().to_string();
         page.loading = *qobj.loading();
         page.error_message = qobj.error_message().to_string();
-        page.shelves = shelves;
-        page.tracks = tracks;
+        page.shelves_json = qobj.shelves_json().clone();
+        page.tracks_json = qobj.tracks_json().clone();
     });
 }
 
@@ -269,6 +303,95 @@ impl qobject::PageModel {
         self.as_mut()
             .set_route_kind(QString::from(route_kind_name(&route)));
 
+        if let Route::LibraryAlbum { id } = &route {
+            let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
+            if !is_mock {
+                let prefer_local =
+                    shared_hls_backend().apple_store().is_signed_in() || id.starts_with("daap-");
+                let (sf, lang) = current_locale();
+                if prefer_local {
+                    if let Some(mut local) = shared_library_store().local_album_detail(id) {
+                        let already_enriched = if let Some(cached) =
+                            shared_library_store().get_detail(LibraryDetailKind::Album, id, &lang)
+                            && !cached.catalog_id.is_empty()
+                            && (!cached.bg_color.is_empty()
+                                || !cached.shelves.is_empty()
+                                || !cached.release_date.is_empty())
+                        {
+                            merge_catalog_album_metadata(&mut local, &cached);
+                            true
+                        } else {
+                            false
+                        };
+
+                        let shelves =
+                            serde_json::to_string(&local.shelves).unwrap_or_else(|_| "[]".into());
+                        let tracks =
+                            serde_json::to_string(&local.tracks).unwrap_or_else(|_| "[]".into());
+                        apply_page_data_to_qt(self.as_mut(), &local, &shelves, &tracks);
+                        self.as_mut().set_library_more_available(false);
+                        self.as_mut().set_loading_more(false);
+                        self.as_mut().set_loading(false);
+                        super::debug_server::update_page(|page| page.path = path_str);
+                        mirror_page(self.as_ref());
+
+                        if !already_enriched {
+                            let qt_thread = self.qt_thread();
+                            let client = Arc::clone(shared_client());
+                            let album_id = id.clone();
+                            shared_runtime().spawn(async move {
+                                wait_for_session_boot().await;
+                                let enriched = enrich_library_album_with_catalog(
+                                    &client, &sf, &lang, &album_id, local,
+                                )
+                                .await;
+                                let has_enrichment = !enriched.bg_color.is_empty()
+                                    || !enriched.shelves.is_empty()
+                                    || !enriched.release_date.is_empty()
+                                    || !enriched.copyright.is_empty()
+                                    || !enriched.audio_traits.is_empty()
+                                    || !enriched.video_url.is_empty()
+                                    || !enriched.artists.is_empty();
+                                if !has_enrichment {
+                                    return;
+                                }
+                                let shelves = serde_json::to_string(&enriched.shelves)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let tracks = serde_json::to_string(&enriched.tracks)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let _ = qt_thread.queue(move |mut qobj| {
+                                    if qobj.as_ref().active_request_id != next_id {
+                                        return;
+                                    }
+                                    apply_page_data_to_qt(
+                                        qobj.as_mut(),
+                                        &enriched,
+                                        &shelves,
+                                        &tracks,
+                                    );
+                                });
+                            });
+                        }
+                        return;
+                    }
+                } else if let Some(cached) =
+                    shared_library_store().get_detail(LibraryDetailKind::Album, id, &lang)
+                {
+                    let shelves =
+                        serde_json::to_string(&cached.shelves).unwrap_or_else(|_| "[]".into());
+                    let tracks =
+                        serde_json::to_string(&cached.tracks).unwrap_or_else(|_| "[]".into());
+                    apply_page_data_to_qt(self.as_mut(), &cached, &shelves, &tracks);
+                    self.as_mut().set_library_more_available(false);
+                    self.as_mut().set_loading_more(false);
+                    self.as_mut().set_loading(false);
+                    super::debug_server::update_page(|page| page.path = path_str);
+                    mirror_page(self.as_ref());
+                    return;
+                }
+            }
+        }
+
         self.as_mut().set_loading(true);
         super::debug_server::update_page(|page| page.path = path_str);
         mirror_page(self.as_ref());
@@ -280,6 +403,7 @@ impl qobject::PageModel {
             let (sf, lang) = current_locale();
             let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
             let has_user = client.has_user_token().await;
+            let is_daap_session = shared_hls_backend().apple_store().is_signed_in();
 
             let is_library_songs = matches!(route, Route::LibrarySongs);
             let mut library_songs_raw_count: Option<usize> = None;
@@ -415,6 +539,13 @@ impl qobject::PageModel {
                         } else if has_user {
                             if let Some(local) = shared_library_store().search_local(&term) {
                                 Ok(local)
+                            } else if is_daap_session {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: format!("Results for “{term}”"),
+                                    subtitle: "Syncing your library…".into(),
+                                    ..Default::default()
+                                })
                             } else {
                                 endpoints::fetch_library_search(&client, &lang, &term)
                                     .await
@@ -501,6 +632,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().recently_added_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Recently Added".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_recently_added(&client, &lang).await {
                                 Ok(page) => {
@@ -525,6 +662,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().artists_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Artists".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_artists(&client, &lang, None).await {
                                 Ok(page) => {
@@ -545,7 +688,27 @@ impl qobject::PageModel {
                 }
                 Route::LibraryArtist { id } => {
                     if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        let prefer_local = is_daap_session || id.starts_with("daap-");
+                        if prefer_local {
+                            if let Some(local) = shared_library_store().local_artist_detail(&id) {
+                                Ok(local)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Artist,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Artist".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-artists".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Artist,
                             &id,
                             &lang,
@@ -576,6 +739,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().albums_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Albums".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_albums(&client, &lang, None).await {
                                 Ok(page) => {
@@ -598,7 +767,31 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_album_detail(&id))
                     } else if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        let prefer_local = is_daap_session || id.starts_with("daap-");
+                        if prefer_local {
+                            if let Some(local) = shared_library_store().local_album_detail(&id) {
+                                let enriched = enrich_library_album_with_catalog(
+                                    &client, &sf, &lang, &id, local,
+                                )
+                                .await;
+                                Ok(enriched)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Album,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Album".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-albums".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Album,
                             &id,
                             &lang,
@@ -637,6 +830,13 @@ impl qobject::PageModel {
                             Ok(PageData {
                                 title: "Songs".into(),
                                 tracks,
+                                ..Default::default()
+                            })
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            library_songs_raw_count = Some(0);
+                            Ok(PageData {
+                                title: "Songs".into(),
                                 ..Default::default()
                             })
                         } else {
@@ -790,6 +990,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().playlists_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "All Playlists".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_all_playlists(&client, &lang).await {
                                 Ok(page) => {
@@ -810,7 +1016,26 @@ impl qobject::PageModel {
                 }
                 Route::LibraryPlaylistFolder { id } => {
                     if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        if is_daap_session {
+                            if let Some(local) = shared_library_store().local_playlist_folder(&id) {
+                                Ok(local)
+                            } else if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::PlaylistFolder,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                super::library_sync::spawn_library_sync(false);
+                                Ok(PageData {
+                                    title: "Playlist Folder".into(),
+                                    resource_id: id,
+                                    resource_kind: "library-playlist-folders".into(),
+                                    in_library: true,
+                                    ..Default::default()
+                                })
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::PlaylistFolder,
                             &id,
                             &lang,
@@ -840,7 +1065,44 @@ impl qobject::PageModel {
                     if is_mock {
                         Ok(mock_library_playlist_detail(&id))
                     } else if has_user {
-                        if let Some(cached) = shared_library_store().get_detail(
+                        if is_daap_session {
+                            if let Some(cached) = shared_library_store().get_detail(
+                                LibraryDetailKind::Playlist,
+                                &id,
+                                &lang,
+                            ) {
+                                Ok(cached)
+                            } else {
+                                let cid = shared_library_store()
+                                    .find_daap_container_id(&id)
+                                    .unwrap_or(0);
+                                let pid = id.clone();
+                                let apple_store = shared_hls_backend().apple_store();
+                                match tokio::task::spawn_blocking(move || {
+                                    apple_store.daap_fetch_playlist_items(cid, &pid)
+                                })
+                                .await
+                                {
+                                    Ok(Ok(daap_tracks)) => {
+                                        let tracks: Vec<TrackItem> = daap_tracks
+                                            .iter()
+                                            .map(super::library_sync::daap_track_to_track_item)
+                                            .collect();
+                                        let page = shared_library_store()
+                                            .local_playlist_detail(&id, tracks);
+                                        shared_library_store().save_detail(
+                                            LibraryDetailKind::Playlist,
+                                            &id,
+                                            &lang,
+                                            page.clone(),
+                                        );
+                                        Ok(page)
+                                    }
+                                    Ok(Err(e)) => Err(format!("DAAP playlist items failed: {e}")),
+                                    Err(e) => Err(format!("DAAP playlist task failed: {e}")),
+                                }
+                            }
+                        } else if let Some(cached) = shared_library_store().get_detail(
                             LibraryDetailKind::Playlist,
                             &id,
                             &lang,
@@ -874,6 +1136,12 @@ impl qobject::PageModel {
                     } else if has_user {
                         if let Some(cached) = shared_library_store().music_videos_page() {
                             Ok(cached)
+                        } else if is_daap_session {
+                            super::library_sync::spawn_library_sync(false);
+                            Ok(PageData {
+                                title: "Music Videos".into(),
+                                ..Default::default()
+                            })
                         } else {
                             match endpoints::fetch_library_music_videos(&client, &lang).await {
                                 Ok(page) => {
@@ -898,9 +1166,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Composers"))
                     } else {
                         Ok(shared_library_store().composers_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Composers".into();
-                            p
+                            PageData {
+                                title: "Composers".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -909,9 +1178,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Genres"))
                     } else {
                         Ok(shared_library_store().genres_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Genres".into();
-                            p
+                            PageData {
+                                title: "Genres".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -920,9 +1190,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Compilations"))
                     } else {
                         Ok(shared_library_store().compilations_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Compilations".into();
-                            p
+                            PageData {
+                                title: "Compilations".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -931,23 +1202,26 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("TV & Movies"))
                     } else {
                         Ok(shared_library_store().tv_and_movies_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "TV & Movies".into();
-                            p
+                            PageData {
+                                title: "TV & Movies".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
                 Route::JoinSharePlay { p, .. } => {
-                    let mut page = PageData::default();
-                    page.title = "SharePlay".into();
-                    page.subtitle = if p.is_empty() {
-                        "Group Session".into()
-                    } else {
-                        format!("Session {p}")
+                    let page = PageData {
+                        title: "SharePlay".into(),
+                        subtitle: if p.is_empty() {
+                            "Group Session".into()
+                        } else {
+                            format!("Session {p}")
+                        },
+                        resource_id: p.clone(),
+                        resource_kind: "shareplay".into(),
+                        editorial_notes: "SharePlay group listening sessions require Apple Music on iOS, iPadOS, macOS, or Android. Open this session link on a supported device to join.".into(),
+                        ..Default::default()
                     };
-                    page.resource_id = p.clone();
-                    page.resource_kind = "shareplay".into();
-                    page.editorial_notes = "SharePlay group listening sessions require Apple Music on iOS, iPadOS, macOS, or Android. Open this session link on a supported device to join.".into();
                     Ok(page)
                 }
                 other => {
@@ -1044,17 +1318,21 @@ impl qobject::PageModel {
         {
             return;
         }
-        let all: Vec<TrackItem> =
-            serde_json::from_str(&self.tracks_json().to_string()).unwrap_or_default();
-        let offset = all.len();
+        let loaded_len = self.tracks_json().len();
+        let loaded_json = self.tracks_json().to_string();
+        let request_id = self.active_request_id;
         self.as_mut().set_loading_more(true);
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
+            let loaded = track_ids(&loaded_json);
+            let offset = loaded.len();
             let result = if let Some(cached) =
                 shared_library_store().songs_window(offset, LIBRARY_SONGS_WINDOW)
             {
                 Ok(cached)
+            } else if shared_hls_backend().apple_store().is_signed_in() {
+                Ok((Vec::new(), 0))
             } else {
                 let (sf, lang) = current_locale();
                 endpoints::fetch_library_songs_window_for_storefront(
@@ -1067,26 +1345,30 @@ impl qobject::PageModel {
                 )
                 .await
             };
+            let page = result.map(|(songs, raw_count)| {
+                (
+                    new_songs_json(&loaded, songs),
+                    raw_count >= LIBRARY_SONGS_WINDOW,
+                )
+            });
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_loading_more(false);
-                let Ok((mut more, raw_count)) = result else {
-                    return;
+                let (songs, more_available) = match page {
+                    Ok(page) => page,
+                    Err(e) => {
+                        log_error("page", &format!("loading more songs failed: {e}"));
+                        return;
+                    }
                 };
-                let mut current: Vec<TrackItem> =
-                    serde_json::from_str(&qobj.as_ref().tracks_json().to_string())
-                        .unwrap_or_default();
                 // Only append to the list this load started from.
-                if current.len() != offset {
+                if qobj.active_request_id != request_id || qobj.tracks_json().len() != loaded_len {
                     return;
                 }
-                let seen: std::collections::HashSet<&str> =
-                    current.iter().map(|t| t.id.as_str()).collect();
-                more.retain(|t| !seen.contains(t.id.as_str()));
-                let more_available = raw_count >= LIBRARY_SONGS_WINDOW;
-                current.extend(more);
-                qobj.as_mut().set_tracks_json(QString::from(
-                    serde_json::to_string(&current).unwrap_or_else(|_| "[]".into()),
-                ));
+                if let Some(songs) = songs {
+                    let songs = QString::from(&songs);
+                    append_json_array(&mut qobj.as_mut().rust_mut().tracks_json, &songs);
+                    qobj.as_mut().library_songs_appended(songs);
+                }
                 qobj.as_mut().set_library_more_available(more_available);
                 mirror_page(qobj.as_ref());
             });
@@ -1147,9 +1429,19 @@ impl qobject::PageModel {
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (_, lang) = current_locale();
-            let json = match endpoints::fetch_library_artist_detail(&client, &lang, &aid).await {
-                Ok(page) => serde_json::to_string(&page).unwrap_or_else(|_| "{}".into()),
-                Err(_) => "{}".into(),
+            let prefer_local =
+                shared_hls_backend().apple_store().is_signed_in() || aid.starts_with("daap-");
+            let json = if prefer_local {
+                if let Some(local) = shared_library_store().local_artist_detail(&aid) {
+                    serde_json::to_string(&local).unwrap_or_else(|_| "{}".into())
+                } else {
+                    "{}".into()
+                }
+            } else {
+                match endpoints::fetch_library_artist_detail(&client, &lang, &aid).await {
+                    Ok(page) => serde_json::to_string(&page).unwrap_or_else(|_| "{}".into()),
+                    Err(_) => "{}".into(),
+                }
             };
             let _ = qt_thread.queue(move |mut qobj| {
                 if qobj.as_ref().active_artist_detail_req_id != req_id {
@@ -1803,4 +2095,178 @@ fn mock_library_search_page(term: &str) -> PageData {
     let mut p = mock_library_page(&format!("Results for “{term}”"));
     p.subtitle = "Your Library".into();
     p
+}
+
+fn merge_catalog_album_metadata(local: &mut PageData, cat: &PageData) {
+    if !cat.bg_color.is_empty() {
+        local.bg_color = cat.bg_color.clone();
+        local.is_dark_ambient = cat.is_dark_ambient;
+    }
+    if !cat.artwork_url.is_empty() {
+        local.artwork_url = cat.artwork_url.clone();
+    }
+    if !cat.video_url.is_empty() {
+        local.video_url = cat.video_url.clone();
+    }
+    if !cat.video_url_mobile.is_empty() {
+        local.video_url_mobile = cat.video_url_mobile.clone();
+    }
+    if !cat.release_date.is_empty() {
+        local.release_date = cat.release_date.clone();
+    }
+    if !cat.copyright.is_empty() {
+        local.copyright = cat.copyright.clone();
+    }
+    if !cat.audio_traits.is_empty() {
+        local.audio_traits = cat.audio_traits.clone();
+    }
+    if local.genre.is_empty() && !cat.genre.is_empty() {
+        local.genre = cat.genre.clone();
+    }
+    if !cat.editorial_notes.is_empty() {
+        local.editorial_notes = cat.editorial_notes.clone();
+    }
+    if !cat.share_url.is_empty() {
+        local.share_url = cat.share_url.clone();
+    }
+    if cat.resource_kind == "albums" && !cat.resource_id.is_empty() {
+        local.catalog_id = cat.resource_id.clone();
+    } else if !cat.catalog_id.is_empty() {
+        local.catalog_id = cat.catalog_id.clone();
+    }
+    if !cat.artists.is_empty() {
+        local.artists = cat.artists.clone();
+    }
+    if !cat.artist_id.is_empty() {
+        local.artist_id = cat.artist_id.clone();
+    }
+    if !cat.shelves.is_empty() {
+        local.shelves = cat.shelves.clone();
+    }
+    if !cat.tracks.is_empty() {
+        let mut by_cat_id: std::collections::HashMap<&str, &amuseic_core::models::TrackItem> =
+            std::collections::HashMap::with_capacity(cat.tracks.len());
+        for ct in &cat.tracks {
+            if !ct.catalog_id.is_empty() {
+                by_cat_id.insert(ct.catalog_id.as_str(), ct);
+            }
+            if !ct.id.is_empty() {
+                by_cat_id.entry(ct.id.as_str()).or_insert(ct);
+            }
+        }
+        for t in &mut local.tracks {
+            let matched = (!t.catalog_id.is_empty())
+                .then(|| by_cat_id.get(t.catalog_id.as_str()).copied())
+                .flatten()
+                .or_else(|| by_cat_id.get(t.id.as_str()).copied());
+            if let Some(ct) = matched {
+                if !ct.artists.is_empty() {
+                    t.artists = ct.artists.clone();
+                }
+                if !ct.artist_id.is_empty() {
+                    t.artist_id = ct.artist_id.clone();
+                }
+                if !ct.album_id.is_empty() && t.album_id.is_empty() {
+                    t.album_id = ct.album_id.clone();
+                }
+                if !ct.artwork_url.is_empty() && t.artwork_url.is_empty() {
+                    t.artwork_url = ct.artwork_url.clone();
+                }
+                if ct.is_explicit {
+                    t.is_explicit = true;
+                }
+                if ct.is_popular {
+                    t.is_popular = true;
+                }
+            } else if t.artists.is_empty() && !local.artists.is_empty() {
+                t.artists = local.artists.clone();
+            }
+        }
+    }
+}
+
+async fn enrich_library_album_with_catalog(
+    client: &amuseic_api::client::AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+    mut local: PageData,
+) -> PageData {
+    if let Some(cached) = shared_library_store().get_detail(LibraryDetailKind::Album, id, lang)
+        && !cached.catalog_id.is_empty()
+        && (!cached.bg_color.is_empty()
+            || !cached.shelves.is_empty()
+            || !cached.release_date.is_empty())
+    {
+        merge_catalog_album_metadata(&mut local, &cached);
+        return local;
+    }
+
+    let is_numeric = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let fetched = if is_numeric(&local.catalog_id) {
+        endpoints::fetch_album(client, sf, lang, &local.catalog_id)
+            .await
+            .ok()
+    } else if let Some(song_cat_id) = local
+        .tracks
+        .iter()
+        .find_map(|t| is_numeric(&t.catalog_id).then(|| t.catalog_id.clone()))
+    {
+        endpoints::fetch_song_to_album_page(client, sf, lang, &song_cat_id)
+            .await
+            .ok()
+            .filter(|p| p.resource_kind == "albums")
+    } else {
+        None
+    };
+
+    if let Some(cat) = fetched {
+        merge_catalog_album_metadata(&mut local, &cat);
+        if !local.bg_color.is_empty() {
+            shared_library_store().update_album_bg_color(id, &local.bg_color);
+        }
+        shared_library_store().save_detail(LibraryDetailKind::Album, id, lang, local.clone());
+    }
+    local
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: &str) -> TrackItem {
+        TrackItem {
+            id: id.to_owned(),
+            title: format!("Zażółć \"{id}\" ]"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn appended_songs_extend_the_loaded_json() {
+        let first = vec![song("i.1"), song("i.2")];
+        let mut json = QString::from(&serde_json::to_string(&first).unwrap());
+        let loaded = track_ids(&json.to_string());
+        assert_eq!(loaded, ["i.1", "i.2"]);
+
+        // The library can shift between pages, so the next one may repeat a song.
+        let more = new_songs_json(&loaded, vec![song("i.2"), song("i.3")]).unwrap();
+        append_json_array(&mut json, &QString::from(&more));
+
+        let merged: Vec<TrackItem> = serde_json::from_str(&json.to_string()).unwrap();
+        assert_eq!(merged, [song("i.1"), song("i.2"), song("i.3")]);
+    }
+
+    #[test]
+    fn songs_append_to_an_empty_list() {
+        let mut json = QString::from("[]");
+        let more = new_songs_json(&[], vec![song("i.1")]).unwrap();
+        append_json_array(&mut json, &QString::from(&more));
+        assert_eq!(json.to_string(), more);
+    }
+
+    #[test]
+    fn a_page_of_known_songs_appends_nothing() {
+        assert_eq!(new_songs_json(&["i.1".to_owned()], vec![song("i.1")]), None);
+    }
 }

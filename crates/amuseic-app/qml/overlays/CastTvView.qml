@@ -36,9 +36,11 @@ Item {
     readonly property int durMs: playerBridge ? playerBridge.duration_ms : 0
     readonly property bool isLiveStream: playerBridge ? (playerBridge.track_kind === "stations" && durMs <= 0) : false
     readonly property real progressFrac: Math.max(0.0, Math.min(1.0, playerBridge ? playerBridge.progress : 0.0))
-    readonly property string badgeText: playerBridge ? (playerBridge.audio_badge || "") : ""
-    readonly property bool isLossless: badgeText === "Lossless" || badgeText === "Hi-Res Lossless"
-    readonly property bool isDolby: badgeText.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool singEnabled: !!(playerBridge && playerBridge.sing_enabled)
+    readonly property string rawBadgeText: playerBridge ? (playerBridge.audio_badge || "") : ""
+    readonly property string badgeText: singEnabled && rawBadgeText !== "PREVIEW" ? "Sing" : rawBadgeText
+    readonly property bool isLossless: !singEnabled && (badgeText === "Lossless" || badgeText === "Hi-Res Lossless")
+    readonly property bool isDolby: !singEnabled && badgeText.toLowerCase().indexOf("dolby") !== -1
     readonly property bool isSingBadge: badgeText === "Sing"
 
     CastTvEncoder {

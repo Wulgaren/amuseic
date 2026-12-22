@@ -1,14 +1,13 @@
-//! Apple Cloud Library DAAP revision check and full/delta sync.
-
 use super::dmap;
 use super::session::DaapSession;
 use crate::client::AppleStoreError;
 use crate::cloud_bag::resolve_cloud_bag_urls;
 use crate::ffi::{aauth_client, aauth_store_session};
 
-const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id";
-const DAAP_ITEMS_META_MINIMAL: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state";
-const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
+const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songgenre,daap.songcomposer,daap.songcompilation,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.asset-adam-id,com.apple.itunes.store.reporting-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id";
+const DAAP_ITEMS_META_MINIMAL: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state";
+const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.playlist-global-id";
+const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
 
 const MAX_DAAP_ITEM_PAGES: usize = 200;
 
@@ -28,12 +27,15 @@ pub struct DaapTrack {
     pub track_number: u32,
     pub disc_number: u32,
     pub is_explicit: bool,
+    pub is_compilation: bool,
     pub extended_media_kind: u32,
     pub liked_state: u8,
     pub user_rating: u8,
     pub date_added_unix: u64,
     pub cloud_album_id: String,
     pub cloud_artist_id: String,
+    pub genre: String,
+    pub composer: String,
 }
 
 impl DaapTrack {
@@ -68,6 +70,9 @@ pub struct DaapContainer {
     pub name: String,
     pub parent_id: u32,
     pub is_base_playlist: bool,
+    pub is_folder: bool,
+    pub liked_state: u8,
+    pub date_added_unix: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -127,7 +132,6 @@ pub(crate) fn sync_library(
         match fetch_items_all(&daap, db_id, server_revision, since_revision) {
             Ok(parsed) => (since_revision, parsed),
             Err(_) if since_revision > 0 => {
-                // Server rejected delta (e.g. revision too old); fall back to full DAAP snapshot.
                 let parsed = fetch_items_all(&daap, db_id, server_revision, 0)?;
                 (0, parsed)
             }
@@ -155,8 +159,64 @@ pub(crate) fn sync_library(
     })
 }
 
-/// Builds the `adsr` DMAP body expected by `POST /databases/{db_id}/items`
-/// (matching `mlcore::DAAPItemsRequest::DAAPPayload`).
+pub(crate) fn fetch_container_items(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    container_id: u32,
+    playlist_ref: &str,
+) -> Result<Vec<DaapTrack>, AppleStoreError> {
+    let bag = resolve_cloud_bag_urls(client, session)?;
+    let daap = DaapSession::open(client, session, &bag.daap_base_url)?;
+    let server_revision = daap.update_revision()?;
+    let db_id = daap.database_id(server_revision)?;
+
+    let resolved_cid = if container_id > 0 {
+        container_id
+    } else {
+        let trimmed = playlist_ref.trim();
+        let body = fetch_containers_raw(&daap, db_id, server_revision, 0)?;
+        let (containers, _) = parse_containers_response(&body);
+        containers
+            .iter()
+            .find(|c| {
+                !c.is_base_playlist
+                    && (!trimmed.is_empty()
+                        && (c.global_id == trimmed
+                            || format!("daap.pl.{}", c.daap_id) == trimmed
+                            || c.name.eq_ignore_ascii_case(trimmed)))
+            })
+            .map(|c| c.daap_id)
+            .filter(|&cid| cid > 0)
+            .ok_or_else(|| {
+                AppleStoreError::Store(format!(
+                    "DAAP playlist '{trimmed}' not found in cloud containers"
+                ))
+            })?
+    };
+
+    let url = format!(
+        "{}/databases/{db_id}/containers/{resolved_cid}/items?session-id={}&revision-number={server_revision}&delta=0&meta={DAAP_ITEMS_META}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let body = match daap.get(&url, "DAAP container items") {
+        Ok(b) => b,
+        Err(first_err) => {
+            eprintln!(
+                "[amuseic-daap] primary container items meta failed ({first_err}); retrying with minimal meta"
+            );
+            let fallback_url = format!(
+                "{}/databases/{db_id}/containers/{resolved_cid}/items?session-id={}&revision-number={server_revision}&delta=0&meta={DAAP_ITEMS_META_MINIMAL}",
+                daap.base_url(),
+                daap.session_id()
+            );
+            daap.get(&fallback_url, "DAAP container items")?
+        }
+    };
+    let (items, _) = parse_items_response(&body);
+    Ok(items)
+}
+
 fn build_items_request_payload(meta: &str, pagination_token: Option<&str>) -> Vec<u8> {
     let mut inner = Vec::with_capacity(meta.len() + 64);
     if let Some(token) = pagination_token.filter(|t| !t.is_empty()) {
@@ -168,9 +228,6 @@ fn build_items_request_payload(meta: &str, pagination_token: Option<&str>) -> Ve
     body
 }
 
-/// Builds the query URL for `POST /databases/{db_id}/items`.
-/// Matches `mlcore::DAAPItemsRequest`: always passes `meta=all`, and only
-/// includes `delta` + `revision-number` when `delta > 0 && revision > delta`.
 fn build_items_url(
     daap_base_url: &str,
     db_id: u32,
@@ -187,7 +244,7 @@ fn build_items_url(
     }
 }
 
-fn fetch_items_all(
+pub(crate) fn fetch_items_all(
     daap: &DaapSession,
     db_id: u32,
     revision: u32,
@@ -233,7 +290,7 @@ fn fetch_items_with_meta(
     Ok((all_items, all_deleted))
 }
 
-fn fetch_containers_raw(
+pub(crate) fn fetch_containers_raw(
     daap: &DaapSession,
     db_id: u32,
     revision: u32,
@@ -244,7 +301,20 @@ fn fetch_containers_raw(
         daap.base_url(),
         daap.session_id()
     );
-    daap.get(&url, "DAAP containers")
+    match daap.get(&url, "DAAP containers") {
+        Ok(body) => Ok(body),
+        Err(first_err) => {
+            eprintln!(
+                "[amuseic-daap] primary containers meta failed ({first_err}); retrying with minimal meta"
+            );
+            let fallback_url = format!(
+                "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta={DAAP_CONTAINERS_META_MINIMAL}",
+                daap.base_url(),
+                daap.session_id()
+            );
+            daap.get(&fallback_url, "DAAP containers")
+        }
+    }
 }
 
 fn collect_mudl_ids(buf: &[u8], out: &mut Vec<u32>) {
@@ -303,25 +373,40 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.daap_id = v as u32;
                 }
             }
-            b"aeUL" => {
+            b"aeCI" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.cloud_id = v as i64;
+                }
+            }
+            b"ulid" | b"aeUL" => {
                 if let Some(s) = dmap::decode_str(val) {
                     track.universal_library_id = s;
                 }
             }
-            // com.apple.itunes.itms-songid
-            b"aeSI" => {
-                if let Some(v) = dmap::decode_uint(val) {
+            b"aeAi" | b"aeSI" | b"asai" => {
+                if let Some(v) = dmap::decode_uint(val)
+                    && v > 0
+                {
                     track.adam_id = v;
                 }
             }
-            // com.apple.itunes.itms-artistid
+            b"ajaa" | b"ajra" => {
+                if track.adam_id == 0
+                    && let Some(v) = dmap::decode_uint(val)
+                    && v > 0
+                {
+                    track.adam_id = v;
+                }
+            }
             b"aeAI" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     track.artist_adam_id = v;
                 }
             }
-            b"aeS2" => {
-                if let Some(v) = dmap::decode_uint(val) {
+            b"ajsa" | b"aeS2" => {
+                if let Some(v) = dmap::decode_uint(val)
+                    && v > 0
+                {
                     track.subscription_adam_id = v;
                 }
             }
@@ -385,9 +470,36 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.date_added_unix = v;
                 }
             }
-            b"aeCA" => {
+            b"asdm" => {
+                if track.date_added_unix == 0
+                    && let Some(v) = dmap::decode_uint(val)
+                {
+                    track.date_added_unix = v;
+                }
+            }
+            b"arid" | b"aeCA" => {
                 if let Some(s) = dmap::decode_str(val) {
                     track.cloud_artist_id = s;
+                }
+            }
+            b"ajAi" | b"aeCL" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    track.cloud_album_id = s;
+                }
+            }
+            b"asgn" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    track.genre = s;
+                }
+            }
+            b"ascp" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    track.composer = s;
+                }
+            }
+            b"asco" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.is_compilation = v != 0;
                 }
             }
             _ => {}
@@ -455,6 +567,27 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_base_playlist = v != 0;
                 }
+            }
+            b"aeFP" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_folder = v != 0;
+                }
+            }
+            b"aels" | b"aeLS" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.liked_state = v as u8;
+                }
+            }
+            b"asda" | b"medc" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.date_added_unix = v;
+                }
+            }
+            b"asdm"
+                if c.date_added_unix == 0
+                    && let Some(v) = dmap::decode_uint(val) =>
+            {
+                c.date_added_unix = v;
             }
             _ => {}
         }
@@ -573,5 +706,31 @@ mod tests {
         assert!(items.is_empty());
         assert!(deleted.is_empty());
         assert_eq!(token.as_deref(), Some("next-cursor-token"));
+    }
+
+    #[test]
+    fn parses_android_mlcore_4cc_tags() {
+        let mut mlit = Vec::new();
+        mlit.extend_from_slice(&atom(b"miid", &182857738u32.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"ulid", b"i.REALULID99"));
+        mlit.extend_from_slice(&atom(b"ajsa", &1615466793u64.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"aeAi", &1615466790u64.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"ajAi", b"l.ALBUM1"));
+        mlit.extend_from_slice(&atom(b"arid", b"r.ARTIST1"));
+        mlit.extend_from_slice(&atom(b"aels", &[2u8]));
+        mlit.extend_from_slice(&atom(b"minm", b"Test Song"));
+        let mlcl = atom(b"mlcl", &atom(b"mlit", &mlit));
+        let resp = atom(b"adbs", &mlcl);
+        let (tracks, _) = parse_items_response(&resp);
+        assert_eq!(tracks.len(), 1);
+        let t = &tracks[0];
+        assert_eq!(t.universal_library_id, "i.REALULID99");
+        assert_eq!(t.subscription_adam_id, 1615466793);
+        assert_eq!(t.adam_id, 1615466790);
+        assert_eq!(t.cloud_album_id, "l.ALBUM1");
+        assert_eq!(t.cloud_artist_id, "r.ARTIST1");
+        assert_eq!(t.liked_state, 2);
+        assert_eq!(t.effective_library_id(), "i.REALULID99");
+        assert_eq!(t.effective_catalog_id(), "1615466793");
     }
 }

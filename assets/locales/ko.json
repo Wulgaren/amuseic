@@ -1091,6 +1091,10 @@
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "임시 노래 캐시 사용량"
   },
+  "Amuseic.Settings.Advanced.LyricsDebugSection": {
+    "description": "Section heading in Advanced settings for external lyrics debugging controls.",
+    "value": "가사 디버깅"
+  },
   "Amuseic.Settings.Advanced.MediaKeysSection": {
     "description": "Section title in Advanced settings for media key options.",
     "value": "미디어 키"
@@ -1142,6 +1146,14 @@
   "Amuseic.Settings.Advanced.ResetDefaults": {
     "description": "Button label in Advanced settings to reset all preferences back to defaults.",
     "value": "기본값으로 재설정"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics": {
+    "description": "Toggle label in Advanced settings to show the timing offset and external lyrics debug button in the lyrics drawer.",
+    "value": "외부 가사 디버깅 표시"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc": {
+    "description": "Helper description explaining that enabling this shows the ± timing offset and provider debug controls in the lyrics drawer.",
+    "value": "가사 서랍에 타이밍 오프셋(±) 및 제공자 디버깅 버튼을 표시합니다"
   },
   "Amuseic.Settings.Advanced.SingModelCache": {
     "description": "Row title in Advanced settings for managing downloaded Sing Mode vocal-removal model files.",
@@ -2814,5 +2826,45 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "초기화"
+  },
+  "Amuseic.Library.FindIn": {
+    "description": "Placeholder text for the in-page library search box (@@section@@ is the current library section title).",
+    "value": "@@section@@에서 찾기"
+  },
+  "Amuseic.Library.SortBy": {
+    "description": "Section header in the library sort and filter dropdown menu.",
+    "value": "정렬 기준"
+  },
+  "Amuseic.Library.NoMatchingItems": {
+    "description": "Empty state label shown when a library search or filter yields no matches.",
+    "value": "일치하는 항목 없음"
+  },
+  "Amuseic.Library.RecentlyAdded.Yesterday": {
+    "description": "Time group heading in Recently Added for items added yesterday.",
+    "value": "어제"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisWeek": {
+    "description": "Time group heading in Recently Added for items added this week.",
+    "value": "이번 주"
+  },
+  "Amuseic.Library.RecentlyAdded.LastMonth": {
+    "description": "Time group heading in Recently Added for items added last month.",
+    "value": "지난달"
+  },
+  "Amuseic.Library.RecentlyAdded.Last3Months": {
+    "description": "Time group heading in Recently Added for items added in the last 3 months.",
+    "value": "최근 3개월"
+  },
+  "Amuseic.Library.RecentlyAdded.Last6Months": {
+    "description": "Time group heading in Recently Added for items added in the last 6 months.",
+    "value": "최근 6개월"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisYear": {
+    "description": "Time group heading in Recently Added for items added earlier this year.",
+    "value": "올해"
+  },
+  "Amuseic.Library.RecentlyAdded.Earlier": {
+    "description": "Time group heading in Recently Added for items without a recent timestamp.",
+    "value": "이전"
   }
 }

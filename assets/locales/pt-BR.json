@@ -1091,6 +1091,10 @@
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "Uso do cache temporário de músicas"
   },
+  "Amuseic.Settings.Advanced.LyricsDebugSection": {
+    "description": "Section heading in Advanced settings for external lyrics debugging controls.",
+    "value": "Depuração de letras"
+  },
   "Amuseic.Settings.Advanced.MediaKeysSection": {
     "description": "Section title in Advanced settings for media key options.",
     "value": "Teclas de Mídia"
@@ -1142,6 +1146,14 @@
   "Amuseic.Settings.Advanced.ResetDefaults": {
     "description": "Button label in Advanced settings to reset all preferences back to defaults.",
     "value": "Restaurar padrões"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics": {
+    "description": "Toggle label in Advanced settings to show the timing offset and external lyrics debug button in the lyrics drawer.",
+    "value": "Mostrar depuração de letras externas"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc": {
+    "description": "Helper description explaining that enabling this shows the ± timing offset and provider debug controls in the lyrics drawer.",
+    "value": "Mostrar o botão de ajuste de tempo (±) e depuração de provedores no painel de letras"
   },
   "Amuseic.Settings.Advanced.SingModelCache": {
     "description": "Row title in Advanced settings for managing downloaded Sing Mode vocal-removal model files.",
@@ -2814,5 +2826,45 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Redefinir"
+  },
+  "Amuseic.Library.FindIn": {
+    "description": "Placeholder text for the in-page library search box (@@section@@ is the current library section title).",
+    "value": "Buscar em @@section@@"
+  },
+  "Amuseic.Library.SortBy": {
+    "description": "Section header in the library sort and filter dropdown menu.",
+    "value": "Ordenar por"
+  },
+  "Amuseic.Library.NoMatchingItems": {
+    "description": "Empty state label shown when a library search or filter yields no matches.",
+    "value": "Nenhum item correspondente"
+  },
+  "Amuseic.Library.RecentlyAdded.Yesterday": {
+    "description": "Time group heading in Recently Added for items added yesterday.",
+    "value": "Ontem"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisWeek": {
+    "description": "Time group heading in Recently Added for items added this week.",
+    "value": "Esta Semana"
+  },
+  "Amuseic.Library.RecentlyAdded.LastMonth": {
+    "description": "Time group heading in Recently Added for items added last month.",
+    "value": "Mês Passado"
+  },
+  "Amuseic.Library.RecentlyAdded.Last3Months": {
+    "description": "Time group heading in Recently Added for items added in the last 3 months.",
+    "value": "Últimos 3 Meses"
+  },
+  "Amuseic.Library.RecentlyAdded.Last6Months": {
+    "description": "Time group heading in Recently Added for items added in the last 6 months.",
+    "value": "Últimos 6 Meses"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisYear": {
+    "description": "Time group heading in Recently Added for items added earlier this year.",
+    "value": "Este Ano"
+  },
+  "Amuseic.Library.RecentlyAdded.Earlier": {
+    "description": "Time group heading in Recently Added for items without a recent timestamp.",
+    "value": "Anterior"
   }
 }

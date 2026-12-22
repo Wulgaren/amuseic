@@ -20,6 +20,11 @@ Rectangle {
     property var selection: null
     property string localReaction: ""
     property bool reactionPickerOpen: false
+    // Rows are reused for other tracks as the page scrolls.
+    onTrackIdValChanged: {
+        localReaction = ""
+        reactionPickerOpen = false
+    }
     signal reactionSelected(string trackId, string emoji)
     signal playRequested(var trackData, int rowIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
@@ -175,7 +180,12 @@ Rectangle {
     readonly property bool hasWorkLine: Boolean(root.trackData && root.trackData.work_name && String(root.trackData.work_name).length > 0)
     readonly property bool hasLyricsSnippet: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
 
-    implicitHeight: (isPlaylist ? 56 : (showArtwork ? 54 : 48)) + (hasWorkLine ? 14 : 0) + (hasLyricsSnippet ? 14 : 0)
+    readonly property real baseHeight: isPlaylist ? 56 : (showArtwork ? 54 : 48)
+    function extraLinesHeight(track) {
+        return track ? (track.work_name ? 14 : 0) + (track.lyrics_snippet ? 14 : 0) : 0
+    }
+
+    implicitHeight: baseHeight + extraLinesHeight(trackData)
     height: implicitHeight
     radius: 6
     color: root.isSelected ? rowSelected : ((!root.isUnavailable && root.rowHovered) ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent"))
@@ -333,6 +343,7 @@ Rectangle {
             ArtworkImage {
                 anchors.fill: parent
                 cornerRadius: 4
+                lazyLoad: false
                 sourceUrl: root.trackData.artwork_url || ""
             }
 
@@ -374,7 +385,6 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: Math.max(titleText.implicitHeight, 16)
-                clip: true
 
                 // @style TrackRow kind=text selected=root.isCurrentTrack
                 Text {
@@ -383,6 +393,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, Math.max(0, parent.width - (explicitBadge.visible ? 20 : 0)))
                     text: root.trackData.title || ""
+                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
@@ -417,7 +428,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: Math.max(16, subArtistRow.implicitHeight)
-                clip: true
+                clip: root.artistSegments.length > 1
 
                 Row {
                     id: subArtistRow
@@ -426,12 +437,13 @@ Rectangle {
                     spacing: 0
 
                     Repeater {
-                        model: root.artistSegments
+                        model: !root.isPlaylist ? root.artistSegments : []
                         delegate: Text {
                             required property var modelData
                             required property int index
                             readonly property bool isLast: index === root.artistSegments.length - 1
                             text: modelData.text
+                            textFormat: Text.PlainText
                             elide: Text.ElideRight
                             width: isLast ? Math.min(implicitWidth, Math.max(0, subArtistRow.parent.width - x)) : implicitWidth
                             font.family: Typography.fontFamily
@@ -485,7 +497,7 @@ Rectangle {
             Layout.maximumWidth: root.artistColW
             Layout.preferredHeight: Math.max(18, colArtistRow.implicitHeight)
             Layout.alignment: Qt.AlignVCenter
-            clip: true
+            clip: root.artistSegments.length > 1
             opacity: root.isUnavailable ? 0.42 : 1.0
 
             Row {
@@ -495,12 +507,13 @@ Rectangle {
                 spacing: 0
 
                 Repeater {
-                    model: root.artistSegments
+                    model: root.isPlaylist ? root.artistSegments : []
                     delegate: Text {
                         required property var modelData
                         required property int index
                         readonly property bool isLast: index === root.artistSegments.length - 1
                         text: modelData.text
+                        textFormat: Text.PlainText
                         elide: Text.ElideRight
                         width: isLast ? Math.min(implicitWidth, Math.max(0, colArtistRow.parent.width - x)) : implicitWidth
                         font.family: Typography.fontFamily
@@ -537,6 +550,7 @@ Rectangle {
                     Layout.minimumWidth: 0
                     Layout.alignment: Qt.AlignVCenter
                     text: root.trackData.album_name || ""
+                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.calloutSize
@@ -651,47 +665,49 @@ Rectangle {
                 }
             }
 
-            Rectangle {
-                visible: root.reactionPickerOpen
+            Loader {
+                active: root.reactionPickerOpen
                 z: 30
                 anchors.bottom: parent.top
                 anchors.bottomMargin: 4
                 anchors.right: parent.right
-                implicitWidth: reactPickerRow.implicitWidth + 12
-                implicitHeight: 32
-                radius: 16
-                color: Theme.glassMaterialBackground
-                border.width: 1
-                border.color: Theme.navigationBorderColor
+                sourceComponent: Rectangle {
+                    implicitWidth: reactPickerRow.implicitWidth + 12
+                    implicitHeight: 32
+                    radius: 16
+                    color: Theme.glassMaterialBackground
+                    border.width: 1
+                    border.color: Theme.navigationBorderColor
 
-                Row {
-                    id: reactPickerRow
-                    anchors.centerIn: parent
-                    spacing: 4
+                    Row {
+                        id: reactPickerRow
+                        anchors.centerIn: parent
+                        spacing: 4
 
-                    Repeater {
-                        model: ["❤️", "🔥", "👍", "😂", "🎉", "😢"]
-                        delegate: Rectangle {
-                            required property string modelData
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: emoMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+                        Repeater {
+                            model: ["❤️", "🔥", "👍", "😂", "🎉", "😢"]
+                            delegate: Rectangle {
+                                required property string modelData
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: emoMouse.containsMouse ? Theme.systemQuaternary : "transparent"
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData
-                                font.pixelSize: 13
-                            }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    font.pixelSize: 13
+                                }
 
-                            MouseArea {
-                                id: emoMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: {
-                                    root.localReaction = modelData
-                                    root.reactionPickerOpen = false
-                                    root.reactionSelected(root.trackIdVal, modelData)
+                                MouseArea {
+                                    id: emoMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        root.localReaction = modelData
+                                        root.reactionPickerOpen = false
+                                        root.reactionSelected(root.trackIdVal, modelData)
+                                    }
                                 }
                             }
                         }
@@ -707,6 +723,7 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             horizontalAlignment: Text.AlignRight
             text: formatDuration(root.trackData.duration_ms || 0)
+            textFormat: Text.PlainText
             font.family: Typography.fontFamily
             font.pixelSize: Typography.calloutSize
             color: root.fgSecondary

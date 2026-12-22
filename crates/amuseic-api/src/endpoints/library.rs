@@ -1,16 +1,17 @@
 use super::mapping::{
-    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
-    bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
-    editorial_video_from_value, extract_resource_artists, fetch_library_user_states,
-    hydrate_artist_credits_names, hydrate_library_detail_user_states,
-    hydrate_playlist_collaboration_metadata, hydrate_tracks_artists, lockup_from_value,
-    resolve_or_inline, track_with_catalog_fallback,
+    artist_hero_bg_color_and_dark, artwork_colors_from_value, artwork_from_value, attr_str,
+    audio_traits_from_album_or_tracks, bg_color_and_dark, detail_static_artwork,
+    editorial_artwork_from_value, editorial_video_from_value, extract_resource_artists,
+    fetch_library_user_states, format_bg_hex, hydrate_artist_credits_names,
+    hydrate_library_detail_user_states, hydrate_playlist_collaboration_metadata,
+    hydrate_tracks_artists, lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
-use amuseic_core::library_search::{LibraryQuery, track_search_text};
+use amuseic_core::library_search::{LibraryQuery, SEARCH_RESULT_LIMIT};
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
 use amuseic_core::resource_map::{ResourceMapper, extract_data_identifiers};
+use amuseic_core::song_list::{SongList, SongListBuilder};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -120,15 +121,16 @@ pub async fn fetch_library_artist_detail(
         .map(|alb| {
             let mut l = lockup_from_value(alb);
             let cat = mapper.related(alb, "catalog").into_iter().next();
-            if l.artwork_url.is_empty()
-                && let Some(c) = cat
-            {
-                l.artwork_url = artwork_from_value(c, 300);
-            }
-            if l.catalog_id.is_empty()
-                && let Some(c) = cat
-            {
-                l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+            if let Some(c) = cat {
+                if l.artwork_url.is_empty() {
+                    l.artwork_url = artwork_from_value(c, 300);
+                }
+                if l.bg_color.is_empty() {
+                    l.bg_color = format_bg_hex(c);
+                }
+                if l.catalog_id.is_empty() {
+                    l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                }
             }
             let rel = attr_str(alb, "releaseDate");
             let rel = if rel.is_empty() {
@@ -385,7 +387,8 @@ pub async fn fetch_library_songs(
     lang: &str,
     sort: Option<&str>,
 ) -> Result<PageData, ApiError> {
-    let mut tracks = (*fetch_library_song_tracks(client, lang, sort).await?).clone();
+    let songs = fetch_library_song_tracks(client, lang, sort).await?;
+    let mut tracks: Vec<TrackItem> = songs.iter().map(|song| song.to_track()).collect();
 
     let lib_ids: Vec<String> = tracks
         .iter()
@@ -415,7 +418,7 @@ pub async fn warm_library_song_snapshot(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let sort = sort.filter(|s| !s.is_empty());
     let load_lock = client.library_songs_load_lock();
     let _load_guard = load_lock.lock().await;
@@ -810,11 +813,15 @@ pub async fn fetch_library_music_videos(
     let body = client.get_json("/v1/me/library/music-videos", &q).await?;
     let mut items = Vec::new();
     let mut tracks = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut cur = Some(body);
     for _ in 0..=10 {
         let Some(page_body) = cur.take() else { break };
         let mapper = ResourceMapper::from_response(&page_body);
         for d in extract_data_identifiers(&page_body) {
+            if !d.id.is_empty() && !seen.insert(d.id.clone()) {
+                continue;
+            }
             if let Some(v) = mapper.resource(&d.id, &d.resource_type) {
                 let mut item = lockup_from_value(v);
                 item.aspect_ratio = "wide".into();
@@ -895,7 +902,7 @@ pub async fn fetch_library_search(
 
     if !query.is_empty() {
         let tracks = fetch_library_song_tracks(client, lang, None).await?;
-        let song_tracks = query.rank(tracks.as_slice(), track_search_text);
+        let song_tracks = query.rank_songs(&tracks, SEARCH_RESULT_LIMIT);
         if !song_tracks.is_empty() {
             shelves.push(ShelfSection {
                 id: "library-search-songs".into(),
@@ -1102,7 +1109,7 @@ fn next_offset(href: &str) -> Option<usize> {
 
 fn absorb_library_song_page(
     resp: &AmpResponse,
-    tracks: &mut Vec<TrackItem>,
+    tracks: &mut SongListBuilder,
     earliest_expiry: &mut Option<Instant>,
     all_pages_cacheable: &mut bool,
 ) -> Option<String> {
@@ -1119,7 +1126,7 @@ fn absorb_library_song_page(
     for ident in extract_data_identifiers(&resp.body) {
         if let Some(res) = mapper.resource(&ident.id, &ident.resource_type) {
             let num = (tracks.len() + 1) as u32;
-            tracks.push(track_with_catalog_fallback(&mapper, res, num));
+            tracks.push(&track_with_catalog_fallback(&mapper, res, num));
         }
     }
     resp.body
@@ -1154,11 +1161,11 @@ async fn traverse_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let generation = client.library_song_snapshot_generation().await;
 
     let mut offset = 0usize;
-    let mut tracks = Vec::new();
+    let mut tracks = SongListBuilder::default();
     let mut earliest_expiry: Option<Instant> = None;
     let mut all_pages_cacheable = true;
     let first = fetch_library_song_page(client, lang, sort, offset).await?;
@@ -1231,7 +1238,7 @@ async fn traverse_library_song_tracks(
     } else {
         None
     };
-    let tracks = Arc::new(tracks);
+    let tracks = Arc::new(tracks.finish());
     client
         .finish_library_song_snapshot(generation, lang, sort, Arc::clone(&tracks), snapshot_expiry)
         .await?;
@@ -1242,7 +1249,7 @@ pub async fn fetch_library_song_tracks(
     client: &AmpClient,
     lang: &str,
     sort: Option<&str>,
-) -> Result<Arc<Vec<TrackItem>>, ApiError> {
+) -> Result<Arc<SongList>, ApiError> {
     let sort = sort.filter(|s| !s.is_empty());
     if let Some(tracks) = client.cached_library_song_snapshot(lang, sort).await {
         return Ok(tracks);
@@ -1255,6 +1262,58 @@ pub async fn fetch_library_song_tracks(
     traverse_library_song_tracks(client, lang, sort).await
 }
 
+pub async fn fetch_catalog_song_artworks(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    song_ids: &[String],
+) -> std::collections::HashMap<String, (String, Vec<String>)> {
+    let mut out = std::collections::HashMap::new();
+    if song_ids.is_empty() {
+        return out;
+    }
+    for chunk in song_ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param("ids", &joined)
+            .param("fields[songs]", "artwork")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client
+            .get_json(&format!("/v1/catalog/{sf}/songs"), &q)
+            .await
+        else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type("songs") {
+            let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let art = artwork_from_value(res, 600);
+            let colors = artwork_colors_from_value(res);
+            if !art.is_empty() || !colors.is_empty() {
+                out.insert(rid.to_owned(), (art, colors));
+            }
+        }
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&mapper, item);
+                let Some(rid) = resolved.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !out.contains_key(rid) {
+                    let art = artwork_from_value(resolved, 600);
+                    let colors = artwork_colors_from_value(resolved);
+                    if !art.is_empty() || !colors.is_empty() {
+                        out.insert(rid.to_owned(), (art, colors));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn map_library_items(body: &Value) -> Vec<LockupItem> {
     let mapper = ResourceMapper::from_response(body);
     extract_data_identifiers(body)
@@ -1265,6 +1324,9 @@ fn map_library_items(body: &Value) -> Vec<LockupItem> {
             if let Some(cat) = mapper.related(res, "catalog").into_iter().next() {
                 if lockup.artwork_url.is_empty() {
                     lockup.artwork_url = artwork_from_value(cat, 300);
+                }
+                if lockup.bg_color.is_empty() {
+                    lockup.bg_color = format_bg_hex(cat);
                 }
                 if lockup.catalog_id.is_empty() {
                     lockup.catalog_id = cat

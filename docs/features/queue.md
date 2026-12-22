@@ -3,6 +3,8 @@
 Open **Up Next** from the player bar to see upcoming tracks. The queue panel
 also has a History view for recently played items.
 
+The panel lists the next 200 tracks and loads more as you scroll towards the end.
+
 ## Queue actions
 
 - Choose **Play Next** to insert an item after the current track.

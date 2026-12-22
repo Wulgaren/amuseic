@@ -2232,221 +2232,222 @@ ColumnLayout {
             dragEnabled: !detailTrackList.canReorderPlaylist
         }
 
-        Repeater {
-            model: root.sortedTracks
-            delegate: Item {
-                id: detailTrackSlot
-                required property var modelData
-                required property int index
-                readonly property bool showDiscHeader: root.hasMultipleDiscs && (
-                    index === 0 || Number(modelData.disc_number || 0) !== Number(root.sortedTracks[index - 1].disc_number || 0)
-                )
-                readonly property int discHeaderH: showDiscHeader ? (index === 0 ? 30 : 44) : 0
-                property real measuredHeight: 0
-                property bool measured: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: discHeaderH + (detailTrackLoader.item
-                    ? Math.max(44, detailTrackLoader.item.implicitHeight)
-                    : (measuredHeight > 0 ? measuredHeight : 44))
-                readonly property bool inRenderWindow: {
-                    if (root.viewportHeight <= 0 || height <= 0) return true
-                    const baseY = parent ? parent.y : 0
-                    const top = baseY + y
-                    const bot = top + height
-                    const pad = Math.max(360, root.viewportHeight * 0.5)
-                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
-                }
+        RowWindow {
+            id: detailTrackRows
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            count: root.sortedTracks.length
+            rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 48
+            spacing: detailTrackList.spacing
+            viewTop: root.scrollY - detailTrackList.y - y
+            viewHeight: root.viewportHeight
+            pinnedRow: detailTrackList.dragFromIndex
+            extraHeight: row => discHeaderHeight(row) + (firstTrackRow ? firstTrackRow.extraLinesHeight(root.sortedTracks[row]) : 0)
+            readonly property var firstTrackRow: detailRowPool.count > 0 && detailRowPool.itemAt(0) ? detailRowPool.itemAt(0).trackRow : null
 
-                Item {
-                    visible: detailTrackSlot.showDiscHeader && detailTrackSlot.inRenderWindow
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: detailTrackSlot.discHeaderH
+            function discHeaderHeight(row) {
+                const disc = i => Number((root.sortedTracks[i] || {}).disc_number || 0)
+                if (!root.hasMultipleDiscs || (row > 0 && disc(row) === disc(row - 1))) return 0
+                return row === 0 ? 30 : 44
+            }
 
-                    Text {
+            Repeater {
+                id: detailRowPool
+                model: detailTrackRows.slotCount
+                delegate: Item {
+                    id: detailTrackSlot
+                    required property int index
+                    readonly property int row: detailTrackRows.rowAt(index)
+                    readonly property var trackData: root.sortedTracks[row] || ({})
+                    readonly property int discHeaderH: detailTrackRows.discHeaderHeight(row)
+                    readonly property bool showDiscHeader: discHeaderH > 0
+                    readonly property alias trackRow: detailTrackRow
+                    visible: row >= 0
+                    y: detailTrackRows.rowTop(row)
+                    width: detailTrackRows.width
+                    height: discHeaderH + detailTrackRow.implicitHeight
+                    z: detailTrackRow.reactionPickerOpen ? 1 : 0
+
+                    Item {
+                        visible: detailTrackSlot.showDiscHeader
                         anchors.left: parent.left
-                        anchors.leftMargin: 8
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 6
-                        text: Strings.t("FUSE.Disc", { discNumber: Number(detailTrackSlot.modelData.disc_number || 1) })
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        color: root.fgSecondary
-                    }
-                }
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: detailTrackSlot.discHeaderH
 
-                Loader {
-                    id: detailTrackLoader
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: detailTrackSlot.discHeaderH
-                    active: root.pageActive && (detailTrackSlot.inRenderWindow || !detailTrackSlot.measured)
-                    visible: detailTrackSlot.inRenderWindow
-                    opacity: detailTrackList.dragFromIndex === detailTrackSlot.index ? 0.35 : 1.0
-                    onItemChanged: {
-                        if (!item) return
-                        detailTrackSlot.measuredHeight = Math.max(44, item.implicitHeight)
-                        detailTrackSlot.measured = true
-                    }
-                    sourceComponent: Component {
-                        TrackRow {
-                            trackData: detailTrackSlot.modelData
-                            rowIndex: detailTrackSlot.index
-                            selection: detailTrackSelection
-                            isPlaylist: root.isPlaylist
-                            isCollaborative: root.hasCollaboration
-                            playlistId: root.resourceId
-                            hasAmbientBg: root.hasAmbientBg
-                            isDarkAmbient: root.effectiveDark
-                            showNumber: !root.isPlaylist
-                            showArtwork: root.isPlaylist || root.isArtist
-                            activeTrackId: root.activeTrackId
-                            highlightedTrackId: root.highlightedTrackId
-                            isPlaying: root.isPlaying
-                            onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
-                            onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
-                            onContextMenuRequested: (payload, gx, gy) => {
-                                if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
-                                    const enriched = Object.assign({}, payload, {
-                                        playlist_id: root.resourceId,
-                                        can_edit: true,
-                                        track_index: detailTrackSlot.index,
-                                        track_count: root.tracks.length
-                                    })
-                                    root.contextMenuRequested(enriched, gx, gy)
-                                } else {
-                                    root.contextMenuRequested(payload, gx, gy)
-                                }
-                            }
-                            onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                            onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                            onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            text: Strings.t("FUSE.Disc", { discNumber: Number(detailTrackSlot.trackData.disc_number || 1) })
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: root.fgSecondary
                         }
                     }
-                }
 
-                Rectangle {
-                    visible: detailTrackList.dragFromIndex >= 0 && detailTrackList.dragTargetIndex === detailTrackSlot.index && detailTrackList.dragFromIndex !== detailTrackList.dragTargetIndex
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    y: detailTrackList.dragTargetIndex < detailTrackList.dragFromIndex ? detailTrackSlot.discHeaderH : (parent.height - 1)
-                    height: 2
-                    radius: 1
-                    color: Theme.accentColor
-                    z: 20
-                }
-
-                DragHandler {
-                    id: trackDragHandler
-                    enabled: detailTrackList.canReorderPlaylist && detailTrackSlot.inRenderWindow && !Theme.fullScreenModalOpen
-                    target: null
-                    xAxis.enabled: true
-                    yAxis.enabled: true
-                    dragThreshold: 8
-                    grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
-                    cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
-                    onActiveChanged: {
-                        if (active) {
-                            detailTrackList.dragExporting = false
-                            detailTrackList.dragFromIndex = detailTrackSlot.index
-                            detailTrackList.dragTargetIndex = detailTrackSlot.index
-                            detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
-                        } else if (detailTrackList.dragFromIndex === detailTrackSlot.index) {
-                            if (detailTrackList.dragExporting) {
-                                detailTrackList.dragExporting = false
-                                detailTrackList.dragFromIndex = -1
-                                detailTrackList.dragTargetIndex = -1
-                                detailTrackSelection.endDrag()
+                    TrackRow {
+                        id: detailTrackRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: detailTrackSlot.discHeaderH
+                        opacity: detailTrackList.dragFromIndex === detailTrackSlot.row ? 0.35 : 1.0
+                        trackData: detailTrackSlot.trackData
+                        rowIndex: detailTrackSlot.row
+                        selection: detailTrackSelection
+                        isPlaylist: root.isPlaylist
+                        isCollaborative: root.hasCollaboration
+                        playlistId: root.resourceId
+                        hasAmbientBg: root.hasAmbientBg
+                        isDarkAmbient: root.effectiveDark
+                        showNumber: !root.isPlaylist
+                        showArtwork: root.isPlaylist || root.isArtist
+                        activeTrackId: root.activeTrackId
+                        highlightedTrackId: root.highlightedTrackId
+                        isPlaying: root.isPlaying
+                        onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
+                        onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
+                        onContextMenuRequested: (payload, gx, gy) => {
+                            if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
+                                const enriched = Object.assign({}, payload, {
+                                    playlist_id: root.resourceId,
+                                    can_edit: true,
+                                    track_index: detailTrackSlot.row,
+                                    track_count: root.tracks.length
+                                })
+                                root.contextMenuRequested(enriched, gx, gy)
                             } else {
-                                const fromIdx = detailTrackList.dragFromIndex
-                                const toIdx = detailTrackList.dragTargetIndex
-                                detailTrackList.dragFromIndex = -1
-                                detailTrackList.dragTargetIndex = -1
-                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-                                    root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                root.contextMenuRequested(payload, gx, gy)
+                            }
+                        }
+                        onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                    }
+
+                    Rectangle {
+                        visible: detailTrackList.dragFromIndex >= 0 && detailTrackList.dragTargetIndex === detailTrackSlot.row && detailTrackList.dragFromIndex !== detailTrackList.dragTargetIndex
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        y: detailTrackList.dragTargetIndex < detailTrackList.dragFromIndex ? detailTrackSlot.discHeaderH : (parent.height - 1)
+                        height: 2
+                        radius: 1
+                        color: Theme.accentColor
+                        z: 20
+                    }
+
+                    DragHandler {
+                        id: trackDragHandler
+                        enabled: detailTrackList.canReorderPlaylist && !Theme.fullScreenModalOpen
+                        target: null
+                        xAxis.enabled: true
+                        yAxis.enabled: true
+                        dragThreshold: 8
+                        grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                        cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        onActiveChanged: {
+                            if (active) {
+                                detailTrackList.dragExporting = false
+                                detailTrackList.dragFromIndex = detailTrackSlot.row
+                                detailTrackList.dragTargetIndex = detailTrackSlot.row
+                                detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
+                            } else if (detailTrackList.dragFromIndex === detailTrackSlot.row) {
+                                if (detailTrackList.dragExporting) {
+                                    detailTrackList.dragExporting = false
+                                    detailTrackList.dragFromIndex = -1
+                                    detailTrackList.dragTargetIndex = -1
+                                    detailTrackSelection.endDrag()
+                                } else {
+                                    const fromIdx = detailTrackList.dragFromIndex
+                                    const toIdx = detailTrackList.dragTargetIndex
+                                    detailTrackList.dragFromIndex = -1
+                                    detailTrackList.dragTargetIndex = -1
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                                        root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                    }
                                 }
                             }
                         }
-                    }
-                    onCentroidChanged: {
-                        if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.index) return
-                        const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
-                        if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
-                            detailTrackList.dragExporting = true
-                            detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
-                            detailTrackSelection.beginDrag(detailTrackSlot.index, centroid.scenePosition.x, centroid.scenePosition.y)
-                        }
-                        if (detailTrackList.dragExporting) {
-                            detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
-                            return
-                        }
-                        const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
-                        detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
-                        let bestIdx = detailTrackList.dragFromIndex
-                        let bestDist = 1e9
-                        for (let i = 0; i < detailTrackList.children.length; i++) {
-                            const c = detailTrackList.children[i]
-                            if (!c || typeof c.index !== "number" || typeof c.modelData === "undefined") continue
-                            const mid = c.y + c.height / 2
-                            const d = Math.abs(curY - mid)
-                            if (d < bestDist) {
-                                bestDist = d
-                                bestIdx = c.index
+                        onCentroidChanged: {
+                            if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.row) return
+                            const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
+                            if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
+                                detailTrackList.dragExporting = true
+                                detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
+                                detailTrackSelection.beginDrag(detailTrackSlot.row, centroid.scenePosition.x, centroid.scenePosition.y)
                             }
-                        }
-                        detailTrackList.dragTargetIndex = bestIdx
-                    }
-                }
-
-                Rectangle {
-                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index && !detailTrackList.dragExporting
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    y: detailTrackList.dragY - detailTrackSlot.y
-                    height: detailTrackSlot.height - detailTrackSlot.discHeaderH
-                    radius: 8
-                    z: 100
-                    color: root.hasAmbientBg ? (root.effectiveDark ? "#eb26262a" : "#ebffffff") : (Theme.isDark ? "#eb26262a" : "#ebf5f5f7")
-                    border.width: 1
-                    border.color: Theme.accentColor
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
-
-                        ArtworkImage {
-                            Layout.preferredWidth: 38
-                            Layout.preferredHeight: 38
-                            sourceUrl: detailTrackSlot.modelData.artwork_url || ""
-                            cornerRadius: 6
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: detailTrackSlot.modelData.title || ""
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.bodySize
-                                font.weight: Font.Medium
-                                color: root.fgPrimary
+                            if (detailTrackList.dragExporting) {
+                                detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                                return
                             }
+                            const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
+                            detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
+                            let bestIdx = detailTrackList.dragFromIndex
+                            let bestDist = 1e9
+                            for (let i = 0; i < detailTrackRows.count; i++) {
+                                const mid = (detailTrackRows.rowTop(i) + detailTrackRows.rowTop(i + 1) - detailTrackRows.spacing) / 2
+                                const d = Math.abs(curY - mid)
+                                if (d < bestDist) {
+                                    bestDist = d
+                                    bestIdx = i
+                                }
+                            }
+                            detailTrackList.dragTargetIndex = bestIdx
+                        }
+                    }
 
-                            Text {
-                                Layout.fillWidth: true
-                                text: detailTrackSlot.modelData.artist_name || ""
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.calloutSize
-                                color: root.fgSecondary
+                    Loader {
+                        active: detailTrackList.dragFromIndex === detailTrackSlot.row && !detailTrackList.dragExporting
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        y: detailTrackList.dragY - detailTrackSlot.y
+                        height: detailTrackSlot.height - detailTrackSlot.discHeaderH
+                        z: 100
+                        sourceComponent: Rectangle {
+                            radius: 8
+                            color: root.hasAmbientBg ? (root.effectiveDark ? "#eb26262a" : "#ebffffff") : (Theme.isDark ? "#eb26262a" : "#ebf5f5f7")
+                            border.width: 1
+                            border.color: Theme.accentColor
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                ArtworkImage {
+                                    Layout.preferredWidth: 38
+                                    Layout.preferredHeight: 38
+                                    sourceUrl: detailTrackSlot.trackData.artwork_url || ""
+                                    cornerRadius: 6
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: detailTrackSlot.trackData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.bodySize
+                                        font.weight: Font.Medium
+                                        color: root.fgPrimary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: detailTrackSlot.trackData.artist_name || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.calloutSize
+                                        color: root.fgSecondary
+                                    }
+                                }
                             }
                         }
                     }
@@ -3122,7 +3123,7 @@ ColumnLayout {
             id: detailShelfSlot
             required property var modelData
             property real measuredHeight: 0
-            property bool measured: false
+            property bool everLoaded: false
             Layout.fillWidth: true
             Layout.preferredHeight: detailShelfLoader.item
                 ? Math.max(1, detailShelfLoader.item.implicitHeight)
@@ -3134,17 +3135,26 @@ ColumnLayout {
                 const pad = Math.max(360, root.viewportHeight * 0.5)
                 return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
             }
+            onInRenderWindowChanged: if (root.pageActive && inRenderWindow && !everLoaded) everLoaded = true
+            Component.onCompleted: if (root.pageActive && inRenderWindow) everLoaded = true
+            Connections {
+                target: root
+                function onPageActiveChanged() {
+                    if (root.pageActive && detailShelfSlot.inRenderWindow && !detailShelfSlot.everLoaded) {
+                        detailShelfSlot.everLoaded = true
+                    }
+                }
+            }
 
             Loader {
                 id: detailShelfLoader
                 anchors.left: parent.left
                 anchors.right: parent.right
-                active: root.pageActive && (detailShelfSlot.inRenderWindow || !detailShelfSlot.measured)
+                active: detailShelfSlot.everLoaded
                 visible: detailShelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
                     detailShelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
-                    detailShelfSlot.measured = true
                 }
                 sourceComponent: {
                 const k = modelData.kind || "lockup"

@@ -64,6 +64,7 @@ ApplicationWindow {
     readonly property var pageModel: activeEntry ? activeEntry.model : fallbackPageModel
     readonly property var pageFlickable: activeEntry ? activeEntry.flickable : fallbackFlickable
     readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
+    readonly property var libraryPage: activeEntry ? activeEntry.libraryPageItem : null
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
     property var activeSeeAllShelf: null
@@ -440,6 +441,7 @@ ApplicationWindow {
     readonly property string sidePanelDock: isMobileLayout ? "right" : Theme.layoutSidePanelDock
     readonly property bool topPlayerBarDocked: !isMobileLayout && playerBarDock === "top-docked"
     readonly property bool bottomPlayerBarDocked: !isMobileLayout && playerBarDock === "bottom-docked"
+    readonly property bool playerBarDocked: topPlayerBarDocked || bottomPlayerBarDocked
     readonly property int contentTopInset: topPlayerBarDocked ? Theme.chromePlayerHeight : 0
     readonly property int contentBottomInset: bottomPlayerBarDocked ? Theme.chromePlayerHeight : 0
     readonly property real contentLeftInset: (isMobileLayout ? 0 : (sidebarDock === "left" ? sidebarWidth : 0)) + ((dockedSidePanel && sidePanelDock === "left") ? dockedRightInset : 0)
@@ -1327,6 +1329,7 @@ ApplicationWindow {
         onActivated: {
             if (Theme.themeDebugPickerActive) Theme.themeDebugPickerActive = false
             else if (contextMenu.isOpen) contextMenu.close()
+            else if (libraryBarOverlay.sortMenuOpen) libraryBarOverlay.closeMenu()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (editPlaylistModal.isOpen) editPlaylistModal.requestClose()
             else if (collaborationModal.isOpen) collaborationModal.requestClose()
@@ -1379,6 +1382,17 @@ ApplicationWindow {
             onActiveChanged: {
                 if (active && !searchBarOverlay.containsWindowPoint(point.position.x, point.position.y)) {
                     searchBarOverlay.clearFocus()
+                }
+            }
+        }
+
+        PointHandler {
+            enabled: libraryBarOverlay.visible && (libraryBarOverlay.inputActiveFocus || libraryBarOverlay.sortMenuOpen)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onActiveChanged: {
+                if (active && !libraryBarOverlay.containsWindowPoint(point.position.x, point.position.y)) {
+                    libraryBarOverlay.clearFocus()
+                    libraryBarOverlay.closeMenu()
                 }
             }
         }
@@ -1510,6 +1524,10 @@ ApplicationWindow {
                     popped.isActive = false
                     popped.isPeeking = false
                 }
+                if (fromSwipe) {
+                    swipeOffset = 0
+                    swipeAnimating = false
+                }
                 const f = _forwardEntries.slice()
                 if (popped) {
                     f.push(popped)
@@ -1525,9 +1543,8 @@ ApplicationWindow {
                 }
                 const prev = b[b.length - 1]
                 if (prev) {
-                    prev.isPeeking = false
                     prev.isActive = true
-                    if (!fromSwipe) prev.playFadeAnim()
+                    prev.isPeeking = false
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1548,10 +1565,9 @@ ApplicationWindow {
                     b[b.length - 1].isPeeking = false
                 }
                 if (next) {
-                    next.isPeeking = false
                     next.isActive = true
+                    next.isPeeking = false
                     b.push(next)
-                    next.playFadeAnim()
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1669,11 +1685,12 @@ ApplicationWindow {
                     readonly property alias model: pageModel
                     readonly property alias flickable: pageFlickable
                     readonly property var searchPageItem: searchPageLoader.item
+                    readonly property var libraryPageItem: libraryPageLoader.item
                     property string _pendingSearchQuery: ""
                     property string _pendingSearchScope: ""
                     property bool _pendingSearchFocus: false
                     readonly property var parsedShelves: root.safeJsonArray(pageModel.shelves_json)
-                    readonly property var parsedTracks: root.safeJsonArray(pageModel.tracks_json)
+                    property var parsedTracks: []
                     readonly property var parsedSuggestions: root.safeJsonArray(pageModel.suggestions_json)
                     readonly property string effectiveBgHex: (Theme.effectiveAmbientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
                     readonly property bool effectiveDarkAmbient: Theme.effectiveAmbientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
@@ -1733,6 +1750,8 @@ ApplicationWindow {
 
                     PageModel {
                         id: pageModel
+                        onTracks_jsonChanged: entryHost.parsedTracks = root.safeJsonArray(pageModel.tracks_json)
+                        onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))
                         onResolved_route: (route) => {
                             if (route && route.length > 0) {
                                 if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()
@@ -1878,7 +1897,7 @@ ApplicationWindow {
 
                     Item {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: entryHost.artistHeroFlush ? 0 : (pageModel.route_kind === "search" ? (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 36 : 0) : 44)
+                        Layout.preferredHeight: entryHost.artistHeroFlush ? 0 : ((pageModel.route_kind === "search" || entryHost.isLibraryRoute) ? (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 36 : 0) : 44)
                         Layout.leftMargin: Theme.bodyGutterFor(root.width)
                         Layout.rightMargin: Theme.bodyGutterFor(root.width)
                         Layout.topMargin: entryHost.artistHeroFlush ? 0 : (root.isMobileLayout ? 12 : 16)
@@ -1946,7 +1965,7 @@ ApplicationWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                visible: pageModel.route_kind !== "album" && pageModel.route_kind !== "playlist" && pageModel.route_kind !== "artist" && pageModel.route_kind !== "search" && pageModel.route_kind !== "music-video" && entryHost.routePath !== "/library/artist/all" && entryHost.routePath !== "/library/artists"
+                                visible: pageModel.route_kind !== "album" && pageModel.route_kind !== "playlist" && pageModel.route_kind !== "artist" && pageModel.route_kind !== "search" && pageModel.route_kind !== "music-video" && !entryHost.isLibraryRoute
                                 text: pageModel.title.length > 0 ? pageModel.title : routeTitleFor(entryHost.routePath)
                                 font.family: Typography.fontFamily
                                 font.pixelSize: Typography.largeTitleSize
@@ -2412,7 +2431,7 @@ ApplicationWindow {
                                 pageActive: entryHost.isActive || entryHost.isPeeking
                                 isAuthenticated: authBridge.is_authenticated
                                 currentPath: entryHost.routePath
-                                title: pageModel.title
+                                title: pageModel.title.length > 0 ? pageModel.title : root.routeTitleFor(entryHost.routePath)
                                 subtitle: pageModel.subtitle
                                 shelves: entryHost.isLibraryRoute ? entryHost.parsedShelves : []
                                 tracks: entryHost.isLibraryRoute ? entryHost.parsedTracks : []
@@ -2691,6 +2710,30 @@ ApplicationWindow {
             onSignInRequested: authModal.open()
         }
 
+        LibraryBarOverlay {
+            id: libraryBarOverlay
+            visible: !root.fullscreenCoversMain
+                     && root.activeSeeAllShelf === null
+                     && !root.pageModel.loading
+                     && root.pageModel.error_message.length === 0
+                     && root.pageModel.route_kind === "library"
+                     && root.libraryPage !== null
+                     && !root.libraryPage.isArtistsSplitView
+                     && root.libraryPage.hasFilterControls
+                     && scrollViewportContainer.swipeOffset <= 0.5
+            anchors.top: root.isMobileLayout ? mobileHeader.bottom : parent.top
+            anchors.topMargin: (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 62 : 16) + root.contentTopInset
+            anchors.left: parent.left
+            anchors.leftMargin: root.contentLeftInset
+            anchors.right: parent.right
+            anchors.rightMargin: root.contentRightInset
+            z: libraryBarOverlay.sortMenuOpen ? Theme.zContextualMenus : Theme.zPlayerBar
+            gutter: Theme.bodyGutterFor(root.width)
+            backdropSource: scrollViewportContainer
+            libraryPage: root.libraryPage
+            scrollY: root.pageFlickable ? root.pageFlickable.contentY : 0
+        }
+
         PlayerBar {
             id: playerBar
             visible: (!root.fullscreenCoversMain || playerBar.sleepTimerMenuOpen) && !root.useCustomPlayerBarSlot
@@ -2701,15 +2744,15 @@ ApplicationWindow {
             lyricsAvailable: lyricsBridge.has_lyrics
             darkAmbient: root.effectiveBgHex.length > 0 && root.effectiveDarkAmbient
             backdropSource: scrollViewportContainer
-            x: root.topPlayerBarDocked ? 0 : root.contentLeftInset
+            x: root.playerBarDocked ? 0 : root.contentLeftInset
             y: root.topPlayerBarDocked
                 ? 0
                 : (parent.height - height - (root.bottomPlayerBarDocked ? 0 : (root.isMobileLayout ? 8 : Theme.layoutPlayerBarMargin)))
-            width: Math.max(0, parent.width - (root.topPlayerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
+            width: Math.max(0, parent.width - (root.playerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
             height: Theme.chromePlayerHeight
             z: root.fullscreenCoversMain && playerBar.sleepTimerMenuOpen
                 ? Theme.zContextualMenus + 1
-                : (root.topPlayerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar)
+                : (root.playerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar)
             onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy, true)
             onExpandRequested: if (playerBridge.has_track) fullscreenPlayer.open(playerBridge.queue_open ? "queue" : Theme.fullscreenRightPaneMode)
             onArtistClicked: (aid, aname) => root.navigateToArtist(aid, aname)
@@ -2767,13 +2810,13 @@ ApplicationWindow {
                 }
             }
             visible: status === Loader.Ready && !root.fullscreenCoversMain
-            x: root.topPlayerBarDocked ? 0 : root.contentLeftInset
+            x: root.playerBarDocked ? 0 : root.contentLeftInset
             y: root.topPlayerBarDocked
                 ? 0
                 : (parent.height - height - (root.bottomPlayerBarDocked ? 0 : (root.isMobileLayout ? 8 : Theme.layoutPlayerBarMargin)))
-            width: Math.max(0, parent.width - (root.topPlayerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
+            width: Math.max(0, parent.width - (root.playerBarDocked ? 0 : (root.contentLeftInset + root.contentRightInset)))
             height: Theme.chromePlayerHeight
-            z: root.topPlayerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar
+            z: root.playerBarDocked ? Theme.zWebChrome + 2 : Theme.zPlayerBar
             onLoaded: {
                 if (!item) return
                 if (item.hasOwnProperty("playerBridge")) item.playerBridge = playerBridge
@@ -3761,6 +3804,9 @@ ApplicationWindow {
                 }
                 if (containsPt(searchBarOverlay, mx, my)) {
                     return pickFromContainer(searchBarOverlay, "Input", "SearchBarOverlay", mx, my)
+                }
+                if (containsPt(libraryBarOverlay, mx, my)) {
+                    return pickFromContainer(libraryBarOverlay, "Input", "LibraryBarOverlay", mx, my)
                 }
                 if (containsPt(mobileHeader, mx, my)) {
                     return pickFromContainer(mobileHeader, "Window", "TopMobileHeader", mx, my)

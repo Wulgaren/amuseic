@@ -10,6 +10,8 @@ Item {
     property int fontSize: Typography.bodySize
     property int fontWeight: Font.Normal
     property int horizontalAlignment: Text.AlignHCenter
+    // Shows the start of the text instead of scrolling. Every scrolled frame redraws the window.
+    property bool paused: false
     property real gapPx: 36
     property real fadePx: 24
     property bool showExplicitBadge: false
@@ -182,7 +184,7 @@ Item {
             }
 
             SequentialAnimation on x {
-                running: root.visible && root.overflows && !Theme.reducedMotion && !hoverArea.containsMouse
+                running: root.visible && root.overflows && !root.paused && !Theme.reducedMotion && !hoverArea.containsMouse
                     && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
                 loops: Animation.Infinite
                 PauseAnimation { duration: 1500 }
@@ -207,6 +209,7 @@ Item {
     onShowLosslessBadgeChanged: _resetTrackX()
     onShowSingBadgeChanged: _resetTrackX()
     onOverflowsChanged: if (!overflows) _resetTrackX()
+    onPausedChanged: if (paused) _resetTrackX()
 
     MouseArea {
         id: hoverArea

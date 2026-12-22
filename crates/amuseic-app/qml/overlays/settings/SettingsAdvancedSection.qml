@@ -106,6 +106,17 @@ ColumnLayout {
         }
     }
 
+    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Advanced.LyricsDebugSection"); topGap: 6 }
+
+    SettingsInsetGroup {
+        SettingsSwitchRow {
+            title: Strings.t("Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics")
+            subtitle: Strings.t("Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc")
+            checked: Theme.showExternalLyricsDebug
+            onToggled: (v) => Theme.showExternalLyricsDebug = v
+        }
+    }
+
     SettingsSectionTitle { text: Strings.t("Reset"); topGap: 6 }
 
     SettingsInsetGroup {

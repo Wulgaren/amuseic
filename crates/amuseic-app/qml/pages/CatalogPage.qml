@@ -748,7 +748,7 @@ ColumnLayout {
                 anchors.right: parent.right
                 asynchronous: shelfSlot.index > 1
                 active: shelfSlot.everLoaded
-                visible: root.pageActive && shelfSlot.inRenderWindow
+                visible: shelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
                     shelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
@@ -1130,7 +1130,7 @@ ColumnLayout {
                     anchors.right: parent.right
                     asynchronous: true
                     active: catalogTrackSlot.everLoaded
-                    visible: root.pageActive && catalogTrackSlot.inRenderWindow
+                    visible: catalogTrackSlot.inRenderWindow
                     onItemChanged: {
                         if (!item) return
                         catalogTrackSlot.measuredHeight = Math.max(44, item.implicitHeight)

@@ -56,6 +56,8 @@ pub struct LockupItem {
     #[serde(default)]
     pub lyrics_snippet: String,
     #[serde(default)]
+    pub date_added_unix: u64,
+    #[serde(default)]
     pub children: Vec<LockupItem>,
 }
 
@@ -162,6 +164,10 @@ pub struct TrackItem {
     pub classical_url: String,
     #[serde(default)]
     pub lyrics_snippet: String,
+    #[serde(default)]
+    pub date_added_unix: u64,
+    #[serde(default)]
+    pub is_compilation: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

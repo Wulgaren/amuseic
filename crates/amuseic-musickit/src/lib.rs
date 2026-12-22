@@ -3,6 +3,7 @@ pub mod instance;
 pub mod library_store;
 pub mod media_item;
 pub mod offline;
+pub mod playback_state;
 pub mod queue;
 pub mod resolver;
 pub mod storekit;

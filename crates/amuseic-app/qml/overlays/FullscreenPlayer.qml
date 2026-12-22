@@ -206,26 +206,6 @@ Item {
     readonly property bool showTranslation: lyricsBridge ? lyricsBridge.show_translation : false
     readonly property bool showTransliteration: lyricsBridge ? lyricsBridge.show_transliteration : false
 
-    readonly property var allQueueItems: {
-        if (!root.visible) return []
-        const raw = playerBridge ? (playerBridge.queue_json || "[]") : "[]"
-        try {
-            const arr = JSON.parse(raw)
-            return Array.isArray(arr) ? arr : []
-        } catch (e) {
-            return []
-        }
-    }
-    readonly property int curQueueIdx: playerBridge ? playerBridge.current_index : -1
-    readonly property var upcomingQueue: {
-        const out = []
-        const start = curQueueIdx >= 0 ? curQueueIdx + 1 : 0
-        for (let i = start; i < allQueueItems.length; i++) {
-            out.push({ queueIndex: i, item: allQueueItems[i] })
-        }
-        return out
-    }
-
     Shortcut {
         sequence: "Space"
         enabled: root.isOpen && root.playerBridge && root.playerBridge.has_track
@@ -946,7 +926,7 @@ Item {
 
                             // @style "FullscreenPlayer Slider::track:active" keep-radius
                             Rectangle {
-                                width: root.isLiveStream ? (fsTrackBg.isLoading ? 0 : parent.width) : (parent.width * root.progressFrac)
+                                width: root.isLiveStream ? (fsTrackBg.isLoading ? 0 : parent.width) : Math.round(parent.width * root.progressFrac * 2) / 2
                                 height: parent.height
                                 radius: height / 2
                                 color: "#ebffffff"
@@ -1061,10 +1041,12 @@ Item {
 
                         Item {
                             id: fsQualityBadgeAnchor
-                            readonly property string badgeText: root.playerBridge ? root.playerBridge.audio_badge : ""
-                            readonly property string detailText: root.playerBridge ? root.playerBridge.audio_detail : ""
-                            readonly property bool isLossless: badgeText === "Lossless" || badgeText === "Hi-Res Lossless"
-                            readonly property bool isDolby: badgeText.toLowerCase().indexOf("dolby") !== -1
+                            readonly property bool singEnabled: !!(root.playerBridge && root.playerBridge.sing_enabled)
+                            readonly property string rawBadgeText: root.playerBridge ? root.playerBridge.audio_badge : ""
+                            readonly property string badgeText: singEnabled && rawBadgeText !== "PREVIEW" ? "Sing" : rawBadgeText
+                            readonly property string detailText: isSingBadge ? "" : (root.playerBridge ? root.playerBridge.audio_detail : "")
+                            readonly property bool isLossless: !singEnabled && (badgeText === "Lossless" || badgeText === "Hi-Res Lossless")
+                            readonly property bool isDolby: !singEnabled && badgeText.toLowerCase().indexOf("dolby") !== -1
                             readonly property bool isSingBadge: badgeText === "Sing"
                             visible: badgeText.length > 0 && !root.isLiveStream
                             anchors.centerIn: parent
@@ -1719,8 +1701,17 @@ Item {
                         maskSpreadAtMin: 1.0
                     }
 
-                    readonly property real iconSizePx: fsSingPlatter.draggingOrHovered ? 32 : 24
-                    readonly property real iconBottomMargin: fsSingPlatter.draggingOrHovered ? 10 : 6
+                    property real iconScale: fsSingPlatter.draggingOrHovered ? 1.0 : 0.75
+                    property real iconBottomMargin: !fsSingPlatter.singEnabled ? 8.0 : (fsSingPlatter.draggingOrHovered ? 10.0 : 6.0)
+
+                    Behavior on iconScale {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
+                    Behavior on iconBottomMargin {
+                        enabled: !Theme.reducedMotion
+                        SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
+                    }
 
                     // @style "FullscreenPlayer > .controls" keep-radius hover=singPlatterMouse.containsMouse
                     Rectangle {
@@ -1732,13 +1723,12 @@ Item {
                     // @style "FullscreenPlayer > .controls" kind=icon
                     SvgIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: fsSingPlatter.singEnabled
-                            ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                            : Math.round((parent.height - height) / 2)
-                        width: singPlatterContent.iconSizePx
-                        height: singPlatterContent.iconSizePx
-                        iconWidth: singPlatterContent.iconSizePx
-                        iconHeight: singPlatterContent.iconSizePx
+                        y: parent.height - singPlatterContent.iconBottomMargin - height * (0.5 + 0.5 * singPlatterContent.iconScale)
+                        width: 32
+                        height: 32
+                        iconWidth: 32
+                        iconHeight: 32
+                        scale: singPlatterContent.iconScale
                         source: "qrc:/icons/sing.svg"
                         iconColor: "#ffffff"
                     }
@@ -1757,13 +1747,12 @@ Item {
                         // @style "FullscreenPlayer > .controls:selected" kind=icon
                         SvgIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: fsSingPlatter.singEnabled
-                                ? (parent.height - height - singPlatterContent.iconBottomMargin)
-                                : Math.round((parent.height - height) / 2)
-                            width: singPlatterContent.iconSizePx
-                            height: singPlatterContent.iconSizePx
-                            iconWidth: singPlatterContent.iconSizePx
-                            iconHeight: singPlatterContent.iconSizePx
+                            y: parent.height - singPlatterContent.iconBottomMargin - height * (0.5 + 0.5 * singPlatterContent.iconScale)
+                            width: 32
+                            height: 32
+                            iconWidth: 32
+                            iconHeight: 32
+                            scale: singPlatterContent.iconScale
                             source: "qrc:/icons/sing.svg"
                             iconColor: "#1c1c1e"
                         }

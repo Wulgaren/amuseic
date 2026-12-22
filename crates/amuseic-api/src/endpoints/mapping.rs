@@ -604,6 +604,7 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
         classical_url: attr_str(v, "classicalUrl"),
         lyrics_snippet: String::new(),
         children: Vec::new(),
+        date_added_unix: 0,
     }
 }
 
@@ -737,6 +738,11 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
             .unwrap_or(0),
         classical_url: attr_str(v, "classicalUrl"),
         lyrics_snippet: String::new(),
+        date_added_unix: 0,
+        is_compilation: v
+            .pointer("/attributes/isCompilation")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 
@@ -1537,7 +1543,7 @@ pub async fn fetch_track_favorite_state(
     kind: &str,
     id: &str,
 ) -> bool {
-    if !client.has_user_token().await || id.is_empty() {
+    if !client.has_user_token().await || id.is_empty() || id.starts_with("daap.") {
         return false;
     }
     let eff_kind = if kind.is_empty() {

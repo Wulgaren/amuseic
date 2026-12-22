@@ -429,7 +429,7 @@ Item {
         anchors.fill: parent
         radius: root.effectiveRadius
         color: root.effectivePlaceholderColor
-        visible: (!root.imageReady || roundedImg.opacity < 0.999) && !(videoLoader.active && root._videoOpaque)
+        visible: (!root.imageReady || roundedImg.opacity < 0.999) && !(videoLayerLoader.active && root._videoOpaque)
 
         SvgIcon {
             visible: root.sourceUrl.length === 0 && root.effectiveVideoUrl.length === 0
@@ -452,7 +452,7 @@ Item {
         artistPictures: root.artistPictures
         source: (root._imageRequested || !root.lazyLoad || root.forceAnimation) ? root.resolvedSourceUrl : ""
         opacity: 0.0
-        visible: (roundedImg.ready || opacity > 0.001) && !(videoLoader.active && root._videoOpaque)
+        visible: (roundedImg.ready || opacity > 0.001) && !(videoLayerLoader.active && root._videoOpaque)
 
         NumberAnimation {
             id: imgFadeIn
@@ -486,25 +486,25 @@ Item {
         }
     }
 
-    Item {
-        id: artContent
+    Loader {
+        id: videoLayerLoader
         anchors.fill: parent
-        visible: videoLoader.active
-        layer.enabled: root.effectiveRadius > 0 && videoLoader.active
-        layer.smooth: true
-        layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
-        layer.effect: ShaderEffect {
-            readonly property vector2d uSize: Qt.vector2d(artContent.width, artContent.height)
-            readonly property real uRadius: root.effectiveRadius
-            fragmentShader: "qrc:/shaders/rounded_mask.frag.qsb"
-        }
-
-        Loader {
-            id: videoLoader
+        asynchronous: !root.forceAnimation
+        active: root.videoAllowed && (root.forceAnimation || root._videoLoaded)
+        visible: active
+        sourceComponent: Item {
+            id: artContent
             anchors.fill: parent
-            asynchronous: !root.forceAnimation
-            active: root.videoAllowed && (root.forceAnimation || root._videoLoaded)
-            sourceComponent: Item {
+            layer.enabled: root.effectiveRadius > 0
+            layer.smooth: true
+            layer.textureSize: Qt.size(Math.max(1, Math.round(width * root.dpr)), Math.max(1, Math.round(height * root.dpr)))
+            layer.effect: ShaderEffect {
+                readonly property vector2d uSize: Qt.vector2d(artContent.width, artContent.height)
+                readonly property real uRadius: root.effectiveRadius
+                fragmentShader: "qrc:/shaders/rounded_mask.frag.qsb"
+            }
+
+            Item {
                 id: videoItem
                 anchors.fill: parent
                 clip: true
