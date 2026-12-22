@@ -249,7 +249,7 @@ ColumnLayout {
                                 text: Strings.t("Amuseic.Search.LyricsMatch", { snippet: String(modelData.lyrics_snippet || "") })
                                 elide: Text.ElideRight
                                 font.family: Typography.fontFamily
-                                font.pixelSize: Typography.captionSize
+                                font.pixelSize: Typography.caption1Size
                                 font.italic: true
                                 color: root.fgSecondary
                             }

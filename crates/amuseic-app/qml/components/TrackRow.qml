@@ -172,8 +172,10 @@ Rectangle {
     readonly property real artistColW: Math.floor(playlistFlexWidth * 0.28)
     readonly property real albumColW: Math.max(0, playlistFlexWidth - titleColW - artistColW)
     readonly property bool hasContributor: root.isPlaylist && Boolean(root.trackData && ((root.trackData.contributor_artwork_url && root.trackData.contributor_artwork_url.length > 0) || (root.trackData.contributor_name && root.trackData.contributor_name.length > 0)))
+    readonly property bool hasWorkLine: Boolean(root.trackData && root.trackData.work_name && String(root.trackData.work_name).length > 0)
+    readonly property bool hasLyricsSnippet: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
 
-    implicitHeight: isPlaylist ? 56 : (showArtwork ? 54 : 48)
+    implicitHeight: (isPlaylist ? 56 : (showArtwork ? 54 : 48)) + (hasWorkLine ? 14 : 0) + (hasLyricsSnippet ? 14 : 0)
     height: implicitHeight
     radius: 6
     color: root.isSelected ? rowSelected : ((!root.isUnavailable && root.rowHovered) ? rowHover : (root.isCurrentTrack ? rowHighlight : "transparent"))
@@ -453,27 +455,26 @@ Rectangle {
             }
 
             Text {
-                visible: Boolean(root.trackData && ((root.trackData.work_name && String(root.trackData.work_name).length > 0) || (root.trackData.composer_name && String(root.trackData.composer_name).length > 0)))
+                visible: root.hasWorkLine
                 Layout.fillWidth: true
                 text: {
                     const w = (root.trackData && root.trackData.work_name) ? String(root.trackData.work_name) : ""
                     const c = (root.trackData && root.trackData.composer_name) ? String(root.trackData.composer_name) : ""
-                    if (w && c) return w + " — " + c
-                    return w || c
+                    return c ? (w + " — " + c) : w
                 }
                 elide: Text.ElideRight
                 font.family: Typography.fontFamily
-                font.pixelSize: Typography.captionSize
+                font.pixelSize: Typography.caption1Size
                 color: root.fgSecondary
             }
 
             Text {
-                visible: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
+                visible: root.hasLyricsSnippet
                 Layout.fillWidth: true
                 text: Strings.t("Amuseic.Search.LyricsMatch", { snippet: String((root.trackData && root.trackData.lyrics_snippet) || "") })
                 elide: Text.ElideRight
                 font.family: Typography.fontFamily
-                font.pixelSize: Typography.captionSize
+                font.pixelSize: Typography.caption1Size
                 font.italic: true
                 color: root.fgSecondary
             }
