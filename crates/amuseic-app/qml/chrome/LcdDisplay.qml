@@ -134,10 +134,12 @@ Item {
     readonly property color fgQuaternary: darkSurface ? "#26ffffff" : "#1a000000"
     readonly property color fgQuinary: darkSurface ? "#14ffffff" : "#0e000000"
 
-    readonly property bool isLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
-    readonly property bool isDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool rawLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+    readonly property bool rawDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool isLosslessAudio: !root.singEnabled && rawLosslessAudio
+    readonly property bool isDolbyAudio: !root.singEnabled && rawDolbyAudio
     readonly property bool showSingPill: root.singEnabled || root.audioBadge === "Sing"
-    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !isLosslessAudio && root.audioBadge !== "Sing"
+    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !rawLosslessAudio && root.audioBadge !== "Sing" && !(root.singEnabled && rawDolbyAudio)
 
     property bool isScrubbing: false
     property real scrubFraction: 0.0

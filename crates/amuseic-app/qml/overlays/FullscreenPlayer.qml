@@ -1061,10 +1061,12 @@ Item {
 
                         Item {
                             id: fsQualityBadgeAnchor
-                            readonly property string badgeText: root.playerBridge ? root.playerBridge.audio_badge : ""
-                            readonly property string detailText: root.playerBridge ? root.playerBridge.audio_detail : ""
-                            readonly property bool isLossless: badgeText === "Lossless" || badgeText === "Hi-Res Lossless"
-                            readonly property bool isDolby: badgeText.toLowerCase().indexOf("dolby") !== -1
+                            readonly property bool singEnabled: !!(root.playerBridge && root.playerBridge.sing_enabled)
+                            readonly property string rawBadgeText: root.playerBridge ? root.playerBridge.audio_badge : ""
+                            readonly property string badgeText: singEnabled && rawBadgeText !== "PREVIEW" ? "Sing" : rawBadgeText
+                            readonly property string detailText: isSingBadge ? "" : (root.playerBridge ? root.playerBridge.audio_detail : "")
+                            readonly property bool isLossless: !singEnabled && (badgeText === "Lossless" || badgeText === "Hi-Res Lossless")
+                            readonly property bool isDolby: !singEnabled && badgeText.toLowerCase().indexOf("dolby") !== -1
                             readonly property bool isSingBadge: badgeText === "Sing"
                             visible: badgeText.length > 0 && !root.isLiveStream
                             anchors.centerIn: parent
