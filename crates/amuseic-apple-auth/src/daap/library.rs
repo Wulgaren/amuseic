@@ -12,6 +12,8 @@ const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.paren
 const MAX_DAAP_ITEM_PAGES: usize = 200;
 /// `aePK` value the cloud library sends for playlist folders; it never sends `aeFP`.
 const PLAYLIST_KIND_FOLDER: u64 = 4;
+/// `aePK` values for smart playlists and automatic genre mixes, which the Apple Music API leaves out.
+const PLAYLIST_KINDS_UNLISTED: [u64; 2] = [2, 5];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaapTrack {
@@ -73,8 +75,16 @@ pub struct DaapContainer {
     pub parent_id: u32,
     pub is_base_playlist: bool,
     pub is_folder: bool,
+    pub is_unlisted_kind: bool,
     pub liked_state: u8,
     pub date_added_unix: u64,
+}
+
+impl DaapContainer {
+    /// Whether the container belongs in the user's playlist list.
+    pub fn is_listed(&self) -> bool {
+        !self.is_base_playlist && !self.is_unlisted_kind
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -97,7 +107,9 @@ impl DaapLibrarySyncResult {
     }
 
     pub fn containers_changed(&self) -> bool {
-        self.upserted_containers.iter().any(|c| !c.is_base_playlist)
+        self.upserted_containers
+            .iter()
+            .any(DaapContainer::is_listed)
             || !self.deleted_container_ids.is_empty()
     }
 }
@@ -573,6 +585,7 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
             b"aePK" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_folder = v == PLAYLIST_KIND_FOLDER;
+                    c.is_unlisted_kind = PLAYLIST_KINDS_UNLISTED.contains(&v);
                 }
             }
             b"aels" | b"aeLS" => {
@@ -672,15 +685,25 @@ mod tests {
         folder.extend_from_slice(&atom(b"minm", b"Dangdut"));
         folder.extend_from_slice(&atom(b"aePK", &[4u8]));
 
+        let mut smart = Vec::new();
+        smart.extend_from_slice(&atom(b"miid", &9u32.to_be_bytes()));
+        smart.extend_from_slice(&atom(b"aePK", &[2u8]));
+
+        let mut genre_mix = Vec::new();
+        genre_mix.extend_from_slice(&atom(b"miid", &10u32.to_be_bytes()));
+        genre_mix.extend_from_slice(&atom(b"aePK", &[5u8]));
+
         let mut mlcl_body = Vec::new();
         mlcl_body.extend_from_slice(&atom(b"mlit", &base));
         mlcl_body.extend_from_slice(&atom(b"mlit", &pl));
         mlcl_body.extend_from_slice(&atom(b"mlit", &folder));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &smart));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &genre_mix));
         let aply = atom(b"aply", &atom(b"mlcl", &mlcl_body));
 
         let (containers, deleted) = parse_containers_response(&aply);
         assert!(deleted.is_empty());
-        assert_eq!(containers.len(), 3);
+        assert_eq!(containers.len(), 5);
         assert!(containers[0].is_base_playlist);
         assert!(!containers[1].is_base_playlist);
         assert_eq!(containers[1].global_id, "p.nahjong");
@@ -689,6 +712,12 @@ mod tests {
         assert!(!containers[1].is_folder);
         assert_eq!(containers[2].global_id, "p.folder");
         assert!(containers[2].is_folder);
+        let listed: Vec<u32> = containers
+            .iter()
+            .filter(|c| c.is_listed())
+            .map(|c| c.daap_id)
+            .collect();
+        assert_eq!(listed, [7, 8]);
     }
 
     #[test]

@@ -827,7 +827,7 @@ async fn try_run_daap_sync(
             let incoming_containers: Vec<DaapPlaylist> = daap_res
                 .upserted_containers
                 .iter()
-                .filter(|c| !c.is_base_playlist)
+                .filter(|c| c.is_listed())
                 .map(|c| DaapPlaylist {
                     daap_id: c.daap_id,
                     parent_daap_id: c.parent_id,
