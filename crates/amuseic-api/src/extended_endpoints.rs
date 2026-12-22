@@ -1274,6 +1274,52 @@ pub async fn search_social_profiles(
     Ok(Value::Array(items))
 }
 
+pub async fn send_playlist_track_reaction(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    playlist_id: &str,
+    track_id: &str,
+    emoji: &str,
+) -> Result<Value, ApiError> {
+    let q = AmpQuery::new(lang).without_format_map();
+    let payload = json!({
+        "data": [{
+            "type": "reactions",
+            "attributes": {
+                "reaction": emoji
+            }
+        }]
+    });
+    let primary_path = if playlist_id.starts_with("p.") {
+        format!("/v1/me/library/playlists/{playlist_id}/tracks/{track_id}/reactions")
+    } else {
+        format!("/v1/catalog/{sf}/playlists/{playlist_id}/tracks/{track_id}/reactions")
+    };
+    let res = match client.post_json(&primary_path, &q, Some(payload.clone())).await {
+        Ok(v) => Ok(v),
+        Err(ApiError::BadStatus { status: 404 | 400, .. }) if playlist_id.starts_with("p.") => {
+            client
+                .post_json(
+                    &format!("/v1/catalog/{sf}/playlists/{playlist_id}/tracks/{track_id}/reactions"),
+                    &q,
+                    Some(payload),
+                )
+                .await
+        }
+        Err(e) => Err(e),
+    };
+    if res.is_ok() {
+        client
+            .invalidate_cache_containing("/v1/me/library/playlists")
+            .await;
+        client
+            .invalidate_cache_containing(&format!("/playlists/{playlist_id}"))
+            .await;
+    }
+    res
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

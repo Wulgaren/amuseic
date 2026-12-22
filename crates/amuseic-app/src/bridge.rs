@@ -163,6 +163,29 @@ pub mod qobject {
             name: &QString,
             css: &QString,
         ) -> QString;
+
+        #[qinvokable]
+        fn add_concert_to_calendar(
+            self: &AppBridge,
+            title: &QString,
+            venue: &QString,
+            address: &QString,
+            start_iso: &QString,
+            share_url: &QString,
+        ) -> bool;
+
+        #[qinvokable]
+        fn hash_restrictions_pin(self: &AppBridge, pin: &QString) -> QString;
+
+        #[qinvokable]
+        fn verify_restrictions_pin(
+            self: &AppBridge,
+            pin: &QString,
+            stored_hash: &QString,
+        ) -> bool;
+
+        #[qinvokable]
+        fn open_external_url(self: &AppBridge, url: &QString);
     }
 
     impl cxx_qt::Threading for AppBridge {}
@@ -419,6 +442,14 @@ pub mod qobject {
         fn clear_collab_error(self: Pin<&mut AuthBridge>);
 
         #[qinvokable]
+        fn react_to_playlist_track(
+            self: Pin<&mut AuthBridge>,
+            playlist_id: &QString,
+            track_id: &QString,
+            emoji: &QString,
+        );
+
+        #[qinvokable]
         fn prepare_cropped_artwork_path(self: &AuthBridge) -> QString;
 
         #[qinvokable]
@@ -546,6 +577,8 @@ pub mod qobject {
         #[qproperty(QString, resource_kind)]
         #[qproperty(QString, catalog_id)]
         #[qproperty(QString, share_url)]
+        #[qproperty(QString, classical_url)]
+        #[qproperty(QString, replay_summary_json)]
         #[qproperty(bool, in_library)]
         #[qproperty(bool, is_favorited)]
         #[qproperty(bool, can_edit)]
@@ -840,6 +873,12 @@ pub mod qobject {
         fn select_audio_quality(self: Pin<&mut PlayerBridge>, quality: &QString);
 
         #[qinvokable]
+        fn select_download_quality(self: Pin<&mut PlayerBridge>, quality: &QString);
+
+        #[qinvokable]
+        fn set_download_dolby_atmos(self: &PlayerBridge, enabled: bool);
+
+        #[qinvokable]
         fn toggle_sing_mode(self: Pin<&mut PlayerBridge>);
 
         #[qinvokable]
@@ -872,6 +911,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_allow_explicit_content(self: &PlayerBridge, enabled: bool);
+
+        #[qinvokable]
+        fn set_restrict_music_videos(self: &PlayerBridge, enabled: bool);
 
         #[qinvokable]
         fn set_sound_check(self: &PlayerBridge, enabled: bool);

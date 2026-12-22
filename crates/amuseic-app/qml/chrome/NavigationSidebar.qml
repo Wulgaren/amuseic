@@ -322,7 +322,22 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentHeight: navColumn.implicitHeight + 20
+            interactive: root.mobileDrawerMode
             clip: true
+
+            WheelHandler {
+                enabled: !root.mobileDrawerMode
+                acceptedDevices: PointerDevice.AllDevices
+                onWheel: (wheel) => {
+                    const maxY = Math.max(0, navFlick.contentHeight - navFlick.height)
+                    if (maxY <= 0) return
+                    const delta = (wheel.pixelDelta && wheel.pixelDelta.y !== 0)
+                        ? wheel.pixelDelta.y
+                        : (wheel.angleDelta.y / 120.0) * 48.0
+                    navFlick.contentY = Math.max(0, Math.min(maxY, navFlick.contentY - delta))
+                    wheel.accepted = true
+                }
+            }
 
             ColumnLayout {
                 id: navColumn
@@ -360,47 +375,88 @@ Rectangle {
                     visible: root.isAuthenticated
                     label: Strings.t("ASE.Web.Music.Your.Library")
                 }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.SideBar.RecentlyAdded")
-                    iconSource: "qrc:/icons/library-recently-added.svg"
-                    routePath: "/library/recently-added"
-                }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.SideBar.Artists")
-                    iconSource: "qrc:/icons/library-artists.svg"
-                    routePath: "/library/artist/all"
-                }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.SideBar.Album")
-                    iconSource: "qrc:/icons/library-albums.svg"
-                    routePath: "/library/albums"
-                }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.SideBar.Songs")
-                    iconSource: "qrc:/icons/library-songs.svg"
-                    routePath: "/library/songs"
-                }
-                NavRow {
-                    visible: true
-                    label: Strings.t("Amuseic.Offline.Downloaded")
-                    iconSource: "qrc:/icons/download.svg"
-                    routePath: "/library/downloaded"
-                }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.SideBar.MusicVideos")
-                    iconSource: "qrc:/icons/library-music-videos.svg"
-                    routePath: "/library/music-videos"
-                }
-                NavRow {
-                    visible: root.isAuthenticated
-                    label: Strings.t("ASE.Web.Music.MadeForYou")
-                    iconSource: "qrc:/icons/library-made-for-you.svg"
-                    routePath: "/library/made-for-you"
+                ColumnLayout {
+                    id: librarySectionsCol
+                    Layout.fillWidth: true
+                    spacing: 2
+                    property string dragFromKey: ""
+                    property string dragTargetKey: ""
+                    property bool dragInsertAfter: false
+
+                    readonly property var librarySectionMeta: ({
+                        "recently_added": { label: Strings.t("ASE.Web.Music.SideBar.RecentlyAdded"), icon: "qrc:/icons/library-recently-added.svg", route: "/library/recently-added", requiresAuth: true },
+                        "artists": { label: Strings.t("ASE.Web.Music.SideBar.Artists"), icon: "qrc:/icons/library-artists.svg", route: "/library/artist/all", requiresAuth: true },
+                        "albums": { label: Strings.t("ASE.Web.Music.SideBar.Album"), icon: "qrc:/icons/library-albums.svg", route: "/library/albums", requiresAuth: true },
+                        "songs": { label: Strings.t("ASE.Web.Music.SideBar.Songs"), icon: "qrc:/icons/library-songs.svg", route: "/library/songs", requiresAuth: true },
+                        "downloaded": { label: Strings.t("Amuseic.Offline.Downloaded"), icon: "qrc:/icons/download.svg", route: "/library/downloaded", requiresAuth: false },
+                        "music_videos": { label: Strings.t("ASE.Web.Music.SideBar.MusicVideos"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/music-videos", requiresAuth: true },
+                        "made_for_you": { label: Strings.t("ASE.Web.Music.MadeForYou"), icon: "qrc:/icons/library-made-for-you.svg", route: "/library/made-for-you", requiresAuth: true },
+                        "composers": { label: Strings.t("Amuseic.Library.Composers"), icon: "qrc:/icons/library-artists.svg", route: "/library/composers", requiresAuth: true },
+                        "genres": { label: Strings.t("Amuseic.Library.Genres"), icon: "qrc:/icons/library-songs.svg", route: "/library/genres", requiresAuth: true },
+                        "compilations": { label: Strings.t("Amuseic.Library.Compilations"), icon: "qrc:/icons/library-albums.svg", route: "/library/compilations", requiresAuth: true },
+                        "tv_and_movies": { label: Strings.t("Amuseic.Library.TvAndMovies"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/tv-and-movies", requiresAuth: true }
+                    })
+
+                    function updateLibraryDrag(fromKey, globalY) {
+                        dragFromKey = fromKey
+                        const localY = librarySectionsCol.mapFromGlobal(0, globalY).y
+                        let bestKey = ""
+                        let bestAfter = false
+                        for (let i = 0; i < librarySectionsRepeater.count; i++) {
+                            const item = librarySectionsRepeater.itemAt(i)
+                            if (!item || !item.visible) continue
+                            const mid = item.y + item.height * 0.5
+                            if (localY < mid) {
+                                bestKey = item.reorderKey
+                                bestAfter = false
+                                break
+                            }
+                            bestKey = item.reorderKey
+                            bestAfter = true
+                        }
+                        dragTargetKey = bestKey
+                        dragInsertAfter = bestAfter
+                    }
+
+                    function finishLibraryDrag(commit) {
+                        if (commit && dragFromKey.length > 0 && dragTargetKey.length > 0 && dragFromKey !== dragTargetKey) {
+                            Theme.moveLibrarySection(dragFromKey, dragTargetKey, dragInsertAfter)
+                        }
+                        dragFromKey = ""
+                        dragTargetKey = ""
+                        dragInsertAfter = false
+                    }
+
+                    Repeater {
+                        id: librarySectionsRepeater
+                        model: {
+                            const _order = Theme.librarySectionOrder
+                            const _vis = Theme.libraryVisibleSections
+                            const ordered = Theme.normalizedLibrarySectionOrder()
+                            const out = []
+                            for (let i = 0; i < ordered.length; i++) {
+                                const k = ordered[i]
+                                const m = librarySectionsCol.librarySectionMeta[k]
+                                if (!m) continue
+                                if (m.requiresAuth && !root.isAuthenticated) continue
+                                if (!Theme.isLibrarySectionVisible(k)) continue
+                                out.push({ key: k, label: m.label, icon: m.icon, route: m.route })
+                            }
+                            return out
+                        }
+                        delegate: NavRow {
+                            required property var modelData
+                            label: modelData.label
+                            iconSource: modelData.icon
+                            routePath: modelData.route
+                            reorderKey: modelData.key
+                            isReorderDragging: librarySectionsCol.dragFromKey === modelData.key
+                            showDropLineBefore: librarySectionsCol.dragFromKey.length > 0 && librarySectionsCol.dragTargetKey === modelData.key && !librarySectionsCol.dragInsertAfter && librarySectionsCol.dragFromKey !== modelData.key
+                            showDropLineAfter: librarySectionsCol.dragFromKey.length > 0 && librarySectionsCol.dragTargetKey === modelData.key && librarySectionsCol.dragInsertAfter && librarySectionsCol.dragFromKey !== modelData.key
+                            onReorderDragMoved: (k, gy) => librarySectionsCol.updateLibraryDrag(k, gy)
+                            onReorderDragEnded: (k, commit) => librarySectionsCol.finishLibraryDrag(commit)
+                        }
+                    }
                 }
 
                 SectionHeader {
@@ -1379,13 +1435,33 @@ Rectangle {
         property var contextPayload: null
         property string dropPlaylistId: ""
         property bool canDropTracks: false
+        property string reorderKey: ""
+        property bool isReorderDragging: false
+        property bool showDropLineBefore: false
+        property bool showDropLineAfter: false
         signal toggleExpand()
+        signal reorderDragMoved(string key, real globalY)
+        signal reorderDragEnded(string key, bool commit)
         readonly property bool isSelected: Router.currentPath === routePath
             || (routePath === "/search" && Router.currentPath.startsWith("/search"))
             || (routePath === "/library/artist/all" && Router.currentPath === "/library/artists")
 
         Layout.fillWidth: true
         Layout.preferredHeight: root.mobileDrawerMode ? Theme.navItemHeightMobile : Theme.navItemHeight
+        opacity: isReorderDragging ? 0.5 : 1.0
+
+        Rectangle {
+            visible: showDropLineBefore || showDropLineAfter
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            y: showDropLineBefore ? 0 : (parent.height - 2)
+            height: 2
+            radius: 1
+            color: Theme.accentColor
+            z: 20
+        }
 
         // @style "NavigationSidebar > .item" selected=isSelected hover=rowMouse.containsMouse pressed=rowMouse.pressed radius-cap morph
         Rectangle {
@@ -1400,7 +1476,7 @@ Rectangle {
                     : (rowMouse.pressed ? Theme.systemQuaternary : (rowMouse.containsMouse ? Theme.systemQuinary : "transparent")))
             border.width: trackDropArea.containsDrag ? 1.5 : 0
             border.color: Theme.accentColor
-            scale: rowMouse.pressed ? 0.98 : 1.0
+            scale: rowMouse.pressed && !isReorderDragging ? 0.98 : 1.0
             Behavior on scale {
                 enabled: !Theme.reducedMotion
                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
@@ -1411,8 +1487,47 @@ Rectangle {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
+                preventStealing: reorderKey.length > 0
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                property real pressGlobalY: 0
+                property bool dragActive: false
+                property bool suppressNextClick: false
+                onPressed: (mouse) => {
+                    dragActive = false
+                    suppressNextClick = false
+                    if (mouse.button === Qt.LeftButton && reorderKey.length > 0) {
+                        pressGlobalY = rowMouse.mapToGlobal(mouse.x, mouse.y).y
+                    }
+                }
+                onPositionChanged: (mouse) => {
+                    if (reorderKey.length === 0 || !(mouse.buttons & Qt.LeftButton)) return
+                    const gy = rowMouse.mapToGlobal(mouse.x, mouse.y).y
+                    if (!dragActive && Math.abs(gy - pressGlobalY) > 6) {
+                        dragActive = true
+                    }
+                    if (dragActive) {
+                        reorderDragMoved(reorderKey, gy)
+                    }
+                }
+                onReleased: (mouse) => {
+                    if (dragActive) {
+                        dragActive = false
+                        suppressNextClick = true
+                        reorderDragEnded(reorderKey, true)
+                    }
+                }
+                onCanceled: {
+                    if (dragActive) {
+                        dragActive = false
+                        suppressNextClick = false
+                        reorderDragEnded(reorderKey, false)
+                    }
+                }
                 onClicked: (mouse) => {
+                    if (suppressNextClick) {
+                        suppressNextClick = false
+                        return
+                    }
                     if (mouse.button === Qt.RightButton && contextPayload) {
                         const pt = rowMouse.mapToGlobal(mouse.x, mouse.y)
                         root.contextMenuRequested(contextPayload, pt.x, pt.y)

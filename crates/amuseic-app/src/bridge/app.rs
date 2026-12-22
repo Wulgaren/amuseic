@@ -502,6 +502,136 @@ impl qobject::AppBridge {
         }
         QString::from(&slug)
     }
+
+    pub fn add_concert_to_calendar(
+        &self,
+        title: &QString,
+        venue: &QString,
+        address: &QString,
+        start_iso: &QString,
+        share_url: &QString,
+    ) -> bool {
+        let summary = title.to_string().trim().to_owned();
+        let raw_start = start_iso.to_string().trim().to_owned();
+        if summary.is_empty() || raw_start.is_empty() {
+            return false;
+        }
+        let escape_ics = |s: &str| -> String {
+            s.replace('\\', "\\\\")
+                .replace('\n', "\\n")
+                .replace('\r', "")
+                .replace(',', "\\,")
+                .replace(';', "\\;")
+        };
+        let digits: String = raw_start.chars().filter(|c| c.is_ascii_digit()).collect();
+        let (dtstart, dtend) = if digits.len() >= 14 {
+            let start_str = format!("{}T{}Z", &digits[..8], &digits[8..14]);
+            let hour: u32 = digits[8..10].parse().unwrap_or(20);
+            let end_hour = (hour + 2).min(23);
+            let end_str = format!("{}T{:02}{}Z", &digits[..8], end_hour, &digits[10..14]);
+            (start_str, end_str)
+        } else if digits.len() >= 8 {
+            let d = &digits[..8];
+            (format!("{d}T190000Z"), format!("{d}T210000Z"))
+        } else {
+            return false;
+        };
+        let venue_s = venue.to_string().trim().to_owned();
+        let addr_s = address.to_string().trim().to_owned();
+        let location = match (venue_s.is_empty(), addr_s.is_empty()) {
+            (false, false) => format!("{venue_s}, {addr_s}"),
+            (false, true) => venue_s,
+            (true, false) => addr_s,
+            (true, true) => String::new(),
+        };
+        let url_s = share_url.to_string().trim().to_owned();
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut ics = String::from(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AMuseic//Concert Calendar//EN\r\nBEGIN:VEVENT\r\n",
+        );
+        ics.push_str(&format!("UID:amuseic-concert-{ts}@amuseic.local\r\n"));
+        ics.push_str(&format!("DTSTART:{dtstart}\r\n"));
+        ics.push_str(&format!("DTEND:{dtend}\r\n"));
+        ics.push_str(&format!("SUMMARY:{}\r\n", escape_ics(&summary)));
+        if !location.is_empty() {
+            ics.push_str(&format!("LOCATION:{}\r\n", escape_ics(&location)));
+        }
+        if !url_s.is_empty() {
+            ics.push_str(&format!("URL:{url_s}\r\n"));
+            ics.push_str(&format!("DESCRIPTION:{}\r\n", escape_ics(&url_s)));
+        }
+        ics.push_str("END:VEVENT\r\nEND:VCALENDAR\r\n");
+
+        let path = std::env::temp_dir().join(format!("amuseic-concert-{ts}.ics"));
+        if std::fs::write(&path, ics.as_bytes()).is_err() {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        let res = std::process::Command::new("open").arg(&path).spawn();
+        #[cfg(target_os = "windows")]
+        let res = std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(&path)
+            .spawn();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let res = std::process::Command::new("xdg-open").arg(&path).spawn();
+        res.is_ok()
+    }
+
+    pub fn hash_restrictions_pin(&self, pin: &QString) -> QString {
+        let raw = pin.to_string();
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return QString::default();
+        }
+        let mut h1: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut h2: u64 = 0xaf63_dc4c_8601_ec8c;
+        for (idx, b) in format!("amuseic-restrictions-v1:{trimmed}").as_bytes().iter().enumerate() {
+            h1 ^= u64::from(*b).wrapping_add(idx as u64);
+            h1 = h1.wrapping_mul(0x0000_0100_0000_01b3);
+            h2 ^= u64::from(*b).rotate_left((idx % 7) as u32);
+            h2 = h2.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+        QString::from(&format!("v1:{h1:016x}{h2:016x}"))
+    }
+
+    pub fn verify_restrictions_pin(&self, pin: &QString, stored_hash: &QString) -> bool {
+        let expected = stored_hash.to_string();
+        if expected.trim().is_empty() {
+            return true;
+        }
+        let actual = self.hash_restrictions_pin(pin).to_string();
+        if actual.len() != expected.len() {
+            return false;
+        }
+        let mut diff = 0u8;
+        for (a, b) in actual.bytes().zip(expected.bytes()) {
+            diff |= a ^ b;
+        }
+        diff == 0
+    }
+
+    pub fn open_external_url(&self, url: &QString) {
+        let u = url.to_string().trim().to_owned();
+        if !(u.starts_with("https://")
+            || u.starts_with("http://")
+            || u.starts_with("itmss://")
+            || u.starts_with("music://"))
+        {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open").arg(&u).spawn();
+        #[cfg(target_os = "windows")]
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &u])
+            .spawn();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let _ = std::process::Command::new("xdg-open").arg(&u).spawn();
+    }
 }
 
 #[cfg(test)]

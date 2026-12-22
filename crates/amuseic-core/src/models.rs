@@ -50,6 +50,12 @@ pub struct LockupItem {
     #[serde(default)]
     pub is_verified: bool,
     #[serde(default)]
+    pub is_compilation: bool,
+    #[serde(default)]
+    pub classical_url: String,
+    #[serde(default)]
+    pub lyrics_snippet: String,
+    #[serde(default)]
     pub children: Vec<LockupItem>,
 }
 
@@ -142,6 +148,20 @@ pub struct TrackItem {
     pub contributor_artwork_url: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<String>,
+    #[serde(default)]
+    pub composer_name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genre_names: Vec<String>,
+    #[serde(default)]
+    pub work_name: String,
+    #[serde(default)]
+    pub movement_name: String,
+    #[serde(default)]
+    pub movement_number: u32,
+    #[serde(default)]
+    pub classical_url: String,
+    #[serde(default)]
+    pub lyrics_snippet: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -250,6 +270,10 @@ pub struct PageData {
     pub concert_geo_hash: String,
     #[serde(default)]
     pub concert_date_preset: String,
+    #[serde(default)]
+    pub classical_url: String,
+    #[serde(default)]
+    pub replay_summary_json: String,
     pub shelves: Vec<ShelfSection>,
     pub tracks: Vec<TrackItem>,
     pub suggestions: Vec<String>,

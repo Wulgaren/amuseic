@@ -132,6 +132,15 @@ pub struct AppSettings {
     pub queue_drawer_open: bool,
     pub lyrics_show_translation: bool,
     pub lyrics_show_transliteration: bool,
+    pub download_audio_quality: String,
+    pub download_dolby_atmos: bool,
+    pub video_cc_language: String,
+    pub library_visible_sections: Vec<String>,
+    pub library_section_order: Vec<String>,
+    pub restrictions_pin_hash: String,
+    pub restrictions_movies_rating: String,
+    pub restrictions_tv_rating: String,
+    pub restrictions_restrict_music_videos: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -265,6 +274,35 @@ impl Default for AppSettings {
             queue_drawer_open: false,
             lyrics_show_translation: false,
             lyrics_show_transliteration: false,
+            download_audio_quality: "aac".into(),
+            download_dolby_atmos: false,
+            video_cc_language: String::new(),
+            library_visible_sections: vec![
+                "recently_added".into(),
+                "artists".into(),
+                "albums".into(),
+                "songs".into(),
+                "downloaded".into(),
+                "music_videos".into(),
+                "made_for_you".into(),
+            ],
+            library_section_order: vec![
+                "recently_added".into(),
+                "artists".into(),
+                "albums".into(),
+                "songs".into(),
+                "downloaded".into(),
+                "music_videos".into(),
+                "made_for_you".into(),
+                "composers".into(),
+                "genres".into(),
+                "compilations".into(),
+                "tv_and_movies".into(),
+            ],
+            restrictions_pin_hash: String::new(),
+            restrictions_movies_rating: "allow_all".into(),
+            restrictions_tv_rating: "allow_all".into(),
+            restrictions_restrict_music_videos: false,
             extra: Map::new(),
         }
     }
@@ -278,7 +316,7 @@ impl AppSettings {
         if self.search_scope != "apple_music" && self.search_scope != "library" {
             self.search_scope = "apple_music".into();
         }
-        const STARTUP_ROUTES: [&str; 10] = [
+        const STARTUP_ROUTES: [&str; 14] = [
             "/home",
             "/new",
             "/radio",
@@ -289,6 +327,10 @@ impl AppSettings {
             "/library/artist/all",
             "/library/made-for-you",
             "/library/downloaded",
+            "/library/composers",
+            "/library/genres",
+            "/library/compilations",
+            "/library/tv-and-movies",
         ];
         if !STARTUP_ROUTES.contains(&self.startup_route.trim()) {
             self.startup_route = "/home".into();
@@ -380,6 +422,24 @@ impl AppSettings {
             "lyrics" | "queue" | "clean"
         ) {
             self.fullscreen_right_pane_mode = "lyrics".into();
+        }
+        if !matches!(
+            self.download_audio_quality.as_str(),
+            "aac" | "aac_high" | "alac_lossless" | "alac_hires"
+        ) {
+            self.download_audio_quality = "aac".into();
+        }
+        if !matches!(
+            self.restrictions_movies_rating.as_str(),
+            "allow_all" | "pg13" | "pg" | "g" | "dont_allow"
+        ) {
+            self.restrictions_movies_rating = "allow_all".into();
+        }
+        if !matches!(
+            self.restrictions_tv_rating.as_str(),
+            "allow_all" | "tv14" | "tvpg" | "tvg" | "dont_allow"
+        ) {
+            self.restrictions_tv_rating = "allow_all".into();
         }
     }
 

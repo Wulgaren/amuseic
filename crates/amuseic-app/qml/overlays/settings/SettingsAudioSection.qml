@@ -88,6 +88,32 @@ ColumnLayout {
         Layout.rightMargin: 4
     }
 
+    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Audio.DownloadsSection"); topGap: 6 }
+
+    SettingsInsetGroup {
+        SettingsPopupSelectRow {
+            title: Strings.t("Amuseic.Settings.Audio.DownloadQuality")
+            subtitle: Strings.t("Amuseic.Settings.Audio.DownloadQualityDesc")
+            currentValue: Theme.downloadAudioQuality
+            options: [
+                { value: "aac", label: Strings.t("Amuseic.Settings.Audio.QualityAac") },
+                { value: "aac_high", label: Strings.t("Amuseic.Settings.Audio.QualityHigh") },
+                { value: "alac_lossless", label: Strings.t("Amuseic.Settings.Audio.QualityLossless") },
+                { value: "alac_hires", label: Strings.t("Amuseic.Settings.Audio.QualityHiRes") }
+            ]
+            onOptionSelected: (v) => Theme.downloadAudioQuality = v
+        }
+
+        SettingsRowSep {}
+
+        SettingsSwitchRow {
+            title: Strings.t("Amuseic.Settings.Audio.DownloadDolbyAtmos")
+            subtitle: Strings.t("Amuseic.Settings.Audio.DownloadDolbyAtmosDesc")
+            checked: Theme.downloadDolbyAtmos
+            onToggled: (v) => Theme.downloadDolbyAtmos = v
+        }
+    }
+
     SettingsSectionTitle { text: Strings.t("Amuseic.Settings.Audio.TransitionsSection"); topGap: 6 }
 
     SettingsInsetGroup {

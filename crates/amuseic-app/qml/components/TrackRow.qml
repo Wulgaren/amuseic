@@ -9,6 +9,8 @@ Rectangle {
     property bool showArtwork: true
     property bool showNumber: true
     property bool isPlaylist: false
+    property bool isCollaborative: false
+    property string playlistId: ""
     property bool hasAmbientBg: false
     property bool isDarkAmbient: false
     property int rowIndex: 0
@@ -16,6 +18,9 @@ Rectangle {
     property string highlightedTrackId: ""
     property bool isPlaying: false
     property var selection: null
+    property string localReaction: ""
+    property bool reactionPickerOpen: false
+    signal reactionSelected(string trackId, string emoji)
     signal playRequested(var trackData, int rowIndex)
     signal contextMenuRequested(var payload, real gx, real gy)
     signal toggleFavoriteRequested(var payload)
@@ -446,6 +451,32 @@ Rectangle {
                     }
                 }
             }
+
+            Text {
+                visible: Boolean(root.trackData && ((root.trackData.work_name && String(root.trackData.work_name).length > 0) || (root.trackData.composer_name && String(root.trackData.composer_name).length > 0)))
+                Layout.fillWidth: true
+                text: {
+                    const w = (root.trackData && root.trackData.work_name) ? String(root.trackData.work_name) : ""
+                    const c = (root.trackData && root.trackData.composer_name) ? String(root.trackData.composer_name) : ""
+                    if (w && c) return w + " — " + c
+                    return w || c
+                }
+                elide: Text.ElideRight
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.captionSize
+                color: root.fgSecondary
+            }
+
+            Text {
+                visible: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
+                Layout.fillWidth: true
+                text: Strings.t("Amuseic.Search.LyricsMatch", { snippet: String((root.trackData && root.trackData.lyrics_snippet) || "") })
+                elide: Text.ElideRight
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.captionSize
+                font.italic: true
+                color: root.fgSecondary
+            }
         }
 
         Item {
@@ -587,6 +618,88 @@ Rectangle {
                             font.family: Typography.fontFamily
                             font.pixelSize: 11
                             color: Theme.systemPrimary
+                        }
+                    }
+                }
+            }
+        }
+
+        Item {
+            visible: root.isCollaborative && root.playlistId.length > 0
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 24
+            Layout.alignment: Qt.AlignVCenter
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 26
+                height: 22
+                radius: 11
+                visible: root.localReaction.length > 0 || root.rowHovered || root.reactionPickerOpen
+                color: reactBtnMouse.containsMouse || root.reactionPickerOpen ? Theme.systemQuaternary : Theme.systemQuinary
+
+                Text {
+                    anchors.centerIn: parent
+                    text: root.localReaction.length > 0 ? root.localReaction : "+"
+                    font.family: Typography.fontFamily
+                    font.pixelSize: root.localReaction.length > 0 ? 12 : 13
+                    font.weight: Font.DemiBold
+                    color: root.fgPrimary
+                }
+
+                MouseArea {
+                    id: reactBtnMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.reactionPickerOpen = !root.reactionPickerOpen
+                }
+            }
+
+            Rectangle {
+                visible: root.reactionPickerOpen
+                z: 30
+                anchors.bottom: parent.top
+                anchors.bottomMargin: 4
+                anchors.right: parent.right
+                implicitWidth: reactPickerRow.implicitWidth + 12
+                implicitHeight: 32
+                radius: 16
+                color: Theme.glassMaterialBackground
+                border.width: 1
+                border.color: Theme.navigationBorderColor
+
+                Row {
+                    id: reactPickerRow
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Repeater {
+                        model: ["❤️", "🔥", "👍", "😂", "🎉", "😢"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            width: 24
+                            height: 24
+                            radius: 12
+                            color: emoMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pixelSize: 13
+                            }
+
+                            MouseArea {
+                                id: emoMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.localReaction = modelData
+                                    root.reactionPickerOpen = false
+                                    root.reactionSelected(root.trackIdVal, modelData)
+                                }
+                            }
                         }
                     }
                 }

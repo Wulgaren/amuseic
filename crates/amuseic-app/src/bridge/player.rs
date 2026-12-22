@@ -22,6 +22,23 @@ fn apple_store_2fa_sender() -> &'static Mutex<Option<std::sync::mpsc::Sender<Str
     TX.get_or_init(|| Mutex::new(None))
 }
 
+fn download_audio_quality_store() -> &'static StdRwLock<String> {
+    static Q: OnceLock<StdRwLock<String>> = OnceLock::new();
+    Q.get_or_init(|| StdRwLock::new("aac".to_owned()))
+}
+
+static DOWNLOAD_DOLBY_ATMOS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static RESTRICT_MUSIC_VIDEOS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn is_music_video_track(t: &TrackItem) -> bool {
+    matches!(
+        t.kind.as_str(),
+        "music-videos" | "library-music-videos" | "uploaded-videos"
+    )
+}
+
 pub struct PlayerBridgeRust {
     pub(super) is_playing: bool,
     pub(super) is_loading: bool,
@@ -752,6 +769,21 @@ impl qobject::PlayerBridge {
             return;
         }
         let ctrl = Arc::clone(shared_controller());
+        let saved_settings = settings_file_path()
+            .as_deref()
+            .map(crate::settings::AppSettings::load_from_path)
+            .unwrap_or_default();
+        if let Ok(mut guard) = download_audio_quality_store().write() {
+            *guard = saved_settings.download_audio_quality.clone();
+        }
+        DOWNLOAD_DOLBY_ATMOS.store(
+            saved_settings.download_dolby_atmos,
+            std::sync::atomic::Ordering::Release,
+        );
+        RESTRICT_MUSIC_VIDEOS.store(
+            saved_settings.restrictions_restrict_music_videos,
+            std::sync::atomic::Ordering::Release,
+        );
         if let Some(dir) = amuseic_playback::widevine_cdm::default_wvd_config_path()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
             && let Ok(saved) = std::fs::read_to_string(dir.join("audio_quality.txt"))
@@ -1019,7 +1051,7 @@ impl qobject::PlayerBridge {
         let ctrl = Arc::clone(shared_controller());
         shared_runtime().spawn(async move {
             wait_for_session_boot().await;
-            let tracks: Vec<TrackItem> = match serde_json::from_str(&raw) {
+            let mut tracks: Vec<TrackItem> = match serde_json::from_str(&raw) {
                 Ok(t) => t,
                 Err(err) => {
                     let msg = format!("Invalid tracks list: {err}");
@@ -1028,6 +1060,16 @@ impl qobject::PlayerBridge {
                     return;
                 }
             };
+            if RESTRICT_MUSIC_VIDEOS.load(std::sync::atomic::Ordering::Acquire) {
+                let had_any = !tracks.is_empty();
+                tracks.retain(|t| !is_music_video_track(t));
+                if had_any && tracks.is_empty() {
+                    let msg = "Music videos are restricted in Content Restrictions.".to_owned();
+                    let _ = qt_thread
+                        .queue(move |mut q| q.as_mut().set_playback_error(QString::from(&msg)));
+                    return;
+                }
+            }
             let (sf, lang) = current_locale();
             ctrl.set_locale(&sf, &lang).await;
             let cid = (!cid_str.trim().is_empty()).then_some(cid_str);
@@ -1060,7 +1102,19 @@ impl qobject::PlayerBridge {
             ctrl.set_locale(&sf, &lang).await;
             let switch_seq = ctrl.begin_switch().await;
             match resolve_tracks_from_payload_json(&raw, &sf, &lang).await {
-                Ok((tracks, cid, ctx_title)) => {
+                Ok((mut tracks, cid, ctx_title)) => {
+                    if RESTRICT_MUSIC_VIDEOS.load(std::sync::atomic::Ordering::Acquire) {
+                        let had_any = !tracks.is_empty();
+                        tracks.retain(|t| !is_music_video_track(t));
+                        if had_any && tracks.is_empty() {
+                            ctrl.abort_switch(switch_seq).await;
+                            let msg = "Music videos are restricted in Content Restrictions.".to_owned();
+                            let _ = qt_thread.queue(move |mut q| {
+                                q.as_mut().set_playback_error(QString::from(&msg));
+                            });
+                            return;
+                        }
+                    }
                     if let Err(err) = ctrl
                         .play_tracks_with_context(tracks, 0, shuffled, cid, ctx_title)
                         .await
@@ -1531,6 +1585,17 @@ impl qobject::PlayerBridge {
         shared_runtime().spawn(async move {
             ctrl.set_audio_quality(parsed).await;
         });
+    }
+
+    pub fn select_download_quality(self: Pin<&mut Self>, quality: &QString) {
+        let parsed = amuseic_playback::AudioQuality::from_str_key(&quality.to_string());
+        if let Ok(mut guard) = download_audio_quality_store().write() {
+            *guard = parsed.as_str_key().to_owned();
+        }
+    }
+
+    pub fn set_download_dolby_atmos(&self, enabled: bool) {
+        DOWNLOAD_DOLBY_ATMOS.store(enabled, std::sync::atomic::Ordering::Release);
     }
 
     pub fn select_sing_backend(mut self: Pin<&mut Self>, backend: &QString) {
@@ -2121,6 +2186,10 @@ impl qobject::PlayerBridge {
 
     pub fn set_allow_explicit_content(&self, enabled: bool) {
         shared_controller().set_allow_explicit_content(enabled);
+    }
+
+    pub fn set_restrict_music_videos(&self, enabled: bool) {
+        RESTRICT_MUSIC_VIDEOS.store(enabled, std::sync::atomic::Ordering::Release);
     }
 
     pub fn set_dolby_passthrough(&self, enabled: bool) {

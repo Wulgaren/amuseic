@@ -770,11 +770,15 @@ pub(super) fn parse_search_results_page(body: &Value, term: &str) -> PageData {
                 .iter()
                 .enumerate()
                 .map(|(idx, item)| {
-                    track_with_catalog_fallback(
-                        &mapper,
-                        resolve_or_inline(&mapper, item),
-                        (idx + 1) as u32,
-                    )
+                    let resolved = resolve_or_inline(&mapper, item);
+                    let mut tr =
+                        track_with_catalog_fallback(&mapper, resolved, (idx + 1) as u32);
+                    if let Some(s) = extract_lyric_highlight(item)
+                        .or_else(|| extract_lyric_highlight(resolved))
+                    {
+                        tr.lyrics_snippet = s;
+                    }
+                    tr
                 })
                 .collect();
             if !song_tracks.is_empty() {
@@ -794,9 +798,15 @@ pub(super) fn parse_search_results_page(body: &Value, term: &str) -> PageData {
         let items: Vec<LockupItem> = data
             .iter()
             .map(|item| {
-                let mut l = lockup_from_value(resolve_or_inline(&mapper, item));
+                let resolved = resolve_or_inline(&mapper, item);
+                let mut l = lockup_from_value(resolved);
                 if is_wide {
                     l.aspect_ratio = "wide".into();
+                }
+                if let Some(s) = extract_lyric_highlight(item)
+                    .or_else(|| extract_lyric_highlight(resolved))
+                {
+                    l.lyrics_snippet = s;
                 }
                 l
             })
@@ -834,4 +844,25 @@ pub(super) fn parse_search_results_page(body: &Value, term: &str) -> PageData {
         shelves,
         ..Default::default()
     }
+}
+
+fn extract_lyric_highlight(item: &Value) -> Option<String> {
+    let candidates = [
+        item.pointer("/meta/lyricHighlights/0/text"),
+        item.pointer("/meta/lyricHighlights/0"),
+        item.pointer("/attributes/lyricHighlights/0/text"),
+        item.pointer("/attributes/lyricHighlights/0"),
+        item.pointer("/meta/lyricHighlight"),
+        item.pointer("/meta/matchedLyrics"),
+        item.pointer("/attributes/lyricsExcerpt/text"),
+    ];
+    for c in candidates.into_iter().flatten() {
+        if let Some(s) = c.as_str() {
+            let cleaned = s.replace("<em>", "").replace("</em>", "").trim().to_owned();
+            if !cleaned.is_empty() {
+                return Some(cleaned);
+            }
+        }
+    }
+    None
 }

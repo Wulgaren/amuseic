@@ -7,11 +7,22 @@ import "../components"
 ColumnLayout {
     id: root
     property string routeKind: ""
+    property string replaySummaryJson: ""
     property string concertGeoHash: ""
     property string concertDatePreset: "all"
     property string concertGenreId: ""
     property string chartKind: ""
     property string chartGenreId: ""
+    readonly property var parsedReplaySummary: {
+        if (!replaySummaryJson || replaySummaryJson.length === 0) return null
+        try {
+            const parsed = JSON.parse(replaySummaryJson)
+            return (parsed && typeof parsed === "object") ? parsed : null
+        } catch (e) {
+            return null
+        }
+    }
+    readonly property bool hasReplaySummaryMetrics: parsedReplaySummary !== null && (Number(parsedReplaySummary.totalMinutes || 0) > 0 || Number(parsedReplaySummary.songsCount || 0) > 0 || Number(parsedReplaySummary.artistsCount || 0) > 0 || Number(parsedReplaySummary.albumsCount || 0) > 0)
     property string shareUrl: ""
     property string subtitle: ""
     property var shelves: []
@@ -179,6 +190,71 @@ ColumnLayout {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Qt.openUrlExternally((root.shareUrl && root.shareUrl.length > 0) ? root.shareUrl : "https://replay.music.apple.com")
+                }
+            }
+        }
+    }
+
+    GridLayout {
+        visible: root.routeKind === "replay" && root.hasReplaySummaryMetrics
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        columns: root.width >= 760 ? 4 : 2
+        columnSpacing: 12
+        rowSpacing: 12
+
+        Repeater {
+            model: {
+                const s = root.parsedReplaySummary
+                if (!s) return []
+                const cards = []
+                if (Number(s.totalMinutes || 0) > 0) {
+                    cards.push({ label: Strings.t("Amuseic.Replay.MinutesListened"), value: Number(s.totalMinutes).toLocaleString() })
+                }
+                if (Number(s.songsCount || 0) > 0) {
+                    cards.push({ label: Strings.t("Amuseic.Replay.SongsPlayed"), value: Number(s.songsCount).toLocaleString() })
+                }
+                if (Number(s.artistsCount || 0) > 0) {
+                    cards.push({ label: Strings.t("Amuseic.Replay.ArtistsPlayed"), value: Number(s.artistsCount).toLocaleString() })
+                }
+                if (Number(s.albumsCount || 0) > 0) {
+                    cards.push({ label: Strings.t("Amuseic.Replay.AlbumsPlayed"), value: Number(s.albumsCount).toLocaleString() })
+                }
+                return cards
+            }
+            delegate: Rectangle {
+                required property var modelData
+                Layout.fillWidth: true
+                implicitHeight: 82
+                radius: 12
+                color: Theme.shelfBg
+                border.width: 1
+                border.color: Theme.navigationBorderColor
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 4
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: modelData.value
+                        elide: Text.ElideRight
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title2Size
+                        font.weight: Font.Bold
+                        color: Theme.systemPrimary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        elide: Text.ElideRight
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        color: Theme.systemSecondary
+                    }
                 }
             }
         }

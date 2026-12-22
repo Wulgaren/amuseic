@@ -242,6 +242,17 @@ ColumnLayout {
                                 font.pixelSize: Typography.calloutSize
                                 color: root.fgSecondary
                             }
+
+                            Text {
+                                visible: Boolean(modelData.lyrics_snippet && String(modelData.lyrics_snippet).length > 0)
+                                Layout.fillWidth: true
+                                text: Strings.t("Amuseic.Search.LyricsMatch", { snippet: String(modelData.lyrics_snippet || "") })
+                                elide: Text.ElideRight
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.captionSize
+                                font.italic: true
+                                color: root.fgSecondary
+                            }
                         }
 
                         Rectangle {

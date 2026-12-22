@@ -808,6 +808,9 @@ ApplicationWindow {
         function onEqClarityFreqHzChanged() { _scheduleEqSync() }
         function onUseListeningHistoryChanged() { playerBridge.set_listening_history(Theme.useListeningHistory) }
         function onAllowExplicitContentChanged() { playerBridge.set_allow_explicit_content(Theme.allowExplicitContent) }
+        function onDownloadAudioQualityChanged() { playerBridge.select_download_quality(Theme.downloadAudioQuality) }
+        function onDownloadDolbyAtmosChanged() { playerBridge.set_download_dolby_atmos(Theme.downloadDolbyAtmos) }
+        function onRestrictionsRestrictMusicVideosChanged() { playerBridge.set_restrict_music_videos(Theme.restrictionsRestrictMusicVideos) }
         function onSoundCheckChanged() { playerBridge.set_sound_check(Theme.soundCheck) }
         function onCaptureMediaKeysChanged() { playerBridge.set_capture_media_keys(Theme.captureMediaKeys) }
         function onDolbyPassthroughChanged() { playerBridge.set_dolby_passthrough(Theme.dolbyPassthrough) }
@@ -842,6 +845,9 @@ ApplicationWindow {
             update_integrations_config(Theme.integrationsConfigJson())
             set_listening_history(Theme.useListeningHistory)
             set_allow_explicit_content(Theme.allowExplicitContent)
+            select_download_quality(Theme.downloadAudioQuality)
+            set_download_dolby_atmos(Theme.downloadDolbyAtmos)
+            set_restrict_music_videos(Theme.restrictionsRestrictMusicVideos)
             set_sound_check(Theme.soundCheck)
             set_capture_media_keys(Theme.captureMediaKeys)
             set_dolby_passthrough(Theme.dolbyPassthrough)
@@ -1657,7 +1663,7 @@ ApplicationWindow {
                     readonly property bool isHomeRoute: pageModel.route_kind === "home"
                     readonly property bool isCatalogRoute: pageModel.route_kind === "new" || pageModel.route_kind === "radio" || pageModel.route_kind === "concerts" || pageModel.route_kind === "charts" || pageModel.route_kind === "replay"
                     readonly property bool isSearchRoute: pageModel.route_kind === "search"
-                    readonly property bool isDetailRoute: pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts"
+                    readonly property bool isDetailRoute: pageModel.route_kind === "album" || pageModel.route_kind === "playlist" || pageModel.route_kind === "station" || pageModel.route_kind === "artist" || pageModel.route_kind === "music-video" || pageModel.route_kind === "curator" || pageModel.route_kind === "profile" || pageModel.route_kind === "lyrics-snippet" || pageModel.route_kind === "credits" || pageModel.route_kind === "concert" || pageModel.route_kind === "artist-concerts" || pageModel.route_kind === "shareplay"
                     readonly property bool isLibraryRoute: pageModel.route_kind === "library"
                     readonly property alias model: pageModel
                     readonly property alias flickable: pageFlickable
@@ -2048,6 +2054,7 @@ ApplicationWindow {
                                 id: catalogPage
                                 pageActive: entryHost.isActive || entryHost.isPeeking
                                 routeKind: pageModel.route_kind
+                                replaySummaryJson: pageModel.replay_summary_json
                                 shareUrl: pageModel.share_url
                                 subtitle: pageModel.subtitle
                                 concertGeoHash: pageModel.concert_geo_hash
@@ -2219,6 +2226,7 @@ ApplicationWindow {
                         resourceKind: pageModel.resource_kind
                         catalogId: pageModel.catalog_id
                         shareUrl: pageModel.share_url
+                        classicalUrl: pageModel.classical_url
                         inLibrary: pageModel.in_library
                         isFavorited: pageModel.is_favorited
                         canEdit: pageModel.can_edit
@@ -2248,6 +2256,12 @@ ApplicationWindow {
                         scrollY: pageFlickable.quantizedScrollY
                         viewportHeight: pageFlickable.height
                         onItemActivated: (path) => Router.navigate(path, pageFlickable.contentY)
+                        onAddConcertToCalendarRequested: (title, venue, address, startIso, shareUrl) => {
+                            appBridge.add_concert_to_calendar(title, venue, address, startIso, shareUrl)
+                        }
+                        onReactionSelected: (pid, tid, emo) => {
+                            if (authBridge.is_authenticated) authBridge.react_to_playlist_track(pid, tid, emo)
+                        }
                         onContextMenuRequested: (payload, gx, gy) => contextMenu.openAt(payload, gx, gy)
                         onPlayRequested: (payload, shuffled) => {
                             if (payload && payload.id && payload.id === pageModel.resource_id && entryHost.parsedTracks.length > 0) {

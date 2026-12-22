@@ -303,6 +303,29 @@ Window {
         }
     }
 
+    function resolvePreferredSubtitleIndex() {
+        const tracks = root.subtitleTracks
+        if (!Array.isArray(tracks) || tracks.length === 0) return -1
+        const pref = String(Theme.videoCcLanguage || "").trim().toLowerCase()
+        if (pref === "off") return -1
+        if (pref.length > 0) {
+            for (let i = 0; i < tracks.length; i++) {
+                const lang = String(tracks[i].language || "").trim().toLowerCase()
+                const name = String(tracks[i].name || "").trim().toLowerCase()
+                if (lang === pref || name === pref || (lang.length >= 2 && pref.length >= 2 && lang.slice(0, 2) === pref.slice(0, 2))) {
+                    return i
+                }
+            }
+        }
+        return 0
+    }
+
+    onSubtitleTracksChanged: {
+        if (root.activeVideo) {
+            selectedSubtitleIndex = resolvePreferredSubtitleIndex()
+        }
+    }
+
     readonly property string activeCueText: {
         if (selectedSubtitleIndex < 0 || selectedSubtitleIndex >= subtitleTracks.length) return ""
         const cues = subtitleTracks[selectedSubtitleIndex].cues || []
@@ -350,7 +373,7 @@ Window {
             if (playerBridge && root.pendingSeekMs < 0 && playerBridge.position_ms > 500) {
                 root.pendingSeekMs = playerBridge.position_ms
             }
-            selectedSubtitleIndex = subtitleTracks.length > 0 ? 0 : -1
+            selectedSubtitleIndex = resolvePreferredSubtitleIndex()
             ccMenuOpen = false
             isScrubbing = false
             _lastPointerX = -1
@@ -1028,6 +1051,7 @@ Window {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.selectedSubtitleIndex = -1
+                            Theme.videoCcLanguage = "off"
                             root.ccMenuOpen = false
                             root.revealHud()
                         }
@@ -1077,6 +1101,7 @@ Window {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.selectedSubtitleIndex = index
+                                Theme.videoCcLanguage = String(modelData.language || modelData.name || "")
                                 root.ccMenuOpen = false
                                 root.revealHud()
                             }

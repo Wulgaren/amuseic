@@ -39,6 +39,30 @@ ColumnLayout {
             }
         }
         SettingsRowSep {}
+        SettingsButtonRow {
+            visible: modal.isAuthenticated
+            title: Strings.t("Amuseic.Settings.General.ManageSubscription")
+            subtitle: Strings.t("Amuseic.Settings.General.ManageSubscriptionDesc")
+            buttonText: Strings.t("Amuseic.Settings.General.Open")
+            onTriggered: {
+                const u = ["https:", "", "apps.apple.com", "account", "subscriptions"].join("/")
+                if (typeof appBridge !== "undefined" && appBridge) appBridge.open_external_url(u)
+                else Qt.openUrlExternally(u)
+            }
+        }
+        SettingsRowSep { visible: modal.isAuthenticated }
+        SettingsButtonRow {
+            visible: modal.isAuthenticated
+            title: Strings.t("Amuseic.Settings.General.ManageAppleAccount")
+            subtitle: Strings.t("Amuseic.Settings.General.ManageAppleAccountDesc")
+            buttonText: Strings.t("Amuseic.Settings.General.Open")
+            onTriggered: {
+                const u = ["https:", "", "account.apple.com"].join("/")
+                if (typeof appBridge !== "undefined" && appBridge) appBridge.open_external_url(u)
+                else Qt.openUrlExternally(u)
+            }
+        }
+        SettingsRowSep {}
         ColumnLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 14
@@ -265,14 +289,253 @@ ColumnLayout {
         }
     }
 
+    SettingsSectionTitle { text: Strings.t("Amuseic.Settings.General.SidebarSections"); topGap: 6 }
+
+    SettingsInsetGroup {
+        id: sidebarSectionsGroup
+        readonly property var sectionLabels: ({
+            "recently_added": Strings.t("ASE.Web.Music.SideBar.RecentlyAdded"),
+            "artists": Strings.t("ASE.Web.Music.SideBar.Artists"),
+            "albums": Strings.t("ASE.Web.Music.SideBar.Album"),
+            "songs": Strings.t("ASE.Web.Music.SideBar.Songs"),
+            "downloaded": Strings.t("Amuseic.Offline.Downloaded"),
+            "music_videos": Strings.t("ASE.Web.Music.SideBar.MusicVideos"),
+            "made_for_you": Strings.t("ASE.Web.Music.MadeForYou"),
+            "composers": Strings.t("Amuseic.Library.Composers"),
+            "genres": Strings.t("Amuseic.Library.Genres"),
+            "compilations": Strings.t("Amuseic.Library.Compilations"),
+            "tv_and_movies": Strings.t("Amuseic.Library.TvAndMovies")
+        })
+        Repeater {
+            model: {
+                const _order = Theme.librarySectionOrder
+                const ordered = Theme.normalizedLibrarySectionOrder()
+                const out = []
+                for (let i = 0; i < ordered.length; i++) {
+                    const k = ordered[i]
+                    out.push({ key: k, label: sidebarSectionsGroup.sectionLabels[k] || k })
+                }
+                return out
+            }
+            delegate: ColumnLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+
+                SettingsRowSep { visible: index > 0 }
+
+                SettingsSwitchRow {
+                    title: modelData.label
+                    checked: Theme.isLibrarySectionVisible(modelData.key)
+                    onToggled: (v) => Theme.setLibrarySectionVisible(modelData.key, v)
+                }
+            }
+        }
+    }
+
     SettingsSectionTitle { text: Strings.t("Amuseic.Settings.General.ContentRestrictions"); topGap: 6 }
 
     SettingsInsetGroup {
+        id: restrictionsGroup
+        property bool unlocked: Theme.restrictionsPinHash.length === 0
+        property string pinMode: ""
+        property string pinError: ""
+
+        Connections {
+            target: modal
+            function onIsOpenChanged() {
+                if (!modal.isOpen) {
+                    restrictionsGroup.pinMode = ""
+                    restrictionsGroup.pinError = ""
+                    restrictionsGroup.unlocked = Theme.restrictionsPinHash.length === 0
+                }
+            }
+        }
+
+        SettingsButtonRow {
+            title: Strings.t("Amuseic.Settings.Restrictions.PasscodeLock")
+            subtitle: Theme.restrictionsPinHash.length === 0
+                ? Strings.t("Amuseic.Settings.Restrictions.PasscodeOffDesc")
+                : (restrictionsGroup.unlocked
+                    ? Strings.t("Amuseic.Settings.Restrictions.PasscodeUnlockedDesc")
+                    : Strings.t("Amuseic.Settings.Restrictions.PasscodeLockedDesc"))
+            buttonText: Theme.restrictionsPinHash.length === 0
+                ? Strings.t("Amuseic.Settings.Restrictions.SetPasscode")
+                : (restrictionsGroup.unlocked
+                    ? Strings.t("Amuseic.Settings.Restrictions.RemovePasscode")
+                    : Strings.t("Amuseic.Settings.Restrictions.Unlock"))
+            onTriggered: {
+                restrictionsGroup.pinError = ""
+                pinField.text = ""
+                if (Theme.restrictionsPinHash.length === 0) {
+                    restrictionsGroup.pinMode = restrictionsGroup.pinMode === "set" ? "" : "set"
+                } else if (restrictionsGroup.unlocked) {
+                    restrictionsGroup.pinMode = restrictionsGroup.pinMode === "remove" ? "" : "remove"
+                } else {
+                    restrictionsGroup.pinMode = restrictionsGroup.pinMode === "unlock" ? "" : "unlock"
+                }
+                if (restrictionsGroup.pinMode.length > 0) pinField.forceActiveFocus()
+            }
+        }
+
+        ColumnLayout {
+            visible: restrictionsGroup.pinMode.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.bottomMargin: 10
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 30
+                    radius: 7
+                    color: Theme.pageBg
+                    border.width: 1
+                    border.color: pinField.activeFocus ? Theme.accentColor : Theme.navigationBorderColor
+
+                    TextInput {
+                        id: pinField
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: Text.AlignVCenter
+                        echoMode: TextInput.Password
+                        maximumLength: 8
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 13
+                        color: Theme.systemPrimary
+                        onAccepted: confirmPinBtn.trigger()
+                    }
+                }
+
+                Rectangle {
+                    id: confirmPinBtn
+                    width: confirmPinTxt.implicitWidth + 22
+                    height: 30
+                    radius: 7
+                    color: confirmPinMouse.containsMouse ? Qt.darker(Theme.accentColor, 1.08) : Theme.accentColor
+
+                    function trigger() {
+                        const p = String(pinField.text || "").trim()
+                        if (p.length < 4) {
+                            restrictionsGroup.pinError = Strings.t("Amuseic.Settings.Restrictions.PinTooShort")
+                            return
+                        }
+                        if (restrictionsGroup.pinMode === "set") {
+                            Theme.restrictionsPinHash = appBridge.hash_restrictions_pin(p)
+                            restrictionsGroup.unlocked = false
+                            restrictionsGroup.pinMode = ""
+                            restrictionsGroup.pinError = ""
+                        } else if (restrictionsGroup.pinMode === "unlock") {
+                            if (appBridge.verify_restrictions_pin(p, Theme.restrictionsPinHash)) {
+                                restrictionsGroup.unlocked = true
+                                restrictionsGroup.pinMode = ""
+                                restrictionsGroup.pinError = ""
+                            } else {
+                                restrictionsGroup.pinError = Strings.t("Amuseic.Settings.Restrictions.PinIncorrect")
+                            }
+                        } else if (restrictionsGroup.pinMode === "remove") {
+                            if (appBridge.verify_restrictions_pin(p, Theme.restrictionsPinHash)) {
+                                Theme.restrictionsPinHash = ""
+                                restrictionsGroup.unlocked = true
+                                restrictionsGroup.pinMode = ""
+                                restrictionsGroup.pinError = ""
+                            } else {
+                                restrictionsGroup.pinError = Strings.t("Amuseic.Settings.Restrictions.PinIncorrect")
+                            }
+                        }
+                        pinField.text = ""
+                    }
+
+                    Text {
+                        id: confirmPinTxt
+                        anchors.centerIn: parent
+                        text: Strings.t("Amuseic.Settings.Restrictions.Confirm")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: "#ffffff"
+                    }
+
+                    MouseArea {
+                        id: confirmPinMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: confirmPinBtn.trigger()
+                    }
+                }
+            }
+
+            Text {
+                visible: restrictionsGroup.pinError.length > 0
+                text: restrictionsGroup.pinError
+                font.family: Typography.fontFamily
+                font.pixelSize: 11
+                color: Theme.systemRed
+            }
+        }
+
+        SettingsRowSep {}
+
         SettingsSwitchRow {
+            enabled: restrictionsGroup.unlocked
+            opacity: enabled ? 1.0 : 0.45
             title: Strings.t("Amuseic.Settings.General.AllowExplicitContent")
             subtitle: Strings.t("Amuseic.Settings.General.AllowExplicitContentDesc")
             checked: Theme.allowExplicitContent
             onToggled: (v) => Theme.allowExplicitContent = v
+        }
+
+        SettingsRowSep {}
+
+        SettingsSwitchRow {
+            enabled: restrictionsGroup.unlocked
+            opacity: enabled ? 1.0 : 0.45
+            title: Strings.t("Amuseic.Settings.Restrictions.RestrictMusicVideos")
+            subtitle: Strings.t("Amuseic.Settings.Restrictions.RestrictMusicVideosDesc")
+            checked: Theme.restrictionsRestrictMusicVideos
+            onToggled: (v) => Theme.restrictionsRestrictMusicVideos = v
+        }
+
+        SettingsRowSep {}
+
+        SettingsPopupSelectRow {
+            enabled: restrictionsGroup.unlocked
+            opacity: enabled ? 1.0 : 0.45
+            title: Strings.t("Amuseic.Settings.Restrictions.MoviesRating")
+            currentValue: Theme.restrictionsMoviesRating
+            options: [
+                { value: "allow_all", label: Strings.t("Amuseic.Settings.Restrictions.AllowAll") },
+                { value: "pg13", label: "PG-13" },
+                { value: "pg", label: "PG" },
+                { value: "g", label: "G" },
+                { value: "dont_allow", label: Strings.t("Amuseic.Settings.Restrictions.DontAllow") }
+            ]
+            onOptionSelected: (v) => Theme.restrictionsMoviesRating = v
+        }
+
+        SettingsRowSep {}
+
+        SettingsPopupSelectRow {
+            enabled: restrictionsGroup.unlocked
+            opacity: enabled ? 1.0 : 0.45
+            title: Strings.t("Amuseic.Settings.Restrictions.TvRating")
+            currentValue: Theme.restrictionsTvRating
+            options: [
+                { value: "allow_all", label: Strings.t("Amuseic.Settings.Restrictions.AllowAll") },
+                { value: "tv14", label: "TV-14" },
+                { value: "tvpg", label: "TV-PG" },
+                { value: "tvg", label: "TV-G" },
+                { value: "dont_allow", label: Strings.t("Amuseic.Settings.Restrictions.DontAllow") }
+            ]
+            onOptionSelected: (v) => Theme.restrictionsTvRating = v
         }
     }
 

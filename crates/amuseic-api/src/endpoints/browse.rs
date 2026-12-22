@@ -2064,8 +2064,88 @@ pub async fn fetch_replay_page(
     lang: &str,
 ) -> Result<PageData, ApiError> {
     let mut shelves = Vec::new();
+    let mut replay_summary_json = String::new();
     let has_user = client.has_user_token().await;
     if has_user {
+        let sum_q = AmpQuery::new(lang)
+            .param("filter[period]", "year")
+            .param("views", "top-artists,top-albums,top-songs")
+            .param("include", "artists,albums,songs");
+        if let Ok(sum_body) = client
+            .get_json("/v1/me/music-summaries/search", &sum_q)
+            .await
+        {
+            let sum_mapper = ResourceMapper::from_response(&sum_body);
+            if let Some(summary) = extract_data_identifiers(&sum_body)
+                .first()
+                .and_then(|d| sum_mapper.resource(&d.id, &d.resource_type))
+                .or_else(|| sum_body.pointer("/data/0"))
+            {
+                let year = summary
+                    .pointer("/attributes/year")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let listen_time_sec = summary
+                    .pointer("/attributes/listenTimeInSeconds")
+                    .or_else(|| summary.pointer("/attributes/totalListenTimeInSeconds"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let minutes_listened = summary
+                    .pointer("/attributes/listenTimeInMinutes")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(listen_time_sec / 60);
+                let total_artists = summary
+                    .pointer("/attributes/totalArtists")
+                    .or_else(|| summary.pointer("/attributes/artistCount"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let total_songs = summary
+                    .pointer("/attributes/totalSongs")
+                    .or_else(|| summary.pointer("/attributes/songCount"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let top_artist = summary
+                    .pointer("/views/top-artists/data/0")
+                    .and_then(|r| {
+                        let id = r.get("id").and_then(Value::as_str)?;
+                        let ty = r.get("type").and_then(Value::as_str).unwrap_or("artists");
+                        sum_mapper.resource(id, ty).or(Some(r))
+                    })
+                    .map(|v| attr_str(v, "name"))
+                    .unwrap_or_default();
+                let top_album = summary
+                    .pointer("/views/top-albums/data/0")
+                    .and_then(|r| {
+                        let id = r.get("id").and_then(Value::as_str)?;
+                        let ty = r.get("type").and_then(Value::as_str).unwrap_or("albums");
+                        sum_mapper.resource(id, ty).or(Some(r))
+                    })
+                    .map(|v| attr_str(v, "name"))
+                    .unwrap_or_default();
+                let top_song = summary
+                    .pointer("/views/top-songs/data/0")
+                    .and_then(|r| {
+                        let id = r.get("id").and_then(Value::as_str)?;
+                        let ty = r.get("type").and_then(Value::as_str).unwrap_or("songs");
+                        sum_mapper.resource(id, ty).or(Some(r))
+                    })
+                    .map(|v| attr_str(v, "name"))
+                    .unwrap_or_default();
+                let summary_obj = serde_json::json!({
+                    "year": year,
+                    "minutesListened": minutes_listened,
+                    "totalArtists": total_artists,
+                    "totalSongs": total_songs,
+                    "topArtist": top_artist,
+                    "topAlbum": top_album,
+                    "topSong": top_song,
+                });
+                if let Ok(s) = serde_json::to_string(&summary_obj) {
+                    replay_summary_json = s;
+                }
+            }
+        }
+
         let q = AmpQuery::new(lang)
             .param("limit", "100")
             .param("include", "catalog");
@@ -2147,6 +2227,7 @@ pub async fn fetch_replay_page(
             "Sign in to see your Apple Music Replay mixes and listening insights.".into()
         },
         share_url: format!("https://replay.music.apple.com/{sf}"),
+        replay_summary_json,
         shelves,
         ..Default::default()
     })

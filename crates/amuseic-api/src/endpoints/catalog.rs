@@ -53,6 +53,7 @@ pub async fn fetch_album(
                 "extendedAssetUrls",
                 "seoTitle",
                 "seoDescription",
+                "classicalUrl",
             ],
         );
 
@@ -171,6 +172,7 @@ pub async fn fetch_album(
         resource_id: id.to_owned(),
         resource_kind: "albums".into(),
         share_url: attr_str(album, "url"),
+        classical_url: attr_str(album, "classicalUrl"),
         shelves,
         tracks,
         ..Default::default()
@@ -376,6 +378,7 @@ pub async fn fetch_artist(
                 "hero",
                 "artistBio",
                 "keyColor",
+                "classicalUrl",
             ],
         )
         .param("omit[resource]", "autos");
@@ -691,6 +694,7 @@ pub(super) fn parse_artist_response(body: &Value, id: &str) -> Result<PageData, 
         resource_id: id.to_owned(),
         resource_kind: "artists".into(),
         share_url: attr_str(artist, "url"),
+        classical_url: attr_str(artist, "classicalUrl"),
         shelves,
         ..Default::default()
     };

@@ -597,6 +597,12 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
             .pointer("/attributes/isVerified")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        is_compilation: v
+            .pointer("/attributes/isCompilation")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        classical_url: attr_str(v, "classicalUrl"),
+        lyrics_snippet: String::new(),
         children: Vec::new(),
     }
 }
@@ -711,6 +717,26 @@ pub(super) fn track_from_value(v: &Value, fallback_num: u32) -> TrackItem {
         contributor_handle: String::new(),
         contributor_artwork_url: String::new(),
         reactions: Vec::new(),
+        composer_name: attr_str(v, "composerName"),
+        genre_names: v
+            .pointer("/attributes/genreNames")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        work_name: attr_str(v, "workName"),
+        movement_name: attr_str(v, "movementName"),
+        movement_number: v
+            .pointer("/attributes/movementNumber")
+            .and_then(Value::as_u64)
+            .map(|n| n as u32)
+            .unwrap_or(0),
+        classical_url: attr_str(v, "classicalUrl"),
+        lyrics_snippet: String::new(),
     }
 }
 
@@ -1005,6 +1031,37 @@ pub(super) fn track_with_catalog_fallback(
         }
         if t.is_unavailable && resource_has_playable_params(cat) {
             t.is_unavailable = false;
+        }
+        if t.composer_name.is_empty() {
+            t.composer_name = attr_str(cat, "composerName");
+        }
+        if t.genre_names.is_empty() {
+            t.genre_names = cat
+                .pointer("/attributes/genreNames")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        if t.work_name.is_empty() {
+            t.work_name = attr_str(cat, "workName");
+        }
+        if t.movement_name.is_empty() {
+            t.movement_name = attr_str(cat, "movementName");
+        }
+        if t.movement_number == 0 {
+            t.movement_number = cat
+                .pointer("/attributes/movementNumber")
+                .and_then(Value::as_u64)
+                .map(|n| n as u32)
+                .unwrap_or(0);
+        }
+        if t.classical_url.is_empty() {
+            t.classical_url = attr_str(cat, "classicalUrl");
         }
     }
     if t.artist_id.is_empty()

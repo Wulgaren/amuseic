@@ -963,6 +963,212 @@ impl LibraryStore {
         })
     }
 
+    pub fn composers_page(&self) -> Option<PageData> {
+        self.load_from_disk_if_needed();
+        let songs = self
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .songs
+            .clone()?;
+        let mut by_composer: HashMap<String, (usize, String)> = HashMap::new();
+        for t in songs.iter() {
+            let name = t.composer_name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let entry = by_composer
+                .entry(name.to_owned())
+                .or_insert_with(|| (0, String::new()));
+            entry.0 += 1;
+            if entry.1.is_empty() && !t.artwork_url.is_empty() {
+                entry.1 = t.artwork_url.clone();
+            }
+        }
+        let mut items: Vec<LockupItem> = by_composer
+            .into_iter()
+            .map(|(name, (count, artwork_url))| {
+                let encoded: String =
+                    url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                LockupItem {
+                    id: format!("composer:{name}"),
+                    kind: "library-composers".into(),
+                    title: name,
+                    subtitle: if count == 1 {
+                        "1 song".into()
+                    } else {
+                        format!("{count} songs")
+                    },
+                    artwork_url,
+                    route_path: format!("/search?term={encoded}"),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        items.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        let shelves = if items.is_empty() {
+            Vec::new()
+        } else {
+            vec![ShelfSection {
+                id: "library-composers".into(),
+                title: "Composers".into(),
+                kind: "lockup".into(),
+                items,
+                ..Default::default()
+            }]
+        };
+        Some(PageData {
+            title: "Composers".into(),
+            shelves,
+            ..Default::default()
+        })
+    }
+
+    pub fn genres_page(&self) -> Option<PageData> {
+        self.load_from_disk_if_needed();
+        let songs = self
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .songs
+            .clone()?;
+        let mut by_genre: HashMap<String, (usize, String)> = HashMap::new();
+        for t in songs.iter() {
+            let Some(genre) = t.genre_names.first().map(|g| g.trim()).filter(|g| !g.is_empty()) else {
+                continue;
+            };
+            let entry = by_genre
+                .entry(genre.to_owned())
+                .or_insert_with(|| (0, String::new()));
+            entry.0 += 1;
+            if entry.1.is_empty() && !t.artwork_url.is_empty() {
+                entry.1 = t.artwork_url.clone();
+            }
+        }
+        let mut items: Vec<LockupItem> = by_genre
+            .into_iter()
+            .map(|(name, (count, artwork_url))| {
+                let encoded: String =
+                    url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                LockupItem {
+                    id: format!("genre:{name}"),
+                    kind: "library-genres".into(),
+                    title: name,
+                    subtitle: if count == 1 {
+                        "1 song".into()
+                    } else {
+                        format!("{count} songs")
+                    },
+                    artwork_url,
+                    route_path: format!("/search?term={encoded}"),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        items.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        let shelves = if items.is_empty() {
+            Vec::new()
+        } else {
+            vec![ShelfSection {
+                id: "library-genres".into(),
+                title: "Genres".into(),
+                kind: "lockup".into(),
+                items,
+                ..Default::default()
+            }]
+        };
+        Some(PageData {
+            title: "Genres".into(),
+            shelves,
+            ..Default::default()
+        })
+    }
+
+    pub fn compilations_page(&self) -> Option<PageData> {
+        self.load_from_disk_if_needed();
+        let mut albums = self
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .albums
+            .clone()?;
+        self.fill_album_items_from_songs(&mut albums);
+        let items: Vec<LockupItem> = albums
+            .into_iter()
+            .filter(|a| {
+                a.is_compilation
+                    || a.subtitle.eq_ignore_ascii_case("Various Artists")
+            })
+            .collect();
+        let shelves = if items.is_empty() {
+            Vec::new()
+        } else {
+            vec![ShelfSection {
+                id: "library-compilations".into(),
+                title: "Compilations".into(),
+                kind: "lockup".into(),
+                items,
+                ..Default::default()
+            }]
+        };
+        Some(PageData {
+            title: "Compilations".into(),
+            shelves,
+            ..Default::default()
+        })
+    }
+
+    pub fn tv_and_movies_page(&self) -> Option<PageData> {
+        self.load_from_disk_if_needed();
+        let (items, tracks) = self
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .music_videos
+            .clone()
+            .unwrap_or_default();
+        let tv_items: Vec<LockupItem> = items
+            .into_iter()
+            .filter(|it| {
+                matches!(
+                    it.kind.as_str(),
+                    "tv-episodes" | "tv-shows" | "music-movies" | "uploaded-videos"
+                )
+            })
+            .collect();
+        let tv_tracks: Vec<TrackItem> = tracks
+            .into_iter()
+            .filter(|t| {
+                matches!(
+                    t.kind.as_str(),
+                    "tv-episodes" | "tv-shows" | "music-movies" | "uploaded-videos"
+                )
+            })
+            .collect();
+        let shelves = if tv_items.is_empty() {
+            Vec::new()
+        } else {
+            vec![ShelfSection {
+                id: "library-tv-and-movies".into(),
+                title: "TV & Movies".into(),
+                kind: "lockup".into(),
+                items: tv_items,
+                ..Default::default()
+            }]
+        };
+        Some(PageData {
+            title: "TV & Movies".into(),
+            subtitle: if tv_tracks.is_empty() && shelves.is_empty() {
+                "TV shows and movies you add to your library will appear here.".into()
+            } else {
+                String::new()
+            },
+            shelves,
+            tracks: tv_tracks,
+            ..Default::default()
+        })
+    }
+
     pub fn get_detail(&self, kind: LibraryDetailKind, id: &str, lang: &str) -> Option<PageData> {
         if id.is_empty() {
             return None;

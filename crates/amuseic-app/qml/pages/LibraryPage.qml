@@ -133,10 +133,13 @@ ColumnLayout {
     property string sortKey: "title"
     property bool sortAsc: true
     property string playlistTypeFilter: "all"
+    property bool favoritesOnly: false
     readonly property bool isAllPlaylistsPage: currentPath === "/library/all-playlists" || currentPath === "/library/all-playlists/"
+    readonly property bool canFilterFavorites: currentPath !== "/library/favorite-songs" && currentPath !== "/library/favorite-songs/"
     onCurrentPathChanged: {
         applySavedSort()
         playlistTypeFilter = "all"
+        favoritesOnly = false
         queueInitialArtistSelection()
     }
 
@@ -146,6 +149,9 @@ ColumnLayout {
             base = base.filter(it => !!it.can_edit || !!it.is_folder)
         } else if (isAllPlaylistsPage && playlistTypeFilter === "apple") {
             base = base.filter(it => !it.can_edit && !it.is_folder)
+        }
+        if (favoritesOnly) {
+            base = base.filter(it => !!it.is_favorited)
         }
         if (sortKey === "default" || base.length <= 1) return base
         const copy = base.slice()
@@ -160,7 +166,10 @@ ColumnLayout {
         return copy
     }
     readonly property var sortedTracks: {
-        const list = Array.isArray(tracks) ? tracks : []
+        let list = Array.isArray(tracks) ? tracks : []
+        if (favoritesOnly) {
+            list = list.filter(t => !!t.is_favorited)
+        }
         if (sortKey === "default" || list.length <= 1) return list
         const copy = list.slice()
         const dir = sortAsc ? 1 : -1
@@ -749,6 +758,45 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.playlistTypeFilter = modelData.key
                 }
+            }
+        }
+
+        Rectangle {
+            visible: root.canFilterFavorites && (root.rawPrimaryItems.length > 0 || root.tracks.length > 0)
+            height: 26
+            width: favFilterRow.implicitWidth + 20
+            radius: 13
+            color: root.favoritesOnly ? Theme.systemRed : (favFilterMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+
+            RowLayout {
+                id: favFilterRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                SvgIcon {
+                    width: 11
+                    height: 11
+                    iconWidth: 11
+                    iconHeight: 11
+                    source: root.favoritesOnly ? "qrc:/icons/star-fill.svg" : "qrc:/icons/star.svg"
+                    iconColor: root.favoritesOnly ? "#ffffff" : Theme.systemPrimary
+                }
+
+                Text {
+                    text: Strings.t("Amuseic.Library.FilterFavorites")
+                    font.family: Typography.fontFamily
+                    font.pixelSize: 12
+                    font.weight: root.favoritesOnly ? Font.DemiBold : Font.Normal
+                    color: root.favoritesOnly ? "#ffffff" : Theme.systemPrimary
+                }
+            }
+
+            MouseArea {
+                id: favFilterMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.favoritesOnly = !root.favoritesOnly
             }
         }
 

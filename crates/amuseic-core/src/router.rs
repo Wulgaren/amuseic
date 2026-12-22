@@ -100,6 +100,10 @@ pub enum Route {
         sort: Option<String>,
     },
     LibraryRecentlyAdded,
+    LibraryComposers,
+    LibraryGenres,
+    LibraryCompilations,
+    LibraryTvAndMovies,
     JoinSharePlay {
         p: String,
         v: Option<String>,
@@ -437,6 +441,10 @@ impl Route {
                 sort: query.get("sort").cloned(),
             },
             ["library", "recently-added"] => Self::LibraryRecentlyAdded,
+            ["library", "composers"] => Self::LibraryComposers,
+            ["library", "genres"] => Self::LibraryGenres,
+            ["library", "compilations"] => Self::LibraryCompilations,
+            ["library", "tv-and-movies"] => Self::LibraryTvAndMovies,
             ["join"] => match query.get("p") {
                 Some(p) if !p.is_empty() => Self::JoinSharePlay {
                     p: p.clone(),
@@ -548,6 +556,10 @@ impl Route {
             Self::LibraryMadeForYou { sort: Some(s) } => format!("/library/made-for-you?sort={s}"),
             Self::LibraryMadeForYou { sort: None } => "/library/made-for-you".into(),
             Self::LibraryRecentlyAdded => "/library/recently-added".into(),
+            Self::LibraryComposers => "/library/composers".into(),
+            Self::LibraryGenres => "/library/genres".into(),
+            Self::LibraryCompilations => "/library/compilations".into(),
+            Self::LibraryTvAndMovies => "/library/tv-and-movies".into(),
             Self::JoinSharePlay { p, .. } => format!("/join?p={p}"),
             Self::TransferMusic => "/transfer-music".into(),
             Self::TransferMusicAuthCallback => "/transfer-music/auth-callback".into(),

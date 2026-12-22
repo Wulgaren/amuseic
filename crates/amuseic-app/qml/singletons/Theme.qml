@@ -181,6 +181,60 @@ QtObject {
     property bool queueDrawerOpen: false
     property bool lyricsShowTranslation: false
     property bool lyricsShowTransliteration: false
+    property string downloadAudioQuality: "aac"
+    property bool downloadDolbyAtmos: false
+    property string videoCcLanguage: ""
+    readonly property var defaultLibraryVisibleSections: ["recently_added", "artists", "albums", "songs", "downloaded", "music_videos", "made_for_you"]
+    readonly property var defaultLibrarySectionOrder: ["recently_added", "artists", "albums", "songs", "downloaded", "music_videos", "made_for_you", "composers", "genres", "compilations", "tv_and_movies"]
+    property var libraryVisibleSections: ["recently_added", "artists", "albums", "songs", "downloaded", "music_videos", "made_for_you"]
+    property var librarySectionOrder: ["recently_added", "artists", "albums", "songs", "downloaded", "music_videos", "made_for_you", "composers", "genres", "compilations", "tv_and_movies"]
+    property string restrictionsPinHash: ""
+    property string restrictionsMoviesRating: "allow_all"
+    property string restrictionsTvRating: "allow_all"
+    property bool restrictionsRestrictMusicVideos: false
+
+    function isLibrarySectionVisible(key) {
+        if (!Array.isArray(libraryVisibleSections)) return defaultLibraryVisibleSections.indexOf(key) >= 0
+        return libraryVisibleSections.indexOf(key) >= 0
+    }
+
+    function setLibrarySectionVisible(key, visible) {
+        const cur = Array.isArray(libraryVisibleSections) ? libraryVisibleSections.slice() : defaultLibraryVisibleSections.slice()
+        const idx = cur.indexOf(key)
+        if (visible && idx < 0) {
+            cur.push(key)
+        } else if (!visible && idx >= 0) {
+            cur.splice(idx, 1)
+        }
+        libraryVisibleSections = cur
+    }
+
+    function normalizedLibrarySectionOrder() {
+        const base = Array.isArray(librarySectionOrder) ? librarySectionOrder : []
+        const out = []
+        for (let i = 0; i < base.length; i++) {
+            const k = String(base[i] || "")
+            if (defaultLibrarySectionOrder.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k)
+        }
+        for (let i = 0; i < defaultLibrarySectionOrder.length; i++) {
+            const k = defaultLibrarySectionOrder[i]
+            if (out.indexOf(k) < 0) out.push(k)
+        }
+        return out
+    }
+
+    function moveLibrarySection(fromKey, targetKey, insertAfter) {
+        if (!fromKey || !targetKey || fromKey === targetKey) return
+        const order = normalizedLibrarySectionOrder().slice()
+        const fromIdx = order.indexOf(fromKey)
+        if (fromIdx < 0) return
+        order.splice(fromIdx, 1)
+        let toIdx = order.indexOf(targetKey)
+        if (toIdx < 0) return
+        if (insertAfter) toIdx += 1
+        order.splice(toIdx, 0, fromKey)
+        librarySectionOrder = order
+    }
 
     function integrationsConfigJson() {
         return JSON.stringify({
@@ -856,6 +910,15 @@ QtObject {
             if (typeof s.queueDrawerOpen === "boolean") queueDrawerOpen = s.queueDrawerOpen
             if (typeof s.lyricsShowTranslation === "boolean") lyricsShowTranslation = s.lyricsShowTranslation
             if (typeof s.lyricsShowTransliteration === "boolean") lyricsShowTransliteration = s.lyricsShowTransliteration
+            if (typeof s.downloadAudioQuality === "string") downloadAudioQuality = s.downloadAudioQuality
+            if (typeof s.downloadDolbyAtmos === "boolean") downloadDolbyAtmos = s.downloadDolbyAtmos
+            if (typeof s.videoCcLanguage === "string") videoCcLanguage = s.videoCcLanguage
+            if (Array.isArray(s.libraryVisibleSections)) libraryVisibleSections = s.libraryVisibleSections
+            if (Array.isArray(s.librarySectionOrder) && s.librarySectionOrder.length > 0) librarySectionOrder = s.librarySectionOrder
+            if (typeof s.restrictionsPinHash === "string") restrictionsPinHash = s.restrictionsPinHash
+            if (typeof s.restrictionsMoviesRating === "string") restrictionsMoviesRating = s.restrictionsMoviesRating
+            if (typeof s.restrictionsTvRating === "string") restrictionsTvRating = s.restrictionsTvRating
+            if (typeof s.restrictionsRestrictMusicVideos === "boolean") restrictionsRestrictMusicVideos = s.restrictionsRestrictMusicVideos
         } catch (e) {
             console.warn("Failed to parse saved settings:", e)
         }
@@ -1007,7 +1070,16 @@ QtObject {
             lyricsDrawerOpen: lyricsDrawerOpen,
             queueDrawerOpen: queueDrawerOpen,
             lyricsShowTranslation: lyricsShowTranslation,
-            lyricsShowTransliteration: lyricsShowTransliteration
+            lyricsShowTransliteration: lyricsShowTransliteration,
+            downloadAudioQuality: downloadAudioQuality,
+            downloadDolbyAtmos: downloadDolbyAtmos,
+            videoCcLanguage: videoCcLanguage,
+            libraryVisibleSections: libraryVisibleSections,
+            librarySectionOrder: librarySectionOrder,
+            restrictionsPinHash: restrictionsPinHash,
+            restrictionsMoviesRating: restrictionsMoviesRating,
+            restrictionsTvRating: restrictionsTvRating,
+            restrictionsRestrictMusicVideos: restrictionsRestrictMusicVideos
         }
         _appBridge.save_settings_json(JSON.stringify(payload))
     }
@@ -1039,6 +1111,15 @@ QtObject {
         libraryAddFavoriteSongs = true
         downloadPinsEnabled = false
         allowExplicitContent = true
+        downloadAudioQuality = "aac"
+        downloadDolbyAtmos = false
+        videoCcLanguage = ""
+        libraryVisibleSections = defaultLibraryVisibleSections.slice()
+        librarySectionOrder = defaultLibrarySectionOrder.slice()
+        restrictionsPinHash = ""
+        restrictionsMoviesRating = "allow_all"
+        restrictionsTvRating = "allow_all"
+        restrictionsRestrictMusicVideos = false
         notifyArtistsAndShows = true
         notifyFriends = true
         ambientPageTint = true
@@ -1244,6 +1325,15 @@ QtObject {
     onQueueDrawerOpenChanged: saveSettings()
     onLyricsShowTranslationChanged: saveSettings()
     onLyricsShowTransliterationChanged: saveSettings()
+    onDownloadAudioQualityChanged: saveSettings()
+    onDownloadDolbyAtmosChanged: saveSettings()
+    onVideoCcLanguageChanged: saveSettings()
+    onLibraryVisibleSectionsChanged: saveSettings()
+    onLibrarySectionOrderChanged: saveSettings()
+    onRestrictionsPinHashChanged: saveSettings()
+    onRestrictionsMoviesRatingChanged: saveSettings()
+    onRestrictionsTvRatingChanged: saveSettings()
+    onRestrictionsRestrictMusicVideosChanged: saveSettings()
 
     readonly property bool systemIsDark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
     readonly property bool isDark: colorMode === "dark" ? true : (colorMode === "light" ? false : systemIsDark)

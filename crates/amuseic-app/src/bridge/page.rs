@@ -39,6 +39,8 @@ pub struct PageModelRust {
     pub(super) resource_kind: QString,
     pub(super) catalog_id: QString,
     pub(super) share_url: QString,
+    pub(super) classical_url: QString,
+    pub(super) replay_summary_json: QString,
     pub(super) in_library: bool,
     pub(super) is_favorited: bool,
     pub(super) can_edit: bool,
@@ -100,6 +102,8 @@ impl Default for PageModelRust {
             resource_kind: QString::default(),
             catalog_id: QString::default(),
             share_url: QString::default(),
+            classical_url: QString::default(),
+            replay_summary_json: QString::default(),
             in_library: false,
             is_favorited: false,
             can_edit: false,
@@ -176,6 +180,10 @@ fn apply_page_data_to_qt(
     qobj.as_mut()
         .set_catalog_id(QString::from(&data.catalog_id));
     qobj.as_mut().set_share_url(QString::from(&data.share_url));
+    qobj.as_mut()
+        .set_classical_url(QString::from(&data.classical_url));
+    qobj.as_mut()
+        .set_replay_summary_json(QString::from(&data.replay_summary_json));
     qobj.as_mut().set_in_library(data.in_library);
     qobj.as_mut().set_is_favorited(data.is_favorited);
     qobj.as_mut().set_can_edit(data.can_edit);
@@ -885,6 +893,63 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Music Videos"))
                     }
                 }
+                Route::LibraryComposers => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page("Composers"))
+                    } else {
+                        Ok(shared_library_store().composers_page().unwrap_or_else(|| {
+                            let mut p = PageData::default();
+                            p.title = "Composers".into();
+                            p
+                        }))
+                    }
+                }
+                Route::LibraryGenres => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page("Genres"))
+                    } else {
+                        Ok(shared_library_store().genres_page().unwrap_or_else(|| {
+                            let mut p = PageData::default();
+                            p.title = "Genres".into();
+                            p
+                        }))
+                    }
+                }
+                Route::LibraryCompilations => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page("Compilations"))
+                    } else {
+                        Ok(shared_library_store().compilations_page().unwrap_or_else(|| {
+                            let mut p = PageData::default();
+                            p.title = "Compilations".into();
+                            p
+                        }))
+                    }
+                }
+                Route::LibraryTvAndMovies => {
+                    if is_mock || !has_user {
+                        Ok(unauthenticated_library_page("TV & Movies"))
+                    } else {
+                        Ok(shared_library_store().tv_and_movies_page().unwrap_or_else(|| {
+                            let mut p = PageData::default();
+                            p.title = "TV & Movies".into();
+                            p
+                        }))
+                    }
+                }
+                Route::JoinSharePlay { p, .. } => {
+                    let mut page = PageData::default();
+                    page.title = "SharePlay".into();
+                    page.subtitle = if p.is_empty() {
+                        "Group Session".into()
+                    } else {
+                        format!("Session {p}")
+                    };
+                    page.resource_id = p.clone();
+                    page.resource_kind = "shareplay".into();
+                    page.editorial_notes = "SharePlay group listening sessions require Apple Music on iOS, iPadOS, macOS, or Android. Open this session link on a supported device to join.".into();
+                    Ok(page)
+                }
                 other => {
                     log_info(
                         "router",
@@ -1258,6 +1323,7 @@ fn route_kind_name(r: &Route) -> &'static str {
         Route::Playlist { .. } | Route::LibraryPlaylist { .. } => "playlist",
         Route::LiveRadioSchedule { .. } => "station",
         Route::MusicVideo { .. } => "music-video",
+        Route::JoinSharePlay { .. } => "shareplay",
         Route::Artist { id } if id != "all" => "artist",
         Route::LibraryArtist { id } if id != "all" => "artist",
         _ => "library",

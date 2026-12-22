@@ -503,6 +503,14 @@
     "description": "",
     "value": "AMuseic — Segunda pantalla"
   },
+  "Amuseic.Classical.OpenInClassical": {
+    "description": "Action button on classical albums and artists to open the item in Apple Music Classical.",
+    "value": "Open in Classical"
+  },
+  "Amuseic.Concert.AddToCalendar": {
+    "description": "Action button on a concert detail page to export and open the event in the system calendar.",
+    "value": "Add to Calendar"
+  },
   "Amuseic.ContextMenu.GoToArtist": {
     "description": "Context menu action to navigate to the track's artist page.",
     "value": "Ir al artista"
@@ -607,17 +615,37 @@
     "description": "Toast confirming an item was added to the user's library.",
     "value": "Añadido a la biblioteca"
   },
+  "Amuseic.Library.Compilations": {
+    "description": "Sidebar navigation item and page title for the Compilations library section.",
+    "value": "Compilations"
+  },
+  "Amuseic.Library.Composers": {
+    "description": "Sidebar navigation item and page title for the Composers library section.",
+    "value": "Composers"
+  },
   "Amuseic.Library.FilterAll": {
     "description": "",
     "value": "Todo"
+  },
+  "Amuseic.Library.FilterFavorites": {
+    "description": "Filter pill label in library views to show only favorited items.",
+    "value": "Favorites"
   },
   "Amuseic.Library.FilterYourPlaylists": {
     "description": "",
     "value": "Tus listas"
   },
+  "Amuseic.Library.Genres": {
+    "description": "Sidebar navigation item and page title for the Genres library section.",
+    "value": "Genres"
+  },
   "Amuseic.Library.Removed": {
     "description": "Toast confirming an item was removed from the user's library.",
     "value": "Eliminado de la biblioteca"
+  },
+  "Amuseic.Library.TvAndMovies": {
+    "description": "Sidebar navigation item and page title for the TV & Movies library section.",
+    "value": "TV & Movies"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -975,6 +1003,22 @@
     "description": "Footer button label to undo the last tracklist edit.",
     "value": "Deshacer"
   },
+  "Amuseic.Replay.AlbumsPlayed": {
+    "description": "Metric card label on the Apple Music Replay page showing total unique albums played.",
+    "value": "Albums Played"
+  },
+  "Amuseic.Replay.ArtistsPlayed": {
+    "description": "Metric card label on the Apple Music Replay page showing total unique artists played.",
+    "value": "Artists Played"
+  },
+  "Amuseic.Replay.MinutesListened": {
+    "description": "Metric card label on the Apple Music Replay page showing total listening minutes.",
+    "value": "Minutes Listened"
+  },
+  "Amuseic.Replay.SongsPlayed": {
+    "description": "Metric card label on the Apple Music Replay page showing total unique songs played.",
+    "value": "Songs Played"
+  },
   "Amuseic.Routes.Concerts": {
     "description": "Navigation title for the Concerts page.",
     "value": "Conciertos"
@@ -1018,6 +1062,10 @@
   "Amuseic.Search.Kind.Station": {
     "description": "Media kind label for a radio station.",
     "value": "Emisora"
+  },
+  "Amuseic.Search.LyricsMatch": {
+    "description": "Subtitle on search results showing the matching lyric line; keep @@snippet@@ untranslated.",
+    "value": "Lyrics: @@snippet@@"
   },
   "Amuseic.Search.NoResultsDescription": {
     "description": "Helper text shown on the Search page when a query returns no matching results.",
@@ -1347,6 +1395,26 @@
     "description": "Helper description explaining HDMI Passthrough behavior and that app volume and EQ are bypassed.",
     "value": "Envía Dolby Atmos / E-AC-3 sin modificar al receptor por HDMI. Se omiten el volumen y el EQ; ajusta el volumen del sistema al 100 %."
   },
+  "Amuseic.Settings.Audio.DownloadDolbyAtmos": {
+    "description": "Toggle label in Audio settings to download supported tracks in Dolby Atmos.",
+    "value": "Download in Dolby Atmos"
+  },
+  "Amuseic.Settings.Audio.DownloadDolbyAtmosDesc": {
+    "description": "Description under the Download in Dolby Atmos toggle.",
+    "value": "Download supported songs in Dolby Atmos spatial audio when available."
+  },
+  "Amuseic.Settings.Audio.DownloadQuality": {
+    "description": "Setting label for selecting the audio quality used for offline downloads.",
+    "value": "Download Quality"
+  },
+  "Amuseic.Settings.Audio.DownloadQualityDesc": {
+    "description": "Description under the Download Quality setting explaining its effect on offline downloads.",
+    "value": "Audio format used when downloading songs for offline listening."
+  },
+  "Amuseic.Settings.Audio.DownloadsSection": {
+    "description": "Section title in Audio settings for offline download quality options.",
+    "value": "Downloads"
+  },
   "Amuseic.Settings.Audio.EnableLossless": {
     "description": "Toggle title in Playback settings to turn on ALAC Lossless Audio streaming.",
     "value": "Activar audio Lossless"
@@ -1390,6 +1458,22 @@
   "Amuseic.Settings.Audio.LosslessRequiresAuthDesc": {
     "description": "Subtitle shown under Enable Lossless Audio when neither Android Device sign-in nor a Wrapper is active.",
     "value": "Requiere iniciar sesión con una cuenta de Apple (dispositivo Android) o activar un Wrapper."
+  },
+  "Amuseic.Settings.Audio.QualityAac": {
+    "description": "Dropdown option for High Efficiency AAC download quality.",
+    "value": "High Efficiency (AAC)"
+  },
+  "Amuseic.Settings.Audio.QualityHiRes": {
+    "description": "Dropdown option for Hi-Res Lossless ALAC up to 24-bit/192 kHz download quality.",
+    "value": "Hi-Res Lossless (ALAC up to 24-bit/192 kHz)"
+  },
+  "Amuseic.Settings.Audio.QualityHigh": {
+    "description": "Dropdown option for High Quality 256 kbps AAC download quality.",
+    "value": "High Quality (AAC 256 kbps)"
+  },
+  "Amuseic.Settings.Audio.QualityLossless": {
+    "description": "Dropdown option for Lossless ALAC up to 24-bit/48 kHz download quality.",
+    "value": "Lossless (ALAC up to 24-bit/48 kHz)"
   },
   "Amuseic.Settings.Audio.RemoveCachedModel": {
     "description": "Destructive action row inside Sing Mode settings to delete downloaded model files.",
@@ -1823,9 +1907,25 @@
     "description": "Button label in General settings to open the Apple Account management dialog.",
     "value": "Administrar…"
   },
+  "Amuseic.Settings.General.ManageAppleAccount": {
+    "description": "Settings row title to open Apple Account web settings.",
+    "value": "Apple Account Settings"
+  },
+  "Amuseic.Settings.General.ManageAppleAccountDesc": {
+    "description": "Description under the Apple Account Settings row.",
+    "value": "Manage authorized devices, billing, and account security."
+  },
   "Amuseic.Settings.General.ManageDevices": {
     "description": "Button label in General settings to open Apple Account device management.",
     "value": "Gestionar dispositivos"
+  },
+  "Amuseic.Settings.General.ManageSubscription": {
+    "description": "Settings row title to open Apple Music subscription management.",
+    "value": "Manage Subscription"
+  },
+  "Amuseic.Settings.General.ManageSubscriptionDesc": {
+    "description": "Description under the Manage Subscription settings row.",
+    "value": "View or change your Apple Music subscription plan."
   },
   "Amuseic.Settings.General.MiniPlayerOnTop": {
     "description": "Toggle title in General settings to keep the MiniPlayer window above all other windows.",
@@ -1834,6 +1934,10 @@
   "Amuseic.Settings.General.NotSignedIn": {
     "description": "Status text under Apple Account when no account is currently signed in.",
     "value": "Sesión no iniciada"
+  },
+  "Amuseic.Settings.General.Open": {
+    "description": "Button label to open an external account or subscription page.",
+    "value": "Open"
   },
   "Amuseic.Settings.General.ShortcutFullscreen": {
     "description": "Keyboard shortcut row description for toggling the Fullscreen Player (F).",
@@ -1850,6 +1954,10 @@
   "Amuseic.Settings.General.ShortcutQueue": {
     "description": "Keyboard shortcut row description for toggling the Up Next Queue drawer (Q).",
     "value": "Cola «A continuación»"
+  },
+  "Amuseic.Settings.General.SidebarSections": {
+    "description": "Section title in General settings for toggling visible library sections in the sidebar.",
+    "value": "Library Sections"
   },
   "Amuseic.Settings.General.SignOutDevice": {
     "description": "Button label in General settings to sign out of this authorized device.",
@@ -2398,6 +2506,70 @@
   "Amuseic.Settings.ResetToDefaults": {
     "description": "Footer link at the bottom of the Settings sidebar to reset preferences to defaults.",
     "value": "Restablecer valores"
+  },
+  "Amuseic.Settings.Restrictions.AllowAll": {
+    "description": "Content rating option allowing all titles without restriction.",
+    "value": "Allow All"
+  },
+  "Amuseic.Settings.Restrictions.Confirm": {
+    "description": "Button label to submit the entered Content Restrictions passcode.",
+    "value": "Confirm"
+  },
+  "Amuseic.Settings.Restrictions.DontAllow": {
+    "description": "Content rating option blocking all titles in the category.",
+    "value": "Don't Allow"
+  },
+  "Amuseic.Settings.Restrictions.MoviesRating": {
+    "description": "Dropdown label in Content Restrictions for the maximum allowed movie rating.",
+    "value": "Movies Rating"
+  },
+  "Amuseic.Settings.Restrictions.PasscodeLock": {
+    "description": "Settings row title for protecting Content Restrictions with a passcode.",
+    "value": "Passcode Lock"
+  },
+  "Amuseic.Settings.Restrictions.PasscodeLockedDesc": {
+    "description": "Subtitle shown when Content Restrictions are locked behind a passcode.",
+    "value": "Enter your passcode to modify content restrictions."
+  },
+  "Amuseic.Settings.Restrictions.PasscodeOffDesc": {
+    "description": "Subtitle shown when no Content Restrictions passcode is currently set.",
+    "value": "Require a 4-digit passcode to change content restrictions."
+  },
+  "Amuseic.Settings.Restrictions.PasscodeUnlockedDesc": {
+    "description": "Subtitle shown when Content Restrictions are currently unlocked.",
+    "value": "Restrictions are currently unlocked."
+  },
+  "Amuseic.Settings.Restrictions.PinIncorrect": {
+    "description": "Error message shown when the entered Content Restrictions passcode does not match.",
+    "value": "Incorrect passcode."
+  },
+  "Amuseic.Settings.Restrictions.PinTooShort": {
+    "description": "Validation error shown when the entered passcode is shorter than 4 characters.",
+    "value": "Enter at least 4 characters."
+  },
+  "Amuseic.Settings.Restrictions.RemovePasscode": {
+    "description": "Button label to remove an existing Content Restrictions passcode.",
+    "value": "Remove"
+  },
+  "Amuseic.Settings.Restrictions.RestrictMusicVideos": {
+    "description": "Toggle label in Content Restrictions to block playback of music videos.",
+    "value": "Restrict Music Videos"
+  },
+  "Amuseic.Settings.Restrictions.RestrictMusicVideosDesc": {
+    "description": "Description under the Restrict Music Videos toggle.",
+    "value": "Prevent music videos from playing."
+  },
+  "Amuseic.Settings.Restrictions.SetPasscode": {
+    "description": "Button label to create a new Content Restrictions passcode.",
+    "value": "Set Passcode"
+  },
+  "Amuseic.Settings.Restrictions.TvRating": {
+    "description": "Dropdown label in Content Restrictions for the maximum allowed TV show rating.",
+    "value": "TV Shows Rating"
+  },
+  "Amuseic.Settings.Restrictions.Unlock": {
+    "description": "Button label to unlock Content Restrictions with the passcode.",
+    "value": "Unlock"
   },
   "Amuseic.Social.ApproveAll": {
     "description": "Button label to approve all pending follow requests at once.",

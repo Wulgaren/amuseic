@@ -131,6 +131,7 @@ ColumnLayout {
     property string resourceKind: ""
     property string catalogId: ""
     property string shareUrl: ""
+    property string classicalUrl: ""
     property bool inLibrary: false
     property bool isFavorited: false
     property bool canEdit: false
@@ -218,6 +219,8 @@ ColumnLayout {
     signal removeFromLibraryRequested(var payload)
     signal downloadTracksRequested(var tracks)
     signal removeTracksDownloadRequested(var trackIds)
+    signal addConcertToCalendarRequested(string title, string venue, string address, string startIso, string shareUrl)
+    signal reactionSelected(string playlistId, string trackId, string emoji)
     readonly property bool allTracksDownloaded: {
         const arr = root.tracks || []
         if (arr.length === 0) return false
@@ -1518,6 +1521,71 @@ ColumnLayout {
                 }
 
                 Rectangle {
+                    visible: root.isConcert && root.concertStartIso.length > 0
+                    width: Math.max(136, calBtnTxt.implicitWidth + 32)
+                    height: 36
+                    radius: 18
+                    color: calBtnM.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    Text {
+                        id: calBtnTxt
+                        anchors.centerIn: parent
+                        text: Strings.t("Amuseic.Concert.AddToCalendar")
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.calloutSize
+                        font.weight: Font.DemiBold
+                        color: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: calBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.addConcertToCalendarRequested(root.title, root.concertVenueName, root.concertVenueAddress, root.concertStartIso, root.shareUrl)
+                    }
+                }
+
+                Rectangle {
+                    visible: root.classicalUrl.length > 0
+                    width: Math.max(146, classicalBtnRow.implicitWidth + 28)
+                    height: 36
+                    radius: 18
+                    color: classicalBtnM.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    RowLayout {
+                        id: classicalBtnRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            text: Strings.t("Amuseic.Classical.OpenInClassical")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: Typography.calloutSize
+                            font.weight: Font.DemiBold
+                            color: root.fgPrimary
+                        }
+
+                        SvgIcon {
+                            width: 11
+                            height: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            source: "qrc:/icons/external-arrow.svg"
+                            iconColor: root.fgPrimary
+                        }
+                    }
+
+                    MouseArea {
+                        id: classicalBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.openUrlExternally(root.classicalUrl)
+                    }
+                }
+
+                Rectangle {
                     visible: root.isPlaylist && root.canEdit
                     width: Math.max(88, detailEditPlTxt.implicitWidth + 32)
                     height: 36
@@ -2251,6 +2319,8 @@ ColumnLayout {
                             rowIndex: detailTrackSlot.index
                             selection: detailTrackSelection
                             isPlaylist: root.isPlaylist
+                            isCollaborative: root.hasCollaboration
+                            playlistId: root.resourceId
                             hasAmbientBg: root.hasAmbientBg
                             isDarkAmbient: root.effectiveDark
                             showNumber: !root.isPlaylist
@@ -2259,6 +2329,7 @@ ColumnLayout {
                             highlightedTrackId: root.highlightedTrackId
                             isPlaying: root.isPlaying
                             onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
+                            onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
                             onContextMenuRequested: (payload, gx, gy) => {
                                 if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
                                     const enriched = Object.assign({}, payload, {

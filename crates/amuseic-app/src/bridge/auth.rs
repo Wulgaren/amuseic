@@ -1796,6 +1796,38 @@ impl qobject::AuthBridge {
         });
     }
 
+    pub fn react_to_playlist_track(
+        self: Pin<&mut Self>,
+        playlist_id: &QString,
+        track_id: &QString,
+        emoji: &QString,
+    ) {
+        let pid = playlist_id.to_string().trim().to_owned();
+        let tid = track_id.to_string().trim().to_owned();
+        let emo = emoji.to_string().trim().to_owned();
+        if pid.is_empty() || tid.is_empty() || emo.is_empty() {
+            return;
+        }
+        let qt_thread = self.qt_thread();
+        let client = Arc::clone(shared_client());
+        shared_runtime().spawn(async move {
+            let (sf, lang) = current_locale();
+            match amuseic_api::extended_endpoints::send_playlist_track_reaction(
+                &client, &sf, &lang, &pid, &tid, &emo,
+            )
+            .await
+            {
+                Ok(_) => {
+                    invalidate_playlist_caches(&client, &pid).await;
+                    queue_collab_success(qt_thread, None, None, "Reaction sent".into());
+                }
+                Err(e) => {
+                    log_error("collab", &format!("Failed to send reaction: {e}"));
+                }
+            }
+        });
+    }
+
     pub fn prepare_cropped_artwork_path(&self) -> QString {
         let ts_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
