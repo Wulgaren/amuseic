@@ -1672,7 +1672,7 @@ ApplicationWindow {
                     property string _pendingSearchScope: ""
                     property bool _pendingSearchFocus: false
                     readonly property var parsedShelves: root.safeJsonArray(pageModel.shelves_json)
-                    readonly property var parsedTracks: root.safeJsonArray(pageModel.tracks_json)
+                    property var parsedTracks: []
                     readonly property var parsedSuggestions: root.safeJsonArray(pageModel.suggestions_json)
                     readonly property string effectiveBgHex: (Theme.effectiveAmbientPageTint && pageModel.bg_color.length > 0) ? Theme.adaptedPageBg(pageModel.bg_color).toString() : ""
                     readonly property bool effectiveDarkAmbient: Theme.effectiveAmbientPageTint ? Theme.adaptedIsDark(pageModel.bg_color, pageModel.is_dark_ambient) : Theme.isDark
@@ -1732,6 +1732,8 @@ ApplicationWindow {
 
                     PageModel {
                         id: pageModel
+                        onTracks_jsonChanged: entryHost.parsedTracks = root.safeJsonArray(pageModel.tracks_json)
+                        onLibrary_songs_appended: (songs) => entryHost.parsedTracks = entryHost.parsedTracks.concat(root.safeJsonArray(songs))
                         onResolved_route: (route) => {
                             if (route && route.length > 0) {
                                 if (fullscreenPlayer && fullscreenPlayer.isOpen) fullscreenPlayer.close()

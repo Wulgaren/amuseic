@@ -237,22 +237,56 @@ fn apply_page_data_to_qt(
     mirror_page(qobj.as_ref());
 }
 
+#[derive(serde::Deserialize)]
+struct TrackId {
+    id: String,
+}
+
+fn track_ids(tracks_json: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<TrackId>>(tracks_json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|track| track.id)
+        .collect()
+}
+
+/// The songs not already in `loaded` as a JSON array, or `None` when there are none.
+fn new_songs_json(loaded: &[String], mut songs: Vec<TrackItem>) -> Option<String> {
+    let seen: std::collections::HashSet<&str> = loaded.iter().map(String::as_str).collect();
+    songs.retain(|song| !seen.contains(song.id.as_str()));
+    if songs.is_empty() {
+        return None;
+    }
+    serde_json::to_string(&songs)
+        .inspect_err(|e| log_error("page", &format!("encoding songs failed: {e}")))
+        .ok()
+}
+
+/// Appends a non-empty compact JSON array to another without re-encoding either.
+fn append_json_array(target: &mut QString, more: &QString) {
+    if target.len() <= 2 {
+        *target = more.clone();
+        return;
+    }
+    let more = more.to_string();
+    let body = QString::from(&format!(",{}", &more[1..more.len() - 1]));
+    let end = target.len() - 1;
+    target.insert(end, &body);
+}
+
+/// Mirrors the page for the debug channel.
 fn mirror_page(qobj: Pin<&qobject::PageModel>) {
-    let count = |json: &QString| -> usize {
-        serde_json::from_str::<Vec<serde_json::Value>>(&json.to_string())
-            .map(|items| items.len())
-            .unwrap_or(0)
-    };
-    let shelves = count(qobj.shelves_json());
-    let tracks = count(qobj.tracks_json());
+    if !super::debug_server::is_enabled() {
+        return;
+    }
     super::debug_server::update_page(|page| {
         page.route_kind = qobj.route_kind().to_string();
         page.title = qobj.title().to_string();
         page.subtitle = qobj.subtitle().to_string();
         page.loading = *qobj.loading();
         page.error_message = qobj.error_message().to_string();
-        page.shelves = shelves;
-        page.tracks = tracks;
+        page.shelves_json = qobj.shelves_json().clone();
+        page.tracks_json = qobj.tracks_json().clone();
     });
 }
 
@@ -1185,13 +1219,15 @@ impl qobject::PageModel {
         {
             return;
         }
-        let all: Vec<TrackItem> =
-            serde_json::from_str(&self.tracks_json().to_string()).unwrap_or_default();
-        let offset = all.len();
+        let loaded_len = self.tracks_json().len();
+        let loaded_json = self.tracks_json().to_string();
+        let request_id = self.active_request_id;
         self.as_mut().set_loading_more(true);
         let qt_thread = self.qt_thread();
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
+            let loaded = track_ids(&loaded_json);
+            let offset = loaded.len();
             let result = if let Some(cached) =
                 shared_library_store().songs_window(offset, LIBRARY_SONGS_WINDOW)
             {
@@ -1210,26 +1246,30 @@ impl qobject::PageModel {
                 )
                 .await
             };
+            let page = result.map(|(songs, raw_count)| {
+                (
+                    new_songs_json(&loaded, songs),
+                    raw_count >= LIBRARY_SONGS_WINDOW,
+                )
+            });
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_loading_more(false);
-                let Ok((mut more, raw_count)) = result else {
-                    return;
+                let (songs, more_available) = match page {
+                    Ok(page) => page,
+                    Err(e) => {
+                        log_error("page", &format!("loading more songs failed: {e}"));
+                        return;
+                    }
                 };
-                let mut current: Vec<TrackItem> =
-                    serde_json::from_str(&qobj.as_ref().tracks_json().to_string())
-                        .unwrap_or_default();
                 // Only append to the list this load started from.
-                if current.len() != offset {
+                if qobj.active_request_id != request_id || qobj.tracks_json().len() != loaded_len {
                     return;
                 }
-                let seen: std::collections::HashSet<&str> =
-                    current.iter().map(|t| t.id.as_str()).collect();
-                more.retain(|t| !seen.contains(t.id.as_str()));
-                let more_available = raw_count >= LIBRARY_SONGS_WINDOW;
-                current.extend(more);
-                qobj.as_mut().set_tracks_json(QString::from(
-                    serde_json::to_string(&current).unwrap_or_else(|_| "[]".into()),
-                ));
+                if let Some(songs) = songs {
+                    let songs = QString::from(&songs);
+                    append_json_array(&mut qobj.as_mut().rust_mut().tracks_json, &songs);
+                    qobj.as_mut().library_songs_appended(songs);
+                }
                 qobj.as_mut().set_library_more_available(more_available);
                 mirror_page(qobj.as_ref());
             });
@@ -1956,4 +1996,45 @@ fn mock_library_search_page(term: &str) -> PageData {
     let mut p = mock_library_page(&format!("Results for “{term}”"));
     p.subtitle = "Your Library".into();
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: &str) -> TrackItem {
+        TrackItem {
+            id: id.to_owned(),
+            title: format!("Zażółć \"{id}\" ]"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn appended_songs_extend_the_loaded_json() {
+        let first = vec![song("i.1"), song("i.2")];
+        let mut json = QString::from(&serde_json::to_string(&first).unwrap());
+        let loaded = track_ids(&json.to_string());
+        assert_eq!(loaded, ["i.1", "i.2"]);
+
+        // The library can shift between pages, so the next one may repeat a song.
+        let more = new_songs_json(&loaded, vec![song("i.2"), song("i.3")]).unwrap();
+        append_json_array(&mut json, &QString::from(&more));
+
+        let merged: Vec<TrackItem> = serde_json::from_str(&json.to_string()).unwrap();
+        assert_eq!(merged, [song("i.1"), song("i.2"), song("i.3")]);
+    }
+
+    #[test]
+    fn songs_append_to_an_empty_list() {
+        let mut json = QString::from("[]");
+        let more = new_songs_json(&[], vec![song("i.1")]).unwrap();
+        append_json_array(&mut json, &QString::from(&more));
+        assert_eq!(json.to_string(), more);
+    }
+
+    #[test]
+    fn a_page_of_known_songs_appends_nothing() {
+        assert_eq!(new_songs_json(&["i.1".to_owned()], vec![song("i.1")]), None);
+    }
 }

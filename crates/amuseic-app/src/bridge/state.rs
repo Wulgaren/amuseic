@@ -6,6 +6,7 @@ use amuseic_core::models::PinItem;
 use amuseic_musickit::controller::{MusicKitController, PersistedPlaybackState};
 use amuseic_musickit::instance::{MusicKitConfig, MusicKitInstance};
 use amuseic_musickit::library_store::LibraryStore;
+use amuseic_musickit::playback_state::PlaybackStateFile;
 use amuseic_musickit::storekit::{CredentialStore, KeychainWithFallbackStore, StoreKit};
 use amuseic_playback::{NativeHlsBackend, PlaybackBackend};
 use std::sync::{Arc, Mutex, OnceLock, RwLock as StdRwLock};
@@ -540,8 +541,10 @@ pub fn settings_dir_path() -> Option<std::path::PathBuf> {
     settings_file_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
 }
 
-fn playback_state_file_path() -> Option<std::path::PathBuf> {
-    settings_file_path().map(|p| p.with_file_name("playback_state.json"))
+fn playback_state_file() -> Option<&'static PlaybackStateFile> {
+    static FILE: OnceLock<PlaybackStateFile> = OnceLock::new();
+    let path = settings_file_path()?.with_file_name("playback_state.json");
+    Some(FILE.get_or_init(|| PlaybackStateFile::new(path)))
 }
 
 pub(super) fn search_history_file_path() -> Option<std::path::PathBuf> {
@@ -549,17 +552,12 @@ pub(super) fn search_history_file_path() -> Option<std::path::PathBuf> {
 }
 
 pub(super) fn load_persisted_playback_state() -> Option<PersistedPlaybackState> {
-    let path = playback_state_file_path()?;
-    let raw = std::fs::read_to_string(&path).ok()?;
-    serde_json::from_str(&raw).ok()
+    playback_state_file()?.load()
 }
 
 pub(super) fn save_persisted_playback_state(state: &PersistedPlaybackState) {
-    let Some(path) = playback_state_file_path() else {
-        return;
-    };
-    if let Ok(json) = serde_json::to_string(state) {
-        let _ = crate::external_lyrics::atomic_write(&path, json.as_bytes());
+    if playback_state_file().is_some_and(|file| !file.save(state)) {
+        log_error("player", "playback state could not be saved");
     }
 }
 

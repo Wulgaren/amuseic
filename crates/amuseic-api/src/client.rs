@@ -1,5 +1,5 @@
 use crate::query::AmpQuery;
-use amuseic_core::models::TrackItem;
+use amuseic_core::song_list::SongList;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -96,7 +96,7 @@ const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
 struct LibrarySongSnapshot {
     lang: String,
     sort: Option<String>,
-    tracks: Arc<Vec<TrackItem>>,
+    tracks: Arc<SongList>,
     expires_at: Instant,
 }
 
@@ -236,7 +236,7 @@ impl AmpClient {
         &self,
         lang: &str,
         sort: Option<&str>,
-    ) -> Option<Arc<Vec<TrackItem>>> {
+    ) -> Option<Arc<SongList>> {
         let now = Instant::now();
         let guard = self.library_songs.read().await;
         let snapshot = guard.snapshot.as_ref()?;
@@ -270,7 +270,7 @@ impl AmpClient {
         generation: u64,
         lang: &str,
         sort: Option<&str>,
-        tracks: Arc<Vec<TrackItem>>,
+        tracks: Arc<SongList>,
         expires_at: Option<Instant>,
     ) -> Result<(), ApiError> {
         let mut guard = self.library_songs.write().await;
@@ -296,7 +296,7 @@ impl AmpClient {
         &self,
         lang: &str,
         sort: Option<&str>,
-        tracks: Arc<Vec<TrackItem>>,
+        tracks: Arc<SongList>,
         expires_at: Instant,
     ) {
         let mut guard = self.library_songs.write().await;
@@ -1144,7 +1144,7 @@ mod tests {
             .install_library_song_snapshot(
                 "en-us",
                 None,
-                Arc::new(Vec::new()),
+                Arc::default(),
                 Instant::now() + Duration::from_secs(60),
             )
             .await;

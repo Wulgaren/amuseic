@@ -282,6 +282,7 @@ fn main() {
         "qml/components/HeroShelf.qml",
         "qml/components/SongGridShelf.qml",
         "qml/components/MoreToExploreShelf.qml",
+        "qml/components/RowWindow.qml",
         "qml/components/TrackRow.qml",
         "qml/components/TrackSelection.qml",
         "qml/components/ContextMenu.qml",

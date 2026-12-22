@@ -519,7 +519,6 @@ impl qobject::AuthBridge {
             client.set_user_token(None).await;
             // Invalidate a running sync first so it cannot save after the clear.
             super::library_sync::reset_library_sync();
-            crate::library_cache::clear_library_snapshots();
             let _ = qt_thread.queue(move |mut qobj| {
                 qobj.as_mut().set_auth_busy(false);
                 qobj.as_mut().set_is_authenticated(false);
@@ -3565,7 +3564,6 @@ async fn hydrate_after_auth(
     // A fresh sign-in may be a different account: drop the cached library and
     // build this account's snapshot from scratch.
     super::library_sync::reset_library_sync();
-    crate::library_cache::clear_library_snapshots();
     super::library_sync::spawn_library_sync(true);
     sync_storefront_supported_languages(&client).await;
     let (sf, lang) = current_locale();
@@ -3961,8 +3959,8 @@ async fn resolve_numeric_adam_ids(
         }
         let lib_store = super::state::shared_library_store();
         if let Some(songs) = lib_store.songs_all()
-            && let Some(found) = songs.iter().find(|t| t.id == trimmed)
-            && let Ok(n) = found.catalog_id.trim().parse::<i64>()
+            && let Some(found) = songs.iter().find(|song| song.id() == trimmed)
+            && let Ok(n) = found.catalog_id().trim().parse::<i64>()
             && n > 0
         {
             out.push(n);
