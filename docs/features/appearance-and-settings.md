@@ -6,6 +6,7 @@ Settings are organized into seven sections and saved automatically:
 ## General
 
 - Apple Account & DRM status, Storefront & Region, and interface language.
+- Startup tab selection (page opened on launch).
 - Library & Listening History toggle.
 - Notifications preferences (artists & shows, friends).
 - Window & Accessibility options (such as keeping the mini-player on top) and
@@ -29,6 +30,8 @@ Settings are organized into seven sections and saved automatically:
 ## Appearance
 
 - Automatic, light or dark appearance and accent color.
+- Persistent **UI Scale** (75%–150% in 5% steps, with `Ctrl+` / `Ctrl-` /
+  `Ctrl+0` shortcuts and a restart/revert prompt).
 - Built-in (**Default** and **Retro**) and custom CSS themes with per-theme
   configuration options, an **Open Themes Folder** shortcut, one-click GitHub
   community theme installation, and opt-in custom QML slots. See

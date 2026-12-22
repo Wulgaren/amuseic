@@ -55,6 +55,10 @@
     "description": "Quick date filter chip on the Concerts page to show events happening today.",
     "value": "오늘"
   },
+  "ASE.Web.Music.Done": {
+    "description": "Button label to finish editing or close a modal after completing an action.",
+    "value": "완료"
+  },
   "ASE.Web.Music.Error.EmptyLibraryState.Description": {
     "description": "Explanatory subtitle shown when the user's music library has no items yet.",
     "value": "수백만 곡을 둘러보고 좋아하는 음악을 여기에 모아보세요."
@@ -66,6 +70,10 @@
   "ASE.Web.Music.Error.TryAgain": {
     "description": "Button label to retry loading a page or resource after a network or data error.",
     "value": "다시 시도하기"
+  },
+  "ASE.Web.Music.Following": {
+    "description": "Label indicating that the user is currently following a social profile.",
+    "value": "팔로우하는 중"
   },
   "ASE.Web.Music.Footer.Feedback.Text": {
     "description": "Footer link label for opening the feedback page.",
@@ -599,10 +607,6 @@
     "description": "Toast confirming an item was added to the user's library.",
     "value": "보관함에 추가됨"
   },
-  "Amuseic.Library.Removed": {
-    "description": "Toast confirming an item was removed from the user's library.",
-    "value": "보관함에서 제거됨"
-  },
   "Amuseic.Library.FilterAll": {
     "description": "",
     "value": "전체"
@@ -610,6 +614,10 @@
   "Amuseic.Library.FilterYourPlaylists": {
     "description": "",
     "value": "내 플레이리스트"
+  },
+  "Amuseic.Library.Removed": {
+    "description": "Toast confirming an item was removed from the user's library.",
+    "value": "보관함에서 제거됨"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -1247,6 +1255,30 @@
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
     "value": "테마 및 강조 색상"
   },
+  "Amuseic.Settings.Appearance.UiScale": {
+    "description": "Label for the interface zoom/scale setting in Appearance settings.",
+    "value": "UI 배율"
+  },
+  "Amuseic.Settings.Appearance.UiScaleDesc": {
+    "description": "Description explaining the UI scale range, restart requirement, and keyboard shortcuts.",
+    "value": "75%–150%(5% 단위). 재시작 후 적용됩니다. 단축키: Ctrl+ / Ctrl- / Ctrl+0."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartBody": {
+    "description": "Dialog body message showing the new UI scale percentage ({scale}) and prompting a restart.",
+    "value": "UI 배율을 {scale}%로 변경했습니다. 변경 사항을 깔끔하게 적용하려면 앱을 재시작하세요."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartNow": {
+    "description": "Button label to immediately restart the application to apply the new UI scale.",
+    "value": "지금 재시작"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartTitle": {
+    "description": "Dialog title shown after changing UI scale to prompt an application restart.",
+    "value": "재시작 필요"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRevert": {
+    "description": "Button label to revert the UI scale change without restarting.",
+    "value": "되돌리기"
+  },
   "Amuseic.Settings.Appearance.VisualEffectsSection": {
     "description": "Section heading in Appearance settings grouping Ambient Page Tinting and Animated Art.",
     "value": "시각 효과"
@@ -1826,6 +1858,18 @@
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
     "value": "로그인됨"
+  },
+  "Amuseic.Settings.General.StartTab": {
+    "description": "Label for choosing which page opens on launch.",
+    "value": "시작 탭"
+  },
+  "Amuseic.Settings.General.StartTabDesc": {
+    "description": "Description for the startup tab setting.",
+    "value": "AMuseic을 실행할 때 표시할 페이지입니다."
+  },
+  "Amuseic.Settings.General.Startup": {
+    "description": "Section title for startup behavior settings.",
+    "value": "시작"
   },
   "Amuseic.Settings.General.StorefrontAndRegion": {
     "description": "Row title in General settings showing the active Apple Music storefront country and region.",
@@ -2598,17 +2642,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "초기화"
-  },
-  "Amuseic.Settings.General.Startup": {
-    "description": "Section title for startup behavior settings.",
-    "value": "시작"
-  },
-  "Amuseic.Settings.General.StartTab": {
-    "description": "Label for choosing which page opens on launch.",
-    "value": "시작 탭"
-  },
-  "Amuseic.Settings.General.StartTabDesc": {
-    "description": "Description for the startup tab setting.",
-    "value": "AMuseic을 실행할 때 표시할 페이지입니다."
   }
 }

@@ -55,6 +55,10 @@
     "description": "Quick date filter chip on the Concerts page to show events happening today.",
     "value": "今日"
   },
+  "ASE.Web.Music.Done": {
+    "description": "Button label to finish editing or close a modal after completing an action.",
+    "value": "完了"
+  },
   "ASE.Web.Music.Error.EmptyLibraryState.Description": {
     "description": "Explanatory subtitle shown when the user's music library has no items yet.",
     "value": "何百万もの曲をブラウズして、お気に入りをここに集めましょう。"
@@ -66,6 +70,10 @@
   "ASE.Web.Music.Error.TryAgain": {
     "description": "Button label to retry loading a page or resource after a network or data error.",
     "value": "もう一度試す"
+  },
+  "ASE.Web.Music.Following": {
+    "description": "Label indicating that the user is currently following a social profile.",
+    "value": "フォロー中"
   },
   "ASE.Web.Music.Footer.Feedback.Text": {
     "description": "Footer link label for opening the feedback page.",
@@ -599,10 +607,6 @@
     "description": "Toast confirming an item was added to the user's library.",
     "value": "ライブラリに追加しました"
   },
-  "Amuseic.Library.Removed": {
-    "description": "Toast confirming an item was removed from the user's library.",
-    "value": "ライブラリから削除しました"
-  },
   "Amuseic.Library.FilterAll": {
     "description": "",
     "value": "すべて"
@@ -610,6 +614,10 @@
   "Amuseic.Library.FilterYourPlaylists": {
     "description": "",
     "value": "マイプレイリスト"
+  },
+  "Amuseic.Library.Removed": {
+    "description": "Toast confirming an item was removed from the user's library.",
+    "value": "ライブラリから削除しました"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -1247,6 +1255,30 @@
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
     "value": "テーマとアクセント"
   },
+  "Amuseic.Settings.Appearance.UiScale": {
+    "description": "Label for the interface zoom/scale setting in Appearance settings.",
+    "value": "UIスケール"
+  },
+  "Amuseic.Settings.Appearance.UiScaleDesc": {
+    "description": "Description explaining the UI scale range, restart requirement, and keyboard shortcuts.",
+    "value": "75%〜150%（5%刻み）。再起動後に反映されます。ショートカット: Ctrl+ / Ctrl- / Ctrl+0。"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartBody": {
+    "description": "Dialog body message showing the new UI scale percentage ({scale}) and prompting a restart.",
+    "value": "UIスケールを {scale}% に変更しました。正しく反映するにはアプリを再起動してください。"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartNow": {
+    "description": "Button label to immediately restart the application to apply the new UI scale.",
+    "value": "今すぐ再起動"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartTitle": {
+    "description": "Dialog title shown after changing UI scale to prompt an application restart.",
+    "value": "再起動が必要です"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRevert": {
+    "description": "Button label to revert the UI scale change without restarting.",
+    "value": "元に戻す"
+  },
   "Amuseic.Settings.Appearance.VisualEffectsSection": {
     "description": "Section heading in Appearance settings grouping Ambient Page Tinting and Animated Art.",
     "value": "視覚効果"
@@ -1826,6 +1858,18 @@
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
     "value": "サインイン済み"
+  },
+  "Amuseic.Settings.General.StartTab": {
+    "description": "Label for choosing which page opens on launch.",
+    "value": "起動タブ"
+  },
+  "Amuseic.Settings.General.StartTabDesc": {
+    "description": "Description for the startup tab setting.",
+    "value": "AMuseic の起動時に表示するページ。"
+  },
+  "Amuseic.Settings.General.Startup": {
+    "description": "Section title for startup behavior settings.",
+    "value": "起動"
   },
   "Amuseic.Settings.General.StorefrontAndRegion": {
     "description": "Row title in General settings showing the active Apple Music storefront country and region.",
@@ -2598,17 +2642,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "リセット"
-  },
-  "Amuseic.Settings.General.Startup": {
-    "description": "Section title for startup behavior settings.",
-    "value": "起動"
-  },
-  "Amuseic.Settings.General.StartTab": {
-    "description": "Label for choosing which page opens on launch.",
-    "value": "起動タブ"
-  },
-  "Amuseic.Settings.General.StartTabDesc": {
-    "description": "Description for the startup tab setting.",
-    "value": "AMuseic の起動時に表示するページ。"
   }
 }

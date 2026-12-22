@@ -55,6 +55,10 @@
     "description": "Quick date filter chip on the Concerts page to show events happening today.",
     "value": "Today"
   },
+  "ASE.Web.Music.Done": {
+    "description": "Button label to finish editing or close a modal after completing an action.",
+    "value": "Done"
+  },
   "ASE.Web.Music.Error.EmptyLibraryState.Description": {
     "description": "Explanatory subtitle shown when the user's music library has no items yet.",
     "value": "Browse millions of songs and collect your favorite here."
@@ -66,6 +70,10 @@
   "ASE.Web.Music.Error.TryAgain": {
     "description": "Button label to retry loading a page or resource after a network or data error.",
     "value": "Try Again"
+  },
+  "ASE.Web.Music.Following": {
+    "description": "Label indicating that the user is currently following a social profile.",
+    "value": "Following"
   },
   "ASE.Web.Music.Footer.Feedback.Text": {
     "description": "Footer link label for opening the feedback page.",
@@ -599,10 +607,6 @@
     "description": "Toast confirming an item was added to the user's library.",
     "value": "Added to Library"
   },
-  "Amuseic.Library.Removed": {
-    "description": "Toast confirming an item was removed from the user's library.",
-    "value": "Removed from Library"
-  },
   "Amuseic.Library.FilterAll": {
     "description": "",
     "value": "All"
@@ -610,6 +614,10 @@
   "Amuseic.Library.FilterYourPlaylists": {
     "description": "",
     "value": "Your Playlists"
+  },
+  "Amuseic.Library.Removed": {
+    "description": "Toast confirming an item was removed from the user's library.",
+    "value": "Removed from Library"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -1215,12 +1223,6 @@
     "description": "Subtitle explaining the Reduce Player Motion toggle in Appearance settings.",
     "value": "Pause animated artwork, dynamic backgrounds, and scrolling text in the fullscreen player."
   },
-  "Amuseic.Settings.Appearance.UiScale": "UI Scale",
-  "Amuseic.Settings.Appearance.UiScaleDesc": "75%–150% (5% step). Takes effect after restart. Shortcuts: Ctrl+ / Ctrl- / Ctrl+0.",
-  "Amuseic.Settings.Appearance.UiScaleRestartTitle": "Restart Required",
-  "Amuseic.Settings.Appearance.UiScaleRestartBody": "You changed the UI scale to {scale}%. Restart the application to apply it cleanly.",
-  "Amuseic.Settings.Appearance.UiScaleRevert": "Revert",
-  "Amuseic.Settings.Appearance.UiScaleRestartNow": "Restart Now",
   "Amuseic.Settings.Appearance.ReloadThemes": {
     "description": "Button label in Appearance settings to reload themes from disk.",
     "value": "Reload"
@@ -1252,6 +1254,30 @@
   "Amuseic.Settings.Appearance.ThemeSection": {
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
     "value": "Theme & Accent"
+  },
+  "Amuseic.Settings.Appearance.UiScale": {
+    "description": "Label for the interface zoom/scale setting in Appearance settings.",
+    "value": "UI Scale"
+  },
+  "Amuseic.Settings.Appearance.UiScaleDesc": {
+    "description": "Description explaining the UI scale range, restart requirement, and keyboard shortcuts.",
+    "value": "75%–150% (5% step). Takes effect after restart. Shortcuts: Ctrl+ / Ctrl- / Ctrl+0."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartBody": {
+    "description": "Dialog body message showing the new UI scale percentage ({scale}) and prompting a restart.",
+    "value": "You changed the UI scale to {scale}%. Restart the application to apply it cleanly."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartNow": {
+    "description": "Button label to immediately restart the application to apply the new UI scale.",
+    "value": "Restart Now"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartTitle": {
+    "description": "Dialog title shown after changing UI scale to prompt an application restart.",
+    "value": "Restart Required"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRevert": {
+    "description": "Button label to revert the UI scale change without restarting.",
+    "value": "Revert"
   },
   "Amuseic.Settings.Appearance.VisualEffectsSection": {
     "description": "Section heading in Appearance settings grouping Ambient Page Tinting and Animated Art.",
@@ -1832,6 +1858,18 @@
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
     "value": "Signed In"
+  },
+  "Amuseic.Settings.General.StartTab": {
+    "description": "Label for choosing which page opens on launch.",
+    "value": "Start tab"
+  },
+  "Amuseic.Settings.General.StartTabDesc": {
+    "description": "Description for the startup tab setting.",
+    "value": "Page shown when AMuseic launches."
+  },
+  "Amuseic.Settings.General.Startup": {
+    "description": "Section title for startup behavior settings.",
+    "value": "Startup"
   },
   "Amuseic.Settings.General.StorefrontAndRegion": {
     "description": "Row title in General settings showing the active Apple Music storefront country and region.",
@@ -2604,17 +2642,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Reset"
-  },
-  "Amuseic.Settings.General.Startup": {
-    "description": "Section title for startup behavior settings.",
-    "value": "Startup"
-  },
-  "Amuseic.Settings.General.StartTab": {
-    "description": "Label for choosing which page opens on launch.",
-    "value": "Start tab"
-  },
-  "Amuseic.Settings.General.StartTabDesc": {
-    "description": "Description for the startup tab setting.",
-    "value": "Page shown when AMuseic launches."
   }
 }

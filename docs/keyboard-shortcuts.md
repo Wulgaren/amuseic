@@ -19,6 +19,7 @@ receive keystrokes instead of playback shortcuts.
 | Toggle appearance | `Ctrl+Shift+D` | This QML binding uses Ctrl. |
 | Toggle MiniPlayer | `Ctrl+Shift+M` | The macOS menu uses `⇧⌘M`. |
 | Open or close Settings | System Preferences shortcut; also `Ctrl+,` | The macOS menu uses `⌘,`. |
+| Zoom UI in / out / reset | `Ctrl+` / `Ctrl-` / `Ctrl+0` | Adjusts UI scale (75%–150%); takes effect after restart. |
 
 ## macOS menu shortcuts
 

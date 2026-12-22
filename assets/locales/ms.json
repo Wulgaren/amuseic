@@ -55,6 +55,10 @@
     "description": "Quick date filter chip on the Concerts page to show events happening today.",
     "value": "Hari ini"
   },
+  "ASE.Web.Music.Done": {
+    "description": "Button label to finish editing or close a modal after completing an action.",
+    "value": "Selesai"
+  },
   "ASE.Web.Music.Error.EmptyLibraryState.Description": {
     "description": "Explanatory subtitle shown when the user's music library has no items yet.",
     "value": "Layari jutaan lagu dan kumpulkan kegemaran anda di sini."
@@ -66,6 +70,10 @@
   "ASE.Web.Music.Error.TryAgain": {
     "description": "Button label to retry loading a page or resource after a network or data error.",
     "value": "Cuba Lagi"
+  },
+  "ASE.Web.Music.Following": {
+    "description": "Label indicating that the user is currently following a social profile.",
+    "value": "Mengikuti"
   },
   "ASE.Web.Music.Footer.Feedback.Text": {
     "description": "Footer link label for opening the feedback page.",
@@ -599,10 +607,6 @@
     "description": "Toast confirming an item was added to the user's library.",
     "value": "Ditambah ke Pustaka"
   },
-  "Amuseic.Library.Removed": {
-    "description": "Toast confirming an item was removed from the user's library.",
-    "value": "Dialih keluar daripada Pustaka"
-  },
   "Amuseic.Library.FilterAll": {
     "description": "",
     "value": "Semua"
@@ -610,6 +614,10 @@
   "Amuseic.Library.FilterYourPlaylists": {
     "description": "",
     "value": "Senarai Main Anda"
+  },
+  "Amuseic.Library.Removed": {
+    "description": "Toast confirming an item was removed from the user's library.",
+    "value": "Dialih keluar daripada Pustaka"
   },
   "Amuseic.LibrarySync.ActivityTitle": {
     "description": "Title of the cloud library sync activity popover",
@@ -1247,6 +1255,30 @@
     "description": "Section heading in Appearance settings grouping Theme and Accent Color controls.",
     "value": "Tema & Aksen"
   },
+  "Amuseic.Settings.Appearance.UiScale": {
+    "description": "Label for the interface zoom/scale setting in Appearance settings.",
+    "value": "Skala Antara Muka"
+  },
+  "Amuseic.Settings.Appearance.UiScaleDesc": {
+    "description": "Description explaining the UI scale range, restart requirement, and keyboard shortcuts.",
+    "value": "75%–150% (langkah 5%). Berkuat kuasa selepas mula semula. Pintasan: Ctrl+ / Ctrl- / Ctrl+0."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartBody": {
+    "description": "Dialog body message showing the new UI scale percentage ({scale}) and prompting a restart.",
+    "value": "Anda menukar skala antara muka kepada {scale}%. Mulakan semula aplikasi untuk menggunakannya dengan betul."
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartNow": {
+    "description": "Button label to immediately restart the application to apply the new UI scale.",
+    "value": "Mula Semula Sekarang"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRestartTitle": {
+    "description": "Dialog title shown after changing UI scale to prompt an application restart.",
+    "value": "Mula Semula Diperlukan"
+  },
+  "Amuseic.Settings.Appearance.UiScaleRevert": {
+    "description": "Button label to revert the UI scale change without restarting.",
+    "value": "Kembalikan"
+  },
   "Amuseic.Settings.Appearance.VisualEffectsSection": {
     "description": "Section heading in Appearance settings grouping Ambient Page Tinting and Animated Art.",
     "value": "Kesan Visual"
@@ -1826,6 +1858,18 @@
   "Amuseic.Settings.General.SignedIn": {
     "description": "Fallback status text under Apple Account when signed in without a display name.",
     "value": "Telah Log Masuk"
+  },
+  "Amuseic.Settings.General.StartTab": {
+    "description": "Label for choosing which page opens on launch.",
+    "value": "Tab permulaan"
+  },
+  "Amuseic.Settings.General.StartTabDesc": {
+    "description": "Description for the startup tab setting.",
+    "value": "Halaman yang dipaparkan apabila AMuseic dilancarkan."
+  },
+  "Amuseic.Settings.General.Startup": {
+    "description": "Section title for startup behavior settings.",
+    "value": "Permulaan"
   },
   "Amuseic.Settings.General.StorefrontAndRegion": {
     "description": "Row title in General settings showing the active Apple Music storefront country and region.",
@@ -2598,17 +2642,5 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Set Semula"
-  },
-  "Amuseic.Settings.General.Startup": {
-    "description": "Section title for startup behavior settings.",
-    "value": "Permulaan"
-  },
-  "Amuseic.Settings.General.StartTab": {
-    "description": "Label for choosing which page opens on launch.",
-    "value": "Tab permulaan"
-  },
-  "Amuseic.Settings.General.StartTabDesc": {
-    "description": "Description for the startup tab setting.",
-    "value": "Halaman yang dipaparkan apabila AMuseic dilancarkan."
   }
 }

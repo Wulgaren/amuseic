@@ -35,6 +35,7 @@ that matches what you want to do:
 
 - [Architecture](architecture.md)
 - [Configuration and data locations](configuration.md)
+- [Debugging](debugging.md)
 - [Contributing guide](../CONTRIBUTING.md)
 
 These pages describe behavior visible in the current repository. Availability

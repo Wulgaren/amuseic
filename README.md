@@ -26,7 +26,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 - Home, New and Radio pages, charts, **Concerts**, and item details (including multi-disc separators and clickable related artists).
 - Catalog and library search, with suggestions and recent searches.
 - Library songs, albums, artists, music videos, Made for You, and **Downloaded** tracks for offline playback.
-- Playlists (create, edit metadata/artwork, reorder and manage tracks), pins, favorites, Suggest Less, radio stations, sharing links and social profiles.
+- Playlists (create, folders, collaborative playlists, edit metadata/artwork, reorder, and drag-and-drop tracks onto sidebar playlists), pins, favorites, Suggest Less, radio stations, sharing links and social profiles.
 
 **Playback & Casting**
 - Standard transport controls, Up Next queue management, autoplay and history.
@@ -36,7 +36,7 @@ A native Apple Music desktop client built with Rust and Qt 6, with synchronized 
 
 **Customization & Integrations**
 - **Discord Rich Presence** with customizable status formatting and **Last.fm** scrobbling, plus optional **Apple Music Android Wrapper** integration in Settings → Integrations.
-- Light, dark or automatic appearance, accent colors, ambient artwork tint, animated artwork caching, and contrast and motion settings.
+- Light, dark or automatic appearance, accent colors, persistent UI scaling (75%–150%), custom CSS themes, ambient artwork tint, animated artwork caching, and contrast and motion settings.
 - 40 bundled interface locales, plus Apple Music storefront and language selection.
 
 See the [feature guides](docs/index.md) for details.

@@ -13,7 +13,8 @@ After sign-in, the sidebar exposes library destinations for:
 
 Select an item to view its details. Track and collection context menus can
 offer actions such as play, favorite, download for offline playback, remove from
-library or add to a playlist. Available actions depend on the item type and
+library or add to a playlist. Sort preferences in library views are persisted
+automatically across sessions. Available actions depend on the item type and
 account authorization.
 
 ## Offline downloads and song cache
