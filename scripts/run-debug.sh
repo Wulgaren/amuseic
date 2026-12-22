@@ -75,6 +75,8 @@ fi
 if (( hidden )); then
     export AMUSEIC_HIDDEN_WINDOW=1
 fi
+# Debug binaries are unsigned, so Keychain would ask for the login password on each launch.
+export AMUSEIC_NO_KEYCHAIN=1
 AMUSEIC_DEBUG_PORT="$port" "$binary" 2>"$log" &
 app_pid=$!
 cleanup() {
