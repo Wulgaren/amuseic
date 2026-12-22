@@ -309,6 +309,10 @@ impl<'a> Song<'a> {
         self.list.text(self.row.artwork_url)
     }
 
+    pub fn artwork_colors(&self) -> impl Iterator<Item = &'a str> {
+        self.list.text_list(self.row.artwork_colors)
+    }
+
     pub fn composer_name(&self) -> &'a str {
         self.list.text(self.row.composer_name)
     }

@@ -54,9 +54,16 @@ ColumnLayout {
 
     readonly property var rawPrimaryItems: (Array.isArray(shelves) && shelves.length > 0 && Array.isArray(shelves[0].items)) ? shelves[0].items : []
 
+    readonly property bool isRecentlyAddedView: currentPath === "/library/recently-added" || currentPath === "/library/recently-added/"
     readonly property bool isAlbumsView: currentPath === "/library/albums" || currentPath === "/library/albums/"
     readonly property bool isSongsView: currentPath === "/library/songs" || currentPath === "/library/songs/"
     readonly property bool canShuffleLibrary: (isAlbumsView && rawPrimaryItems.length > 0) || (isSongsView && tracks.length > 0)
+    readonly property string displayTitle: {
+        if (root.title.length > 0) return root.title
+        if (isArtistsSplitView) return Strings.t("ASE.Web.Music.SideBar.Artists")
+        if (isRecentlyAddedView) return Strings.t("ASE.Web.Music.SideBar.RecentlyAdded")
+        return ""
+    }
 
     // The QML engine's Array.sort is not stable, so equal keys fall back to list order.
     function sortedBy(items, keyOf, asc) {
@@ -68,7 +75,12 @@ ColumnLayout {
     }
 
     readonly property var sortedArtistsList: {
-        return sortedBy(rawPrimaryItems, a => String(a.title || "").toLowerCase(), artistsSortAsc)
+        let items = Array.isArray(rawPrimaryItems) ? rawPrimaryItems : []
+        const q = searchQuery.trim().toLowerCase()
+        if (q.length > 0) {
+            items = items.filter(a => String(a.title || "").toLowerCase().indexOf(q) !== -1)
+        }
+        return sortedBy(items, a => String(a.title || "").toLowerCase(), artistsSortAsc)
     }
 
     readonly property var selectedArtistItem: {
@@ -114,7 +126,10 @@ ColumnLayout {
 
     onShelvesChanged: queueInitialArtistSelection()
     function applySavedSort() {
-        if (isAlbumsView) {
+        if (isRecentlyAddedView) {
+            sortKey = "dateAdded"
+            sortAsc = false
+        } else if (isAlbumsView) {
             sortKey = (Theme.albumsSortKey && Theme.albumsSortKey !== "default") ? Theme.albumsSortKey : "title"
             sortAsc = Theme.albumsSortAsc
         } else if (isSongsView) {
@@ -134,12 +149,46 @@ ColumnLayout {
     property bool sortAsc: true
     property string playlistTypeFilter: "all"
     property bool favoritesOnly: false
+    property string searchQuery: ""
+    property bool sortMenuOpen: false
     readonly property bool isAllPlaylistsPage: currentPath === "/library/all-playlists" || currentPath === "/library/all-playlists/"
     readonly property bool canFilterFavorites: currentPath !== "/library/favorite-songs" && currentPath !== "/library/favorite-songs/"
+    readonly property bool hasActiveFilter: favoritesOnly || (isAllPlaylistsPage && playlistTypeFilter !== "all")
+    readonly property bool isFilterEmpty: (searchQuery.trim().length > 0 || hasActiveFilter) && primaryItems.length === 0 && sortedTracks.length === 0 && (rawPrimaryItems.length > 0 || tracks.length > 0)
+    readonly property bool showGroupedRecentlyAdded: isRecentlyAddedView && sortKey === "dateAdded" && recentlyAddedGroups.length > 0
+    readonly property bool hasFilterControls: rawPrimaryItems.length > 0 || tracks.length > 0 || isAllPlaylistsPage
+    readonly property bool hasSearchControl: rawPrimaryItems.length > 0 || tracks.length > 0
+
+    readonly property var sortOptions: {
+        if (isRecentlyAddedView) {
+            return [
+                { key: "dateAdded", label: Strings.t("ASE.Web.Music.Sorts.RecentlyAdded") },
+                { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
+                { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") }
+            ]
+        }
+        if (tracks.length > 0 || isSongsView) {
+            return [
+                { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
+                { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") },
+                { key: "album", label: Strings.t("ASE.Web.Music.SongsListHeaders.album") },
+                { key: "time", label: Strings.t("ASE.Web.Music.SongsListHeaders.time") },
+                { key: "dateAdded", label: Strings.t("ASE.Web.Music.Sorts.RecentlyAdded") }
+            ]
+        }
+        return [
+            { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
+            { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") },
+            { key: "dateAdded", label: Strings.t("ASE.Web.Music.Sorts.RecentlyAdded") }
+        ]
+    }
+
     onCurrentPathChanged: {
         applySavedSort()
         playlistTypeFilter = "all"
         favoritesOnly = false
+        searchQuery = ""
+        sortMenuOpen = false
         queueInitialArtistSelection()
     }
 
@@ -153,16 +202,130 @@ ColumnLayout {
         if (favoritesOnly) {
             base = base.filter(it => !!it.is_favorited)
         }
+        const q = searchQuery.trim().toLowerCase()
+        if (q.length > 0) {
+            base = base.filter(it => {
+                const t = String(it.title || "").toLowerCase()
+                const s = String(it.subtitle || "").toLowerCase()
+                return t.indexOf(q) !== -1 || s.indexOf(q) !== -1
+            })
+        }
         if (sortKey === "default" || base.length <= 1) return base
+        if (sortKey === "dateAdded") {
+            const dir = sortAsc ? 1 : -1
+            return base
+                .map((item, index) => ({
+                    item: item,
+                    index: index,
+                    date: Number(item.date_added_unix || 0),
+                    title: String(item.title || "").toLowerCase()
+                }))
+                .sort((a, b) => {
+                    if (a.date !== b.date) return (a.date - b.date) * dir
+                    if (a.title < b.title) return -1
+                    if (a.title > b.title) return 1
+                    return a.index - b.index
+                })
+                .map(entry => entry.item)
+        }
         const field = sortKey === "artist" ? "subtitle" : "title"
         return sortedBy(base, it => String(it[field] || "").toLowerCase(), sortAsc)
     }
+
+    readonly property var recentlyAddedGroups: {
+        if (!isRecentlyAddedView || sortKey !== "dateAdded") return []
+        const items = primaryItems
+        if (!Array.isArray(items) || items.length === 0) return []
+        const now = new Date()
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000
+        const startOfYesterday = startOfToday - 86400
+        const startOfWeek = startOfToday - 7 * 86400
+        const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000
+        const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime() / 1000
+        const startOfLast3Months = new Date(now.getFullYear(), now.getMonth() - 3, 1).getTime() / 1000
+        const startOfLast6Months = new Date(now.getFullYear(), now.getMonth() - 6, 1).getTime() / 1000
+        const startOfThisYear = new Date(now.getFullYear(), 0, 1).getTime() / 1000
+        const buckets = []
+        const bucketMap = {}
+        for (let i = 0; i < items.length; i++) {
+            const it = items[i]
+            const ts = Number(it.date_added_unix || 0)
+            let key = ""
+            let label = ""
+            if (ts <= 0) {
+                key = "earlier"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.Earlier")
+            } else if (ts >= startOfToday) {
+                key = "today"
+                label = Strings.t("ASE.Web.Music.DatePicker.Preset.Today")
+            } else if (ts >= startOfYesterday) {
+                key = "yesterday"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.Yesterday")
+            } else if (ts >= startOfWeek) {
+                key = "this_week"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.ThisWeek")
+            } else if (ts >= startOfThisMonth) {
+                key = "this_month"
+                label = Strings.t("ASE.Web.Music.DatePicker.Preset.ThisMonth")
+            } else if (ts >= startOfLastMonth) {
+                key = "last_month"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.LastMonth")
+            } else if (ts >= startOfLast3Months) {
+                key = "last_3_months"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.Last3Months")
+            } else if (ts >= startOfLast6Months) {
+                key = "last_6_months"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.Last6Months")
+            } else if (ts >= startOfThisYear) {
+                key = "this_year"
+                label = Strings.t("Amuseic.Library.RecentlyAdded.ThisYear")
+            } else {
+                const yr = new Date(ts * 1000).getFullYear()
+                key = "year_" + yr
+                label = String(yr)
+            }
+            if (!bucketMap[key]) {
+                bucketMap[key] = { key: key, label: label, items: [] }
+                buckets.push(bucketMap[key])
+            }
+            bucketMap[key].items.push(it)
+        }
+        return buckets
+    }
+
     readonly property var sortedTracks: {
         let list = Array.isArray(tracks) ? tracks : []
         if (favoritesOnly) {
             list = list.filter(t => !!t.is_favorited)
         }
+        const q = searchQuery.trim().toLowerCase()
+        if (q.length > 0) {
+            list = list.filter(t => {
+                const title = String(t.title || "").toLowerCase()
+                const artist = String(t.artist_name || "").toLowerCase()
+                const album = String(t.album_name || "").toLowerCase()
+                const genre = String(t.genre || "").toLowerCase()
+                return title.indexOf(q) !== -1 || artist.indexOf(q) !== -1 || album.indexOf(q) !== -1 || genre.indexOf(q) !== -1
+            })
+        }
         if (sortKey === "default" || list.length <= 1) return list
+        if (sortKey === "dateAdded") {
+            const dir = sortAsc ? 1 : -1
+            return list
+                .map((item, index) => ({
+                    item: item,
+                    index: index,
+                    date: Number(item.date_added_unix || 0),
+                    title: String(item.title || "").toLowerCase()
+                }))
+                .sort((a, b) => {
+                    if (a.date !== b.date) return (a.date - b.date) * dir
+                    if (a.title < b.title) return -dir
+                    if (a.title > b.title) return dir
+                    return a.index - b.index
+                })
+                .map(entry => entry.item)
+        }
         if (sortKey === "time") return sortedBy(list, t => Number(t.duration_ms || 0), sortAsc)
         const field = sortKey === "artist" ? "artist_name" : (sortKey === "album" ? "album_name" : "title")
         return sortedBy(list, t => String(t[field] || "").toLowerCase(), sortAsc)
@@ -173,7 +336,7 @@ ColumnLayout {
             sortAsc = !sortAsc
         } else {
             sortKey = key
-            sortAsc = true
+            sortAsc = (key === "dateAdded") ? false : true
         }
         if (isAlbumsView) {
             Theme.albumsSortKey = sortKey
@@ -184,10 +347,10 @@ ColumnLayout {
         }
     }
 
-    spacing: root.isArtistsSplitView ? 0 : 20
+    spacing: root.isArtistsSplitView ? 0 : 16
 
     Rectangle {
-        visible: !root.isAuthenticated && root.currentPath !== "/library/downloaded" && root.primaryItems.length === 0 && root.tracks.length === 0
+        visible: !root.isAuthenticated && root.currentPath !== "/library/downloaded" && root.rawPrimaryItems.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -257,7 +420,7 @@ ColumnLayout {
     }
 
     Rectangle {
-        visible: (root.isAuthenticated || root.currentPath === "/library/downloaded") && root.primaryItems.length === 0 && root.tracks.length === 0
+        visible: (root.isAuthenticated || root.currentPath === "/library/downloaded") && root.rawPrimaryItems.length === 0 && root.tracks.length === 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -319,57 +482,141 @@ ColumnLayout {
 
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                Layout.minimumHeight: 44
-                Layout.maximumHeight: 44
+                Layout.preferredHeight: 52
+                Layout.minimumHeight: 52
+                Layout.maximumHeight: 52
                 Layout.fillHeight: false
 
-                Text {
-                    anchors.centerIn: parent
-                    text: root.title.length > 0 ? root.title : Strings.t("ASE.Web.Music.SideBar.Artists")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.title3Size
-                    font.weight: Font.DemiBold
-                    color: Theme.systemPrimary
-                }
-
-                Rectangle {
-                    anchors.right: parent.right
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
                     anchors.rightMargin: 18
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 26
-                    width: artistSortRow.implicitWidth + 16
-                    radius: 6
-                    color: artistSortM.containsMouse ? Theme.systemQuinary : "transparent"
+                    spacing: 10
 
-                    RowLayout {
-                        id: artistSortRow
-                        anchors.centerIn: parent
-                        spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.displayTitle
+                        font.family: Typography.fontFamily
+                        font.pixelSize: Typography.title3Size
+                        font.weight: Font.DemiBold
+                        color: Theme.systemPrimary
+                        elide: Text.ElideRight
+                    }
 
-                        Text {
-                            text: root.artistsSortAsc ? "↑↓" : "↓↑"
-                            font.family: Typography.fontFamily
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                            color: Theme.systemSecondary
+                    // @style Button.icon hover=artistSortM.containsMouse pressed=artistSortM.pressed morph
+                    Rectangle {
+                        Layout.preferredWidth: 38
+                        Layout.preferredHeight: 38
+                        radius: 19
+                        color: artistSortM.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
+
+                        // @style Button.icon kind=icon
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            width: 15
+                            height: 15
+                            iconWidth: 15
+                            iconHeight: 15
+                            source: "qrc:/icons/filter.svg"
+                            iconColor: Theme.systemPrimary
                         }
 
-                        SvgIcon {
-                            width: 8
-                            height: 8
-                            iconWidth: 8
-                            iconHeight: 5
-                            source: "qrc:/icons/chevron.svg"
-                            iconColor: Theme.systemSecondary
+                        MouseArea {
+                            id: artistSortM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.artistsSortAsc = !root.artistsSortAsc
                         }
                     }
 
-                    MouseArea {
-                        id: artistSortM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.artistsSortAsc = !root.artistsSortAsc
+                    // @style "Window Input" focus=artistSearchInput.activeFocus
+                    Rectangle {
+                        Layout.preferredWidth: Math.min(240, Math.max(150, root.width * 0.24))
+                        Layout.preferredHeight: 38
+                        radius: 19
+                        color: Theme.isDark ? "#1c1c1e" : "#ffffff"
+                        border.width: artistSearchInput.activeFocus ? 2 : 1
+                        border.color: artistSearchInput.activeFocus ? Theme.systemBlue : Theme.navigationBorderColor
+                        Behavior on border.color {
+                            ColorAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onClicked: artistSearchInput.forceActiveFocus()
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            SvgIcon {
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                iconWidth: 14
+                                iconHeight: 14
+                                source: "qrc:/icons/search.svg"
+                                iconColor: Theme.systemSecondary
+                            }
+
+                            // @style "Window Input" kind=text
+                            TextInput {
+                                id: artistSearchInput
+                                Layout.fillWidth: true
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.searchQuery
+                                onTextEdited: root.searchQuery = text
+                                font.family: Typography.fontFamily
+                                font.pixelSize: Typography.bodySize
+                                color: Theme.systemPrimary
+                                clip: true
+                                selectByMouse: true
+                                Keys.onEscapePressed: artistSearchInput.focus = false
+
+                                Text {
+                                    anchors.fill: parent
+                                    verticalAlignment: Text.AlignVCenter
+                                    visible: artistSearchInput.text.length === 0
+                                    text: Strings.t("Amuseic.Library.FindIn", { section: root.displayTitle })
+                                    font: artistSearchInput.font
+                                    color: Theme.systemTertiary
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            Rectangle {
+                                visible: root.searchQuery.length > 0
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 18
+                                radius: 9
+                                color: artistClearMouse.containsMouse ? Theme.systemQuinary : "transparent"
+
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    width: 10
+                                    height: 10
+                                    iconWidth: 10
+                                    iconHeight: 10
+                                    source: "qrc:/icons/close.svg"
+                                    iconColor: Theme.systemSecondary
+                                }
+
+                                MouseArea {
+                                    id: artistClearMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.searchQuery = ""
+                                        artistSearchInput.forceActiveFocus()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -686,164 +933,98 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        visible: !root.isArtistsSplitView && (root.rawPrimaryItems.length > 1 || root.tracks.length > 1 || root.isAllPlaylistsPage || root.canShuffleLibrary)
+    Item {
+        id: libraryHeaderBar
+        visible: !root.isArtistsSplitView
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
-        spacing: 8
+        Layout.topMargin: 14
+        Layout.preferredHeight: 42
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            // @style "LibraryPage > .title"
+            Text {
+                Layout.fillWidth: true
+                Layout.rightMargin: root.hasFilterControls ? (Math.min(240, Math.max(150, root.width * 0.24)) + 54) : 0
+                text: root.displayTitle
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.largeTitleSize
+                font.weight: Font.Bold
+                color: Theme.systemPrimary
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    Text {
+        visible: !root.isArtistsSplitView && root.isFilterEmpty
+        Layout.fillWidth: true
+        Layout.topMargin: 48
+        horizontalAlignment: Text.AlignHCenter
+        text: Strings.t("Amuseic.Library.NoMatchingItems")
+        font.family: Typography.fontFamily
+        font.pixelSize: Typography.bodySize
+        color: Theme.systemSecondary
+    }
+
+    ColumnLayout {
+        id: recentlyAddedGroupsCol
+        visible: !root.isArtistsSplitView && root.showGroupedRecentlyAdded
+        Layout.fillWidth: true
+        Layout.leftMargin: root.gutter
+        Layout.rightMargin: root.gutter
+        spacing: 24
+
+        readonly property int gridSpacing: 20
+        readonly property int cols: {
+            const w = Math.max(300, width)
+            if (w >= 1100) return 6
+            if (w >= 860) return 5
+            if (w >= 640) return 4
+            if (w >= 440) return 3
+            return 2
+        }
+        readonly property int cardWidth: Math.max(136, Math.floor((width - (cols - 1) * gridSpacing) / cols))
 
         Repeater {
-            model: root.isAllPlaylistsPage ? [
-                { key: "all", label: Strings.t("Amuseic.Library.FilterAll") },
-                { key: "yours", label: Strings.t("Amuseic.Library.FilterYourPlaylists") },
-                { key: "apple", label: Strings.t("ASE.Web.Music.AppleMusic") }
-            ] : []
-            delegate: Rectangle {
+            model: root.showGroupedRecentlyAdded ? root.recentlyAddedGroups : []
+            delegate: ColumnLayout {
                 required property var modelData
-                readonly property bool isSel: root.playlistTypeFilter === modelData.key
-                height: 26
-                width: plFilterTxt.implicitWidth + 20
-                radius: 13
-                color: isSel ? Theme.systemRed : (plFilterMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
+                Layout.fillWidth: true
+                spacing: 12
 
                 Text {
-                    id: plFilterTxt
-                    anchors.centerIn: parent
+                    Layout.fillWidth: true
                     text: modelData.label
                     font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: isSel ? Font.DemiBold : Font.Normal
-                    color: isSel ? "#ffffff" : Theme.systemPrimary
-                }
-
-                MouseArea {
-                    id: plFilterMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.playlistTypeFilter = modelData.key
-                }
-            }
-        }
-
-        Rectangle {
-            visible: root.canFilterFavorites && (root.rawPrimaryItems.length > 0 || root.tracks.length > 0)
-            height: 26
-            width: favFilterRow.implicitWidth + 20
-            radius: 13
-            color: root.favoritesOnly ? Theme.systemRed : (favFilterMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
-
-            RowLayout {
-                id: favFilterRow
-                anchors.centerIn: parent
-                spacing: 5
-
-                SvgIcon {
-                    width: 11
-                    height: 11
-                    iconWidth: 11
-                    iconHeight: 11
-                    source: root.favoritesOnly ? "qrc:/icons/star-fill.svg" : "qrc:/icons/star.svg"
-                    iconColor: root.favoritesOnly ? "#ffffff" : Theme.systemPrimary
-                }
-
-                Text {
-                    text: Strings.t("Amuseic.Library.FilterFavorites")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.favoritesOnly ? Font.DemiBold : Font.Normal
-                    color: root.favoritesOnly ? "#ffffff" : Theme.systemPrimary
-                }
-            }
-
-            MouseArea {
-                id: favFilterMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: root.favoritesOnly = !root.favoritesOnly
-            }
-        }
-
-        Rectangle {
-            visible: root.canShuffleLibrary
-            height: 26
-            width: shuffleContent.implicitWidth + 20
-            radius: 13
-            color: shuffleBtnMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary
-
-            RowLayout {
-                id: shuffleContent
-                anchors.centerIn: parent
-                spacing: 4
-
-                SvgIcon {
-                    width: 12
-                    height: 12
-                    iconWidth: 12
-                    iconHeight: 12
-                    source: "qrc:/icons/shuffle.svg"
-                    iconColor: Theme.systemPrimary
-                }
-
-                Text {
-                    text: Strings.t("ASE.Web.Music.Shuffle")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: Font.Normal
+                    font.pixelSize: Typography.title3Size
+                    font.weight: Font.Bold
                     color: Theme.systemPrimary
                 }
-            }
 
-            MouseArea {
-                id: shuffleBtnMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: {
-                    if (root.isAlbumsView) root.shuffleRandomAlbum()
-                    else root.shuffleSongsRequested()
-                }
-            }
-        }
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: groupFlow.implicitHeight
 
-        Item { Layout.fillWidth: true }
+                    Flow {
+                        id: groupFlow
+                        width: parent.width
+                        spacing: recentlyAddedGroupsCol.gridSpacing
 
-        Repeater {
-            model: [
-                { key: "title", label: Strings.t("ASE.Web.Music.Sorts.Title") },
-                { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") }
-            ]
-            delegate: Rectangle {
-                required property var modelData
-                readonly property bool isSel: root.sortKey === modelData.key
-                height: 26
-                width: sortChipRow.implicitWidth + 18
-                radius: 13
-                color: isSel ? Theme.systemRed : (sortChipMouse.containsMouse ? Theme.systemQuaternary : Theme.systemQuinary)
-
-                RowLayout {
-                    id: sortChipRow
-                    anchors.centerIn: parent
-                    spacing: 4
-
-                    Text {
-                        text: modelData.label + (isSel && modelData.key !== "default" ? (root.sortAsc ? " ↑" : " ↓") : "")
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 12
-                        font.weight: isSel ? Font.DemiBold : Font.Normal
-                        color: isSel ? "#ffffff" : Theme.systemPrimary
-                    }
-                }
-
-                MouseArea {
-                    id: sortChipMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: {
-                        if (modelData.key === "default") {
-                            root.sortKey = "default"
-                            root.sortAsc = true
-                        } else {
-                            root.toggleSort(modelData.key)
+                        Repeater {
+                            model: root.pageActive ? modelData.items : []
+                            delegate: LockupCard {
+                                required property var modelData
+                                itemData: modelData
+                                cardWidth: recentlyAddedGroupsCol.cardWidth
+                                onActivated: (path) => root.itemActivated(path)
+                                onPlayRequested: (payload) => root.playRequested(payload)
+                                onContextMenuRequested: (payload, gx, gy) => root.contextMenuRequested(payload, gx, gy)
+                            }
                         }
                     }
                 }
@@ -853,7 +1034,7 @@ ColumnLayout {
 
     Item {
         id: libraryGridHost
-        visible: !root.isArtistsSplitView && root.primaryItems.length > 0
+        visible: !root.isArtistsSplitView && !root.showGroupedRecentlyAdded && root.primaryItems.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter
@@ -920,7 +1101,7 @@ ColumnLayout {
 
     ColumnLayout {
         id: libraryTracksCol
-        visible: root.tracks.length > 0
+        visible: root.sortedTracks.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: root.gutter
         Layout.rightMargin: root.gutter

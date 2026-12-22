@@ -1,10 +1,10 @@
 use super::mapping::{
-    artist_hero_bg_color_and_dark, artwork_from_value, attr_str, audio_traits_from_album_or_tracks,
-    bg_color_and_dark, detail_static_artwork, editorial_artwork_from_value,
-    editorial_video_from_value, extract_resource_artists, fetch_library_user_states,
-    hydrate_artist_credits_names, hydrate_library_detail_user_states,
-    hydrate_playlist_collaboration_metadata, hydrate_tracks_artists, lockup_from_value,
-    resolve_or_inline, track_with_catalog_fallback,
+    artist_hero_bg_color_and_dark, artwork_colors_from_value, artwork_from_value, attr_str,
+    audio_traits_from_album_or_tracks, bg_color_and_dark, detail_static_artwork,
+    editorial_artwork_from_value, editorial_video_from_value, extract_resource_artists,
+    fetch_library_user_states, format_bg_hex, hydrate_artist_credits_names,
+    hydrate_library_detail_user_states, hydrate_playlist_collaboration_metadata,
+    hydrate_tracks_artists, lockup_from_value, resolve_or_inline, track_with_catalog_fallback,
 };
 use crate::client::{AmpClient, AmpHost, AmpResponse, ApiError};
 use crate::query::AmpQuery;
@@ -121,15 +121,16 @@ pub async fn fetch_library_artist_detail(
         .map(|alb| {
             let mut l = lockup_from_value(alb);
             let cat = mapper.related(alb, "catalog").into_iter().next();
-            if l.artwork_url.is_empty()
-                && let Some(c) = cat
-            {
-                l.artwork_url = artwork_from_value(c, 300);
-            }
-            if l.catalog_id.is_empty()
-                && let Some(c) = cat
-            {
-                l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+            if let Some(c) = cat {
+                if l.artwork_url.is_empty() {
+                    l.artwork_url = artwork_from_value(c, 300);
+                }
+                if l.bg_color.is_empty() {
+                    l.bg_color = format_bg_hex(c);
+                }
+                if l.catalog_id.is_empty() {
+                    l.catalog_id = c.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                }
             }
             let rel = attr_str(alb, "releaseDate");
             let rel = if rel.is_empty() {
@@ -1261,6 +1262,58 @@ pub async fn fetch_library_song_tracks(
     traverse_library_song_tracks(client, lang, sort).await
 }
 
+pub async fn fetch_catalog_song_artworks(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    song_ids: &[String],
+) -> std::collections::HashMap<String, (String, Vec<String>)> {
+    let mut out = std::collections::HashMap::new();
+    if song_ids.is_empty() {
+        return out;
+    }
+    for chunk in song_ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param("ids", &joined)
+            .param("fields[songs]", "artwork")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client
+            .get_json(&format!("/v1/catalog/{sf}/songs"), &q)
+            .await
+        else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type("songs") {
+            let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let art = artwork_from_value(res, 600);
+            let colors = artwork_colors_from_value(res);
+            if !art.is_empty() || !colors.is_empty() {
+                out.insert(rid.to_owned(), (art, colors));
+            }
+        }
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&mapper, item);
+                let Some(rid) = resolved.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !out.contains_key(rid) {
+                    let art = artwork_from_value(resolved, 600);
+                    let colors = artwork_colors_from_value(resolved);
+                    if !art.is_empty() || !colors.is_empty() {
+                        out.insert(rid.to_owned(), (art, colors));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn map_library_items(body: &Value) -> Vec<LockupItem> {
     let mapper = ResourceMapper::from_response(body);
     extract_data_identifiers(body)
@@ -1271,6 +1324,9 @@ fn map_library_items(body: &Value) -> Vec<LockupItem> {
             if let Some(cat) = mapper.related(res, "catalog").into_iter().next() {
                 if lockup.artwork_url.is_empty() {
                     lockup.artwork_url = artwork_from_value(cat, 300);
+                }
+                if lockup.bg_color.is_empty() {
+                    lockup.bg_color = format_bg_hex(cat);
                 }
                 if lockup.catalog_id.is_empty() {
                     lockup.catalog_id = cat

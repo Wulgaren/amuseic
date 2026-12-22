@@ -303,6 +303,95 @@ impl qobject::PageModel {
         self.as_mut()
             .set_route_kind(QString::from(route_kind_name(&route)));
 
+        if let Route::LibraryAlbum { id } = &route {
+            let is_mock = *mock_auth_state().read().unwrap_or_else(|e| e.into_inner());
+            if !is_mock {
+                let prefer_local =
+                    shared_hls_backend().apple_store().is_signed_in() || id.starts_with("daap-");
+                let (sf, lang) = current_locale();
+                if prefer_local {
+                    if let Some(mut local) = shared_library_store().local_album_detail(id) {
+                        let already_enriched = if let Some(cached) =
+                            shared_library_store().get_detail(LibraryDetailKind::Album, id, &lang)
+                            && !cached.catalog_id.is_empty()
+                            && (!cached.bg_color.is_empty()
+                                || !cached.shelves.is_empty()
+                                || !cached.release_date.is_empty())
+                        {
+                            merge_catalog_album_metadata(&mut local, &cached);
+                            true
+                        } else {
+                            false
+                        };
+
+                        let shelves =
+                            serde_json::to_string(&local.shelves).unwrap_or_else(|_| "[]".into());
+                        let tracks =
+                            serde_json::to_string(&local.tracks).unwrap_or_else(|_| "[]".into());
+                        apply_page_data_to_qt(self.as_mut(), &local, &shelves, &tracks);
+                        self.as_mut().set_library_more_available(false);
+                        self.as_mut().set_loading_more(false);
+                        self.as_mut().set_loading(false);
+                        super::debug_server::update_page(|page| page.path = path_str);
+                        mirror_page(self.as_ref());
+
+                        if !already_enriched {
+                            let qt_thread = self.qt_thread();
+                            let client = Arc::clone(shared_client());
+                            let album_id = id.clone();
+                            shared_runtime().spawn(async move {
+                                wait_for_session_boot().await;
+                                let enriched = enrich_library_album_with_catalog(
+                                    &client, &sf, &lang, &album_id, local,
+                                )
+                                .await;
+                                let has_enrichment = !enriched.bg_color.is_empty()
+                                    || !enriched.shelves.is_empty()
+                                    || !enriched.release_date.is_empty()
+                                    || !enriched.copyright.is_empty()
+                                    || !enriched.audio_traits.is_empty()
+                                    || !enriched.video_url.is_empty()
+                                    || !enriched.artists.is_empty();
+                                if !has_enrichment {
+                                    return;
+                                }
+                                let shelves = serde_json::to_string(&enriched.shelves)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let tracks = serde_json::to_string(&enriched.tracks)
+                                    .unwrap_or_else(|_| "[]".into());
+                                let _ = qt_thread.queue(move |mut qobj| {
+                                    if qobj.as_ref().active_request_id != next_id {
+                                        return;
+                                    }
+                                    apply_page_data_to_qt(
+                                        qobj.as_mut(),
+                                        &enriched,
+                                        &shelves,
+                                        &tracks,
+                                    );
+                                });
+                            });
+                        }
+                        return;
+                    }
+                } else if let Some(cached) =
+                    shared_library_store().get_detail(LibraryDetailKind::Album, id, &lang)
+                {
+                    let shelves =
+                        serde_json::to_string(&cached.shelves).unwrap_or_else(|_| "[]".into());
+                    let tracks =
+                        serde_json::to_string(&cached.tracks).unwrap_or_else(|_| "[]".into());
+                    apply_page_data_to_qt(self.as_mut(), &cached, &shelves, &tracks);
+                    self.as_mut().set_library_more_available(false);
+                    self.as_mut().set_loading_more(false);
+                    self.as_mut().set_loading(false);
+                    super::debug_server::update_page(|page| page.path = path_str);
+                    mirror_page(self.as_ref());
+                    return;
+                }
+            }
+        }
+
         self.as_mut().set_loading(true);
         super::debug_server::update_page(|page| page.path = path_str);
         mirror_page(self.as_ref());
@@ -681,7 +770,11 @@ impl qobject::PageModel {
                         let prefer_local = is_daap_session || id.starts_with("daap-");
                         if prefer_local {
                             if let Some(local) = shared_library_store().local_album_detail(&id) {
-                                Ok(local)
+                                let enriched = enrich_library_album_with_catalog(
+                                    &client, &sf, &lang, &id, local,
+                                )
+                                .await;
+                                Ok(enriched)
                             } else if let Some(cached) = shared_library_store().get_detail(
                                 LibraryDetailKind::Album,
                                 &id,
@@ -1073,9 +1166,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Composers"))
                     } else {
                         Ok(shared_library_store().composers_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Composers".into();
-                            p
+                            PageData {
+                                title: "Composers".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -1084,9 +1178,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Genres"))
                     } else {
                         Ok(shared_library_store().genres_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Genres".into();
-                            p
+                            PageData {
+                                title: "Genres".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -1095,9 +1190,10 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("Compilations"))
                     } else {
                         Ok(shared_library_store().compilations_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "Compilations".into();
-                            p
+                            PageData {
+                                title: "Compilations".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
@@ -1106,23 +1202,26 @@ impl qobject::PageModel {
                         Ok(unauthenticated_library_page("TV & Movies"))
                     } else {
                         Ok(shared_library_store().tv_and_movies_page().unwrap_or_else(|| {
-                            let mut p = PageData::default();
-                            p.title = "TV & Movies".into();
-                            p
+                            PageData {
+                                title: "TV & Movies".into(),
+                                ..Default::default()
+                            }
                         }))
                     }
                 }
                 Route::JoinSharePlay { p, .. } => {
-                    let mut page = PageData::default();
-                    page.title = "SharePlay".into();
-                    page.subtitle = if p.is_empty() {
-                        "Group Session".into()
-                    } else {
-                        format!("Session {p}")
+                    let page = PageData {
+                        title: "SharePlay".into(),
+                        subtitle: if p.is_empty() {
+                            "Group Session".into()
+                        } else {
+                            format!("Session {p}")
+                        },
+                        resource_id: p.clone(),
+                        resource_kind: "shareplay".into(),
+                        editorial_notes: "SharePlay group listening sessions require Apple Music on iOS, iPadOS, macOS, or Android. Open this session link on a supported device to join.".into(),
+                        ..Default::default()
                     };
-                    page.resource_id = p.clone();
-                    page.resource_kind = "shareplay".into();
-                    page.editorial_notes = "SharePlay group listening sessions require Apple Music on iOS, iPadOS, macOS, or Android. Open this session link on a supported device to join.".into();
                     Ok(page)
                 }
                 other => {
@@ -1996,6 +2095,139 @@ fn mock_library_search_page(term: &str) -> PageData {
     let mut p = mock_library_page(&format!("Results for “{term}”"));
     p.subtitle = "Your Library".into();
     p
+}
+
+fn merge_catalog_album_metadata(local: &mut PageData, cat: &PageData) {
+    if !cat.bg_color.is_empty() {
+        local.bg_color = cat.bg_color.clone();
+        local.is_dark_ambient = cat.is_dark_ambient;
+    }
+    if !cat.artwork_url.is_empty() {
+        local.artwork_url = cat.artwork_url.clone();
+    }
+    if !cat.video_url.is_empty() {
+        local.video_url = cat.video_url.clone();
+    }
+    if !cat.video_url_mobile.is_empty() {
+        local.video_url_mobile = cat.video_url_mobile.clone();
+    }
+    if !cat.release_date.is_empty() {
+        local.release_date = cat.release_date.clone();
+    }
+    if !cat.copyright.is_empty() {
+        local.copyright = cat.copyright.clone();
+    }
+    if !cat.audio_traits.is_empty() {
+        local.audio_traits = cat.audio_traits.clone();
+    }
+    if local.genre.is_empty() && !cat.genre.is_empty() {
+        local.genre = cat.genre.clone();
+    }
+    if !cat.editorial_notes.is_empty() {
+        local.editorial_notes = cat.editorial_notes.clone();
+    }
+    if !cat.share_url.is_empty() {
+        local.share_url = cat.share_url.clone();
+    }
+    if cat.resource_kind == "albums" && !cat.resource_id.is_empty() {
+        local.catalog_id = cat.resource_id.clone();
+    } else if !cat.catalog_id.is_empty() {
+        local.catalog_id = cat.catalog_id.clone();
+    }
+    if !cat.artists.is_empty() {
+        local.artists = cat.artists.clone();
+    }
+    if !cat.artist_id.is_empty() {
+        local.artist_id = cat.artist_id.clone();
+    }
+    if !cat.shelves.is_empty() {
+        local.shelves = cat.shelves.clone();
+    }
+    if !cat.tracks.is_empty() {
+        let mut by_cat_id: std::collections::HashMap<&str, &amuseic_core::models::TrackItem> =
+            std::collections::HashMap::with_capacity(cat.tracks.len());
+        for ct in &cat.tracks {
+            if !ct.catalog_id.is_empty() {
+                by_cat_id.insert(ct.catalog_id.as_str(), ct);
+            }
+            if !ct.id.is_empty() {
+                by_cat_id.entry(ct.id.as_str()).or_insert(ct);
+            }
+        }
+        for t in &mut local.tracks {
+            let matched = (!t.catalog_id.is_empty())
+                .then(|| by_cat_id.get(t.catalog_id.as_str()).copied())
+                .flatten()
+                .or_else(|| by_cat_id.get(t.id.as_str()).copied());
+            if let Some(ct) = matched {
+                if !ct.artists.is_empty() {
+                    t.artists = ct.artists.clone();
+                }
+                if !ct.artist_id.is_empty() {
+                    t.artist_id = ct.artist_id.clone();
+                }
+                if !ct.album_id.is_empty() && t.album_id.is_empty() {
+                    t.album_id = ct.album_id.clone();
+                }
+                if !ct.artwork_url.is_empty() && t.artwork_url.is_empty() {
+                    t.artwork_url = ct.artwork_url.clone();
+                }
+                if ct.is_explicit {
+                    t.is_explicit = true;
+                }
+                if ct.is_popular {
+                    t.is_popular = true;
+                }
+            } else if t.artists.is_empty() && !local.artists.is_empty() {
+                t.artists = local.artists.clone();
+            }
+        }
+    }
+}
+
+async fn enrich_library_album_with_catalog(
+    client: &amuseic_api::client::AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+    mut local: PageData,
+) -> PageData {
+    if let Some(cached) = shared_library_store().get_detail(LibraryDetailKind::Album, id, lang)
+        && !cached.catalog_id.is_empty()
+        && (!cached.bg_color.is_empty()
+            || !cached.shelves.is_empty()
+            || !cached.release_date.is_empty())
+    {
+        merge_catalog_album_metadata(&mut local, &cached);
+        return local;
+    }
+
+    let is_numeric = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let fetched = if is_numeric(&local.catalog_id) {
+        endpoints::fetch_album(client, sf, lang, &local.catalog_id)
+            .await
+            .ok()
+    } else if let Some(song_cat_id) = local
+        .tracks
+        .iter()
+        .find_map(|t| is_numeric(&t.catalog_id).then(|| t.catalog_id.clone()))
+    {
+        endpoints::fetch_song_to_album_page(client, sf, lang, &song_cat_id)
+            .await
+            .ok()
+            .filter(|p| p.resource_kind == "albums")
+    } else {
+        None
+    };
+
+    if let Some(cat) = fetched {
+        merge_catalog_album_metadata(&mut local, &cat);
+        if !local.bg_color.is_empty() {
+            shared_library_store().update_album_bg_color(id, &local.bg_color);
+        }
+        shared_library_store().save_detail(LibraryDetailKind::Album, id, lang, local.clone());
+    }
+    local
 }
 
 #[cfg(test)]

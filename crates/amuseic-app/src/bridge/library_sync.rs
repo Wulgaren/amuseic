@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static LIBRARY_SYNC_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 static LIBRARY_SYNC_PERIODIC_STARTED: AtomicBool = AtomicBool::new(false);
+static DAAP_ARTWORK_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 /// Bumped on sign-out so a sync started by the previous account stops writing
 /// its snapshot and state after the session has moved on.
@@ -49,6 +50,7 @@ pub(super) fn reset_library_sync() {
     LIBRARY_SYNC_EPOCH.fetch_add(1, Ordering::AcqRel);
     LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
     LIBRARY_SYNC_PERIODIC_STARTED.store(false, Ordering::Release);
+    DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
     shared_library_store().clear_all();
     remove_old_song_snapshots();
     publish_progress(LibrarySyncProgress::default());
@@ -391,7 +393,7 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
         return;
     }
     remove_old_song_snapshots();
-    let (_, lang) = current_locale();
+    let (sf, lang) = current_locale();
     let store = shared_library_store();
     let has_cached_data = store.load_from_disk_if_needed();
 
@@ -429,6 +431,7 @@ async fn run_library_sync(epoch: u64, force_full: bool) {
             Arc::clone(apple_store),
             client,
             store,
+            &sf,
             &lang,
             has_cached_data,
             prev_last_sync,
@@ -641,6 +644,37 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
     }
 }
 
+fn spawn_daap_artwork_hydration(
+    epoch: u64,
+    client: Arc<AmpClient>,
+    store: Arc<LibraryStore>,
+    sf: String,
+    lang: String,
+) {
+    if DAAP_ARTWORK_HYDRATION_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    shared_runtime().spawn(async move {
+        let missing = store.albums_missing_artwork_or_bg();
+        if !missing.is_empty() && is_current_epoch(epoch) {
+            let mut song_ids: Vec<String> = missing.into_iter().map(|(_, sid)| sid).collect();
+            song_ids.sort();
+            song_ids.dedup();
+            let fetched =
+                endpoints::fetch_catalog_song_artworks(&client, &sf, &lang, &song_ids).await;
+            if is_current_epoch(epoch)
+                && !fetched.is_empty()
+                && store.apply_hydrated_album_artworks(&fetched)
+            {
+                publish_refresh(None);
+            }
+        }
+        if is_current_epoch(epoch) {
+            DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
+        }
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn try_run_daap_sync(
     epoch: u64,
@@ -648,6 +682,7 @@ async fn try_run_daap_sync(
     apple_store: Arc<AppleMusicStore>,
     client: &Arc<AmpClient>,
     store: &Arc<LibraryStore>,
+    sf: &str,
     lang: &str,
     has_cached_data: bool,
     prev_last_sync: u64,
@@ -686,6 +721,13 @@ async fn try_run_daap_sync(
         log_info(
             "library-sync",
             &format!("library up to date via DAAP (rev {server_rev})"),
+        );
+        spawn_daap_artwork_hydration(
+            epoch,
+            Arc::clone(client),
+            Arc::clone(store),
+            sf.to_owned(),
+            lang.to_owned(),
         );
         return Ok(());
     }
@@ -744,11 +786,8 @@ async fn try_run_daap_sync(
                 }
             }
 
-            let (songs, mut id_map) = store.apply_daap_songs_sync(
-                incoming_songs,
-                &daap_res.deleted_item_ids,
-                is_full,
-            );
+            let (songs, mut id_map) =
+                store.apply_daap_songs_sync(incoming_songs, &daap_res.deleted_item_ids, is_full);
             store.apply_daap_music_videos_sync(
                 incoming_mvs,
                 &daap_res.deleted_item_ids,
@@ -874,5 +913,12 @@ async fn try_run_daap_sync(
     if any_updated {
         publish_refresh(updated_playlists);
     }
+    spawn_daap_artwork_hydration(
+        epoch,
+        Arc::clone(client),
+        Arc::clone(store),
+        sf.to_owned(),
+        lang.to_owned(),
+    );
     Ok(())
 }

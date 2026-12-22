@@ -470,6 +470,13 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.date_added_unix = v;
                 }
             }
+            b"asdm" => {
+                if track.date_added_unix == 0
+                    && let Some(v) = dmap::decode_uint(val)
+                {
+                    track.date_added_unix = v;
+                }
+            }
             b"arid" | b"aeCA" => {
                 if let Some(s) = dmap::decode_str(val) {
                     track.cloud_artist_id = s;
@@ -571,10 +578,16 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.liked_state = v as u8;
                 }
             }
-            b"asda" => {
+            b"asda" | b"medc" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.date_added_unix = v;
                 }
+            }
+            b"asdm"
+                if c.date_added_unix == 0
+                    && let Some(v) = dmap::decode_uint(val) =>
+            {
+                c.date_added_unix = v;
             }
             _ => {}
         }
