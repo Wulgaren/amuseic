@@ -88,8 +88,8 @@ Rectangle {
     property bool hasLeftTrafficLights: Qt.platform.os === "osx"
     property string dockSide: Theme.layoutSidebarDock
 
-    // Window-space rects for the native drag strips over the header's empty space, one per
-    // side of the nav buttons (macos_window.mm). Zero height hides a strip.
+    // Window-space rects of the header's empty space, one per side of the nav buttons, which
+    // macos_window.mm turns into native title-bar drag areas. Zero width disables a strip.
     signal dragStripsChanged(var strips)
     function updateDragStrips() {
         const origin = dragHeader.mapToItem(null, 0, 0)

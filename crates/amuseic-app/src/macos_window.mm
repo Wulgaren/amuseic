@@ -25,6 +25,7 @@
 #define AMUSEIC_AUTORELEASE(expr) (expr)
 #endif
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 static NSString *const kAmuseicMiniVibrancyId = @"AmuseicMiniVibrancy";
 
@@ -633,27 +634,26 @@ private:
     qreal m_swipeOffset = 0.0;
 };
 
-// Transparent drag handle over the sidebar header's empty space. It moves the window
-// from the mouse delta, because performWindowDragWithEvent ends at once from Qt-hosted presses.
-@interface AmuseicWindowDragStrip : NSView {
-    NSPoint _mouseStart;
-    NSPoint _originStart;
-}
+// Keeps the area it covers out of the native title-bar drag region, while clicks fall through
+// to Qt. AppKit only subtracts controls from that region, so a plain NSView has no effect.
+@interface AmuseicWindowDragBlocker : NSControl
 @end
 
-@implementation AmuseicWindowDragStrip
-- (BOOL)isFlipped { return YES; }
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)mouseDown:(NSEvent *)event {
-    _mouseStart = [NSEvent mouseLocation];
-    _originStart = self.window.frame.origin;
-}
-- (void)mouseDragged:(NSEvent *)event {
-    const NSPoint mouse = [NSEvent mouseLocation];
-    [self.window setFrameOrigin:NSMakePoint(_originStart.x + mouse.x - _mouseStart.x,
-                                            _originStart.y + mouse.y - _mouseStart.y)];
-}
+@implementation AmuseicWindowDragBlocker
+- (BOOL)mouseDownCanMoveWindow { return NO; }
+- (NSView *)hitTest:(NSPoint)point { Q_UNUSED(point); return nil; }
+- (BOOL)isAccessibilityElement { return NO; }
 @end
+
+// Added to Qt's content view class: only a view that carries blockers lets the title bar drag through.
+static BOOL amuseic_content_can_move_window(id self, SEL) {
+    for (NSView *sub in static_cast<NSView *>(self).subviews) {
+        if ([sub isKindOfClass:[AmuseicWindowDragBlocker class]]) {
+            return YES;
+        }
+    }
+    return NO;
+}
 
 static QQuickWindow *amuseic_main_quick_window() {
     for (QWindow *win : QGuiApplication::topLevelWindows()) {
@@ -666,32 +666,50 @@ static QQuickWindow *amuseic_main_quick_window() {
     return nullptr;
 }
 
+// Makes two strips of the title bar drag the window natively, which is what gives edge snapping:
+// performWindowDragWithEvent, and so Qt's startSystemMove, does not start a drag on macOS 27.2.
 void amuseic_set_window_drag_strip(int32_t index, double x, double y, double width, double height) {
-    QQuickWindow *win = amuseic_main_quick_window();
-    NSView *content = win ? reinterpret_cast<NSView *>(win->winId()) : nil;
-    if (!content || index < 0 || index > 1) {
+    if (QGuiApplication::platformName() != QLatin1String("cocoa") || index < 0 || index > 1) {
         return;
     }
-    NSString *identifier = index == 0 ? @"amuseicDragStripLeft" : @"amuseicDragStripRight";
-    NSView *strip = nil;
+    QQuickWindow *win = amuseic_main_quick_window();
+    NSView *content = win ? reinterpret_cast<NSView *>(win->winId()) : nil;
+    if (!content) {
+        return;
+    }
+    static NSRect strips[2] = {NSZeroRect, NSZeroRect};
+    strips[index] = NSMakeRect(x, y, width, height);
+
+    NSMutableArray<NSView *> *blockers = [NSMutableArray array];
     for (NSView *sub in content.subviews) {
-        if ([sub.identifier isEqualToString:identifier]) {
-            strip = sub;
-            break;
+        if ([sub isKindOfClass:[AmuseicWindowDragBlocker class]]) {
+            [blockers addObject:sub];
         }
     }
-    if (!strip) {
-        strip = [[AmuseicWindowDragStrip alloc] initWithFrame:NSZeroRect];
-        strip.identifier = identifier;
-        [content addSubview:strip];
-#if !__has_feature(objc_arc)
-        [strip release];
-#endif
+    if (blockers.count == 0) {
+        class_addMethod([content class], @selector(mouseDownCanMoveWindow),
+                        reinterpret_cast<IMP>(amuseic_content_can_move_window), "c@:");
+        const NSAutoresizingMaskOptions masks[] = {
+            NSViewWidthSizable, NSViewHeightSizable, NSViewHeightSizable,
+            NSViewWidthSizable | NSViewHeightSizable,
+        };
+        for (NSAutoresizingMaskOptions mask : masks) {
+            NSView *blocker = AMUSEIC_AUTORELEASE([[AmuseicWindowDragBlocker alloc] initWithFrame:NSZeroRect]);
+            blocker.autoresizingMask = mask;
+            [content addSubview:blocker];
+            [blockers addObject:blocker];
+        }
     }
-    // QML gives top-left coordinates; a non-flipped content view needs them measured from the bottom.
-    const CGFloat originY = content.isFlipped ? y : content.bounds.size.height - y - height;
-    strip.frame = NSMakeRect(x, originY, width, height);
-    strip.hidden = width <= 0 || height <= 0;
+
+    // Everything around the strips: above, left, between, right. Qt's content view is flipped.
+    const CGFloat fullWidth = content.bounds.size.width;
+    const CGFloat fullHeight = content.bounds.size.height;
+    const CGFloat gapStart = NSMaxX(strips[0]);
+    const CGFloat rightStart = NSMaxX(strips[1]);
+    blockers[0].frame = NSMakeRect(0, 0, fullWidth, NSMinY(strips[0]));
+    blockers[1].frame = NSMakeRect(0, 0, NSMinX(strips[0]), fullHeight);
+    blockers[2].frame = NSMakeRect(gapStart, 0, std::max<CGFloat>(0, NSMinX(strips[1]) - gapStart), fullHeight);
+    blockers[3].frame = NSMakeRect(rightStart, 0, std::max<CGFloat>(0, fullWidth - rightStart), fullHeight);
 }
 
 void amuseic_configure_macos_windows() {
