@@ -14,7 +14,7 @@ use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
 use amuseic_core::models::{LockupItem, TrackItem};
 use amuseic_musickit::library_store::{
-    LibraryCollection, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
+    DaapPlaylist, LibraryCollection, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
     RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
 };
 use cxx_qt_lib::QString;
@@ -632,6 +632,7 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             "Playlist".into()
         },
         route_path,
+        is_folder: c.is_folder,
         aspect_ratio: "square".into(),
         catalog_id: if c.global_id.starts_with("pl.") {
             c.global_id.clone()
@@ -699,10 +700,11 @@ async fn try_run_daap_sync(
     }
 
     let now = now_unix_secs();
-    let songs_need_heal = store.songs_have_synthetic_daap_ids();
+    let ids_need_heal =
+        store.songs_have_synthetic_daap_ids() || store.playlists_have_synthetic_daap_ids();
     let id_map_empty = store.daap_item_id_map_is_empty();
     if !force_full
-        && !songs_need_heal
+        && !ids_need_heal
         && !id_map_empty
         && has_cached_data
         && prev_rev == server_rev
@@ -735,7 +737,7 @@ async fn try_run_daap_sync(
     let need_daap_full = force_full
         || prev_rev == 0
         || store.songs_all().is_none()
-        || songs_need_heal
+        || ids_need_heal
         || id_map_empty
         || store.playlists_items().is_none();
     let need_daap_fetch = need_daap_full || prev_rev != server_rev;
@@ -822,12 +824,15 @@ async fn try_run_daap_sync(
         });
 
         if is_full || containers_changed {
-            let incoming_containers: Vec<(u32, LockupItem)> = daap_res
+            let incoming_containers: Vec<DaapPlaylist> = daap_res
                 .upserted_containers
                 .iter()
                 .filter(|c| !c.is_base_playlist)
-                .map(|c| (c.daap_id, daap_container_to_lockup_item(c)))
-                .filter(|(daap_id, item)| *daap_id > 0 || !item.id.is_empty())
+                .map(|c| DaapPlaylist {
+                    daap_id: c.daap_id,
+                    parent_daap_id: c.parent_id,
+                    item: daap_container_to_lockup_item(c),
+                })
                 .collect();
             let (playlists, cmap) = store.apply_daap_containers_sync(
                 incoming_containers,

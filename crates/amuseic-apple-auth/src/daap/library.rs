@@ -10,6 +10,8 @@ const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontain
 const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
 
 const MAX_DAAP_ITEM_PAGES: usize = 200;
+/// `aePK` value the cloud library sends for playlist folders; it never sends `aeFP`.
+const PLAYLIST_KIND_FOLDER: u64 = 4;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaapTrack {
@@ -548,7 +550,7 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.cloud_id = v as i64;
                 }
             }
-            b"aePG" => {
+            b"ulid" => {
                 if let Some(s) = dmap::decode_str(val) {
                     c.global_id = s;
                 }
@@ -568,9 +570,9 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.is_base_playlist = v != 0;
                 }
             }
-            b"aeFP" => {
+            b"aePK" => {
                 if let Some(v) = dmap::decode_uint(val) {
-                    c.is_folder = v != 0;
+                    c.is_folder = v == PLAYLIST_KIND_FOLDER;
                 }
             }
             b"aels" | b"aeLS" => {
@@ -659,21 +661,34 @@ mod tests {
 
         let mut pl = Vec::new();
         pl.extend_from_slice(&atom(b"miid", &7u32.to_be_bytes()));
-        pl.extend_from_slice(&atom(b"aePG", b"p.nahjong"));
+        pl.extend_from_slice(&atom(b"ulid", b"p.nahjong"));
         pl.extend_from_slice(&atom(b"minm", b"Nahjong"));
+        pl.extend_from_slice(&atom(b"mpco", &8u32.to_be_bytes()));
+        pl.extend_from_slice(&atom(b"aePK", &[1u8]));
+
+        let mut folder = Vec::new();
+        folder.extend_from_slice(&atom(b"miid", &8u32.to_be_bytes()));
+        folder.extend_from_slice(&atom(b"ulid", b"p.folder"));
+        folder.extend_from_slice(&atom(b"minm", b"Dangdut"));
+        folder.extend_from_slice(&atom(b"aePK", &[4u8]));
 
         let mut mlcl_body = Vec::new();
         mlcl_body.extend_from_slice(&atom(b"mlit", &base));
         mlcl_body.extend_from_slice(&atom(b"mlit", &pl));
+        mlcl_body.extend_from_slice(&atom(b"mlit", &folder));
         let aply = atom(b"aply", &atom(b"mlcl", &mlcl_body));
 
         let (containers, deleted) = parse_containers_response(&aply);
         assert!(deleted.is_empty());
-        assert_eq!(containers.len(), 2);
+        assert_eq!(containers.len(), 3);
         assert!(containers[0].is_base_playlist);
         assert!(!containers[1].is_base_playlist);
         assert_eq!(containers[1].global_id, "p.nahjong");
         assert_eq!(containers[1].name, "Nahjong");
+        assert_eq!(containers[1].parent_id, 8);
+        assert!(!containers[1].is_folder);
+        assert_eq!(containers[2].global_id, "p.folder");
+        assert!(containers[2].is_folder);
     }
 
     #[test]
