@@ -485,21 +485,22 @@ fn hydrate_folder_children<'a>(
     lang: &'a str,
     items: &'a mut [LockupItem],
     depth: u8,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ApiError>> + Send + 'a>> {
     Box::pin(async move {
         if depth >= 4 {
-            return;
+            return Ok(());
         }
         for item in items.iter_mut() {
-            if item.is_folder
-                && !item.id.is_empty()
-                && let Ok(page) = fetch_library_playlist_folder(client, lang, &item.id).await
-                && let Some(shelf) = page.shelves.into_iter().next()
-            {
+            if !item.is_folder || item.id.is_empty() {
+                continue;
+            }
+            let page = fetch_library_playlist_folder(client, lang, &item.id).await?;
+            if let Some(shelf) = page.shelves.into_iter().next() {
                 item.children = shelf.items;
-                hydrate_folder_children(client, lang, &mut item.children, depth + 1).await;
+                hydrate_folder_children(client, lang, &mut item.children, depth + 1).await?;
             }
         }
+        Ok(())
     })
 }
 
@@ -509,27 +510,9 @@ pub async fn fetch_library_all_playlists(
 ) -> Result<PageData, ApiError> {
     let mut page = fetch_library_playlist_folder(client, lang, "p.playlistsroot").await?;
     if let Some(shelf) = page.shelves.first_mut() {
-        hydrate_folder_children(client, lang, &mut shelf.items, 0).await;
+        hydrate_folder_children(client, lang, &mut shelf.items, 0).await?;
     }
     Ok(page)
-}
-
-/// Looks up specific library playlists by their `p.…` ids.
-pub async fn fetch_library_playlists_by_id(
-    client: &AmpClient,
-    lang: &str,
-    ids: &[String],
-) -> Result<Vec<LockupItem>, ApiError> {
-    let mut items = Vec::with_capacity(ids.len());
-    for chunk in ids.chunks(25) {
-        let q = AmpQuery::new(lang)
-            .param("ids", chunk.join(","))
-            .param("include", "catalog")
-            .param("omit[resource]", "autos");
-        let body = client.get_json("/v1/me/library/playlists", &q).await?;
-        items.extend(map_library_items(&body));
-    }
-    Ok(items)
 }
 
 pub async fn fetch_library_playlist_folder(

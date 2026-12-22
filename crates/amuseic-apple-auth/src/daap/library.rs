@@ -10,8 +10,6 @@ const DAAP_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontain
 const DAAP_CONTAINERS_META_MINIMAL: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
 
 const MAX_DAAP_ITEM_PAGES: usize = 200;
-/// `aePK` value the cloud library sends for playlist folders; it never sends `aeFP`.
-const PLAYLIST_KIND_FOLDER: u64 = 4;
 /// `aePK` values for smart playlists and automatic genre mixes, which the Apple Music API leaves out.
 const PLAYLIST_KINDS_UNLISTED: [u64; 2] = [2, 5];
 
@@ -74,14 +72,13 @@ pub struct DaapContainer {
     pub name: String,
     pub parent_id: u32,
     pub is_base_playlist: bool,
-    pub is_folder: bool,
     pub is_unlisted_kind: bool,
     pub liked_state: u8,
     pub date_added_unix: u64,
 }
 
 impl DaapContainer {
-    /// Whether the container belongs in the user's playlist list.
+    /// Whether the Apple Music API lists the container among the user's playlists.
     pub fn is_listed(&self) -> bool {
         !self.is_base_playlist && !self.is_unlisted_kind
     }
@@ -584,7 +581,6 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
             }
             b"aePK" => {
                 if let Some(v) = dmap::decode_uint(val) {
-                    c.is_folder = v == PLAYLIST_KIND_FOLDER;
                     c.is_unlisted_kind = PLAYLIST_KINDS_UNLISTED.contains(&v);
                 }
             }
@@ -709,9 +705,7 @@ mod tests {
         assert_eq!(containers[1].global_id, "p.nahjong");
         assert_eq!(containers[1].name, "Nahjong");
         assert_eq!(containers[1].parent_id, 8);
-        assert!(!containers[1].is_folder);
         assert_eq!(containers[2].global_id, "p.folder");
-        assert!(containers[2].is_folder);
         let listed: Vec<u32> = containers
             .iter()
             .filter(|c| c.is_listed())

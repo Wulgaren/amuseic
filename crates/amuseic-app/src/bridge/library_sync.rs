@@ -14,8 +14,8 @@ use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
 use amuseic_core::models::{LockupItem, PageData, TrackItem};
 use amuseic_musickit::library_store::{
-    DaapPlaylist, LibraryCollection, LibraryDetailKind, LibraryProbeSnapshot, LibraryStore,
-    LibrarySyncProgress, RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
+    DaapPlaylistRef, LibraryCollection, LibraryDetailKind, LibraryProbeSnapshot, LibraryStore,
+    LibrarySyncProgress, RECENTLY_ADDED_PROBE_LIMIT, flatten_playlists, now_unix_secs,
 };
 use cxx_qt_lib::QString;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static LIBRARY_SYNC_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 static LIBRARY_SYNC_PERIODIC_STARTED: AtomicBool = AtomicBool::new(false);
-static DAAP_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static DAAP_ARTWORK_HYDRATION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 /// Bumped on sign-out so a sync started by the previous account stops writing
 /// its snapshot and state after the session has moved on.
@@ -50,7 +50,7 @@ pub(super) fn reset_library_sync() {
     LIBRARY_SYNC_EPOCH.fetch_add(1, Ordering::AcqRel);
     LIBRARY_SYNC_IN_FLIGHT.store(false, Ordering::Release);
     LIBRARY_SYNC_PERIODIC_STARTED.store(false, Ordering::Release);
-    DAAP_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
+    DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
     shared_library_store().clear_all();
     remove_old_song_snapshots();
     publish_progress(LibrarySyncProgress::default());
@@ -605,46 +605,6 @@ pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
     }
 }
 
-fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
-    let id = if !c.global_id.trim().is_empty() {
-        c.global_id.trim().to_owned()
-    } else {
-        format!("daap.pl.{}", c.daap_id)
-    };
-    let (kind, route_path) = if c.is_folder {
-        (
-            "library-playlist-folders".to_owned(),
-            format!("/library/playlist-folder/{id}"),
-        )
-    } else {
-        (
-            "library-playlists".to_owned(),
-            format!("/library/playlist/{id}"),
-        )
-    };
-    LockupItem {
-        id: id.clone(),
-        kind,
-        title: c.name.clone(),
-        subtitle: if c.is_folder {
-            "Folder".into()
-        } else {
-            "Playlist".into()
-        },
-        route_path,
-        is_folder: c.is_folder,
-        aspect_ratio: "square".into(),
-        catalog_id: if c.global_id.starts_with("pl.") {
-            c.global_id.clone()
-        } else {
-            String::new()
-        },
-        in_library: true,
-        date_added_unix: c.date_added_unix,
-        ..Default::default()
-    }
-}
-
 /// Loads a playlist page for an Apple Account session, from the detail cache when it has songs.
 pub(super) async fn load_daap_playlist(
     client: &AmpClient,
@@ -681,38 +641,60 @@ pub(super) async fn load_daap_playlist(
     Ok(page)
 }
 
-async fn hydrate_playlist_names(epoch: u64, client: &AmpClient, store: &LibraryStore, lang: &str) {
-    let unnamed = store.unnamed_playlist_ids();
-    if unnamed.is_empty() {
-        return;
-    }
-    match endpoints::fetch_library_playlists_by_id(client, lang, &unnamed).await {
-        Ok(fetched) if is_current_epoch(epoch) => {
-            if let Some(playlists) = store.apply_playlist_names(&fetched) {
-                publish_refresh(Some(playlists));
-            }
+/// Fetches the playlist tree from the Apple Music API. DAAP only tells when to
+/// refetch it: its feed has no names or songs for shared playlists and mixes in
+/// smart playlists. The API can lag behind an edit, so this retries until the
+/// tree shows every `changed` playlist under its current name.
+async fn fetch_playlist_tree(
+    client: &AmpClient,
+    lang: &str,
+    changed: &[&DaapContainer],
+) -> Result<Vec<LockupItem>, String> {
+    let mut retry_delays = [1u64, 2, 4].into_iter();
+    loop {
+        client
+            .invalidate_cache_containing("/me/library/playlist-folders")
+            .await;
+        let page = endpoints::fetch_library_all_playlists(client, lang)
+            .await
+            .map_err(|e| format!("playlist list failed: {e}"))?;
+        let items: Vec<LockupItem> = page.shelves.into_iter().flat_map(|s| s.items).collect();
+        let is_current = {
+            let titles: std::collections::HashMap<&str, &str> = flatten_playlists(&items)
+                .into_iter()
+                .map(|p| (p.id.as_str(), p.title.trim()))
+                .collect();
+            changed.iter().all(|c| {
+                titles
+                    .get(c.global_id.as_str())
+                    .is_some_and(|title| c.name.trim().is_empty() || *title == c.name.trim())
+            })
+        };
+        if is_current {
+            return Ok(items);
         }
-        Ok(_) => {}
-        Err(err) => log_error(
-            "library-sync",
-            &format!("playlist name lookup failed: {err}"),
-        ),
+        let Some(delay) = retry_delays.next() else {
+            log_info(
+                "library-sync",
+                "playlist list still differs from DAAP after retries",
+            );
+            return Ok(items);
+        };
+        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
     }
 }
 
-/// Fills in what the DAAP feed leaves out: playlist names, then album artwork.
-fn spawn_daap_hydration(
+fn spawn_daap_artwork_hydration(
     epoch: u64,
     client: Arc<AmpClient>,
     store: Arc<LibraryStore>,
     sf: String,
     lang: String,
 ) {
-    if DAAP_HYDRATION_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+    if DAAP_ARTWORK_HYDRATION_IN_FLIGHT.swap(true, Ordering::AcqRel) {
         return;
     }
     shared_runtime().spawn(async move {
-        hydrate_playlist_names(epoch, &client, &store, &lang).await;
         let missing = store.albums_missing_artwork_or_bg();
         if !missing.is_empty() && is_current_epoch(epoch) {
             let mut song_ids: Vec<String> = missing.into_iter().map(|(_, sid)| sid).collect();
@@ -728,7 +710,7 @@ fn spawn_daap_hydration(
             }
         }
         if is_current_epoch(epoch) {
-            DAAP_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
+            DAAP_ARTWORK_HYDRATION_IN_FLIGHT.store(false, Ordering::Release);
         }
     });
 }
@@ -781,7 +763,7 @@ async fn try_run_daap_sync(
             "library-sync",
             &format!("library up to date via DAAP (rev {server_rev})"),
         );
-        spawn_daap_hydration(
+        spawn_daap_artwork_hydration(
             epoch,
             Arc::clone(client),
             Arc::clone(store),
@@ -829,6 +811,23 @@ async fn try_run_daap_sync(
         let is_full = daap_res.is_full_snapshot();
         let items_changed = daap_res.items_changed();
         let containers_changed = daap_res.containers_changed();
+        let changed_playlists: Vec<&DaapContainer> = daap_res
+            .upserted_containers
+            .iter()
+            .filter(|c| c.is_listed() && !c.global_id.is_empty())
+            .collect();
+
+        // Fetched before anything is saved, so a failure leaves the revision
+        // unrecorded and the next sync tries again.
+        let playlist_tree = if is_full || containers_changed {
+            let expected = if is_full { &[] } else { &changed_playlists[..] };
+            Some(fetch_playlist_tree(client, lang, expected).await?)
+        } else {
+            None
+        };
+        if !is_current_epoch(epoch) {
+            return Ok(());
+        }
 
         if is_full || items_changed {
             let mut incoming_songs = Vec::new();
@@ -880,22 +879,17 @@ async fn try_run_daap_sync(
             error: String::new(),
         });
 
-        if is_full || containers_changed {
-            let incoming_containers: Vec<DaapPlaylist> = daap_res
-                .upserted_containers
+        if let Some(tree) = playlist_tree {
+            let changed = changed_playlists
                 .iter()
-                .filter(|c| c.is_listed())
-                .map(|c| DaapPlaylist {
+                .map(|c| DaapPlaylistRef {
                     daap_id: c.daap_id,
-                    parent_daap_id: c.parent_id,
-                    item: daap_container_to_lockup_item(c),
+                    id: c.global_id.clone(),
+                    date_added_unix: c.date_added_unix,
                 })
                 .collect();
-            let (playlists, cmap) = store.apply_daap_containers_sync(
-                incoming_containers,
-                &daap_res.deleted_container_ids,
-                is_full,
-            );
+            let (playlists, cmap) =
+                store.apply_playlists_sync(tree, changed, &daap_res.deleted_container_ids, is_full);
             updated_playlists = Some(playlists);
             daap_container_id_map = Some(cmap);
             any_updated = true;
@@ -975,7 +969,7 @@ async fn try_run_daap_sync(
     if any_updated {
         publish_refresh(updated_playlists);
     }
-    spawn_daap_hydration(
+    spawn_daap_artwork_hydration(
         epoch,
         Arc::clone(client),
         Arc::clone(store),
