@@ -120,7 +120,6 @@ ColumnLayout {
                 id: addM
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: addMenu.open()
             }
 
@@ -257,7 +256,6 @@ ColumnLayout {
                             anchors.fill: parent
                             enabled: index > 0
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: sortRow.moveItem(index, -1)
                         }
                     }
@@ -279,7 +277,6 @@ ColumnLayout {
                             anchors.fill: parent
                             enabled: index < sortRow.activeList.length - 1
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: sortRow.moveItem(index, 1)
                         }
                     }
@@ -301,7 +298,6 @@ ColumnLayout {
                             anchors.fill: parent
                             enabled: sortRow.activeList.length > 1
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: sortRow.removeItem(index)
                         }
                     }

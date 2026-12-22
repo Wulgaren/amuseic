@@ -262,7 +262,6 @@ Rectangle {
                         anchors.fill: parent
                         enabled: root.canGoBack
                         hoverEnabled: root.canGoBack
-                        cursorShape: root.canGoBack ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.goBackRequested()
                     }
                 }
@@ -298,7 +297,6 @@ Rectangle {
                         anchors.fill: parent
                         enabled: root.canGoForward
                         hoverEnabled: root.canGoForward
-                        cursorShape: root.canGoForward ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.goForwardRequested()
                     }
                 }
@@ -620,7 +618,6 @@ Rectangle {
                             id: newFolderBtnM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.newFolderRequested()
                         }
                     }
@@ -722,7 +719,6 @@ Rectangle {
                         id: viewProfileRowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.accountMenuOpen = false
                             root.openMyProfileRequested()
@@ -751,7 +747,6 @@ Rectangle {
                         id: syncLibraryRowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.accountMenuOpen = false
                             root.syncLibraryRequested()
@@ -1030,7 +1025,6 @@ Rectangle {
                     id: dlBarMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.accountMenuOpen = false
                         root.syncPopoverOpen = false
@@ -1230,7 +1224,6 @@ Rectangle {
                     id: syncBarMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.accountMenuOpen = false
                         root.downloadsPopoverOpen = false
@@ -1373,7 +1366,6 @@ Rectangle {
                         id: settingsBtnMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.accountMenuOpen = false
                             root.settingsRequested()
@@ -1570,7 +1562,6 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: toggleExpand()
                     }
                 }

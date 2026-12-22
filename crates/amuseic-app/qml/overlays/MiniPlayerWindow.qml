@@ -320,7 +320,6 @@ Window {
                                     id: miniCloseM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         miniWin.paneMode = "compact"
                                         miniWin.visible = false
@@ -341,7 +340,6 @@ Window {
                                     id: miniExpandM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         miniWin.visible = false
                                         miniWin.restoreMainRequested()
@@ -362,7 +360,6 @@ Window {
                                     id: miniPinM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: Theme.miniPlayerOnTop = !Theme.miniPlayerOnTop
                                 }
                             }
@@ -389,7 +386,6 @@ Window {
                             id: miniMoreM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (!miniWin.playerBridge || !miniWin.hasTrack) return
                                 const pt = miniMoreBtn.mapToGlobal(miniMoreBtn.width / 2, miniMoreBtn.height)
@@ -434,7 +430,6 @@ Window {
                                     id: miniLyM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: miniWin.paneMode = (miniWin.paneMode === "lyrics") ? "compact" : "lyrics"
                                 }
                             }
@@ -452,7 +447,6 @@ Window {
                                     id: miniQM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: miniWin.paneMode = (miniWin.paneMode === "queue") ? "compact" : "queue"
                                 }
                             }
@@ -470,7 +464,6 @@ Window {
                                     id: miniVolM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: miniWin.showVolumeBar = !miniWin.showVolumeBar
                                 }
                             }
@@ -561,7 +554,6 @@ Window {
                     MouseArea {
                         anchors.fill: parent
                         enabled: miniWin.hasTrack && miniWin.durMs > 0
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPressed: (mouse) => {
                             miniWin.isScrubbing = true
                             miniWin.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
@@ -698,7 +690,6 @@ Window {
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
                     function setVol(mx) {
                         if (miniWin.playerBridge) {
                             miniWin.playerBridge.set_volume_level(Math.max(0.0, Math.min(1.0, mx / Math.max(1, width))))
@@ -796,7 +787,6 @@ Window {
                         id: qRowM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onPressed: (mouse) => {
                             if (mouse.button === Qt.LeftButton && miniWin.playerBridge) miniWin.playerBridge.play_queue_index(modelData.queueIndex)
                         }
@@ -871,7 +861,6 @@ Window {
             anchors.fill: parent
             enabled: mBtn.enabled
             hoverEnabled: mBtn.enabled
-            cursorShape: mBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPressed: (mouse) => {
                 if (mBtn.enabled && mBtn.triggerOnPress && mouse.button === Qt.LeftButton) mBtn.clicked()
             }

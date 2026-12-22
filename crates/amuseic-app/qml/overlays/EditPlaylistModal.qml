@@ -1138,7 +1138,6 @@ Item {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     enabled: !modal.saving
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (!slideRoot.isCurrent) {
                                             modal.selectSlide(slideRoot.index)
@@ -1175,7 +1174,6 @@ Item {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         enabled: !modal.saving
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: modal.openCropper(modal.rawSelectedArtworkPath, false)
                                     }
                                 }
@@ -1219,7 +1217,6 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             enabled: !modal.saving && modal.selectedSlide > 0
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.selectSlide(modal.selectedSlide - 1)
                         }
                     }
@@ -1260,7 +1257,6 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             enabled: !modal.saving && modal.selectedSlide < modal.coverSlides.length - 1
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.selectSlide(modal.selectedSlide + 1)
                         }
                     }
@@ -1303,7 +1299,6 @@ Item {
                                 anchors.fill: parent
                                 anchors.margins: -3
                                 enabled: !modal.saving
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: modal.selectSlide(index)
                             }
                         }
@@ -1432,7 +1427,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             enabled: !modal.saving
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.playlistIsPublic = !modal.playlistIsPublic
                         }
                     }
@@ -1448,7 +1442,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             enabled: !modal.saving
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.playlistIsPublic = !modal.playlistIsPublic
                         }
                     }
@@ -1486,7 +1479,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             enabled: !modal.saving
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.requestClose()
                         }
                     }
@@ -1525,7 +1517,6 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             enabled: !modal.saving && editPlNameInput.text.trim().length > 0
                             onClicked: modal.commitSave()
                         }
@@ -1581,7 +1572,6 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         enabled: !modal.cropBusy
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.openArtworkPicker()
                     }
                 }
@@ -1779,7 +1769,6 @@ Item {
                         anchors.fill: parent
                         preventStealing: true
                         enabled: !modal.cropBusy && cropImage.status === Image.Ready
-                        cursorShape: Qt.PointingHandCursor
                         function updateZoom(mx) {
                             const w = Math.max(1, zoomTrackWrap.width)
                             const frac = Math.max(0, Math.min(1, mx / w))
@@ -1819,7 +1808,6 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         enabled: !modal.cropBusy
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             modal.cropZoom = 1.0
                             modal.cropOffsetX = 0.0
@@ -1861,7 +1849,6 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         enabled: !modal.cropBusy
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.requestClose()
                     }
                 }
@@ -1899,7 +1886,6 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         enabled: !modal.cropBusy && cropImage.status === Image.Ready
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.applyCrop()
                     }
                 }

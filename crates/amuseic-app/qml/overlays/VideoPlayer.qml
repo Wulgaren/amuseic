@@ -741,7 +741,6 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         preventStealing: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.saveCurrentGeometry()
                             videoMedia.stop()
@@ -826,7 +825,6 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         preventStealing: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.setMiniMode(!root.miniMode)
                     }
                 }
@@ -878,7 +876,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (playerBridge) playerBridge.previous_track()
                         root.revealHud()
@@ -921,7 +918,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (videoMedia.playbackState === MediaPlayer.PlayingState) videoMedia.pause()
                         else videoMedia.play()
@@ -965,7 +961,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (playerBridge) playerBridge.next_track()
                         root.revealHud()
@@ -1048,7 +1043,6 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         preventStealing: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.selectedSubtitleIndex = -1
                             Theme.videoCcLanguage = "off"
@@ -1098,7 +1092,6 @@ Window {
                             anchors.fill: parent
                             hoverEnabled: true
                             preventStealing: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.selectedSubtitleIndex = index
                                 Theme.videoCcLanguage = String(modelData.language || modelData.name || "")
@@ -1259,7 +1252,6 @@ Window {
                             anchors.fill: parent
                             hoverEnabled: true
                             preventStealing: true
-                            cursorShape: Qt.PointingHandCursor
                             onEntered: hudHideTimer.stop()
                             onExited: if (!root.isScrubbing) root.revealHud()
                             onPressed: (mouse) => {
@@ -1331,7 +1323,6 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (playerBridge) playerBridge.toggle_mute()
                                     root.revealHud()
@@ -1380,7 +1371,6 @@ Window {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onPressed: (m) => {
                                     hudHideTimer.stop()
                                     if (playerBridge) playerBridge.set_volume_level(Math.max(0, Math.min(1, m.x / width)))
@@ -1411,7 +1401,6 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (playerBridge) playerBridge.previous_track()
                                     root.revealHud()
@@ -1431,7 +1420,6 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     videoMedia.position = Math.max(0, videoMedia.position - 10000)
                                     root.revealHud()
@@ -1473,7 +1461,6 @@ Window {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (videoMedia.playbackState === MediaPlayer.PlayingState) videoMedia.pause()
                                     else videoMedia.play()
@@ -1494,7 +1481,6 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const dur = videoMedia.duration > 0 ? videoMedia.duration : (videoMedia.position + 10000)
                                     videoMedia.position = Math.min(dur, videoMedia.position + 10000)
@@ -1515,7 +1501,6 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (playerBridge) playerBridge.next_track()
                                     root.revealHud()
@@ -1572,7 +1557,6 @@ Window {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 preventStealing: true
-                                cursorShape: root.subtitleTracks.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
                                     if (root.subtitleTracks.length > 0) {
                                         root.ccMenuOpen = !root.ccMenuOpen
@@ -1614,7 +1598,6 @@ Window {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 preventStealing: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: root.toggleFullscreen()
                             }
                         }
@@ -1669,7 +1652,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.showMinimized()
                 }
             }
@@ -1697,7 +1679,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (root.visibility === Window.Maximized) root.showNormal()
                         else root.showMaximized()
@@ -1740,7 +1721,6 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.close()
                 }
             }

@@ -276,7 +276,6 @@ ColumnLayout {
                         id: cardMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: Theme.selectTheme(themeCard.modelData.id)
                     }
 
@@ -397,7 +396,6 @@ ColumnLayout {
                                     id: delMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         const idToDel = themeCard.modelData.id
                                         if (Theme.activeThemeId === idToDel) Theme.selectTheme("default")
@@ -822,7 +820,6 @@ ColumnLayout {
                             MouseArea {
                                 anchors.fill: parent
                                 enabled: !parent.busy && !repoRow.isActiveTheme
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
                                     if (repoRow.alreadyInstalled) {
                                         Theme.selectTheme(repoRow.modelData.slug)
@@ -927,7 +924,6 @@ ColumnLayout {
                     MouseArea {
                         anchors.fill: parent
                         enabled: parent.canClick
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: if (modal.appBridge) modal.appBridge.install_github_theme(githubInput.text.trim())
                     }
                 }
@@ -1102,7 +1098,6 @@ ColumnLayout {
             id: pillMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: parent.clicked()
         }
     }
@@ -1129,7 +1124,6 @@ ColumnLayout {
 
         MouseArea {
             anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
             onClicked: sectionRoot.themeTab = tabKey
         }
     }
@@ -1156,7 +1150,6 @@ ColumnLayout {
 
         MouseArea {
             anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
             onClicked: {
                 if (sectionRoot.browserSort !== sortKey) {
                     sectionRoot.browserSort = sortKey
@@ -1188,7 +1181,6 @@ ColumnLayout {
 
         MouseArea {
             anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
             onClicked: Theme.colorMode = value
         }
     }
@@ -1222,7 +1214,6 @@ ColumnLayout {
 
         MouseArea {
             anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
             onClicked: Theme.accentPreset = preset
         }
     }

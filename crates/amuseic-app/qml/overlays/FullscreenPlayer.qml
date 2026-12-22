@@ -733,7 +733,6 @@ Item {
                                                     anchors.fill: parent
                                                     enabled: modelData.isArtist
                                                     hoverEnabled: enabled
-                                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                                     onContainsMouseChanged: fsSubClip.artistHoverCount = Math.max(0, fsSubClip.artistHoverCount + (containsMouse ? 1 : -1))
                                                     onClicked: {
                                                         root.close()
@@ -764,7 +763,6 @@ Item {
                                             id: fsAlbumM1
                                             anchors.fill: parent
                                             hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 root.close()
                                                 root.albumClicked(root.trackAlbumId, root.trackAlbum)
@@ -797,7 +795,6 @@ Item {
                                                     anchors.fill: parent
                                                     enabled: modelData.isArtist
                                                     hoverEnabled: enabled
-                                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                                     onContainsMouseChanged: fsSubClip.artistHoverCount = Math.max(0, fsSubClip.artistHoverCount + (containsMouse ? 1 : -1))
                                                     onClicked: {
                                                         root.close()
@@ -828,7 +825,6 @@ Item {
                                             id: fsAlbumM2
                                             anchors.fill: parent
                                             hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 root.close()
                                                 root.albumClicked(root.trackAlbumId, root.trackAlbum)
@@ -882,7 +878,6 @@ Item {
                             id: fsFavM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.favoriteRequested()
                         }
                     }
@@ -909,7 +904,6 @@ Item {
                             id: fsMoreM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (!root.playerBridge || !root.playerBridge.has_track) return
                                 const pt = fsMoreBtn.mapToGlobal(fsMoreBtn.width / 2, 0)
@@ -1016,7 +1010,6 @@ Item {
                             anchors.fill: parent
                             enabled: !root.isLiveStream && root.durMs > 0
                             hoverEnabled: true
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onPressed: (mouse) => {
                                 root.isScrubbing = true
                                 root.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
@@ -1186,7 +1179,6 @@ Item {
                                     id: fsBadgeMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         root.langMenuOpen = false
                                         root.showAudioPopover = !root.showAudioPopover
@@ -1293,7 +1285,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -4
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.toggle_mute()
                         }
                     }
@@ -1336,7 +1327,6 @@ Item {
                             id: fsVolMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onPressed: (mouse) => {
                                 root.isVolDragging = true
                                 if (root.playerBridge) root.playerBridge.set_volume_level(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
@@ -1363,7 +1353,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -4
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.set_volume_level(1.0)
                         }
                     }
@@ -1537,7 +1526,6 @@ Item {
                         id: closeBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.close()
                     }
                 }
@@ -1564,7 +1552,6 @@ Item {
                         id: miniBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.close()
                             root.miniPlayerRequested()
@@ -1623,7 +1610,6 @@ Item {
                     anchors.fill: parent
                     enabled: fsLangBtn.langAvailable
                     hoverEnabled: fsLangBtn.langAvailable
-                    cursorShape: fsLangBtn.langAvailable ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: {
                         root.showAudioPopover = false
                         root.langMenuOpen = !root.langMenuOpen
@@ -1798,7 +1784,7 @@ Item {
                 anchors.fill: parent
                 enabled: !!(root.playerBridge && !root.playerBridge.sing_downloading)
                 hoverEnabled: true
-                cursorShape: (root.playerBridge && root.playerBridge.sing_downloading) ? Qt.BusyCursor : Qt.PointingHandCursor
+                cursorShape: (root.playerBridge && root.playerBridge.sing_downloading) ? Qt.BusyCursor : Qt.ArrowCursor
                 property real pressY: 0
                 property bool didDrag: false
                 property bool pendingDisable: false
@@ -1994,7 +1980,6 @@ Item {
                     id: fsTrMenuM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (root.lyricsBridge) root.lyricsBridge.set_translation_enabled(!root.showTranslation)
                         root.langMenuOpen = false
@@ -2038,7 +2023,6 @@ Item {
                     id: fsTlMenuM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (root.lyricsBridge) root.lyricsBridge.set_transliteration_enabled(!root.showTransliteration)
                         root.langMenuOpen = false
@@ -2185,7 +2169,6 @@ Item {
                     id: popBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.showAudioPopover = false
                         root.openAudioSettingsRequested()
@@ -2243,7 +2226,6 @@ Item {
             anchors.fill: parent
             enabled: fsBtnRoot.enabled
             hoverEnabled: fsBtnRoot.enabled
-            cursorShape: fsBtnRoot.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPressed: (mouse) => {
                 if (fsBtnRoot.enabled && fsBtnRoot.triggerOnPress && mouse.button === Qt.LeftButton) fsBtnRoot.clicked()
             }

@@ -512,7 +512,6 @@ Item {
                             id: provM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.lyricsBridge && root.lyricsBridge.song_id) {
                                     root.lyricsBridge.reload_with_provider(modelData.id);

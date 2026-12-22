@@ -69,7 +69,6 @@ RowLayout {
             id: sliderMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             function updateFromX(mx) {
                 const f = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))
                 let raw = sRow.from + f * (sRow.to - sRow.from)

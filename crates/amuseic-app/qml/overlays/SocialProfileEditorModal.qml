@@ -239,7 +239,6 @@ Item {
                         id: socialEditCloseMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: if (!modal.authBridge || !modal.authBridge.social_busy) modal.closed()
                     }
                 }
@@ -294,7 +293,6 @@ Item {
                                 id: changePhotoMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: modal.openAvatarPicker()
                             }
                         }
@@ -322,7 +320,6 @@ Item {
                                 id: removePhotoMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     modal.croppedAvatarPath = ""
                                     modal.avatarMode = "remove"
@@ -466,7 +463,6 @@ Item {
                                     id: handleChipMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: modal.handleEdited(parent.cleanHandle)
                                 }
                             }
@@ -508,7 +504,6 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.privateChanged(false)
                         }
                     }
@@ -530,7 +525,6 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.privateChanged(true)
                         }
                     }
@@ -580,7 +574,6 @@ Item {
                         id: listeningSwMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.hideListeningChanged(!modal.editHideListening)
                     }
                 }
@@ -667,7 +660,6 @@ Item {
                                     id: plRowMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: modal.playlistToggled(index)
                                 }
                             }
@@ -711,7 +703,6 @@ Item {
                         id: socialCancelMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: if (!modal.authBridge || !modal.authBridge.social_busy) modal.closed()
                     }
                 }
@@ -752,7 +743,6 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         enabled: !modal.authBridge || !modal.authBridge.social_busy
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (!modal.authBridge) return
                             const ids = []
@@ -933,7 +923,6 @@ Item {
                             id: cropSliderMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             function updateFromX(mx) {
                                 const f = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))
                                 modal.cropScale = 1.0 + f * 2.0
@@ -970,7 +959,6 @@ Item {
                             id: cropCancelMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.cropperOpen = false
                         }
                     }
@@ -992,7 +980,6 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.commitAvatarCrop()
                         }
                     }

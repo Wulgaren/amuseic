@@ -50,7 +50,6 @@ Item {
                 id: minArea
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: linuxCsd.minimizeRequested()
             }
         }
@@ -75,7 +74,6 @@ Item {
                 id: maxArea
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: linuxCsd.toggleMaximizeRequested()
             }
         }
@@ -112,7 +110,6 @@ Item {
                 id: closeArea
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: linuxCsd.closeRequested()
             }
         }

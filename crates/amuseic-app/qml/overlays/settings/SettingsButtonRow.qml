@@ -57,7 +57,6 @@ RowLayout {
             id: actM
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: triggered()
         }
     }

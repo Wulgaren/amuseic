@@ -275,7 +275,6 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Theme.discordActivityType = modelData.id
                                 modal.integrationsChanged()
@@ -420,7 +419,6 @@ ColumnLayout {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.startLastfmAuthRequested(Theme.lastfmApiKey, Theme.lastfmApiSecret)
                     }
                 }
@@ -442,7 +440,6 @@ ColumnLayout {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.completeLastfmAuthRequested(Theme.lastfmApiKey, Theme.lastfmApiSecret, modal.lastfmPendingToken)
                     }
                 }
@@ -464,7 +461,6 @@ ColumnLayout {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.disconnectLastfmRequested()
                     }
                 }
@@ -501,7 +497,6 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Theme.lastfmScrobblePercent = modelData
                                 modal.integrationsChanged()
@@ -587,7 +582,6 @@ ColumnLayout {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.validateListenbrainzTokenRequested(Theme.listenbrainzToken)
                     }
                 }
@@ -609,7 +603,6 @@ ColumnLayout {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.disconnectListenbrainzRequested()
                     }
                 }
@@ -646,7 +639,6 @@ ColumnLayout {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Theme.listenbrainzScrobblePercent = modelData
                                 modal.integrationsChanged()

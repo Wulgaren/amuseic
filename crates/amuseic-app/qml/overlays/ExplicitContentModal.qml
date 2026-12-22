@@ -154,7 +154,6 @@ Rectangle {
                         id: notNowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.dismissed()
                     }
                 }
@@ -178,7 +177,6 @@ Rectangle {
                         id: allowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.allowed()
                     }
                 }

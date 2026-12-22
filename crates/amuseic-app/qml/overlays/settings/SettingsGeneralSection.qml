@@ -467,7 +467,6 @@ ColumnLayout {
                         id: confirmPinMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: confirmPinBtn.trigger()
                     }
                 }
@@ -706,7 +705,6 @@ ColumnLayout {
             id: pillMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: parent.clicked()
         }
     }

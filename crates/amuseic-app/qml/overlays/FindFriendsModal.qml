@@ -180,7 +180,6 @@ Item {
                         id: findFriendsCloseMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.closed()
                     }
                 }
@@ -259,7 +258,6 @@ Item {
                             id: clearSearchMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 searchDebounce.stop()
                                 searchInput.text = ""
@@ -296,7 +294,6 @@ Item {
                             id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 const rp = modelData.route_path || (modelData.id ? ("/profile/" + modelData.id) : "")
                                 if (rp.length > 0) {
@@ -391,7 +388,6 @@ Item {
                                     id: followBtnMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (!modal.authBridge || !modelData.id) return
                                         if (rowItem.localFollowState === "blocked") {

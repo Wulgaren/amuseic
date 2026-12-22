@@ -272,7 +272,6 @@ ColumnLayout {
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.clearRecent()
                 }
             }
@@ -420,7 +419,6 @@ ColumnLayout {
                                 id: recMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const entry = modelData
                                     if (!entry) return
@@ -498,7 +496,6 @@ ColumnLayout {
                 MouseArea {
                     id: recentLeftPaddleMouse
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: recentShelfWrap.smoothScrollBy(-Math.max(260, recentShelfWrap.width * 0.72))
                 }
             }
@@ -537,7 +534,6 @@ ColumnLayout {
                 MouseArea {
                     id: recentRightPaddleMouse
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: recentShelfWrap.smoothScrollBy(Math.max(260, recentShelfWrap.width * 0.72))
                 }
             }

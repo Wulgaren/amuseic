@@ -207,7 +207,6 @@ Item {
                 id: lcdExpandMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: root.expandRequested()
             }
         }
@@ -246,7 +245,6 @@ Item {
                         anchors.fill: parent
                         enabled: root.albumId.length > 0
                         hoverEnabled: true
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.albumClicked(root.albumId, root.albumName)
                     }
                 }
@@ -348,7 +346,6 @@ Item {
                                             anchors.fill: parent
                                             enabled: modelData.isArtist
                                             hoverEnabled: enabled
-                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                             onContainsMouseChanged: lcdSubClip.artistHoverCount = Math.max(0, lcdSubClip.artistHoverCount + (containsMouse ? 1 : -1))
                                             onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                                         }
@@ -376,7 +373,6 @@ Item {
                                     id: lcdAlbumM1
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.albumClicked(root.albumId, root.albumName)
                                 }
                             }
@@ -413,7 +409,6 @@ Item {
                                             anchors.fill: parent
                                             enabled: modelData.isArtist
                                             hoverEnabled: enabled
-                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                             onContainsMouseChanged: lcdSubClip.artistHoverCount = Math.max(0, lcdSubClip.artistHoverCount + (containsMouse ? 1 : -1))
                                             onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                                         }
@@ -441,7 +436,6 @@ Item {
                                     id: lcdAlbumM2
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.albumClicked(root.albumId, root.albumName)
                                 }
                             }
@@ -611,7 +605,6 @@ Item {
                         anchors.fill: parent
                         enabled: root.durationMs > 0
                         hoverEnabled: true
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPressed: (mouse) => {
                             root.isScrubbing = true
                             root.scrubFraction = Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width)))
@@ -677,7 +670,6 @@ Item {
                     id: lcdFavMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.favoriteRequested()
                 }
             }
@@ -709,7 +701,6 @@ Item {
                     id: lcdMoreMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         const pt = lcdMoreBtn.mapToGlobal(lcdMoreBtn.width / 2, 0)
                         root.contextMenuRequested(pt.x, pt.y)

@@ -85,7 +85,6 @@ RowLayout {
             id: popM
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: popMenu.open()
         }
 

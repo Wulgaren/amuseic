@@ -203,7 +203,6 @@ ColumnLayout {
                             id: cfMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: Theme.crossfadeMode = modelData.id
                         }
                     }
@@ -311,7 +310,6 @@ ColumnLayout {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.singModelSelected(modelData.id)
                         }
                     }
@@ -396,7 +394,6 @@ ColumnLayout {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.singBackendSelected(modelData.id)
                         }
                     }
@@ -433,7 +430,6 @@ ColumnLayout {
 
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
                 onClicked: modal.disableSingRequested(true)
             }
         }

@@ -78,7 +78,6 @@ ColumnLayout {
                         id: pMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             Theme.eqPreset = modelData.name
                             Theme.eqBands = modelData.bands.slice()
@@ -296,7 +295,6 @@ ColumnLayout {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             function updateFromY(my) {
                                 const usable = Math.max(1, height - 12)
                                 const frac = 1.0 - Math.max(0.0, Math.min(1.0, (my - 6) / usable))

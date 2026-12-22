@@ -3046,7 +3046,6 @@ ApplicationWindow {
                     color: Theme.destructiveColor
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: Theme.customSlotError = ""
                     }
                 }

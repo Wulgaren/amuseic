@@ -786,7 +786,6 @@ Item {
                         color: Theme.systemTertiary
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (inspectorRoot.activeTab === "elements") inspectorRoot.elementsFilter = ""
                                 else inspectorRoot.tokensFilter = ""
@@ -1022,7 +1021,6 @@ Item {
                                                     id: crumbMa
                                                     anchors.fill: parent
                                                     hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
                                                     onClicked: inspectorRoot.selectBreadcrumb(modelData)
                                                 }
                                             }
@@ -1334,7 +1332,6 @@ Item {
                                             color: Theme.systemTertiary
                                             MouseArea {
                                                 anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
                                                 onClicked: inspectorRoot.insertSelectorBlock(modelData.selector)
                                             }
                                         }
@@ -1377,7 +1374,6 @@ Item {
 
                                                 MouseArea {
                                                     anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
                                                     onClicked: {
                                                         inspectorRoot.copyTextRequested(modelData.prop + ": " + modelData.val + ";")
                                                         inspectorRoot.showToast("Copied " + modelData.prop)
@@ -1545,7 +1541,6 @@ Item {
                                     id: tokMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         inspectorRoot.copyTextRequested(modelData.value)
                                         inspectorRoot.showToast("Copied " + modelData.value)
@@ -1744,7 +1739,6 @@ Item {
                 id: decMa
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: valueCommitted(Math.max(minVal, Math.min(maxVal, Number((propValue - step).toFixed(decimals)))))
             }
         }
@@ -1799,7 +1793,6 @@ Item {
                 id: incMa
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: valueCommitted(Math.max(minVal, Math.min(maxVal, Number((propValue + step).toFixed(decimals)))))
             }
         }
@@ -1884,7 +1877,6 @@ Item {
             id: btnMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: parent.clicked()
         }
     }
@@ -1911,7 +1903,6 @@ Item {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: inspectorRoot.activeTab = tabKey
         }
     }

@@ -277,7 +277,6 @@ Item {
                                 id: resetMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: Theme.resetDefaults()
                             }
                         }
@@ -347,7 +346,6 @@ Item {
                                     id: closeMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.close()
                                 }
                             }
@@ -468,7 +466,6 @@ Item {
             id: tabM
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: root.activeSection = sectionId
         }
     }
@@ -541,7 +538,6 @@ Item {
                             id: revertMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.revertScaleRequested()
                                 root.restartDialogOpen = false
@@ -569,7 +565,6 @@ Item {
                             id: restartMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Theme.saveSettings()
                                 root.restartRequested()

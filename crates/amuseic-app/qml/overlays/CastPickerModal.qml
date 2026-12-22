@@ -171,7 +171,6 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             enabled: !root.isScanning
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.scan_cast_devices()
                         }
                     }
@@ -199,7 +198,6 @@ Item {
                             id: closeMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.close()
                         }
                     }
@@ -270,7 +268,6 @@ Item {
                         id: localMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.playerBridge && (root.isConnected || root.isConnecting)) {
                                 root.playerBridge.disconnect_cast()
@@ -343,7 +340,6 @@ Item {
                             id: localDevMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.toggleLocalCastRequested()
                         }
                     }
@@ -414,7 +410,6 @@ Item {
                                 id: devMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (!root.playerBridge) return
                                     if (isSelected) {
@@ -466,7 +461,6 @@ Item {
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: if (root.playerBridge) root.playerBridge.toggle_mute()
                             }
                         }
@@ -504,7 +498,6 @@ Item {
 
                             MouseArea {
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
                                 onPressed: (mouse) => {
                                     if (root.playerBridge) {
                                         root.playerBridge.set_volume_level(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
@@ -548,7 +541,6 @@ Item {
                             id: stopMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.disconnect_cast()
                         }
                     }

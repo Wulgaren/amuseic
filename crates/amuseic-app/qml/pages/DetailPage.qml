@@ -633,7 +633,6 @@ ColumnLayout {
                     id: heroConcertM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.itemActivated("/concerts/artist/" + root.resourceId)
                 }
             }
@@ -755,7 +754,6 @@ ColumnLayout {
                         anchors.fill: parent
                         enabled: !root.anyTrackDownloading
                         hoverEnabled: true
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
                             if (root.allTracksDownloaded) {
                                 const ids = []
@@ -934,7 +932,6 @@ ColumnLayout {
                                 anchors.fill: parent
                                 enabled: modelData.isArtist
                                 hoverEnabled: enabled
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                             }
                         }
@@ -1042,7 +1039,6 @@ ColumnLayout {
                     id: collabPillMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.manageCollaborationRequested()
                 }
             }
@@ -1113,7 +1109,6 @@ ColumnLayout {
                         id: friendsPillMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.detailSocialBadges.length === 1 && root.detailSocialBadges[0].route_path) {
                                 root.itemActivated(root.detailSocialBadges[0].route_path)
@@ -1193,7 +1188,6 @@ ColumnLayout {
                                     id: frRowMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         root.friendsPopoverOpen = false
                                         if (modelData.route_path) {
@@ -1337,7 +1331,6 @@ ColumnLayout {
                                 id: tvM
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: if (modelData.url) Qt.openUrlExternally(modelData.url)
                             }
                         }
@@ -1453,7 +1446,6 @@ ColumnLayout {
 
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.parsedConcertTickets.length > 1) {
                                 root.ticketVendorsOpen = !root.ticketVendorsOpen
@@ -1485,7 +1477,6 @@ ColumnLayout {
                         id: mapsBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             const q = [root.concertVenueName, root.concertVenueAddress].filter(s => s.length > 0).join(", ")
                             if (q.length > 0) {
@@ -1515,7 +1506,6 @@ ColumnLayout {
                         id: tourBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.itemActivated("/concerts/artist/" + root.artistId)
                     }
                 }
@@ -1541,7 +1531,6 @@ ColumnLayout {
                         id: calBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.addConcertToCalendarRequested(root.title, root.concertVenueName, root.concertVenueAddress, root.concertStartIso, root.shareUrl)
                     }
                 }
@@ -1580,7 +1569,6 @@ ColumnLayout {
                         id: classicalBtnM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: Qt.openUrlExternally(root.classicalUrl)
                     }
                 }
@@ -1606,7 +1594,6 @@ ColumnLayout {
                         id: detailEditPlaylistMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.editPlaylistRequested()
                     }
                 }
@@ -1632,7 +1619,6 @@ ColumnLayout {
                         id: detailEditProfileMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.editProfileRequested()
                     }
                 }
@@ -1658,7 +1644,6 @@ ColumnLayout {
                         id: detailFindFriendsMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.findFriendsRequested()
                     }
                 }
@@ -1692,7 +1677,6 @@ ColumnLayout {
                         id: detailFollowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.followState === "following") {
                                 root.followProfileRequested(root.resourceId, false)
@@ -1727,7 +1711,6 @@ ColumnLayout {
                         id: detailBlockMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.blockProfileRequested(root.resourceId, true)
                     }
                 }
@@ -1795,7 +1778,6 @@ ColumnLayout {
                         id: detailCollabMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.manageCollaborationRequested()
                     }
                 }
@@ -2188,7 +2170,6 @@ ColumnLayout {
                     color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePlaylistSort("title")
                     }
                 }
@@ -2205,7 +2186,6 @@ ColumnLayout {
                     color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePlaylistSort("artist")
                     }
                 }
@@ -2222,7 +2202,6 @@ ColumnLayout {
                     color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePlaylistSort("album")
                     }
                 }
@@ -2239,7 +2218,6 @@ ColumnLayout {
                     color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePlaylistSort("time")
                     }
                 }
@@ -2502,7 +2480,6 @@ ColumnLayout {
             width: showCompleteAlbumTxt.implicitWidth
             height: parent.height
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: root.itemActivated("/album/" + root.catalogId)
         }
     }
@@ -2532,7 +2509,6 @@ ColumnLayout {
             width: showInAppleMusicTxt.implicitWidth
             height: parent.height
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: root.itemActivated("/playlist/" + root.catalogId)
         }
     }
@@ -2663,7 +2639,6 @@ ColumnLayout {
                         id: sugRefreshMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.refreshSuggestionsRequested(root.resourceId)
                     }
                 }
@@ -2714,7 +2689,6 @@ ColumnLayout {
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            cursorShape: sugItem.isUnavailable ? Qt.ArrowCursor : Qt.PointingHandCursor
                             onClicked: (mouse) => {
                                 if (mouse.button === Qt.RightButton) {
                                     const pt = sugItem.mapToGlobal(mouse.x, mouse.y)
@@ -2835,7 +2809,6 @@ ColumnLayout {
                                     id: addSugMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.addSuggestedTrackRequested(root.resourceId, sugItem.modelData)
                                 }
                             }
@@ -3240,7 +3213,6 @@ ColumnLayout {
                         MouseArea {
                             anchors.fill: concHdrRow
                             enabled: (modelData.see_all_route || "").length > 0
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: root.itemActivated(modelData.see_all_route)
                         }
                     }
@@ -3340,7 +3312,6 @@ ColumnLayout {
                                     id: dpConcRowM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (modelData.route_path) {
                                             root.itemActivated(modelData.route_path)
@@ -3395,7 +3366,6 @@ ColumnLayout {
                                 id: approveAllMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const items = modelData.items || []
                                     const ids = []
@@ -3423,7 +3393,6 @@ ColumnLayout {
                                 id: pendingRowMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const rp = modelData.route_path || (modelData.id ? ("/profile/" + modelData.id) : "")
                                     if (rp.length > 0) root.itemActivated(rp)
@@ -3487,7 +3456,6 @@ ColumnLayout {
                                         id: acceptReqMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: root.acceptFollowRequestRequested(modelData.id || "")
                                     }
                                 }
@@ -3513,7 +3481,6 @@ ColumnLayout {
                                         id: rejectReqMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: root.rejectFollowRequestRequested(modelData.id || "")
                                     }
                                 }
@@ -3633,7 +3600,6 @@ ColumnLayout {
             width: showCompleteArtistTxt.implicitWidth
             height: parent.height
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: root.itemActivated("/artist/" + root.catalogId)
         }
     }
@@ -3697,7 +3663,6 @@ ColumnLayout {
                     id: followMoreBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.findFriendsRequested()
                 }
             }

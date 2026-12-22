@@ -102,7 +102,6 @@ ColumnLayout {
 
                             MouseArea {
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: Theme.lyricsRenderer = modelData.value
                             }
                         }
@@ -190,7 +189,6 @@ ColumnLayout {
 
                             MouseArea {
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: Theme.lyricsLargerTextMode = modelData.value
                             }
                         }
@@ -499,7 +497,6 @@ ColumnLayout {
                         id: gEyeM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.showGeminiKey = !modal.showGeminiKey
                     }
                 }
@@ -611,7 +608,6 @@ ColumnLayout {
                         id: orEyeM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.showOpenRouterKey = !modal.showOpenRouterKey
                     }
                 }
@@ -708,7 +704,6 @@ ColumnLayout {
                         id: dlEyeM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.showDeepLKey = !modal.showDeepLKey
                     }
                 }

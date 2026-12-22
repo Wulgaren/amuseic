@@ -397,7 +397,6 @@ ColumnLayout {
                         id: artistSortM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.artistsSortAsc = !root.artistsSortAsc
                     }
                 }
@@ -479,7 +478,6 @@ ColumnLayout {
                                 id: artistRowM
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 onClicked: (mouse) => {
                                     if (mouse.button === Qt.RightButton) {
@@ -554,7 +552,6 @@ ColumnLayout {
                                         id: artistNameLinkM
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             const cid = artistDetailHeaderRow.curCatalogId
                                             const lid = artistDetailHeaderRow.curLibId
@@ -596,7 +593,6 @@ ColumnLayout {
                                     id: artPlayM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.playRequested(artistDetailHeaderRow.curPayload)
                                 }
                             }
@@ -621,7 +617,6 @@ ColumnLayout {
                                     id: artShufM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.playShuffledRequested(artistDetailHeaderRow.curPayload)
                                 }
                             }
@@ -646,7 +641,6 @@ ColumnLayout {
                                     id: artFavM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.toggleFavoriteRequested(artistDetailHeaderRow.curPayload)
                                 }
                             }
@@ -672,7 +666,6 @@ ColumnLayout {
                                     id: artMoreM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         const pt = artMoreBtn.mapToGlobal(artMoreBtn.width / 2, artMoreBtn.height)
                                         root.contextMenuRequested(artistDetailHeaderRow.curPayload, pt.x, pt.y)
@@ -755,7 +748,6 @@ ColumnLayout {
                     id: plFilterMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.playlistTypeFilter = modelData.key
                 }
             }
@@ -795,7 +787,6 @@ ColumnLayout {
                 id: favFilterMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: root.favoritesOnly = !root.favoritesOnly
             }
         }
@@ -834,7 +825,6 @@ ColumnLayout {
                 id: shuffleBtnMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     if (root.isAlbumsView) root.shuffleRandomAlbum()
                     else root.shuffleSongsRequested()
@@ -875,7 +865,6 @@ ColumnLayout {
                     id: sortChipMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (modelData.key === "default") {
                             root.sortKey = "default"
@@ -997,7 +986,6 @@ ColumnLayout {
                         id: hdrTitleMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.toggleSort("title")
                     }
                 }
@@ -1016,7 +1004,6 @@ ColumnLayout {
                         id: hdrArtistMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.toggleSort("artist")
                     }
                 }
@@ -1035,7 +1022,6 @@ ColumnLayout {
                         id: hdrAlbumMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.toggleSort("album")
                     }
                 }
@@ -1054,7 +1040,6 @@ ColumnLayout {
                         id: hdrTimeMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.toggleSort("time")
                     }
                 }

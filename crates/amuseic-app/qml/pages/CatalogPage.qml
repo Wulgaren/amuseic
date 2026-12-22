@@ -188,7 +188,6 @@ ColumnLayout {
                     id: replayBtnM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: Qt.openUrlExternally((root.shareUrl && root.shareUrl.length > 0) ? root.shareUrl : "https://replay.music.apple.com")
                 }
             }
@@ -295,7 +294,6 @@ ColumnLayout {
                         id: ckM
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.chartGenreMenuOpen = false
                             root.chartFilterChanged(modelData.key, root.chartGenreId)
@@ -341,7 +339,6 @@ ColumnLayout {
                     id: chartGenreM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.chartGenreMenuOpen = !root.chartGenreMenuOpen
                 }
             }
@@ -387,7 +384,6 @@ ColumnLayout {
                             id: cgfM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.chartGenreMenuOpen = false
                                 root.chartFilterChanged(root.chartKind, modelData.id)
@@ -456,7 +452,6 @@ ColumnLayout {
                     id: locChipM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.dateMenuOpen = false
                         root.genreMenuOpen = false
@@ -502,7 +497,6 @@ ColumnLayout {
                     id: dateChipM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.cityMenuOpen = false
                         root.genreMenuOpen = false
@@ -548,7 +542,6 @@ ColumnLayout {
                     id: genreChipM
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.cityMenuOpen = false
                         root.dateMenuOpen = false
@@ -598,7 +591,6 @@ ColumnLayout {
                             id: cfM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.cityMenuOpen = false
                                 root.concertFilterChanged(modelData.hash, root.concertDatePreset, root.concertGenreId)
@@ -647,7 +639,6 @@ ColumnLayout {
                             id: dfM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.dateMenuOpen = false
                                 root.concertFilterChanged(root.concertGeoHash, modelData.key, root.concertGenreId)
@@ -698,7 +689,6 @@ ColumnLayout {
                             id: gfM
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.genreMenuOpen = false
                                 root.concertFilterChanged(root.concertGeoHash, root.concertDatePreset, modelData.id)
@@ -929,7 +919,6 @@ ColumnLayout {
                                     id: concRowM
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (modelData.route_path) {
                                             root.itemActivated(modelData.route_path)

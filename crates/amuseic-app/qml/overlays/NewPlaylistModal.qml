@@ -191,7 +191,6 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.closed()
                     }
                 }
@@ -211,7 +210,6 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         enabled: newPlNameInput.text.trim().length > 0
                         onClicked: {
                             const it = modal.itemData || ({})

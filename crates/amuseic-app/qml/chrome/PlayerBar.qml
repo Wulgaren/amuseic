@@ -519,7 +519,6 @@ Item {
                             id: closeTimerMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.closeSleepTimerMenu()
                         }
                     }
@@ -564,7 +563,6 @@ Item {
                                 id: durationMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: root.startSleepTimer(parent.modelData)
                             }
                         }
@@ -595,7 +593,6 @@ Item {
                             id: customDurationMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.customSleepEntryOpen = true
                                 customSleepInput.forceActiveFocus()
@@ -666,7 +663,6 @@ Item {
                             anchors.fill: parent
                             enabled: customSleepInput.acceptableInput
                             hoverEnabled: enabled
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: root.startSleepTimer(Number(customSleepInput.text))
                         }
                     }
@@ -692,7 +688,6 @@ Item {
                         id: cancelMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.cancelSleepTimer()
                             root.closeSleepTimerMenu()
@@ -750,7 +745,6 @@ Item {
             anchors.fill: parent
             enabled: btnRoot.enabled
             hoverEnabled: btnRoot.enabled
-            cursorShape: btnRoot.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPressed: (mouse) => {
                 if (btnRoot.enabled && btnRoot.triggerOnPress && mouse.button === Qt.LeftButton) btnRoot.clicked()
             }

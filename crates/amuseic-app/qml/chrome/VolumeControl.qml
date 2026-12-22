@@ -55,7 +55,6 @@ RowLayout {
             id: volBtnMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: root.toggleMute()
         }
 
@@ -118,7 +117,6 @@ RowLayout {
             id: volSliderMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onPressed: (mouse) => root.volumeChangedByUser(Math.max(0.0, Math.min(1.0, mouse.x / Math.max(1, width))))
             onPositionChanged: (mouse) => {
                 if (pressed) {

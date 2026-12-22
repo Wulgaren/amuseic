@@ -71,7 +71,6 @@ Rectangle {
                     id: localeMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.localeSwitcherRequested()
                 }
             }
@@ -94,7 +93,6 @@ Rectangle {
                     id: changeLocaleMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.localeSwitcherRequested()
                 }
             }
@@ -148,7 +146,6 @@ Rectangle {
                             id: legalMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: Qt.openUrlExternally(modelData.url)
                         }
                     }

@@ -157,7 +157,6 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: modal.closed()
                     }
                 }
@@ -177,7 +176,6 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
                         enabled: newFolderNameInput.text.trim().length > 0
                         onClicked: {
                             const nm = newFolderNameInput.text.trim()

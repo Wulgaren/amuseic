@@ -217,7 +217,6 @@ Item {
                     anchors.fill: parent
                     enabled: !modal.busy
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: modal.requestClose()
                 }
             }
@@ -404,7 +403,6 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: !modal.busy
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: modal.startRequireApproval = !modal.startRequireApproval
                                 }
                             }
@@ -448,7 +446,6 @@ Item {
                             anchors.fill: parent
                             enabled: !modal.busy && modal.appleStoreSignedIn && modal.playlistId.length > 0
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: modal.startCollaborationRequested(modal.playlistId, modal.playlistTitle, modal.startRequireApproval)
                         }
                     }
@@ -498,7 +495,6 @@ Item {
                             anchors.fill: parent
                             enabled: !modal.busy && (modal.inviteLink.length > 0 || (modal.isHost && modal.appleStoreSignedIn))
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (modal.inviteLink.length > 0) {
                                     modal.copyLinkRequested(modal.inviteLink)
@@ -580,7 +576,6 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: !modal.busy && modal.appleStoreSignedIn && modal.playlistId.length > 0
-                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: modal.changeInviteTypeRequested(modal.playlistId, modal.playlistTitle, !modal.approvalRequired)
                                 }
                             }
@@ -704,7 +699,6 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             enabled: !modal.busy && modal.appleStoreSignedIn && Boolean(modelData.id)
-                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: modal.approveCollaboratorRequested(modal.playlistId, String(modelData.id), true)
                                         }
                                     }
@@ -729,7 +723,6 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             enabled: !modal.busy && modal.appleStoreSignedIn && Boolean(modelData.id)
-                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: modal.approveCollaboratorRequested(modal.playlistId, String(modelData.id), false)
                                         }
                                     }
@@ -859,7 +852,6 @@ Item {
                                         anchors.fill: parent
                                         enabled: !modal.busy && modal.appleStoreSignedIn
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: modal.removeCollaboratorRequested(modal.playlistId, String(modelData.id))
                                     }
                                 }
@@ -902,7 +894,6 @@ Item {
                             anchors.fill: parent
                             enabled: !modal.busy && modal.appleStoreSignedIn && modal.playlistId.length > 0
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (modal.isHost) {
                                     modal.endCollaborationRequested(modal.playlistId, modal.playlistTitle)
@@ -1001,7 +992,6 @@ Item {
                                 anchors.fill: parent
                                 enabled: !modal.busy && modal.appleStoreSignedIn && joinLinkInput.text.trim().length > 0 && modal.playlistId.length > 0
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: modal.joinCollaborationRequested(modal.playlistId, joinLinkInput.text.trim())
                             }
                         }

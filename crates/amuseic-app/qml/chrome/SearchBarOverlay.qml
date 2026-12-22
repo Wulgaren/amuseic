@@ -554,7 +554,6 @@ Item {
                                 id: sugMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     pageSearchInput.focus = false
                                     if (!root.searchPage) return

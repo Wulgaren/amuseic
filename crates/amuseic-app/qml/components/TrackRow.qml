@@ -317,7 +317,6 @@ Rectangle {
             MouseArea {
                 anchors.fill: parent
                 enabled: !root.isUnavailable && root.selection !== null && (root.rowHovered || root.isCurrentTrack)
-                cursorShape: Qt.PointingHandCursor
                 onClicked: root.playRequested(root.trackData, root.rowIndex)
             }
         }
@@ -357,7 +356,6 @@ Rectangle {
             MouseArea {
                 anchors.fill: parent
                 enabled: !root.isUnavailable && root.selection !== null && root.rowHovered
-                cursorShape: Qt.PointingHandCursor
                 onClicked: root.playRequested(root.trackData, root.rowIndex)
             }
         }
@@ -446,7 +444,6 @@ Rectangle {
                                 anchors.fill: parent
                                 enabled: modelData.isArtist
                                 hoverEnabled: enabled
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                             }
                         }
@@ -516,7 +513,6 @@ Rectangle {
                             anchors.fill: parent
                             enabled: modelData.isArtist
                             hoverEnabled: enabled
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: root.artistClicked(modelData.artistId || "", modelData.artistName || "")
                         }
                     }
@@ -553,7 +549,6 @@ Rectangle {
                         anchors.fill: parent
                         enabled: (root.trackData.album_name || "").length > 0
                         hoverEnabled: enabled
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: root.albumClicked(
                             root.trackData.album_id || "",
                             root.trackData.album_name || "",
@@ -652,7 +647,6 @@ Rectangle {
                     id: reactBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.reactionPickerOpen = !root.reactionPickerOpen
                 }
             }
@@ -694,7 +688,6 @@ Rectangle {
                                 id: emoMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     root.localReaction = modelData
                                     root.reactionPickerOpen = false
@@ -776,7 +769,6 @@ Rectangle {
                     anchors.fill: parent
                     enabled: trackFavBtn.opacity > 0.01
                     hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: root.toggleFavoriteRequested(root.trackData)
                 }
             }
@@ -808,7 +800,6 @@ Rectangle {
                     anchors.fill: parent
                     enabled: trackMoreBtn.opacity > 0.01
                     hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: {
                         const pt = trackMoreBtn.mapToGlobal(trackMoreBtn.width / 2, trackMoreBtn.height)
                         const payload = root.selection ? root.selection.contextPayload(root.rowIndex, root.trackData) : root.trackData

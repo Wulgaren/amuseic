@@ -496,7 +496,7 @@ Item {
             hoverEnabled: true
             preventStealing: rowRoot.isReorderable
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: rowRoot.isDraggedSource ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+            cursorShape: rowRoot.isDraggedSource ? Qt.ClosedHandCursor : Qt.ArrowCursor
 
             onPressed: (mouse) => {
                 rowRoot.pendingDoubleClick = false
@@ -659,7 +659,6 @@ Item {
                     id: moreMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         const pt = moreBtn.mapToGlobal(moreBtn.width * 0.5, moreBtn.height)
                         root.openItemContextMenu(rowRoot.itemObj, rowRoot.queueIndex, pt.x, pt.y)
@@ -723,7 +722,6 @@ Item {
                     id: autoPillMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: if (root.playerBridge) root.playerBridge.toggle_autoplay()
                 }
             }
@@ -844,7 +842,6 @@ Item {
                             anchors.fill: parent
                             anchors.margins: -4
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.clear_history()
                         }
                     }
@@ -896,7 +893,6 @@ Item {
                             anchors.fill: parent
                             anchors.margins: -4
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: if (root.playerBridge) root.playerBridge.clear_queue()
                         }
                     }
@@ -1031,7 +1027,6 @@ Item {
                                         anchors.fill: parent
                                         anchors.margins: -4
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: if (root.playerBridge) root.playerBridge.clear_history()
                                     }
                                 }
@@ -1139,7 +1134,6 @@ Item {
                                         anchors.fill: parent
                                         anchors.margins: -4
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: if (root.playerBridge) root.playerBridge.clear_queue()
                                     }
                                 }
