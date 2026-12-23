@@ -32,7 +32,7 @@ pub use concerts::{fetch_artist_concerts_page, fetch_concert_detail_page, fetch_
 pub use library::{
     CatalogPlaylistMeta, add_to_library, add_to_playlist, create_playlist,
     create_playlist_with_tracks, delete_from_library, fetch_catalog_playlists_metadata,
-    fetch_catalog_song_artworks, fetch_library_album_detail,
+    fetch_catalog_song_artworks, fetch_catalog_songs_by_ids, fetch_library_album_detail,
     fetch_library_album_detail_for_storefront,
     fetch_library_albums, fetch_library_albums_page, fetch_library_all_playlists,
     fetch_library_artist_detail, fetch_library_artists, fetch_library_collection_total,

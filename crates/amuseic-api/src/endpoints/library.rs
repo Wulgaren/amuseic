@@ -1314,6 +1314,56 @@ pub async fn fetch_catalog_song_artworks(
     out
 }
 
+pub async fn fetch_catalog_songs_by_ids(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    song_ids: &[String],
+) -> std::collections::HashMap<String, TrackItem> {
+    let mut out = std::collections::HashMap::new();
+    if song_ids.is_empty() {
+        return out;
+    }
+    for chunk in song_ids.chunks(50) {
+        let joined = chunk.join(",");
+        let q = AmpQuery::new(lang)
+            .param("ids", &joined)
+            .param("include", "artists,albums")
+            .param("omit[resource]", "autos");
+        let Ok(body) = client
+            .get_json(&format!("/v1/catalog/{sf}/songs"), &q)
+            .await
+        else {
+            continue;
+        };
+        let mapper = ResourceMapper::from_response(&body);
+        for res in mapper.resources_for_type("songs") {
+            let Some(rid) = res.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let track = track_with_catalog_fallback(&mapper, res, 0);
+            if !track.title.is_empty() {
+                out.insert(rid.to_owned(), track);
+            }
+        }
+        if let Some(arr) = body.get("data").and_then(Value::as_array) {
+            for item in arr {
+                let resolved = resolve_or_inline(&mapper, item);
+                let Some(rid) = resolved.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !out.contains_key(rid) {
+                    let track = track_with_catalog_fallback(&mapper, resolved, 0);
+                    if !track.title.is_empty() {
+                        out.insert(rid.to_owned(), track);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CatalogPlaylistMeta {
     pub title: String,

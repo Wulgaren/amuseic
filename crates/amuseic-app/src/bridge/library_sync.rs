@@ -12,9 +12,9 @@ use super::state::{
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
 use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
-use amuseic_core::models::{LockupItem, TrackItem};
+use amuseic_core::models::{LockupItem, PageData, TrackItem};
 use amuseic_musickit::library_store::{
-    LibraryCollection, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
+    LibraryCollection, LibraryDetailKind, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
     RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
 };
 use cxx_qt_lib::QString;
@@ -557,6 +557,8 @@ pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
         lib_id
     } else if t.daap_id > 0 {
         format!("daap.{}", t.daap_id)
+    } else if !catalog_id.is_empty() {
+        catalog_id.clone()
     } else {
         String::new()
     };
@@ -864,9 +866,12 @@ async fn try_run_daap_sync(
                 .upserted_containers
                 .iter()
                 .filter(|c| {
-                    !c.is_base_playlist
+                    !c.is_system_or_smart()
                         && (!c.is_hidden
+                            || c.is_folder
                             || c.is_subscribed
+                            || c.is_curator_owned
+                            || c.is_favorite_songs()
                             || c.global_id.trim().starts_with("pl."))
                 })
                 .map(|c| (c.daap_id, c.parent_id, daap_container_to_lockup_item(c)))
@@ -1022,4 +1027,122 @@ async fn try_run_daap_sync(
         lang.to_owned(),
     );
     Ok(())
+}
+
+async fn hydrate_daap_playlist_tracks(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    tracks: &mut [TrackItem],
+) {
+    let is_numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut missing_ids: Vec<String> = tracks
+        .iter()
+        .filter_map(|t| {
+            if !t.title.trim().is_empty() {
+                return None;
+            }
+            if is_numeric(&t.catalog_id) {
+                Some(t.catalog_id.clone())
+            } else if is_numeric(&t.id) {
+                Some(t.id.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    if missing_ids.is_empty() {
+        return;
+    }
+    missing_ids.sort();
+    missing_ids.dedup();
+
+    let fetched = endpoints::fetch_catalog_songs_by_ids(client, sf, lang, &missing_ids).await;
+    if fetched.is_empty() {
+        return;
+    }
+
+    for (idx, t) in tracks.iter_mut().enumerate() {
+        if !t.title.trim().is_empty() {
+            continue;
+        }
+        let key = if is_numeric(&t.catalog_id) {
+            t.catalog_id.as_str()
+        } else if is_numeric(&t.id) {
+            t.id.as_str()
+        } else {
+            continue;
+        };
+        if let Some(cat) = fetched.get(key) {
+            let prev_track_number = if t.track_number > 0 {
+                t.track_number
+            } else {
+                (idx + 1) as u32
+            };
+            let mut hydrated = cat.clone();
+            hydrated.track_number = prev_track_number;
+            hydrated.kind = "songs".into();
+            hydrated.in_library = false;
+            *t = hydrated;
+        }
+    }
+}
+
+pub(super) async fn load_daap_playlist_detail(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    id: &str,
+) -> Result<PageData, String> {
+    let store = shared_library_store();
+    if let Some(cached) = store.get_detail(LibraryDetailKind::Playlist, id, lang) {
+        return Ok(cached);
+    }
+
+    let cid = store.find_daap_container_id(id).unwrap_or(0);
+    let pid = id.to_owned();
+    let apple_store = Arc::clone(shared_hls_backend().apple_store());
+    let daap_result = tokio::task::spawn_blocking(move || apple_store.daap_fetch_playlist_items(cid, &pid))
+        .await
+        .map_err(|e| format!("DAAP playlist task failed: {e}"))?
+        .map_err(|e| format!("DAAP playlist items failed: {e}"));
+
+    let is_curated_catalog = id.starts_with("pl.")
+        && !id.starts_with("pl.u-")
+        && !matches!(store.is_playlist_editable(id), Some(true));
+
+    match daap_result {
+        Ok(daap_tracks) if !daap_tracks.is_empty() => {
+            let tracks: Vec<TrackItem> = daap_tracks
+                .iter()
+                .map(daap_track_to_track_item)
+                .collect();
+            let mut page = store.local_playlist_detail(id, tracks);
+            hydrate_daap_playlist_tracks(client, sf, lang, &mut page.tracks).await;
+            store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
+            Ok(page)
+        }
+        Ok(_) if is_curated_catalog => {
+            let mut page = endpoints::fetch_playlist(client, sf, lang, id)
+                .await
+                .map_err(|e| e.to_string())?;
+            page.in_library = true;
+            store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
+            Ok(page)
+        }
+        Ok(_) => {
+            let page = store.local_playlist_detail(id, Vec::new());
+            store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
+            Ok(page)
+        }
+        Err(_) if is_curated_catalog => {
+            let mut page = endpoints::fetch_playlist(client, sf, lang, id)
+                .await
+                .map_err(|e| e.to_string())?;
+            page.in_library = true;
+            store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
+            Ok(page)
+        }
+        Err(err) => Err(err),
+    }
 }

@@ -68,6 +68,7 @@ pub struct DaapContainer {
     pub universal_library_id: String,
     pub global_id: String,
     pub name: String,
+    pub description: String,
     pub parent_id: u32,
     pub is_base_playlist: bool,
     pub is_hidden: bool,
@@ -75,8 +76,47 @@ pub struct DaapContainer {
     pub is_subscribed: bool,
     pub is_curator_owned: bool,
     pub is_shared: bool,
+    pub is_smart: bool,
+    pub is_genius: bool,
+    pub playlist_kind: u32,
+    pub special_playlist: u32,
     pub liked_state: u8,
     pub date_added_unix: u64,
+}
+
+impl DaapContainer {
+    pub fn is_favorite_songs(&self) -> bool {
+        !self.is_folder
+            && matches!(
+                self.name.trim().to_ascii_lowercase().as_str(),
+                "favorite songs" | "favourite songs"
+            )
+    }
+
+    /// Returns true for system, smart, or Genius containers that Apple Music
+    /// hides from the regular playlists list while preserving user folders,
+    /// subscribed/curated playlists, and Favourite Songs.
+    pub fn is_system_or_smart(&self) -> bool {
+        if self.is_folder
+            || self.is_favorite_songs()
+            || self.is_subscribed
+            || self.is_curator_owned
+        {
+            return false;
+        }
+        self.is_base_playlist
+            || self.is_smart
+            || self.is_genius
+            || self.playlist_kind == 5
+            || self.playlist_kind == 6
+            || self.special_playlist > 0
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapSubscribedContainer {
+    pub container: DaapContainer,
+    pub tracks: Vec<DaapTrack>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -151,7 +191,36 @@ pub(crate) fn sync_library(
             }
         })?;
 
-    let (upserted_containers, deleted_container_ids) = parse_containers_response(&containers_body);
+    let (mut upserted_containers, deleted_container_ids) =
+        parse_containers_response(&containers_body);
+
+    // Step 2 (matching Apple Music Android's `DAAPSubscribedContainersRequest`):
+    // Subscribed/curated and friend-shared containers arrive from `/containers`
+    // as stubs (often missing `minm` / description). Fetch their full metadata
+    // via `POST /databases/{id}/subscribed-containers`.
+    let mut sub_ids: Vec<u32> = upserted_containers
+        .iter()
+        .filter(|c| {
+            c.daap_id > 0
+                && !c.is_base_playlist
+                && !c.is_folder
+                && (c.is_subscribed || c.is_curator_owned || c.name.trim().is_empty())
+        })
+        .map(|c| c.daap_id)
+        .collect();
+    sub_ids.sort_unstable();
+    sub_ids.dedup();
+    for chunk in sub_ids.chunks(50) {
+        match fetch_subscribed_containers_raw(&daap, db_id, server_revision, chunk) {
+            Ok(body) => {
+                let hydrated = parse_subscribed_containers_response(&body);
+                merge_subscribed_containers(&mut upserted_containers, &hydrated);
+            }
+            Err(err) => {
+                eprintln!("[amuseic-daap] subscribed-containers batch failed: {err}");
+            }
+        }
+    }
 
     Ok(DaapLibrarySyncResult {
         server_revision,
@@ -204,8 +273,8 @@ pub(crate) fn fetch_container_items(
         daap.base_url(),
         daap.session_id()
     );
-    let body = match daap.get(&url, "DAAP container items") {
-        Ok(b) => b,
+    let items_res = match daap.get(&url, "DAAP container items") {
+        Ok(b) => Ok(parse_items_response(&b).0),
         Err(first_err) => {
             eprintln!(
                 "[amuseic-daap] primary container items meta failed ({first_err}); retrying with minimal meta"
@@ -215,11 +284,46 @@ pub(crate) fn fetch_container_items(
                 daap.base_url(),
                 daap.session_id()
             );
-            daap.get(&fallback_url, "DAAP container items")?
+            daap.get(&fallback_url, "DAAP container items")
+                .map(|b| parse_items_response(&b).0)
         }
     };
-    let (items, _) = parse_items_response(&body);
-    Ok(items)
+
+    match items_res {
+        Ok(items) if !items.is_empty() => Ok(items),
+        Ok(empty) => {
+            // Subscribed/curated and friend-shared playlists often return 0 items
+            // from `/containers/{cid}/items` and serve their tracks (`aeAi`) via
+            // `POST /databases/{id}/subscribed-containers`.
+            if let Ok(sub_body) =
+                fetch_subscribed_containers_raw(&daap, db_id, server_revision, &[resolved_cid])
+            {
+                let subs = parse_subscribed_containers_response(&sub_body);
+                if let Some(matched) = subs
+                    .into_iter()
+                    .find(|s| s.container.daap_id == resolved_cid || !s.tracks.is_empty())
+                    && !matched.tracks.is_empty()
+                {
+                    return Ok(matched.tracks);
+                }
+            }
+            Ok(empty)
+        }
+        Err(items_err) => {
+            if let Ok(sub_body) =
+                fetch_subscribed_containers_raw(&daap, db_id, server_revision, &[resolved_cid])
+            {
+                let subs = parse_subscribed_containers_response(&sub_body);
+                if let Some(matched) = subs
+                    .into_iter()
+                    .find(|s| s.container.daap_id == resolved_cid || !s.tracks.is_empty())
+                {
+                    return Ok(matched.tracks);
+                }
+            }
+            Err(items_err)
+        }
+    }
 }
 
 fn build_items_request_payload(meta: &str, pagination_token: Option<&str>) -> Vec<u8> {
@@ -295,20 +399,44 @@ fn fetch_items_with_meta(
     Ok((all_items, all_deleted))
 }
 
+fn build_containers_url(
+    daap_base_url: &str,
+    db_id: u32,
+    session_id: u32,
+    revision: u32,
+    delta: u32,
+    meta: &str,
+    supported_features: bool,
+) -> String {
+    let mut url = format!(
+        "{daap_base_url}/databases/{db_id}/containers?session-id={session_id}&meta={meta}"
+    );
+    if supported_features {
+        url.push_str("&supportedFeatures=1");
+    }
+    if delta > 0 && revision > delta {
+        url.push_str(&format!("&revision-number={revision}&delta={delta}"));
+    }
+    url
+}
+
 pub(crate) fn fetch_containers_raw(
     daap: &DaapSession,
     db_id: u32,
     revision: u32,
     delta: u32,
 ) -> Result<Vec<u8>, AppleStoreError> {
-    // Request `meta=all&supportedFeatures=1` (matching Apple Music's
-    // `DAAPDatabasePlaylistsRequest`) so the server includes `ajPG` (cloud
-    // global ID for `pl.*` / `p.*` playlists), `ajSU` (subscribed), `ajCO`
-    // (curator-owned), `ulid`, and folder hierarchy tags.
-    let url = format!(
-        "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta=all&supportedFeatures=1",
+    // Request `meta=all&supportedFeatures=1` (matching Apple Music Android's
+    // `DAAPDatabasePlaylistsRequest`), omitting `revision-number`/`delta` on
+    // full sync (`delta == 0`).
+    let url = build_containers_url(
         daap.base_url(),
-        daap.session_id()
+        db_id,
+        daap.session_id(),
+        revision,
+        delta,
+        "all",
+        true,
     );
     match daap.get(&url, "DAAP containers") {
         Ok(body) => Ok(body),
@@ -316,12 +444,89 @@ pub(crate) fn fetch_containers_raw(
             eprintln!(
                 "[amuseic-daap] primary containers meta=all failed ({first_err}); retrying with fallback meta"
             );
-            let fallback_url = format!(
-                "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta={delta}&meta={DAAP_CONTAINERS_META_FALLBACK}",
+            let fallback_url = build_containers_url(
                 daap.base_url(),
-                daap.session_id()
+                db_id,
+                daap.session_id(),
+                revision,
+                delta,
+                DAAP_CONTAINERS_META_FALLBACK,
+                false,
             );
             daap.get(&fallback_url, "DAAP containers")
+        }
+    }
+}
+
+fn build_subscribed_containers_payload(revision: u32, container_ids: &[u32]) -> Vec<u8> {
+    let mut mida_inner = Vec::with_capacity(container_ids.len() * 12);
+    for &cid in container_ids {
+        if cid > 0 {
+            dmap::push_atom(&mut mida_inner, b"miid", &cid.to_be_bytes());
+        }
+    }
+    let mut ajsc_inner = Vec::with_capacity(mida_inner.len() + 32);
+    dmap::push_atom(&mut ajsc_inner, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut ajsc_inner, b"mikd", &[1u8]);
+    dmap::push_atom(&mut ajsc_inner, b"mida", &mida_inner);
+    let mut body = Vec::with_capacity(ajsc_inner.len() + 8);
+    dmap::push_atom(&mut body, b"ajsC", &ajsc_inner);
+    body
+}
+
+pub(crate) fn fetch_subscribed_containers_raw(
+    daap: &DaapSession,
+    db_id: u32,
+    revision: u32,
+    container_ids: &[u32],
+) -> Result<Vec<u8>, AppleStoreError> {
+    let payload = build_subscribed_containers_payload(revision, container_ids);
+    let url = format!(
+        "{}/databases/{db_id}/subscribed-containers?session-id={}&supportedFeatures=1",
+        daap.base_url(),
+        daap.session_id()
+    );
+    daap.post_dmap(&url, &payload, "DAAP subscribed containers")
+}
+
+fn merge_subscribed_containers(
+    containers: &mut [DaapContainer],
+    hydrated: &[DaapSubscribedContainer],
+) {
+    for sub in hydrated {
+        let sc = &sub.container;
+        let target = containers.iter_mut().find(|c| {
+            (sc.daap_id > 0 && c.daap_id == sc.daap_id)
+                || (!sc.global_id.is_empty() && c.global_id == sc.global_id)
+        });
+        let Some(target) = target else {
+            continue;
+        };
+        if target.name.trim().is_empty() && !sc.name.trim().is_empty() {
+            target.name = sc.name.clone();
+        }
+        if target.description.trim().is_empty() && !sc.description.trim().is_empty() {
+            target.description = sc.description.clone();
+        }
+        if target.global_id.trim().is_empty() && !sc.global_id.trim().is_empty() {
+            target.global_id = sc.global_id.clone();
+        }
+        if target.universal_library_id.trim().is_empty()
+            && !sc.universal_library_id.trim().is_empty()
+        {
+            target.universal_library_id = sc.universal_library_id.clone();
+        }
+        if sc.is_subscribed {
+            target.is_subscribed = true;
+        }
+        if sc.is_curator_owned {
+            target.is_curator_owned = true;
+        }
+        if sc.is_shared {
+            target.is_shared = true;
+        }
+        if target.date_added_unix == 0 && sc.date_added_unix > 0 {
+            target.date_added_unix = sc.date_added_unix;
         }
     }
 }
@@ -515,7 +720,12 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
         }
     }
 
-    if track.daap_id == 0 && track.universal_library_id.is_empty() && track.title.is_empty() {
+    if track.daap_id == 0
+        && track.universal_library_id.is_empty()
+        && track.title.is_empty()
+        && track.adam_id == 0
+        && track.subscription_adam_id == 0
+    {
         return None;
     }
     Some(track)
@@ -541,6 +751,32 @@ pub fn parse_containers_response(data: &[u8]) -> (Vec<DaapContainer>, Vec<u32>) 
 
     walk(data, &mut containers, &mut deleted);
     (containers, deleted)
+}
+
+pub fn parse_subscribed_containers_response(data: &[u8]) -> Vec<DaapSubscribedContainer> {
+    let mut out = Vec::new();
+
+    fn walk(buf: &[u8], out: &mut Vec<DaapSubscribedContainer>) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                if let Some(container) = parse_container_mlit(payload) {
+                    let mut tracks = Vec::new();
+                    for (sub_tag, sub_val) in dmap::iter_atoms(payload) {
+                        if &sub_tag == b"apsn" || &sub_tag == b"apso" {
+                            let (mut parsed, _) = parse_items_response(sub_val);
+                            tracks.append(&mut parsed);
+                        }
+                    }
+                    out.push(DaapSubscribedContainer { container, tracks });
+                }
+            } else if dmap::is_container(tag) && &tag != b"apsn" && &tag != b"apso" {
+                walk(payload, out);
+            }
+        }
+    }
+
+    walk(data, &mut out);
+    out
 }
 
 fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
@@ -576,6 +812,11 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.name = s;
                 }
             }
+            b"aeds" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    c.description = s;
+                }
+            }
             b"mpco" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.parent_id = v as u32;
@@ -594,6 +835,34 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
             b"aeFP" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_folder = v != 0;
+                }
+            }
+            b"aeSP" => {
+                if let Some(v) = dmap::decode_uint(val)
+                    && v != 0
+                {
+                    c.is_smart = true;
+                }
+            }
+            b"aePD" => {
+                if !val.is_empty() {
+                    c.is_smart = true;
+                }
+            }
+            b"aeGS" => {
+                c.is_genius = true;
+            }
+            b"aePK" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.playlist_kind = v as u32;
+                    if v == 5 {
+                        c.is_genius = true;
+                    }
+                }
+            }
+            b"aePS" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.special_playlist = v as u32;
                 }
             }
             b"ajSU" => {
@@ -839,5 +1108,119 @@ mod tests {
         assert!(!containers[2].is_subscribed);
         assert!(!containers[2].is_curator_owned);
         assert_eq!(containers[2].name, "Shared Mix");
+    }
+
+    #[test]
+    fn builds_ajsc_subscribed_containers_payload_and_parses_ajsr_response() {
+        let payload = build_subscribed_containers_payload(777, &[101, 202, 0]);
+        assert_eq!(&payload[..4], b"ajsC");
+        let ajsc_body = &payload[8..];
+        let atoms: Vec<([u8; 4], &[u8])> = dmap::iter_atoms(ajsc_body).collect();
+        assert_eq!(atoms.len(), 3);
+        assert_eq!(&atoms[0].0, b"musr");
+        assert_eq!(dmap::decode_uint(atoms[0].1), Some(777));
+        assert_eq!(&atoms[1].0, b"mikd");
+        assert_eq!(dmap::decode_uint(atoms[1].1), Some(1));
+        assert_eq!(&atoms[2].0, b"mida");
+        let ids: Vec<u32> = dmap::iter_atoms(atoms[2].1)
+            .filter(|(t, _)| t == b"miid")
+            .filter_map(|(_, v)| dmap::decode_uint(v).map(|n| n as u32))
+            .collect();
+        assert_eq!(ids, vec![101, 202]);
+
+        let mut t1 = Vec::new();
+        t1.extend_from_slice(&atom(b"aeAi", &1440857780u64.to_be_bytes()));
+        let mut t2 = Vec::new();
+        t2.extend_from_slice(&atom(b"aeAi", &1440857781u64.to_be_bytes()));
+        let mut tracks_mlcl = Vec::new();
+        tracks_mlcl.extend_from_slice(&atom(b"mlit", &t1));
+        tracks_mlcl.extend_from_slice(&atom(b"mlit", &t2));
+        let apsn = atom(b"apsn", &atom(b"mlcl", &tracks_mlcl));
+
+        let mut pl_mlit = Vec::new();
+        pl_mlit.extend_from_slice(&atom(b"miid", &101u32.to_be_bytes()));
+        pl_mlit.extend_from_slice(&atom(b"ajPG", b"pl.u-friend123"));
+        pl_mlit.extend_from_slice(&atom(b"minm", b"Friend Roadtrip"));
+        pl_mlit.extend_from_slice(&atom(b"aeds", b"Shared with friends"));
+        pl_mlit.extend_from_slice(&atom(b"ajSU", &[1u8]));
+        pl_mlit.extend_from_slice(&apsn);
+
+        let ajsr = atom(
+            b"ajsR",
+            &atom(b"aply", &atom(b"mlcl", &atom(b"mlit", &pl_mlit))),
+        );
+        let parsed = parse_subscribed_containers_response(&ajsr);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].container.daap_id, 101);
+        assert_eq!(parsed[0].container.global_id, "pl.u-friend123");
+        assert_eq!(parsed[0].container.name, "Friend Roadtrip");
+        assert_eq!(parsed[0].container.description, "Shared with friends");
+        assert!(parsed[0].container.is_subscribed);
+        assert_eq!(parsed[0].tracks.len(), 2);
+        assert_eq!(parsed[0].tracks[0].effective_catalog_id(), "1440857780");
+        assert_eq!(parsed[0].tracks[1].effective_catalog_id(), "1440857781");
+
+        let mut stubs = vec![DaapContainer {
+            daap_id: 101,
+            global_id: "pl.u-friend123".into(),
+            is_subscribed: true,
+            ..Default::default()
+        }];
+        merge_subscribed_containers(&mut stubs, &parsed);
+        assert_eq!(stubs[0].name, "Friend Roadtrip");
+        assert_eq!(stubs[0].description, "Shared with friends");
+    }
+
+    #[test]
+    fn containers_url_omits_delta_on_full_sync_and_filters_smart_genius() {
+        let full = build_containers_url("https://example.test/daap", 1, 99, 500, 0, "all", true);
+        assert_eq!(
+            full,
+            "https://example.test/daap/databases/1/containers?session-id=99&meta=all&supportedFeatures=1"
+        );
+        let delta =
+            build_containers_url("https://example.test/daap", 1, 99, 500, 490, "all", true);
+        assert_eq!(
+            delta,
+            "https://example.test/daap/databases/1/containers?session-id=99&meta=all&supportedFeatures=1&revision-number=500&delta=490"
+        );
+
+        let mut smart = Vec::new();
+        smart.extend_from_slice(&atom(b"miid", &50u32.to_be_bytes()));
+        smart.extend_from_slice(&atom(b"minm", b"Recently Played"));
+        smart.extend_from_slice(&atom(b"aeSP", &[1u8]));
+
+        let mut fav = Vec::new();
+        fav.extend_from_slice(&atom(b"miid", &51u32.to_be_bytes()));
+        fav.extend_from_slice(&atom(b"minm", b"Favourite Songs"));
+        fav.extend_from_slice(&atom(b"aeSP", &[1u8]));
+
+        let mut genius = Vec::new();
+        genius.extend_from_slice(&atom(b"miid", &52u32.to_be_bytes()));
+        genius.extend_from_slice(&atom(b"minm", b"Genius Mix 1"));
+        genius.extend_from_slice(&atom(b"aePK", &5u32.to_be_bytes()));
+
+        let mut folder = Vec::new();
+        folder.extend_from_slice(&atom(b"miid", &53u32.to_be_bytes()));
+        folder.extend_from_slice(&atom(b"minm", b"Work"));
+        folder.extend_from_slice(&atom(b"aeFP", &[1u8]));
+        folder.extend_from_slice(&atom(b"aeSP", &[1u8]));
+
+        let mut mlcl = Vec::new();
+        mlcl.extend_from_slice(&atom(b"mlit", &smart));
+        mlcl.extend_from_slice(&atom(b"mlit", &fav));
+        mlcl.extend_from_slice(&atom(b"mlit", &genius));
+        mlcl.extend_from_slice(&atom(b"mlit", &folder));
+        let aply = atom(b"aply", &atom(b"mlcl", &mlcl));
+
+        let (containers, _) = parse_containers_response(&aply);
+        assert_eq!(containers.len(), 4);
+        assert!(containers[0].is_system_or_smart());
+        assert!(!containers[1].is_system_or_smart());
+        assert!(containers[1].is_favorite_songs());
+        assert!(containers[2].is_system_or_smart());
+        assert!(containers[2].is_genius);
+        assert!(!containers[3].is_system_or_smart());
+        assert!(containers[3].is_folder);
     }
 }
