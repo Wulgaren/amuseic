@@ -21,6 +21,7 @@ Item {
     readonly property bool isWide: (itemData.aspect_ratio || "") === "wide"
     readonly property int artHeight: isWide ? Math.round(cardWidth * 9 / 16) : cardWidth
     readonly property bool isArtist: itemKind === "artists" || itemKind === "library-artists" || itemKind === "social-profiles"
+    readonly property bool isFolder: !!itemData.is_folder || itemKind === "library-playlist-folders"
     readonly property bool isSong: itemKind === "songs" || itemKind === "library-songs"
     readonly property bool playOnLeftPress: itemKind === "stations" || itemKind === "music-videos" || itemKind === "songs" || itemKind === "library-songs" || itemKind === "uploaded-audios"
     readonly property var socialBadges: (isArtist || !itemData.id) ? [] : Theme.socialBadgesFor(itemData.id, itemData.catalog_id || "", 3)
@@ -111,12 +112,15 @@ Item {
             ArtworkImage {
                 id: cardArt
                 anchors.fill: parent
-                sourceUrl: root.itemData.artwork_url || root.itemData.hero_artwork_url || ""
+                sourceUrl: root.isFolder ? "" : (root.itemData.artwork_url || root.itemData.hero_artwork_url || "")
                 bgColor: root.itemData.bg_color || ""
                 circular: root.isArtist
                 artistPictures: root.itemKind === "artists" || root.itemKind === "library-artists"
                 cornerRadius: Theme.artworkRadius
                 lazyLoad: root.lazyArtwork
+                placeholderIconSource: root.isFolder ? "qrc:/icons/folder.svg" : "qrc:/icons/app-icon.svg"
+                placeholderIconScale: root.isFolder ? 0.44 : 0.35
+                placeholderIconMaxSize: root.isFolder ? 74 : 40
             }
 
             readonly property bool artHovered: cardMouse.containsMouse || (hoverOverlayLoader.item !== null && hoverOverlayLoader.item.childHovered)
@@ -210,7 +214,7 @@ Item {
                         anchors.margins: 8
                         width: 32
                         height: 32
-                        visible: !root.isArtist
+                        visible: !root.isArtist && !root.isFolder
                         scale: playBtnMouse.pressed ? 0.88 : (playBtnMouse.containsMouse ? 1.06 : 1.0)
                         Behavior on scale {
                             enabled: !Theme.reducedMotion

@@ -25,6 +25,9 @@ Item {
     readonly property string resolvedVideoUrl: root.effectiveVideoUrl.length > 0 ? Theme.cachedVideoUrl(root.effectiveVideoUrl) : ""
     property int cornerRadius: Theme.artworkRadius
     property bool circular: false
+    property url placeholderIconSource: "qrc:/icons/app-icon.svg"
+    property real placeholderIconScale: 0.35
+    property real placeholderIconMaxSize: 40
     // True when sourceUrl is an artist portrait, so it lands in the artist
     // picture cache instead of the much larger cover art cache.
     property bool artistPictures: false
@@ -86,20 +89,24 @@ Item {
     readonly property string resolvedSourceUrl: {
         const raw = root.sourceUrl || ""
         if (raw.length === 0 || raw.indexOf("mzstatic.com") < 0) return raw
-        if (raw.indexOf("/image/thumb/gen/") >= 0 || raw.indexOf("signature=") >= 0 || raw.indexOf("X-Amz-Signature=") >= 0) {
-            return raw
-        }
-        if (root._lockedW <= 0 || root._lockedH <= 0) return ""
 
         const qIdx = raw.indexOf("?")
         const base = qIdx >= 0 ? raw.slice(0, qIdx) : raw
         const query = qIdx >= 0 ? raw.slice(qIdx) : ""
-        const useWebp = roundedImg.webpSupported
+        const hasTemplate = base.indexOf("{w}") >= 0 || base.indexOf("{h}") >= 0 || base.indexOf("{f}") >= 0
+        const isSigned = raw.indexOf("/image/thumb/gen/") >= 0 || raw.indexOf("signature=") >= 0 || raw.indexOf("X-Amz-Signature=") >= 0
+
+        if (!hasTemplate && isSigned) {
+            return raw
+        }
+        if (root._lockedW <= 0 || root._lockedH <= 0) return ""
+
+        const useWebp = roundedImg.webpSupported && !isSigned
         const ext = useWebp ? "webp" : "jpg"
-        const qualSuffix = useWebp ? "" : "-60"
+        const qualSuffix = (useWebp || isSigned) ? "" : "-60"
         const defaultCrop = root.circular ? "cc" : "bb"
 
-        if (base.indexOf("{w}") >= 0 || base.indexOf("{h}") >= 0) {
+        if (hasTemplate) {
             let replaced = base
                 .replace(/\{w\}/g, String(root._lockedW))
                 .replace(/\{h\}/g, String(root._lockedH))
@@ -434,11 +441,11 @@ Item {
         SvgIcon {
             visible: root.sourceUrl.length === 0 && root.effectiveVideoUrl.length === 0
             anchors.centerIn: parent
-            width: Math.min(40, parent.width * 0.35)
+            width: Math.min(root.placeholderIconMaxSize, parent.width * root.placeholderIconScale)
             height: width
             iconWidth: width
             iconHeight: height
-            source: "qrc:/icons/app-icon.svg"
+            source: root.placeholderIconSource
             iconColor: Theme.playerMissingArtworkIcon
         }
     }

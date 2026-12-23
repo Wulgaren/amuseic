@@ -144,7 +144,7 @@ Item {
             }
         }
         if ((isTrack && !isUnavailable) || isArtist) {
-            list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/radio.svg" })
+            list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/ic-actionsheet-createstation.svg" })
         }
         if (list.length > 0) {
             list.push({ id: "sep1", separator: true })
@@ -152,7 +152,7 @@ Item {
 
         if (!isArtist && !isStation) {
             if (kind === "library-playlists" && !!it.can_edit) {
-                list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/settings.svg" })
+                list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/playlist-button-pencil.svg" })
             }
             if (kind === "library-playlists" && root.userPlaylists.some(p => !!p.is_folder)) {
                 list.push({ id: "move_to_folder_menu", label: Strings.t("Amuseic.Playlist.MoveToFolder"), icon: "qrc:/icons/folder.svg", hasSubMenu: true, subMenuMode: "folder" })
@@ -170,7 +170,7 @@ Item {
                 if (!!it.can_edit && typeof it.track_index === "number" && typeof it.track_count === "number" && it.track_index + 1 < it.track_count) {
                     list.push({ id: "move_track_down", label: Strings.t("Amuseic.Playlist.MoveDown"), icon: "qrc:/icons/chevron.svg" })
                 }
-                list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
+                list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/action-sheet-remove-from-playlist.svg" })
             }
             if (!isUnavailable) {
                 list.push({
@@ -248,7 +248,7 @@ Item {
             list.push({
                 id: "undo_suggest_less",
                 label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.UndoSuggestLess"),
-                icon: "qrc:/icons/suggest-less.svg"
+                icon: "qrc:/icons/action-sheet-thumbsdown-filled.svg"
             })
         }
 
@@ -256,7 +256,7 @@ Item {
             list.push({
                 id: root.isPinned ? "unpin" : "pin",
                 label: pinLabelForKind(kind, root.isPinned),
-                icon: "qrc:/icons/pin.svg"
+                icon: root.isPinned ? "qrc:/icons/actionsheet-pinslash.svg" : "qrc:/icons/pin.svg"
             })
         }
         if (isPinContext) {
@@ -272,13 +272,13 @@ Item {
             list.push({ id: "show_in_apple_music", label: "Show in Apple Music", icon: "qrc:/icons/external-arrow.svg" })
         }
         if (isTrack) {
-            list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/more.svg" })
+            list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/info.svg" })
         }
         if (!isArtist && (it.album_id || "").length > 0) {
             list.push({ id: "go_album", label: Strings.t("ASE.Web.Music.ContextualMenu.ShowAlbum"), icon: "qrc:/icons/library-albums.svg" })
         }
         if (!isArtist && (it.artist_id || "").length > 0) {
-            list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/library-artists.svg" })
+            list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/actionsheet-show-artist.svg" })
         }
 
         list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/share.svg" })
@@ -316,7 +316,7 @@ Item {
             list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
         }
         if (inPlaylist) {
-            list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
+            list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/action-sheet-remove-from-playlist.svg" })
         }
         list.push({
             id: "add_playlist",

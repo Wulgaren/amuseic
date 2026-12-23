@@ -353,7 +353,7 @@ Rectangle {
                 }
                 NavRow {
                     label: Strings.t("Amuseic.Routes.Concerts")
-                    iconSource: "qrc:/icons/pin.svg"
+                    iconSource: "qrc:/icons/actionsheet-ticket.svg"
                     routePath: "/concerts"
                 }
 
@@ -377,10 +377,10 @@ Rectangle {
                         "downloaded": { label: Strings.t("Amuseic.Offline.Downloaded"), icon: "qrc:/icons/download.svg", route: "/library/downloaded", requiresAuth: false },
                         "music_videos": { label: Strings.t("ASE.Web.Music.SideBar.MusicVideos"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/music-videos", requiresAuth: true },
                         "made_for_you": { label: Strings.t("ASE.Web.Music.MadeForYou"), icon: "qrc:/icons/library-made-for-you.svg", route: "/library/made-for-you", requiresAuth: true },
-                        "composers": { label: Strings.t("Amuseic.Library.Composers"), icon: "qrc:/icons/library-artists.svg", route: "/library/composers", requiresAuth: true },
-                        "genres": { label: Strings.t("Amuseic.Library.Genres"), icon: "qrc:/icons/library-songs.svg", route: "/library/genres", requiresAuth: true },
-                        "compilations": { label: Strings.t("Amuseic.Library.Compilations"), icon: "qrc:/icons/library-albums.svg", route: "/library/compilations", requiresAuth: true },
-                        "tv_and_movies": { label: Strings.t("Amuseic.Library.TvAndMovies"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/tv-and-movies", requiresAuth: true }
+                        "composers": { label: Strings.t("Amuseic.Library.Composers"), icon: "qrc:/icons/ic-library-link-icon-composers.svg", route: "/library/composers", requiresAuth: true },
+                        "genres": { label: Strings.t("Amuseic.Library.Genres"), icon: "qrc:/icons/ic-library-link-icon-genres.svg", route: "/library/genres", requiresAuth: true },
+                        "compilations": { label: Strings.t("Amuseic.Library.Compilations"), icon: "qrc:/icons/ic-library-link-icon-compilations.svg", route: "/library/compilations", requiresAuth: true },
+                        "tv_and_movies": { label: Strings.t("Amuseic.Library.TvAndMovies"), icon: "qrc:/icons/ic-library-link-icon-tv-movies.svg", route: "/library/tv-and-movies", requiresAuth: true }
                     })
 
                     function updateLibraryDrag(fromKey, globalY) {
@@ -661,6 +661,7 @@ Rectangle {
                                         ? "qrc:/icons/folder.svg"
                                         : (playlistSlot.modelData.isFav ? "qrc:/icons/favorite.svg" : "qrc:/icons/library-all-playlists.svg")
                                     routePath: playlistSlot.itemObj.route_path || "/library/all-playlists/"
+                                    hasCollaboration: !playlistSlot.itemObj.is_folder && !!playlistSlot.itemObj.has_collaboration
                                     dropPlaylistId: playlistSlot.itemObj.id || ""
                                     canDropTracks: !playlistSlot.itemObj.is_folder
                                         && !playlistSlot.modelData.isFav
@@ -675,7 +676,8 @@ Rectangle {
                                         route_path: playlistSlot.itemObj.route_path || "",
                                         in_library: true,
                                         can_edit: !!playlistSlot.itemObj.can_edit,
-                                        is_public: !!playlistSlot.itemObj.is_public
+                                        is_public: !!playlistSlot.itemObj.is_public,
+                                        has_collaboration: !!playlistSlot.itemObj.has_collaboration
                                     }
                                 }
                             }
@@ -1413,6 +1415,7 @@ Rectangle {
         property bool isFolder: false
         property bool hasChildren: false
         property bool isExpanded: true
+        property bool hasCollaboration: false
         property string routePath: ""
         property var contextPayload: null
         property string dropPlaylistId: ""
@@ -1605,6 +1608,18 @@ Rectangle {
                     font.letterSpacing: Typography.letterSpacing
                     font.weight: isSelected ? Font.DemiBold : Typography.bodyWeight
                     color: root.fg
+                }
+
+                SvgIcon {
+                    visible: hasCollaboration
+                    Layout.preferredWidth: 15
+                    Layout.preferredHeight: 15
+                    width: 15
+                    height: 15
+                    iconWidth: 15
+                    iconHeight: 15
+                    source: "qrc:/icons/collaborators.svg"
+                    iconColor: root.fgSecondary
                 }
             }
         }

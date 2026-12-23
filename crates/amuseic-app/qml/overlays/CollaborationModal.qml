@@ -472,7 +472,7 @@ Item {
 
                             SvgIcon {
                                 Layout.alignment: Qt.AlignHCenter
-                                source: modal.linkCopied ? "qrc:/icons/checkmark.svg" : "qrc:/icons/share.svg"
+                                source: modal.linkCopied ? "qrc:/icons/checkmark.svg" : "qrc:/icons/playlistcollaboration-sharelink.svg"
                                 iconWidth: 18
                                 iconHeight: 18
                                 iconColor: Theme.keyAccentColor

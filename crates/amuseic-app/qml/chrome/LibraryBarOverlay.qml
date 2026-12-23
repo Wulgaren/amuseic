@@ -122,7 +122,7 @@ Item {
                 height: 15
                 iconWidth: 15
                 iconHeight: 15
-                source: "qrc:/icons/filter.svg"
+                source: "qrc:/icons/actionsheet-line4horizontal.svg"
                 iconColor: (root.sortMenuOpen || root.hasActiveFilter) ? Theme.systemRed : Theme.systemPrimary
             }
 
