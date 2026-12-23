@@ -144,7 +144,7 @@ ColumnLayout {
             sortKey = (Theme.songsSortKey && Theme.songsSortKey !== "default") ? Theme.songsSortKey : "title"
             sortAsc = Theme.songsSortAsc
         } else {
-            sortKey = "title"
+            sortKey = hasOriginalOrder ? "default" : "title"
             sortAsc = true
         }
     }
@@ -176,6 +176,8 @@ ColumnLayout {
     }
 
     readonly property bool isAllPlaylistsPage: currentPath === "/library/all-playlists" || currentPath === "/library/all-playlists/"
+    // Sorting can be cleared here because the incoming order carries meaning.
+    readonly property bool hasOriginalOrder: /^\/library\/(all-playlists|playlist-folder|made-for-you|downloaded)(\/|\?|$)/.test(currentPath)
     readonly property bool canFilterFavorites: currentPath !== "/library/favorite-songs" && currentPath !== "/library/favorite-songs/"
     readonly property bool hasActiveFilter: favoritesOnly || (isAllPlaylistsPage && playlistTypeFilter !== "all")
     readonly property bool isFilterEmpty: (debouncedSearchQuery.trim().length > 0 || hasActiveFilter) && primaryItems.length === 0 && sortedTracks.length === 0 && (rawPrimaryItems.length > 0 || tracks.length > 0)
@@ -351,11 +353,15 @@ ColumnLayout {
     }
 
     function toggleSort(key) {
-        if (sortKey === key) {
-            sortAsc = !sortAsc
-        } else {
+        const firstAsc = key !== "dateAdded"
+        if (sortKey !== key) {
             sortKey = key
-            sortAsc = (key === "dateAdded") ? false : true
+            sortAsc = firstAsc
+        } else if (hasOriginalOrder && sortAsc !== firstAsc) {
+            sortKey = "default"
+            sortAsc = true
+        } else {
+            sortAsc = !sortAsc
         }
         if (isAlbumsView) {
             Theme.albumsSortKey = sortKey
