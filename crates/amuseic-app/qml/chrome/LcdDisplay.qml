@@ -134,10 +134,12 @@ Item {
     readonly property color fgQuaternary: darkSurface ? "#26ffffff" : "#1a000000"
     readonly property color fgQuinary: darkSurface ? "#14ffffff" : "#0e000000"
 
-    readonly property bool isLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
-    readonly property bool isDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool rawLosslessAudio: root.audioBadge === "Lossless" || root.audioBadge === "Hi-Res Lossless"
+    readonly property bool rawDolbyAudio: root.audioBadge.toLowerCase().indexOf("dolby") !== -1
+    readonly property bool isLosslessAudio: !root.singEnabled && rawLosslessAudio
+    readonly property bool isDolbyAudio: !root.singEnabled && rawDolbyAudio
     readonly property bool showSingPill: root.singEnabled || root.audioBadge === "Sing"
-    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !isLosslessAudio && root.audioBadge !== "Sing"
+    readonly property bool showOtherAudioPill: root.audioBadge.length > 0 && !rawLosslessAudio && root.audioBadge !== "Sing" && !(root.singEnabled && rawDolbyAudio)
 
     property bool isScrubbing: false
     property real scrubFraction: 0.0
@@ -157,7 +159,7 @@ Item {
         height: 24
         iconWidth: 20
         iconHeight: 24
-        source: "qrc:/icons/apple-mark.svg"
+        source: "qrc:/icons/brand/apple-mark.svg"
         iconColor: root.fgTertiary
     }
 
@@ -198,7 +200,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: "qrc:/icons/expand.svg"
+                    source: "qrc:/icons/player/expand.svg"
                     iconColor: "#ffffff"
                 }
             }
@@ -227,6 +229,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.title
+                    paused: !root.Window.active
                     textColor: root.fgPrimary
                     fontSize: 13
                     fontWeight: Font.DemiBold
@@ -269,7 +272,7 @@ Item {
                             Layout.preferredHeight: 8
                             iconWidth: 11
                             iconHeight: 8
-                            source: "qrc:/icons/dolby.svg"
+                            source: "qrc:/icons/badges/dolby.svg"
                             iconColor: root.fgSecondary
                         }
 
@@ -451,7 +454,7 @@ Item {
 
                         SequentialAnimation on x {
                             running: root.visible && lcdSubClip.overflows && !Theme.reducedMotion && !lcdSubClip.subHovered
-                                && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
+                                && root.Window.active
                             loops: Animation.Infinite
                             PauseAnimation { duration: 1500 }
                             NumberAnimation {
@@ -472,6 +475,8 @@ Item {
                     })
                 }
                 onOverflowsChanged: if (!overflows) _resetSubTrackX()
+                readonly property bool windowActive: root.Window.active
+                onWindowActiveChanged: if (!windowActive) _resetSubTrackX()
                 Connections {
                     target: root
                     function onArtistNameChanged() { lcdSubClip._resetSubTrackX() }
@@ -519,7 +524,8 @@ Item {
 
                         // @style "PlayerBar Slider::track:active" keep-radius
                         Rectangle {
-                            width: root.durationMs > 0 ? (parent.width * root.displayedFraction) : (root.isLoading ? 0 : parent.width)
+                            // Half-pixel steps: finer ones redraw the window without a visible change.
+                            width: root.durationMs > 0 ? Math.round(parent.width * root.displayedFraction * 2) / 2 : (root.isLoading ? 0 : parent.width)
                             height: parent.height
                             radius: height / 2
                             color: (scrubMouse.containsMouse || root.isScrubbing) ? Theme.accentColor : root.fgSecondary
@@ -587,7 +593,7 @@ Item {
                         height: 10
                         radius: 5
                         anchors.verticalCenter: parent.verticalCenter
-                        x: Math.max(0, Math.min(parent.width - width, parent.width * root.displayedFraction - width / 2))
+                        x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * root.displayedFraction * 2) / 2 - width / 2))
                         color: "#ffffff"
                         border.width: 1
                         border.color: root.darkSurface ? "#33ffffff" : "#22000000"
@@ -662,7 +668,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                     iconColor: root.isFavorited ? Theme.favoriteColor : (lcdFavMouse.containsMouse ? root.fgPrimary : root.fgSecondary)
                 }
 
@@ -693,7 +699,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: lcdMoreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                 }
 

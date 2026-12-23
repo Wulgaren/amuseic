@@ -185,6 +185,8 @@ ColumnLayout {
     property bool isPlaying: false
     property bool isArtist: routeKind === "artist"
     readonly property bool isPlaylist: routeKind === "playlist"
+    readonly property bool isAlbum: routeKind === "album"
+    readonly property bool hasFloatingBar: isPlaylist || isAlbum
     readonly property bool isStation: routeKind === "station"
     readonly property bool isMusicVideo: routeKind === "music-video"
     readonly property bool isCurator: routeKind === "curator"
@@ -264,15 +266,37 @@ ColumnLayout {
 
     property string playlistSortKey: "default"
     property bool playlistSortAsc: true
+    property string playlistSearchQuery: ""
+    property bool playlistSortMenuOpen: false
+    readonly property var playlistSortOptions: [
+        { key: "default", label: "Default" },
+        { key: "title", label: Strings.t("ASE.Web.Music.SongsListHeaders.song") },
+        { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") },
+        { key: "album", label: Strings.t("ASE.Web.Music.SongsListHeaders.album") },
+        { key: "time", label: Strings.t("ASE.Web.Music.SongsListHeaders.time") }
+    ]
     onResourceIdChanged: {
         friendsPopoverOpen = false
         playlistSortKey = "default"
         playlistSortAsc = true
+        playlistSearchQuery = ""
+        playlistSortMenuOpen = false
     }
 
     readonly property var sortedTracks: {
-        if (!root.isPlaylist || root.playlistSortKey === "default" || root.tracks.length <= 1) return root.tracks
-        const copy = root.tracks.slice()
+        if (!root.hasFloatingBar) return root.tracks
+        const q = (root.playlistSearchQuery || "").trim().toLowerCase()
+        let list = root.tracks
+        if (q.length > 0) {
+            list = list.filter(t => {
+                if (!t) return false
+                return String(t.title || "").toLowerCase().indexOf(q) !== -1
+                    || String(t.artist_name || "").toLowerCase().indexOf(q) !== -1
+                    || String(t.album_name || "").toLowerCase().indexOf(q) !== -1
+            })
+        }
+        if (!root.isPlaylist || root.playlistSortKey === "default" || list.length <= 1) return list
+        const copy = list.slice()
         const dir = root.playlistSortAsc ? 1 : -1
         copy.sort((a, b) => {
             if (root.playlistSortKey === "time") {
@@ -298,6 +322,11 @@ ColumnLayout {
     }
 
     function togglePlaylistSort(key) {
+        if (key === "default") {
+            playlistSortKey = "default"
+            playlistSortAsc = true
+            return
+        }
         if (playlistSortKey === key) {
             if (playlistSortAsc) {
                 playlistSortAsc = false
@@ -426,9 +455,16 @@ ColumnLayout {
             id: noArtAmbientSource
             width: 256
             height: 256
-            visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && status === Image.Ready
+            visible: root.isArtist && !root.externalHeroBackdrop && !root.hasArtistHeroVisual && status === Image.Ready
             opacity: 0.001
-            source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+            source: {
+                if (!root.isArtist || root.externalHeroBackdrop || root.hasArtistHeroVisual || root.artworkUrl.length === 0) return ""
+                return root.artworkUrl
+                    .replace(/\{w\}/g, "256")
+                    .replace(/\{h\}/g, "256")
+                    .replace(/\{c\}/g, "bb")
+                    .replace(/\{f\}/g, "jpg")
+            }
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -511,7 +547,7 @@ ColumnLayout {
                 height: 15
                 iconWidth: 15
                 iconHeight: 15
-                source: "qrc:/icons/more.svg"
+                source: "qrc:/icons/actions/more.svg"
                 iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
             }
 
@@ -615,7 +651,7 @@ ColumnLayout {
                         height: 14
                         iconWidth: 14
                         iconHeight: 14
-                        source: "qrc:/icons/pin.svg"
+                        source: "qrc:/icons/actions/pin.svg"
                         iconColor: "#ffffff"
                     }
 
@@ -682,7 +718,7 @@ ColumnLayout {
                         height: 17
                         iconWidth: 17
                         iconHeight: 17
-                        source: "qrc:/icons/info.svg"
+                        source: "qrc:/icons/actions/info.svg"
                         iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
                     }
 
@@ -717,7 +753,7 @@ ColumnLayout {
                         height: 20
                         iconWidth: 20
                         iconHeight: 20
-                        source: "qrc:/icons/play.svg"
+                        source: "qrc:/icons/player/play.svg"
                         iconColor: artistPlayBtn.lightPlayBg ? "#1f1f1f" : "#ffffff"
                     }
 
@@ -745,7 +781,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: "qrc:/icons/download.svg"
+                        source: root.allTracksDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
                         iconColor: root.allTracksDownloaded ? Theme.systemRed : root.fgPrimary
                     }
 
@@ -786,7 +822,7 @@ ColumnLayout {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                         iconColor: root.isFavorited ? Theme.favoriteColor : (root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary)
                     }
 
@@ -847,7 +883,7 @@ ColumnLayout {
                     height: 18
                     iconWidth: 18
                     iconHeight: 18
-                    source: "qrc:/icons/play.svg"
+                    source: "qrc:/icons/player/play.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -862,8 +898,15 @@ ColumnLayout {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
+            Layout.minimumHeight: root.hasFloatingBar ? 240 : -1
+            Layout.alignment: root.hasFloatingBar ? Qt.AlignTop : Qt.AlignVCenter
             spacing: 6
+
+            Item {
+                visible: root.hasFloatingBar
+                Layout.fillHeight: true
+                Layout.maximumHeight: 42
+            }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -871,13 +914,41 @@ ColumnLayout {
 
                 // @style "DetailPage > .title"
                 Text {
-                    Layout.fillWidth: !(root.isProfile && root.isVerifiedProfile)
+                    Layout.fillWidth: !(root.isProfile && root.isVerifiedProfile) && !root.hasFloatingBar
+                    Layout.maximumWidth: root.hasFloatingBar ? Math.max(120, parent.width - 36) : 16777215
                     text: root.title
                     wrapMode: Text.WordWrap
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.title1Size
                     font.weight: Font.Bold
                     color: root.fgPrimary
+                }
+
+                Rectangle {
+                    visible: root.hasFloatingBar
+                    Layout.alignment: Qt.AlignVCenter
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: plTitleFavMouse.containsMouse ? root.subtleHoverBg : "transparent"
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
+                        iconColor: root.isFavorited ? Theme.favoriteColor : root.fgSecondary
+                    }
+
+                    MouseArea {
+                        id: plTitleFavMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleFavoriteRequested(root.headerPayload())
+                    }
                 }
 
                 // @style "DetailPage > .badge"
@@ -895,19 +966,20 @@ ColumnLayout {
                         height: 11
                         iconWidth: 11
                         iconHeight: 11
-                        source: "qrc:/icons/checkmark.svg"
+                        source: "qrc:/icons/status/checkmark.svg"
                         iconColor: "#ffffff"
                     }
                 }
 
                 Item {
-                    visible: root.isProfile && root.isVerifiedProfile
+                    visible: (root.isProfile && root.isVerifiedProfile) || root.hasFloatingBar
                     Layout.fillWidth: true
                 }
             }
 
             RowLayout {
                 id: detailSubRow
+                visible: !(root.isPlaylist && (root.subtitle.length === 0 || root.subtitle.toLowerCase() === "playlist"))
                 Layout.fillWidth: true
                 spacing: 8
                 readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
@@ -1250,7 +1322,7 @@ ColumnLayout {
                                 height: 11
                                 iconWidth: width
                                 iconHeight: height
-                                source: isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                source: isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                 iconColor: root.fgSecondary
                             }
 
@@ -1369,9 +1441,42 @@ ColumnLayout {
                 }
             }
 
+            Item {
+                visible: root.hasFloatingBar
+                Layout.fillHeight: true
+            }
+
             RowLayout {
                 Layout.topMargin: 12
                 spacing: 12
+
+                // @style Button.icon hover=plShuffleMouse.containsMouse pressed=plShuffleMouse.pressed morph
+                Rectangle {
+                    visible: root.hasFloatingBar && root.tracks.length > 0
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: plShuffleMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    // @style Button.icon kind=icon
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: "qrc:/icons/player/shuffle.svg"
+                        iconColor: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: plShuffleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPressed: root.playRequested(root.headerPayload(), true)
+                    }
+                }
 
                 // @style Button.primary hover=detailPlayMouse.containsMouse pressed=detailPlayMouse.pressed radius-fallback=Button morph
                 Rectangle {
@@ -1393,7 +1498,7 @@ ColumnLayout {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/play.svg"
+                            source: "qrc:/icons/player/play.svg"
                             iconColor: root.effectiveDark ? "#000000" : "#ffffff"
                         }
 
@@ -1412,6 +1517,50 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         onPressed: root.playRequested(root.headerPayload(), false)
+                    }
+                }
+
+                // @style Button.icon hover=plDlMouse.containsMouse pressed=plDlMouse.pressed morph
+                Rectangle {
+                    visible: root.hasFloatingBar && root.tracks.length > 0
+                    width: 36
+                    height: 36
+                    radius: 18
+                    opacity: root.anyTrackDownloading ? 0.55 : 1.0
+                    color: root.allTracksDownloaded
+                        ? (plDlMouse.containsMouse ? "#38fa233b" : "#24fa233b")
+                        : (plDlMouse.containsMouse ? root.subtleHoverBg : root.subtleBg)
+
+                    // @style Button.icon kind=icon
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: root.allTracksDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
+                        iconColor: root.allTracksDownloaded ? Theme.systemRed : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: plDlMouse
+                        anchors.fill: parent
+                        enabled: !root.anyTrackDownloading
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.allTracksDownloaded) {
+                                const ids = []
+                                for (let i = 0; i < root.tracks.length; i++) {
+                                    const t = root.tracks[i]
+                                    const tid = t.catalog_id || t.id || ""
+                                    if (tid) ids.push(tid)
+                                }
+                                root.removeTracksDownloadRequested(ids)
+                            } else {
+                                root.downloadTracksRequested(root.tracks)
+                            }
+                        }
                     }
                 }
 
@@ -1439,7 +1588,7 @@ ColumnLayout {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/external-arrow.svg"
+                            source: "qrc:/icons/actions/external-arrow.svg"
                             iconColor: "#ffffff"
                         }
                     }
@@ -1560,7 +1709,7 @@ ColumnLayout {
                             height: 11
                             iconWidth: 11
                             iconHeight: 11
-                            source: "qrc:/icons/external-arrow.svg"
+                            source: "qrc:/icons/actions/external-arrow.svg"
                             iconColor: root.fgPrimary
                         }
                     }
@@ -1574,7 +1723,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.isPlaylist && root.canEdit
+                    visible: false
                     width: Math.max(88, detailEditPlTxt.implicitWidth + 32)
                     height: 36
                     radius: 18
@@ -1717,7 +1866,7 @@ ColumnLayout {
 
                 // @style Button hover=detailShuffleMouse.containsMouse pressed=detailShuffleMouse.pressed morph
                 Rectangle {
-                    visible: !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits && !root.isConcert && !root.isArtistConcerts
+                    visible: !root.hasFloatingBar && !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits && !root.isConcert && !root.isArtistConcerts
                     width: 130
                     height: 36
                     radius: 18
@@ -1735,7 +1884,7 @@ ColumnLayout {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/shuffle.svg"
+                            source: "qrc:/icons/player/shuffle.svg"
                             iconColor: root.fgPrimary
                         }
 
@@ -1758,7 +1907,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.isPlaylist && (root.canEdit || root.hasCollaboration)
+                    visible: false
                     width: Math.max(112, detailCollabTxt.implicitWidth + 32)
                     height: 36
                     radius: 18
@@ -1799,7 +1948,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: root.inLibrary ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                        source: root.inLibrary ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/actions/add.svg"
                         iconColor: root.inLibrary ? Theme.systemRed : root.fgPrimary
                     }
 
@@ -1819,7 +1968,7 @@ ColumnLayout {
 
                 // @style Button.icon hover=detailFavMouse.containsMouse pressed=detailFavMouse.pressed morph
                 Rectangle {
-                    visible: !root.isProfile
+                    visible: !root.isProfile && !root.hasFloatingBar
                     width: 36
                     height: 36
                     radius: 18
@@ -1833,7 +1982,7 @@ ColumnLayout {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                         iconColor: root.isFavorited ? Theme.favoriteColor : root.fgPrimary
                     }
 
@@ -1848,6 +1997,7 @@ ColumnLayout {
                 // @style Button.icon hover=detailMoreMouse.containsMouse pressed=detailMoreMouse.pressed morph
                 Rectangle {
                     id: detailHeaderMoreBtn
+                    visible: !root.hasFloatingBar
                     width: 36
                     height: 36
                     radius: 18
@@ -1862,7 +2012,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: "qrc:/icons/more.svg"
+                        source: "qrc:/icons/actions/more.svg"
                         iconColor: root.fgPrimary
                     }
 
@@ -1941,7 +2091,7 @@ ColumnLayout {
                                 height: 22
                                 iconWidth: 22
                                 iconHeight: 22
-                                source: "qrc:/icons/play.svg"
+                                source: "qrc:/icons/player/play.svg"
                                 iconColor: "#ffffff"
                             }
                         }
@@ -1995,7 +2145,7 @@ ColumnLayout {
                                 height: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: latestReleaseCol.firstItem.in_library ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                                source: latestReleaseCol.firstItem.in_library ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/actions/add.svg"
                                 iconColor: latestReleaseCol.firstItem.in_library ? Theme.systemRed : root.fgPrimary
                             }
 
@@ -2063,7 +2213,7 @@ ColumnLayout {
                         iconWidth: 12
                         iconHeight: 7
                         rotation: -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: topSongsHeaderMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                     }
                 }
@@ -2135,7 +2285,7 @@ ColumnLayout {
         property int dragTargetIndex: -1
         property real dragY: 0
         property bool dragExporting: false
-        readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default"
+        readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default" && root.playlistSearchQuery.trim().length === 0
 
         Item {
             id: detailPlaylistHeader
@@ -2144,10 +2294,14 @@ ColumnLayout {
             Layout.preferredHeight: 24
             Layout.bottomMargin: 4
 
-            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 40 + 66 + 6 * 12))
-            readonly property real titleW: Math.floor(flexW * 0.44)
-            readonly property real artistW: Math.floor(flexW * 0.28)
+            readonly property bool showCollabCols: root.isPlaylist && root.hasCollaboration
+            readonly property int addedByW: showCollabCols ? (width < 880 ? 116 : 152) : 0
+            readonly property int reactionsW: showCollabCols ? 72 : 0
+            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + addedByW + reactionsW + 40 + 66 + (showCollabCols ? 8 : 6) * 12))
+            readonly property real titleW: Math.floor(flexW * (showCollabCols ? 0.38 : 0.44))
+            readonly property real artistW: Math.floor(flexW * (showCollabCols ? 0.30 : 0.28))
             readonly property real albumW: Math.max(0, flexW - titleW - artistW)
+            readonly property bool isIndonesian: Strings.t("ASE.Web.Music.Shuffle") === "Acak"
 
             RowLayout {
                 anchors.fill: parent
@@ -2158,64 +2312,182 @@ ColumnLayout {
                 Item { Layout.preferredWidth: 12; Layout.preferredHeight: 18 }
                 Item { Layout.preferredWidth: 40; Layout.preferredHeight: 18 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.titleW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.titleW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.song") + (root.playlistSortKey === "title" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "title" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "title" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.song")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "title" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "title" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "title"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("title")
                     }
                 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.artistW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.artistW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.artist") + (root.playlistSortKey === "artist" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "artist" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "artist" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.artist")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "artist" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "artist" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "artist"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("artist")
                     }
                 }
 
-                Text {
+                Item {
                     Layout.preferredWidth: detailPlaylistHeader.albumW
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: detailPlaylistHeader.albumW
-                    elide: Text.ElideRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.album") + (root.playlistSortKey === "album" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "album" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: Math.max(0, parent.width - (root.playlistSortKey === "album" ? 14 : 0))
+                            elide: Text.ElideRight
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.album")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "album" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "album" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "album"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("album")
                     }
                 }
 
-                Text {
+                Item {
+                    visible: detailPlaylistHeader.showCollabCols
+                    Layout.preferredWidth: detailPlaylistHeader.addedByW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.addedByW
+                    Layout.preferredHeight: 18
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        text: detailPlaylistHeader.isIndonesian ? "Ditambahkan Oleh" : "Added By"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Normal
+                        color: root.fgSecondary
+                    }
+                }
+
+                Item {
+                    visible: detailPlaylistHeader.showCollabCols
+                    Layout.preferredWidth: detailPlaylistHeader.reactionsW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.reactionsW
+                    Layout.preferredHeight: 18
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        text: detailPlaylistHeader.isIndonesian ? "Reaksi" : "Reactions"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Normal
+                        color: root.fgSecondary
+                    }
+                }
+
+                Item {
                     Layout.preferredWidth: 40
                     Layout.minimumWidth: 40
                     Layout.maximumWidth: 40
-                    horizontalAlignment: Text.AlignRight
-                    text: Strings.t("ASE.Web.Music.SongsListHeaders.time") + (root.playlistSortKey === "time" ? (root.playlistSortAsc ? " ↑" : " ↓") : "")
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.playlistSortKey === "time" ? Font.DemiBold : Font.Normal
-                    color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
+                    Layout.preferredHeight: 18
+                    RowLayout {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+                        Text {
+                            text: Strings.t("ASE.Web.Music.SongsListHeaders.time")
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 12
+                            font.weight: root.playlistSortKey === "time" ? Font.DemiBold : Font.Normal
+                            color: root.playlistSortKey === "time" ? root.fgPrimary : root.fgSecondary
+                        }
+                        SvgIcon {
+                            visible: root.playlistSortKey === "time"
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            rotation: root.playlistSortAsc ? 180 : 0
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: root.fgPrimary
+                        }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("time")
@@ -2232,221 +2504,222 @@ ColumnLayout {
             dragEnabled: !detailTrackList.canReorderPlaylist
         }
 
-        Repeater {
-            model: root.sortedTracks
-            delegate: Item {
-                id: detailTrackSlot
-                required property var modelData
-                required property int index
-                readonly property bool showDiscHeader: root.hasMultipleDiscs && (
-                    index === 0 || Number(modelData.disc_number || 0) !== Number(root.sortedTracks[index - 1].disc_number || 0)
-                )
-                readonly property int discHeaderH: showDiscHeader ? (index === 0 ? 30 : 44) : 0
-                property real measuredHeight: 0
-                property bool measured: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: discHeaderH + (detailTrackLoader.item
-                    ? Math.max(44, detailTrackLoader.item.implicitHeight)
-                    : (measuredHeight > 0 ? measuredHeight : 44))
-                readonly property bool inRenderWindow: {
-                    if (root.viewportHeight <= 0 || height <= 0) return true
-                    const baseY = parent ? parent.y : 0
-                    const top = baseY + y
-                    const bot = top + height
-                    const pad = Math.max(360, root.viewportHeight * 0.5)
-                    return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
-                }
+        RowWindow {
+            id: detailTrackRows
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            count: root.sortedTracks.length
+            rowHeight: firstTrackRow ? firstTrackRow.baseHeight : 48
+            spacing: detailTrackList.spacing
+            viewTop: root.scrollY - detailTrackList.y - y
+            viewHeight: root.viewportHeight
+            pinnedRow: detailTrackList.dragFromIndex
+            extraHeight: row => discHeaderHeight(row) + (firstTrackRow ? firstTrackRow.extraLinesHeight(root.sortedTracks[row]) : 0)
+            readonly property var firstTrackRow: detailRowPool.count > 0 && detailRowPool.itemAt(0) ? detailRowPool.itemAt(0).trackRow : null
 
-                Item {
-                    visible: detailTrackSlot.showDiscHeader && detailTrackSlot.inRenderWindow
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: detailTrackSlot.discHeaderH
+            function discHeaderHeight(row) {
+                const disc = i => Number((root.sortedTracks[i] || {}).disc_number || 0)
+                if (!root.hasMultipleDiscs || (row > 0 && disc(row) === disc(row - 1))) return 0
+                return row === 0 ? 30 : 44
+            }
 
-                    Text {
+            Repeater {
+                id: detailRowPool
+                model: detailTrackRows.slotCount
+                delegate: Item {
+                    id: detailTrackSlot
+                    required property int index
+                    readonly property int row: detailTrackRows.rowAt(index)
+                    readonly property var trackData: root.sortedTracks[row] || ({})
+                    readonly property int discHeaderH: detailTrackRows.discHeaderHeight(row)
+                    readonly property bool showDiscHeader: discHeaderH > 0
+                    readonly property alias trackRow: detailTrackRow
+                    visible: row >= 0
+                    y: detailTrackRows.rowTop(row)
+                    width: detailTrackRows.width
+                    height: discHeaderH + detailTrackRow.implicitHeight
+                    z: detailTrackRow.reactionPickerOpen ? 1 : 0
+
+                    Item {
+                        visible: detailTrackSlot.showDiscHeader
                         anchors.left: parent.left
-                        anchors.leftMargin: 8
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 6
-                        text: Strings.t("FUSE.Disc", { discNumber: Number(detailTrackSlot.modelData.disc_number || 1) })
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        color: root.fgSecondary
-                    }
-                }
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: detailTrackSlot.discHeaderH
 
-                Loader {
-                    id: detailTrackLoader
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: detailTrackSlot.discHeaderH
-                    active: root.pageActive && (detailTrackSlot.inRenderWindow || !detailTrackSlot.measured)
-                    visible: detailTrackSlot.inRenderWindow
-                    opacity: detailTrackList.dragFromIndex === detailTrackSlot.index ? 0.35 : 1.0
-                    onItemChanged: {
-                        if (!item) return
-                        detailTrackSlot.measuredHeight = Math.max(44, item.implicitHeight)
-                        detailTrackSlot.measured = true
-                    }
-                    sourceComponent: Component {
-                        TrackRow {
-                            trackData: detailTrackSlot.modelData
-                            rowIndex: detailTrackSlot.index
-                            selection: detailTrackSelection
-                            isPlaylist: root.isPlaylist
-                            isCollaborative: root.hasCollaboration
-                            playlistId: root.resourceId
-                            hasAmbientBg: root.hasAmbientBg
-                            isDarkAmbient: root.effectiveDark
-                            showNumber: !root.isPlaylist
-                            showArtwork: root.isPlaylist || root.isArtist
-                            activeTrackId: root.activeTrackId
-                            highlightedTrackId: root.highlightedTrackId
-                            isPlaying: root.isPlaying
-                            onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
-                            onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
-                            onContextMenuRequested: (payload, gx, gy) => {
-                                if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
-                                    const enriched = Object.assign({}, payload, {
-                                        playlist_id: root.resourceId,
-                                        can_edit: true,
-                                        track_index: detailTrackSlot.index,
-                                        track_count: root.tracks.length
-                                    })
-                                    root.contextMenuRequested(enriched, gx, gy)
-                                } else {
-                                    root.contextMenuRequested(payload, gx, gy)
-                                }
-                            }
-                            onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
-                            onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
-                            onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            text: Strings.t("FUSE.Disc", { discNumber: Number(detailTrackSlot.trackData.disc_number || 1) })
+                            font.family: Typography.fontFamily
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: root.fgSecondary
                         }
                     }
-                }
 
-                Rectangle {
-                    visible: detailTrackList.dragFromIndex >= 0 && detailTrackList.dragTargetIndex === detailTrackSlot.index && detailTrackList.dragFromIndex !== detailTrackList.dragTargetIndex
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    y: detailTrackList.dragTargetIndex < detailTrackList.dragFromIndex ? detailTrackSlot.discHeaderH : (parent.height - 1)
-                    height: 2
-                    radius: 1
-                    color: Theme.accentColor
-                    z: 20
-                }
-
-                DragHandler {
-                    id: trackDragHandler
-                    enabled: detailTrackList.canReorderPlaylist && detailTrackSlot.inRenderWindow && !Theme.fullScreenModalOpen
-                    target: null
-                    xAxis.enabled: true
-                    yAxis.enabled: true
-                    dragThreshold: 8
-                    grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
-                    cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
-                    onActiveChanged: {
-                        if (active) {
-                            detailTrackList.dragExporting = false
-                            detailTrackList.dragFromIndex = detailTrackSlot.index
-                            detailTrackList.dragTargetIndex = detailTrackSlot.index
-                            detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
-                        } else if (detailTrackList.dragFromIndex === detailTrackSlot.index) {
-                            if (detailTrackList.dragExporting) {
-                                detailTrackList.dragExporting = false
-                                detailTrackList.dragFromIndex = -1
-                                detailTrackList.dragTargetIndex = -1
-                                detailTrackSelection.endDrag()
+                    TrackRow {
+                        id: detailTrackRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: detailTrackSlot.discHeaderH
+                        opacity: detailTrackList.dragFromIndex === detailTrackSlot.row ? 0.35 : 1.0
+                        trackData: detailTrackSlot.trackData
+                        rowIndex: detailTrackSlot.row
+                        selection: detailTrackSelection
+                        isPlaylist: root.isPlaylist
+                        isCollaborative: root.hasCollaboration
+                        playlistId: root.resourceId
+                        hasAmbientBg: root.hasAmbientBg
+                        isDarkAmbient: root.effectiveDark
+                        showNumber: !root.isPlaylist
+                        showArtwork: root.isPlaylist || root.isArtist
+                        activeTrackId: root.activeTrackId
+                        highlightedTrackId: root.highlightedTrackId
+                        isPlaying: root.isPlaying
+                        onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
+                        onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
+                        onContextMenuRequested: (payload, gx, gy) => {
+                            if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default" && root.playlistSearchQuery.trim().length === 0) {
+                                const enriched = Object.assign({}, payload, {
+                                    playlist_id: root.resourceId,
+                                    can_edit: true,
+                                    track_index: detailTrackSlot.row,
+                                    track_count: root.tracks.length
+                                })
+                                root.contextMenuRequested(enriched, gx, gy)
                             } else {
-                                const fromIdx = detailTrackList.dragFromIndex
-                                const toIdx = detailTrackList.dragTargetIndex
-                                detailTrackList.dragFromIndex = -1
-                                detailTrackList.dragTargetIndex = -1
-                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-                                    root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                root.contextMenuRequested(payload, gx, gy)
+                            }
+                        }
+                        onToggleFavoriteRequested: (payload) => root.toggleFavoriteRequested(payload)
+                        onArtistClicked: (aid, aname) => root.artistClicked(aid, aname)
+                        onAlbumClicked: (albid, albname, tid, tkind) => root.albumClicked(albid, albname, tid, tkind)
+                    }
+
+                    Rectangle {
+                        visible: detailTrackList.dragFromIndex >= 0 && detailTrackList.dragTargetIndex === detailTrackSlot.row && detailTrackList.dragFromIndex !== detailTrackList.dragTargetIndex
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        y: detailTrackList.dragTargetIndex < detailTrackList.dragFromIndex ? detailTrackSlot.discHeaderH : (parent.height - 1)
+                        height: 2
+                        radius: 1
+                        color: Theme.accentColor
+                        z: 20
+                    }
+
+                    DragHandler {
+                        id: trackDragHandler
+                        enabled: detailTrackList.canReorderPlaylist && !Theme.fullScreenModalOpen
+                        target: null
+                        xAxis.enabled: true
+                        yAxis.enabled: true
+                        dragThreshold: 8
+                        grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+                        cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        onActiveChanged: {
+                            if (active) {
+                                detailTrackList.dragExporting = false
+                                detailTrackList.dragFromIndex = detailTrackSlot.row
+                                detailTrackList.dragTargetIndex = detailTrackSlot.row
+                                detailTrackList.dragY = detailTrackSlot.y + detailTrackSlot.discHeaderH
+                            } else if (detailTrackList.dragFromIndex === detailTrackSlot.row) {
+                                if (detailTrackList.dragExporting) {
+                                    detailTrackList.dragExporting = false
+                                    detailTrackList.dragFromIndex = -1
+                                    detailTrackList.dragTargetIndex = -1
+                                    detailTrackSelection.endDrag()
+                                } else {
+                                    const fromIdx = detailTrackList.dragFromIndex
+                                    const toIdx = detailTrackList.dragTargetIndex
+                                    detailTrackList.dragFromIndex = -1
+                                    detailTrackList.dragTargetIndex = -1
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                                        root.reorderPlaylistTrackRequested(root.resourceId, fromIdx, toIdx)
+                                    }
                                 }
                             }
                         }
-                    }
-                    onCentroidChanged: {
-                        if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.index) return
-                        const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
-                        if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
-                            detailTrackList.dragExporting = true
-                            detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
-                            detailTrackSelection.beginDrag(detailTrackSlot.index, centroid.scenePosition.x, centroid.scenePosition.y)
-                        }
-                        if (detailTrackList.dragExporting) {
-                            detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
-                            return
-                        }
-                        const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
-                        detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
-                        let bestIdx = detailTrackList.dragFromIndex
-                        let bestDist = 1e9
-                        for (let i = 0; i < detailTrackList.children.length; i++) {
-                            const c = detailTrackList.children[i]
-                            if (!c || typeof c.index !== "number" || typeof c.modelData === "undefined") continue
-                            const mid = c.y + c.height / 2
-                            const d = Math.abs(curY - mid)
-                            if (d < bestDist) {
-                                bestDist = d
-                                bestIdx = c.index
+                        onCentroidChanged: {
+                            if (!active || detailTrackList.dragFromIndex !== detailTrackSlot.row) return
+                            const ptInList = detailTrackSlot.mapToItem(detailTrackList, centroid.position.x, centroid.position.y)
+                            if (!detailTrackList.dragExporting && (ptInList.x < -12 || ptInList.x > detailTrackList.width + 12)) {
+                                detailTrackList.dragExporting = true
+                                detailTrackList.dragTargetIndex = detailTrackList.dragFromIndex
+                                detailTrackSelection.beginDrag(detailTrackSlot.row, centroid.scenePosition.x, centroid.scenePosition.y)
                             }
-                        }
-                        detailTrackList.dragTargetIndex = bestIdx
-                    }
-                }
-
-                Rectangle {
-                    visible: detailTrackList.dragFromIndex === detailTrackSlot.index && !detailTrackList.dragExporting
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    y: detailTrackList.dragY - detailTrackSlot.y
-                    height: detailTrackSlot.height - detailTrackSlot.discHeaderH
-                    radius: 8
-                    z: 100
-                    color: root.hasAmbientBg ? (root.effectiveDark ? "#eb26262a" : "#ebffffff") : (Theme.isDark ? "#eb26262a" : "#ebf5f5f7")
-                    border.width: 1
-                    border.color: Theme.accentColor
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
-
-                        ArtworkImage {
-                            Layout.preferredWidth: 38
-                            Layout.preferredHeight: 38
-                            sourceUrl: detailTrackSlot.modelData.artwork_url || ""
-                            cornerRadius: 6
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: detailTrackSlot.modelData.title || ""
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.bodySize
-                                font.weight: Font.Medium
-                                color: root.fgPrimary
+                            if (detailTrackList.dragExporting) {
+                                detailTrackSelection.moveDrag(centroid.scenePosition.x, centroid.scenePosition.y)
+                                return
                             }
+                            const curY = detailTrackSlot.y + detailTrackSlot.discHeaderH + centroid.position.y
+                            detailTrackList.dragY = curY - (detailTrackSlot.height - detailTrackSlot.discHeaderH) / 2
+                            let bestIdx = detailTrackList.dragFromIndex
+                            let bestDist = 1e9
+                            for (let i = 0; i < detailTrackRows.count; i++) {
+                                const mid = (detailTrackRows.rowTop(i) + detailTrackRows.rowTop(i + 1) - detailTrackRows.spacing) / 2
+                                const d = Math.abs(curY - mid)
+                                if (d < bestDist) {
+                                    bestDist = d
+                                    bestIdx = i
+                                }
+                            }
+                            detailTrackList.dragTargetIndex = bestIdx
+                        }
+                    }
 
-                            Text {
-                                Layout.fillWidth: true
-                                text: detailTrackSlot.modelData.artist_name || ""
-                                elide: Text.ElideRight
-                                font.family: Typography.fontFamily
-                                font.pixelSize: Typography.calloutSize
-                                color: root.fgSecondary
+                    Loader {
+                        active: detailTrackList.dragFromIndex === detailTrackSlot.row && !detailTrackList.dragExporting
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        y: detailTrackList.dragY - detailTrackSlot.y
+                        height: detailTrackSlot.height - detailTrackSlot.discHeaderH
+                        z: 100
+                        sourceComponent: Rectangle {
+                            radius: 8
+                            color: root.hasAmbientBg ? (root.effectiveDark ? "#eb26262a" : "#ebffffff") : (Theme.isDark ? "#eb26262a" : "#ebf5f5f7")
+                            border.width: 1
+                            border.color: Theme.accentColor
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                ArtworkImage {
+                                    Layout.preferredWidth: 38
+                                    Layout.preferredHeight: 38
+                                    sourceUrl: detailTrackSlot.trackData.artwork_url || ""
+                                    cornerRadius: 6
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: detailTrackSlot.trackData.title || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.bodySize
+                                        font.weight: Font.Medium
+                                        color: root.fgPrimary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: detailTrackSlot.trackData.artist_name || ""
+                                        elide: Text.ElideRight
+                                        font.family: Typography.fontFamily
+                                        font.pixelSize: Typography.calloutSize
+                                        color: root.fgSecondary
+                                    }
+                                }
                             }
                         }
                     }
@@ -2750,7 +3023,7 @@ ColumnLayout {
                                         height: 14
                                         iconWidth: 14
                                         iconHeight: 14
-                                        source: (sugItem.isActiveSug && root.isPlaying) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                                        source: (sugItem.isActiveSug && root.isPlaying) ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                                         iconColor: "#ffffff"
                                     }
                                 }
@@ -2800,7 +3073,7 @@ ColumnLayout {
                                         height: 10
                                         iconWidth: 10
                                         iconHeight: 10
-                                        source: "qrc:/icons/add-to-library.svg"
+                                        source: "qrc:/icons/actions/add.svg"
                                         iconColor: addSugMouse.containsMouse ? "#ffffff" : root.fgSecondary
                                     }
                                 }
@@ -3082,7 +3355,7 @@ ColumnLayout {
                                             height: 11
                                             iconWidth: width
                                             iconHeight: height
-                                            source: parent.parent.isDolbyChip ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                            source: parent.parent.isDolbyChip ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                             iconColor: root.fgPrimary
                                         }
 
@@ -3122,7 +3395,7 @@ ColumnLayout {
             id: detailShelfSlot
             required property var modelData
             property real measuredHeight: 0
-            property bool measured: false
+            property bool everLoaded: false
             Layout.fillWidth: true
             Layout.preferredHeight: detailShelfLoader.item
                 ? Math.max(1, detailShelfLoader.item.implicitHeight)
@@ -3134,17 +3407,26 @@ ColumnLayout {
                 const pad = Math.max(360, root.viewportHeight * 0.5)
                 return bot >= (root.scrollY - pad) && top <= (root.scrollY + root.viewportHeight + pad)
             }
+            onInRenderWindowChanged: if (root.pageActive && inRenderWindow && !everLoaded) everLoaded = true
+            Component.onCompleted: if (root.pageActive && inRenderWindow) everLoaded = true
+            Connections {
+                target: root
+                function onPageActiveChanged() {
+                    if (root.pageActive && detailShelfSlot.inRenderWindow && !detailShelfSlot.everLoaded) {
+                        detailShelfSlot.everLoaded = true
+                    }
+                }
+            }
 
             Loader {
                 id: detailShelfLoader
                 anchors.left: parent.left
                 anchors.right: parent.right
-                active: root.pageActive && (detailShelfSlot.inRenderWindow || !detailShelfSlot.measured)
+                active: detailShelfSlot.everLoaded
                 visible: detailShelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
                     detailShelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
-                    detailShelfSlot.measured = true
                 }
                 sourceComponent: {
                 const k = modelData.kind || "lockup"
@@ -3205,7 +3487,7 @@ ColumnLayout {
                                 iconWidth: 11
                                 iconHeight: 11
                                 rotation: -90
-                                source: "qrc:/icons/chevron.svg"
+                                source: "qrc:/icons/ui/chevron-down.svg"
                                 iconColor: root.fgSecondary
                             }
                         }
@@ -3303,7 +3585,7 @@ ColumnLayout {
                                         iconWidth: 9
                                         iconHeight: 9
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: root.fgSecondary
                                     }
                                 }

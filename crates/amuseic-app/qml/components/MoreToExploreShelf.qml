@@ -78,7 +78,7 @@ ColumnLayout {
                         iconWidth: 12
                         iconHeight: 7
                         rotation: -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: Theme.systemSecondary
                     }
                 }

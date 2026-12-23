@@ -1,12 +1,55 @@
 use crate::instance::{PlayerRepeatMode, PlayerShuffleMode};
 use crate::media_item::MediaItem;
+use serde::Serialize;
+use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// A list of tracks that snapshots, the saved state and the UI share without copying it.
+/// Change it through [`Arc::make_mut`].
+pub type QueueItems = Arc<Vec<Arc<MediaItem>>>;
+
+/// One track of [`upcoming_window`] with its position in the queue.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingItem {
+    pub queue_index: usize,
+    pub item: Arc<MediaItem>,
+}
+
+/// The tracks after `current_index`, at most `limit` queued ones and `limit` autoplay ones.
+pub fn upcoming_window(
+    items: &[Arc<MediaItem>],
+    current_index: Option<usize>,
+    limit: usize,
+) -> Vec<UpcomingItem> {
+    let start = current_index.map_or(0, |index| index + 1);
+    let pick = |autoplay: bool| {
+        items
+            .iter()
+            .enumerate()
+            .skip(start)
+            .filter(move |(_, item)| item.is_autoplay == autoplay)
+            .take(limit)
+            .map(|(queue_index, item)| UpcomingItem {
+                queue_index,
+                item: Arc::clone(item),
+            })
+    };
+    let mut window: Vec<UpcomingItem> = pick(false).chain(pick(true)).collect();
+    window.sort_unstable_by_key(|entry| entry.queue_index);
+    window
+}
+
+fn shared(items: Vec<MediaItem>) -> Vec<Arc<MediaItem>> {
+    items.into_iter().map(Arc::new).collect()
+}
 
 #[derive(Debug, Clone)]
 pub struct QueueManager {
-    pub items: Vec<MediaItem>,
-    pub unshuffled_items: Vec<MediaItem>,
-    pub history: Vec<MediaItem>,
+    pub items: QueueItems,
+    pub unshuffled_items: QueueItems,
+    pub history: QueueItems,
     pub current_index: Option<usize>,
     pub shuffle_mode: PlayerShuffleMode,
     pub repeat_mode: PlayerRepeatMode,
@@ -19,9 +62,9 @@ pub struct QueueManager {
 impl Default for QueueManager {
     fn default() -> Self {
         Self {
-            items: Vec::new(),
-            unshuffled_items: Vec::new(),
-            history: Vec::new(),
+            items: QueueItems::default(),
+            unshuffled_items: QueueItems::default(),
+            history: QueueItems::default(),
             current_index: None,
             shuffle_mode: PlayerShuffleMode::Off,
             repeat_mode: PlayerRepeatMode::Off,
@@ -43,14 +86,17 @@ pub enum AdvanceOutcome {
 
 impl QueueManager {
     pub fn current_item(&self) -> Option<&MediaItem> {
-        self.current_index.and_then(|idx| self.items.get(idx))
+        self.current_index
+            .and_then(|idx| self.items.get(idx))
+            .map(Arc::as_ref)
     }
 
     pub fn current_item_mut(&mut self) -> Option<&mut MediaItem> {
-        self.current_index.and_then(|idx| self.items.get_mut(idx))
+        let index = self.current_index.filter(|&idx| idx < self.items.len())?;
+        Some(Arc::make_mut(&mut Arc::make_mut(&mut self.items)[index]))
     }
 
-    pub fn up_next_items(&self) -> &[MediaItem] {
+    pub fn up_next_items(&self) -> &[Arc<MediaItem>] {
         match self.current_index {
             Some(idx) if idx + 1 < self.items.len() => &self.items[idx + 1..],
             _ => &[],
@@ -66,7 +112,8 @@ impl QueueManager {
         container_id: Option<String>,
     ) -> Option<MediaItem> {
         self.record_current_in_history();
-        self.unshuffled_items = new_items.clone();
+        let new_items = Arc::new(shared(new_items));
+        self.unshuffled_items = Arc::clone(&new_items);
         self.continuous_station_id = None;
         self.context_container_id = container_id;
         self.context_title = None;
@@ -78,17 +125,17 @@ impl QueueManager {
         }
 
         if new_items.is_empty() {
-            self.items.clear();
+            self.items = new_items;
             self.current_index = None;
             return None;
         }
 
         let start = start_with.min(new_items.len() - 1);
         if self.shuffle_mode == PlayerShuffleMode::On {
-            let mut arranged = new_items;
+            self.items = new_items;
+            let arranged = Arc::make_mut(&mut self.items);
             arranged.swap(0, start);
             fisher_yates_shuffle(&mut arranged[1..]);
-            self.items = arranged;
             self.current_index = Some(0);
         } else {
             self.items = new_items;
@@ -104,7 +151,7 @@ impl QueueManager {
         });
     }
 
-    pub fn play_next(&mut self, mut new_items: Vec<MediaItem>, clear: bool) {
+    pub fn play_next(&mut self, new_items: Vec<MediaItem>, clear: bool) {
         if new_items.is_empty() {
             return;
         }
@@ -118,13 +165,15 @@ impl QueueManager {
             .and_then(|cur| self.unshuffled_items.iter().position(|x| x.id == cur.id))
             .map(|p| p + 1)
             .unwrap_or(self.unshuffled_items.len());
-        for (offset, item) in new_items.drain(..).enumerate() {
-            self.items.insert(insert_pos + offset, item.clone());
-            self.unshuffled_items.insert(
-                (unshuffled_pos + offset).min(self.unshuffled_items.len()),
-                item,
-            );
-        }
+        self.insert_at(insert_pos, unshuffled_pos, new_items);
+    }
+
+    fn insert_at(&mut self, pos: usize, unshuffled_pos: usize, new_items: Vec<MediaItem>) {
+        let new_items = shared(new_items);
+        Arc::make_mut(&mut self.items).splice(pos..pos, new_items.iter().cloned());
+        let unshuffled = Arc::make_mut(&mut self.unshuffled_items);
+        let at = unshuffled_pos.min(unshuffled.len());
+        unshuffled.splice(at..at, new_items);
     }
 
     pub fn play_later(&mut self, new_items: Vec<MediaItem>) {
@@ -135,11 +184,10 @@ impl QueueManager {
             self.replace_queue(new_items, 0, None, None, None);
             return;
         }
-        self.items.extend(new_items.iter().cloned());
-        self.unshuffled_items.extend(new_items);
+        self.insert_at(self.items.len(), self.unshuffled_items.len(), new_items);
     }
 
-    pub fn play_at(&mut self, index: usize, mut new_items: Vec<MediaItem>) {
+    pub fn play_at(&mut self, index: usize, new_items: Vec<MediaItem>) {
         if new_items.is_empty() {
             return;
         }
@@ -162,31 +210,27 @@ impl QueueManager {
                 .map(|p| p + 1)
                 .unwrap_or(self.unshuffled_items.len())
         };
-        for (off, it) in new_items.drain(..).enumerate() {
-            self.items.insert(pos + off, it.clone());
-            self.unshuffled_items
-                .insert((unshuffled_pos + off).min(self.unshuffled_items.len()), it);
-        }
+        self.insert_at(pos, unshuffled_pos, new_items);
     }
 
     pub fn move_item(&mut self, from: usize, to: usize) -> bool {
         if from >= self.items.len() || to >= self.items.len() || from == to {
             return false;
         }
-        let mut item = self.items.remove(from);
-        let target_is_autoplay_zone = to < self.items.len()
-            && self.items[to].is_autoplay
-            && (to == 0 || self.items[to - 1].is_autoplay);
+        let items = Arc::make_mut(&mut self.items);
+        let mut item = items.remove(from);
+        let target_is_autoplay_zone =
+            to < items.len() && items[to].is_autoplay && (to == 0 || items[to - 1].is_autoplay);
         if item.is_autoplay && !target_is_autoplay_zone {
-            item.is_autoplay = false;
+            Arc::make_mut(&mut item).is_autoplay = false;
         }
-        self.items.insert(to, item);
+        items.insert(to, item);
         if self.shuffle_mode == PlayerShuffleMode::Off {
             self.unshuffled_items = self.items.clone();
         } else {
             let moved_id = self.items[to].id.clone();
             if let Some(u_from) = self.unshuffled_items.iter().position(|x| x.id == moved_id) {
-                let u_item = self.unshuffled_items.remove(u_from);
+                let u_item = Arc::make_mut(&mut self.unshuffled_items).remove(u_from);
                 let u_to = if to == 0 {
                     0
                 } else {
@@ -196,8 +240,8 @@ impl QueueManager {
                         .map(|p| p + 1)
                         .unwrap_or(self.unshuffled_items.len())
                 };
-                self.unshuffled_items
-                    .insert(u_to.min(self.unshuffled_items.len()), u_item);
+                let unshuffled = Arc::make_mut(&mut self.unshuffled_items);
+                unshuffled.insert(u_to.min(unshuffled.len()), u_item);
             }
         }
         if let Some(cur) = self.current_index {
@@ -236,21 +280,22 @@ impl QueueManager {
             return false;
         }
 
-        let moved: Vec<MediaItem> = sorted.iter().map(|&i| self.items[i].clone()).collect();
+        let items = Arc::make_mut(&mut self.items);
+        let moved: Vec<Arc<MediaItem>> = sorted.iter().map(|&i| Arc::clone(&items[i])).collect();
         let moved_ids: Vec<String> = moved.iter().map(|i| i.id.clone()).collect();
         for &i in sorted.iter().rev() {
-            self.items.remove(i);
+            items.remove(i);
         }
 
         let insert_at = slot - sorted.iter().filter(|&&i| i < slot).count();
-        let lands_in_autoplay_zone = insert_at < self.items.len()
-            && self.items[insert_at].is_autoplay
-            && (insert_at == 0 || self.items[insert_at - 1].is_autoplay);
+        let lands_in_autoplay_zone = insert_at < items.len()
+            && items[insert_at].is_autoplay
+            && (insert_at == 0 || items[insert_at - 1].is_autoplay);
         for (offset, mut item) in moved.into_iter().enumerate() {
             if item.is_autoplay && !lands_in_autoplay_zone {
-                item.is_autoplay = false;
+                Arc::make_mut(&mut item).is_autoplay = false;
             }
-            self.items.insert(insert_at + offset, item);
+            items.insert(insert_at + offset, item);
         }
 
         if let Some(cur) = self.current_index {
@@ -265,10 +310,11 @@ impl QueueManager {
         if self.shuffle_mode == PlayerShuffleMode::Off {
             self.unshuffled_items = self.items.clone();
         } else {
+            let unshuffled = Arc::make_mut(&mut self.unshuffled_items);
             let mut unshuffled_moved = Vec::with_capacity(moved_ids.len());
             for id in &moved_ids {
-                if let Some(pos) = self.unshuffled_items.iter().position(|x| &x.id == id) {
-                    unshuffled_moved.push(self.unshuffled_items.remove(pos));
+                if let Some(pos) = unshuffled.iter().position(|x| &x.id == id) {
+                    unshuffled_moved.push(unshuffled.remove(pos));
                 }
             }
             let insert_after = if insert_at == 0 {
@@ -276,13 +322,13 @@ impl QueueManager {
             } else {
                 self.items
                     .get(insert_at - 1)
-                    .and_then(|prev| self.unshuffled_items.iter().position(|x| x.id == prev.id))
+                    .and_then(|prev| unshuffled.iter().position(|x| x.id == prev.id))
                     .map(|p| p + 1)
-                    .unwrap_or(self.unshuffled_items.len())
+                    .unwrap_or(unshuffled.len())
             };
             for (offset, item) in unshuffled_moved.into_iter().enumerate() {
-                let at = (insert_after + offset).min(self.unshuffled_items.len());
-                self.unshuffled_items.insert(at, item);
+                let at = (insert_after + offset).min(unshuffled.len());
+                unshuffled.insert(at, item);
             }
         }
         true
@@ -292,13 +338,13 @@ impl QueueManager {
         if index >= self.items.len() {
             return false;
         }
-        let removed = self.items.remove(index);
+        let removed = Arc::make_mut(&mut self.items).remove(index);
         if let Some(u_pos) = self
             .unshuffled_items
             .iter()
             .position(|x| x.id == removed.id)
         {
-            self.unshuffled_items.remove(u_pos);
+            Arc::make_mut(&mut self.unshuffled_items).remove(u_pos);
         }
         if self.items.is_empty() {
             self.current_index = None;
@@ -315,59 +361,49 @@ impl QueueManager {
     }
 
     pub fn clear_upcoming(&mut self) {
-        if let Some(cur) = self.current_index {
-            if cur + 1 < self.items.len() {
-                let has_non_autoplay = self.items[cur + 1..].iter().any(|i| !i.is_autoplay);
-                let mut removed_ids: Vec<String> = Vec::new();
-                if has_non_autoplay {
-                    let mut idx = cur + 1;
-                    while idx < self.items.len() {
-                        if !self.items[idx].is_autoplay {
-                            removed_ids.push(self.items.remove(idx).id);
-                        } else {
-                            idx += 1;
-                        }
-                    }
-                } else {
-                    removed_ids = self.items.drain(cur + 1..).map(|i| i.id).collect();
-                    self.continuous_station_id = None;
-                }
-                self.unshuffled_items
-                    .retain(|i| !removed_ids.iter().any(|id| id == &i.id));
-            }
-        } else {
-            self.items.clear();
-            self.unshuffled_items.clear();
+        let Some(cur) = self.current_index else {
+            self.items = QueueItems::default();
+            self.unshuffled_items = QueueItems::default();
+            self.continuous_station_id = None;
+            return;
+        };
+        let has_non_autoplay = self.items.iter().skip(cur + 1).any(|i| !i.is_autoplay);
+        if has_non_autoplay {
+            self.remove_from(cur + 1, |item| !item.is_autoplay);
+        } else if cur + 1 < self.items.len() {
+            self.remove_from(cur + 1, |_| true);
             self.continuous_station_id = None;
         }
     }
 
     pub fn clear_autoplay_upcoming(&mut self) {
         let start = self.current_index.map(|c| c + 1).unwrap_or(0);
-        if start < self.items.len() {
-            let mut removed_ids: Vec<String> = Vec::new();
-            let mut idx = start;
-            while idx < self.items.len() {
-                if self.items[idx].is_autoplay {
-                    removed_ids.push(self.items.remove(idx).id);
-                } else {
-                    idx += 1;
-                }
+        self.remove_from(start, |item| item.is_autoplay);
+    }
+
+    fn remove_from(&mut self, start: usize, remove: impl Fn(&MediaItem) -> bool) {
+        let mut removed_ids: HashSet<String> = HashSet::new();
+        let mut index = 0;
+        Arc::make_mut(&mut self.items).retain(|item| {
+            let removed = index >= start && remove(item);
+            if removed {
+                removed_ids.insert(item.id.clone());
             }
-            if !removed_ids.is_empty() {
-                self.unshuffled_items
-                    .retain(|i| !removed_ids.iter().any(|id| id == &i.id));
-            }
+            index += 1;
+            !removed
+        });
+        if !removed_ids.is_empty() {
+            Arc::make_mut(&mut self.unshuffled_items).retain(|i| !removed_ids.contains(&i.id));
         }
     }
 
     pub fn clear_history(&mut self) {
-        self.history.clear();
+        self.history = QueueItems::default();
     }
 
     pub fn clear_all(&mut self) {
-        self.items.clear();
-        self.unshuffled_items.clear();
+        self.items = QueueItems::default();
+        self.unshuffled_items = QueueItems::default();
         self.current_index = None;
         self.continuous_station_id = None;
         self.context_container_id = None;
@@ -385,9 +421,10 @@ impl QueueManager {
                 if self.items.len() > 1
                     && let Some(cur) = self.current_index
                 {
-                    self.items.swap(0, cur);
+                    let items = Arc::make_mut(&mut self.items);
+                    items.swap(0, cur);
+                    fisher_yates_shuffle(&mut items[1..]);
                     self.current_index = Some(0);
-                    fisher_yates_shuffle(&mut self.items[1..]);
                 }
             }
             PlayerShuffleMode::Off | PlayerShuffleMode::Unknown => {
@@ -406,12 +443,13 @@ impl QueueManager {
     }
 
     pub fn record_current_in_history(&mut self) {
-        if let Some(cur) = self.current_item().cloned()
+        if let Some(cur) = self.current_index.and_then(|idx| self.items.get(idx))
             && self.history.last().map(|h| &h.id) != Some(&cur.id)
         {
-            self.history.push(cur);
-            if self.history.len() > 100 {
-                self.history.remove(0);
+            let history = Arc::make_mut(&mut self.history);
+            history.push(Arc::clone(cur));
+            if history.len() > 100 {
+                history.remove(0);
             }
         }
     }
@@ -448,10 +486,10 @@ impl QueueManager {
         }
         let cur = self.current_index?;
         if cur + 1 < self.items.len() {
-            return self.items.get(cur + 1);
+            return self.items.get(cur + 1).map(Arc::as_ref);
         }
         if self.repeat_mode == PlayerRepeatMode::All && !self.items.is_empty() {
-            return self.items.first();
+            return self.items.first().map(Arc::as_ref);
         }
         None
     }
@@ -507,8 +545,7 @@ impl QueueManager {
             item.is_autoplay = true;
         }
         let start = self.items.len();
-        self.items.extend(new_items.iter().cloned());
-        self.unshuffled_items.extend(new_items);
+        self.insert_at(start, self.unshuffled_items.len(), new_items);
         if self.current_index.is_none() && start < self.items.len() {
             self.current_index = Some(start);
         }
@@ -517,9 +554,9 @@ impl QueueManager {
             && cur > MAX_PLAYED_PREFIX
         {
             let trim = cur - MAX_PLAYED_PREFIX;
-            self.items.drain(0..trim);
+            Arc::make_mut(&mut self.items).drain(0..trim);
             if self.unshuffled_items.len() > trim {
-                self.unshuffled_items.drain(0..trim);
+                Arc::make_mut(&mut self.unshuffled_items).drain(0..trim);
             }
             self.current_index = Some(cur - trim);
         }
@@ -759,5 +796,52 @@ mod tests {
         assert_eq!(q.current_index, Some(1));
         assert!(!q.move_items(&[1], 4));
         assert_eq!(q.current_index, Some(1));
+    }
+
+    #[test]
+    fn upcoming_window_limits_queued_and_autoplay_tracks_separately() {
+        let mut q = QueueManager::default();
+        let queued = ["a", "b", "c", "d"].map(make_item).to_vec();
+        q.replace_queue(queued, 0, None, None, None);
+        q.append_autoplay_tracks(["x", "y", "z"].map(make_item).to_vec(), None);
+
+        let window = upcoming_window(&q.items, q.current_index, 2);
+        let seen: Vec<_> = window
+            .iter()
+            .map(|entry| (entry.queue_index, entry.item.id.as_str()))
+            .collect();
+        assert_eq!(seen, [(1, "b"), (2, "c"), (4, "x"), (5, "y")]);
+        assert!(upcoming_window(&q.items, Some(6), 2).is_empty());
+        assert_eq!(upcoming_window(&q.items, None, 1)[0].queue_index, 0);
+    }
+
+    #[test]
+    fn clear_upcoming_keeps_autoplay_until_only_autoplay_is_left() {
+        let mut q = QueueManager::default();
+        let queued = ["a", "b", "c", "d"].map(make_item).to_vec();
+        q.replace_queue(queued, 1, None, None, None);
+        q.append_autoplay_tracks(vec![make_item("x")], Some("station".into()));
+
+        q.clear_upcoming();
+        assert_eq!(ids(&q), ["a", "b", "x"]);
+        assert_eq!(q.unshuffled_items, q.items);
+        assert!(q.continuous_station_id.is_some());
+        q.clear_upcoming();
+        assert_eq!(ids(&q), ["a", "b"]);
+        assert_eq!(q.unshuffled_items, q.items);
+        assert!(q.continuous_station_id.is_none());
+    }
+
+    #[test]
+    fn a_snapshot_of_the_queue_does_not_see_later_changes() {
+        let mut q = QueueManager::default();
+        let queued = ["a", "b"].map(make_item).to_vec();
+        q.replace_queue(queued, 0, None, None, None);
+        let before = Arc::clone(&q.items);
+        q.current_item_mut().unwrap().title = "changed".into();
+        q.play_later(vec![make_item("c")]);
+        assert_eq!(before.len(), 2);
+        assert_eq!(before[0].title, "a");
+        assert_eq!(q.items[0].title, "changed");
     }
 }

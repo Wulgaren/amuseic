@@ -61,13 +61,14 @@ Endpoints, if you prefer raw `curl`:
 | `POST /navigate {"path": "..."}` | routes the app through the same `Router.navigate` the UI uses |
 | `POST /search {"term": "...", "scope": "library"}` | navigates to a search route |
 | `GET /songs?offset=&limit=` | fetches one Songs window and reports count and elapsed time |
-| `GET /library` | in-memory snapshot facts plus the on-disk snapshot path and age |
+| `GET /library` | in-memory snapshot facts plus the path and age of the saved songs |
 | `GET /library/find?q=` | filters the current snapshot with the same fuzzy matching library search uses |
 | `GET /log?n=` | recent log lines from the in-process ring buffer |
 | `GET /screenshot?name=` | grabs the main window to `amuseic-<name>.png` in the temp dir (default name `screenshot`) and returns its path, width, and height |
 | `POST /click {"x": 120, "y": 340}` or `{"text": "Songs"}` | clicks window coordinates, or finds the first visible item matching text/objectName and clicks its center |
 | `POST /type {"text": "hello"}` | sends a key press/release per character to the focused item |
 | `POST /key {"key": "Return"}` | sends one key sequence, e.g. `Escape`, `Ctrl+F`, `Down` |
+| `POST /scroll {"dy": 400}` | scrolls the page under the window centre down by `dy` pixels (negative scrolls up) |
 
 `/navigate` and `/search` return `503` until the QML bridge registers its Qt
 thread, which happens during startup. The input and screenshot routes return
@@ -114,6 +115,6 @@ sibling of the shared data folder. The library cache and sign-in stay shared.
 2. `scripts/amuseic-debug log 100` — look for `song traversal attempt`,
    `song traversal finished`, or the error each attempt hit.
 3. `scripts/amuseic-debug library` — a completed traversal leaves
-   `library-songs-*.json` in the app support directory; check its `age_secs`.
+   `library-cache/songs.json` in the app support directory; check its `age_secs`.
 4. `scripts/amuseic-debug find "scaredy cat"` — if the snapshot has the song,
    search must show it; if not, the snapshot is stale or incomplete.

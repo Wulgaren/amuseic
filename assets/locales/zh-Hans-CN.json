@@ -1091,6 +1091,10 @@
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "临时歌曲缓存用量"
   },
+  "Amuseic.Settings.Advanced.LyricsDebugSection": {
+    "description": "Section heading in Advanced settings for external lyrics debugging controls.",
+    "value": "歌词调试"
+  },
   "Amuseic.Settings.Advanced.MediaKeysSection": {
     "description": "Section title in Advanced settings for media key options.",
     "value": "媒体键"
@@ -1142,6 +1146,14 @@
   "Amuseic.Settings.Advanced.ResetDefaults": {
     "description": "Button label in Advanced settings to reset all preferences back to defaults.",
     "value": "恢复默认设置"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics": {
+    "description": "Toggle label in Advanced settings to show the timing offset and external lyrics debug button in the lyrics drawer.",
+    "value": "显示外部歌词调试"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc": {
+    "description": "Helper description explaining that enabling this shows the ± timing offset and provider debug controls in the lyrics drawer.",
+    "value": "在歌词抽屉中显示 ± 时间偏移和来源调试按钮"
   },
   "Amuseic.Settings.Advanced.SingModelCache": {
     "description": "Row title in Advanced settings for managing downloaded Sing Mode vocal-removal model files.",
@@ -2814,5 +2826,45 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "重设"
+  },
+  "Amuseic.Library.FindIn": {
+    "description": "Placeholder text for the in-page library search box (@@section@@ is the current library section title).",
+    "value": "在“@@section@@”中查找"
+  },
+  "Amuseic.Library.SortBy": {
+    "description": "Section header in the library sort and filter dropdown menu.",
+    "value": "排序方式"
+  },
+  "Amuseic.Library.NoMatchingItems": {
+    "description": "Empty state label shown when a library search or filter yields no matches.",
+    "value": "无匹配项目"
+  },
+  "Amuseic.Library.RecentlyAdded.Yesterday": {
+    "description": "Time group heading in Recently Added for items added yesterday.",
+    "value": "昨天"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisWeek": {
+    "description": "Time group heading in Recently Added for items added this week.",
+    "value": "本周"
+  },
+  "Amuseic.Library.RecentlyAdded.LastMonth": {
+    "description": "Time group heading in Recently Added for items added last month.",
+    "value": "上个月"
+  },
+  "Amuseic.Library.RecentlyAdded.Last3Months": {
+    "description": "Time group heading in Recently Added for items added in the last 3 months.",
+    "value": "过去 3 个月"
+  },
+  "Amuseic.Library.RecentlyAdded.Last6Months": {
+    "description": "Time group heading in Recently Added for items added in the last 6 months.",
+    "value": "过去 6 个月"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisYear": {
+    "description": "Time group heading in Recently Added for items added earlier this year.",
+    "value": "今年"
+  },
+  "Amuseic.Library.RecentlyAdded.Earlier": {
+    "description": "Time group heading in Recently Added for items without a recent timestamp.",
+    "value": "更早"
   }
 }

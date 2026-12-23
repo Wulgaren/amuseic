@@ -191,7 +191,7 @@ Item {
                             height: 13
                             iconWidth: 13
                             iconHeight: 13
-                            source: "qrc:/icons/close.svg"
+                            source: "qrc:/icons/ui/close.svg"
                             iconColor: Theme.systemSecondary
                         }
                         MouseArea {
@@ -241,7 +241,7 @@ Item {
                             height: 19
                             iconWidth: 19
                             iconHeight: 19
-                            source: "qrc:/icons/volume.svg"
+                            source: "qrc:/icons/player/volume.svg"
                             iconColor: (!root.isConnected && !root.isConnecting) ? Theme.accentColor : Theme.systemSecondary
                         }
 
@@ -259,7 +259,7 @@ Item {
                             height: 15
                             iconWidth: 15
                             iconHeight: 15
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.accentColor
                         }
                     }
@@ -301,7 +301,7 @@ Item {
                                 height: 19
                                 iconWidth: 19
                                 iconHeight: 19
-                                source: root.localCastActive ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                                source: root.localCastActive ? "qrc:/icons/player/cast-connected.svg" : "qrc:/icons/player/cast.svg"
                                 iconColor: root.localCastActive ? Theme.accentColor : Theme.systemSecondary
                             }
 
@@ -331,7 +331,7 @@ Item {
                                 height: 15
                                 iconWidth: 15
                                 iconHeight: 15
-                                source: "qrc:/icons/checkmark.svg"
+                                source: "qrc:/icons/status/checkmark.svg"
                                 iconColor: Theme.accentColor
                             }
                         }
@@ -369,7 +369,7 @@ Item {
                                     height: 19
                                     iconWidth: 19
                                     iconHeight: 19
-                                    source: isSelected ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                                    source: isSelected ? "qrc:/icons/player/cast-connected.svg" : "qrc:/icons/player/cast.svg"
                                     iconColor: isSelected ? Theme.accentColor : Theme.systemSecondary
                                 }
 
@@ -401,7 +401,7 @@ Item {
                                     height: 15
                                     iconWidth: 15
                                     iconHeight: 15
-                                    source: "qrc:/icons/checkmark.svg"
+                                    source: "qrc:/icons/status/checkmark.svg"
                                     iconColor: Theme.accentColor
                                 }
                             }
@@ -456,7 +456,7 @@ Item {
                             height: 16
                             iconWidth: 16
                             iconHeight: 16
-                            source: root.isMuted ? "qrc:/icons/volume-mute.svg" : "qrc:/icons/volume-low.svg"
+                            source: root.isMuted ? "qrc:/icons/player/volume-mute.svg" : "qrc:/icons/player/volume-low.svg"
                             iconColor: Theme.systemSecondary
                             MouseArea {
                                 anchors.fill: parent
@@ -516,7 +516,7 @@ Item {
                             height: 16
                             iconWidth: 16
                             iconHeight: 16
-                            source: "qrc:/icons/volume.svg"
+                            source: "qrc:/icons/player/volume.svg"
                             iconColor: Theme.systemSecondary
                         }
                     }

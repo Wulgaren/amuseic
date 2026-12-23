@@ -6,7 +6,7 @@ use crate::offline::{
     CachedAudioPayload, OfflineStorageManager, OfflineStorageStats, OfflineTrackRecord,
     canonical_track_id,
 };
-use crate::queue::{AdvanceOutcome, QueueManager};
+use crate::queue::{AdvanceOutcome, QueueItems, QueueManager};
 use crate::resolver::{MKPlayableAssetResolver, ResolverError, ResolverOptions};
 use amuseic_api::activity::{
     PlayActivityClient, PlayActivityEndReasonType, PlayActivityEventType, PlayActivityRecord,
@@ -73,8 +73,8 @@ pub struct PlaybackSnapshot {
     pub current_index: i32,
     #[serde(default)]
     pub queue_context_title: String,
-    pub queue: Vec<MediaItem>,
-    pub history: Vec<MediaItem>,
+    pub queue: QueueItems,
+    pub history: QueueItems,
     pub status_notice: String,
     pub is_video: bool,
     pub video_url: String,
@@ -91,16 +91,21 @@ fn default_volume() -> f32 {
     0.8
 }
 
+/// Everything restored at startup. [`crate::playback_state::PlaybackStateFile`] saves the
+/// two item lists to a file of their own, because they are large and rarely change.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedPlaybackState {
+    #[serde(default, skip_serializing)]
+    pub items: QueueItems,
+    #[serde(default, skip_serializing)]
+    pub unshuffled_items: QueueItems,
     #[serde(default)]
-    pub items: Vec<MediaItem>,
-    #[serde(default)]
-    pub unshuffled_items: Vec<MediaItem>,
-    #[serde(default)]
-    pub history: Vec<MediaItem>,
+    pub history: QueueItems,
     #[serde(default)]
     pub current_index: Option<usize>,
+    /// The playing track, with the details resolved since the queue was saved.
+    #[serde(default)]
+    pub current_item: Option<Arc<MediaItem>>,
     #[serde(default)]
     pub shuffle_mode: PlayerShuffleMode,
     #[serde(default)]
@@ -485,8 +490,8 @@ impl MusicKitController {
             is_muted: g.muted || g.output_muted,
             current_index: g.queue.current_index.map(|i| i as i32).unwrap_or(-1),
             queue_context_title: g.queue.context_title.clone().unwrap_or_default(),
-            queue: g.queue.items.clone(),
-            history: g.queue.history.clone(),
+            queue: Arc::clone(&g.queue.items),
+            history: Arc::clone(&g.queue.history),
             status_notice: g.status_notice.clone(),
             is_video: g.is_video,
             video_url: g.video_url.clone(),
@@ -791,17 +796,15 @@ impl MusicKitController {
 
     pub async fn export_persisted_state(&self) -> PersistedPlaybackState {
         let g = self.inner.read().await;
-        let history_len = g.queue.history.len();
-        let history = if history_len > 100 {
-            g.queue.history[history_len - 100..].to_vec()
-        } else {
-            g.queue.history.clone()
-        };
         PersistedPlaybackState {
-            items: g.queue.items.clone(),
-            unshuffled_items: g.queue.unshuffled_items.clone(),
-            history,
+            items: Arc::clone(&g.queue.items),
+            unshuffled_items: Arc::clone(&g.queue.unshuffled_items),
+            history: Arc::clone(&g.queue.history),
             current_index: g.queue.current_index,
+            current_item: g
+                .queue
+                .current_index
+                .and_then(|index| g.queue.items.get(index).cloned()),
             shuffle_mode: g.queue.shuffle_mode,
             repeat_mode: g.queue.repeat_mode,
             autoplay_enabled: g.queue.autoplay_enabled,
@@ -842,7 +845,7 @@ impl MusicKitController {
             g.queue.context_title = state.context_title;
             g.queue.items = state.items;
             g.queue.unshuffled_items = if state.unshuffled_items.is_empty() {
-                g.queue.items.clone()
+                Arc::clone(&g.queue.items)
             } else {
                 state.unshuffled_items
             };

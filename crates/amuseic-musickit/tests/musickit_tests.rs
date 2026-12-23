@@ -151,15 +151,18 @@ async fn queue_mutations_clear_prepared_next() {
     let activity = PlayActivityClient::new(reqwest::Client::new(), "http://127.0.0.1:1/play");
     let ctrl = MusicKitController::new(instance, client, backend.clone(), activity);
 
-    let items: Vec<MediaItem> = ["1", "2"]
-        .iter()
-        .map(|id| MediaItem::from_track_item(&sample_track(id, ""), None))
-        .collect();
+    let items: Arc<Vec<Arc<MediaItem>>> = Arc::new(
+        ["1", "2"]
+            .iter()
+            .map(|id| Arc::new(MediaItem::from_track_item(&sample_track(id, ""), None)))
+            .collect(),
+    );
     ctrl.restore_persisted_state(PersistedPlaybackState {
         items: items.clone(),
         unshuffled_items: items,
-        history: Vec::new(),
+        history: Arc::default(),
         current_index: Some(0),
+        current_item: None,
         shuffle_mode: PlayerShuffleMode::Off,
         repeat_mode: PlayerRepeatMode::Off,
         autoplay_enabled: false,

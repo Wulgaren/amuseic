@@ -1091,6 +1091,10 @@
     "description": "Row title in Advanced settings showing current temporary song cache usage.",
     "value": "Dung lượng bộ nhớ đệm bài hát tạm"
   },
+  "Amuseic.Settings.Advanced.LyricsDebugSection": {
+    "description": "Section heading in Advanced settings for external lyrics debugging controls.",
+    "value": "Gỡ lỗi lời bài hát"
+  },
   "Amuseic.Settings.Advanced.MediaKeysSection": {
     "description": "Section title in Advanced settings for media key options.",
     "value": "Phím đa phương tiện"
@@ -1142,6 +1146,14 @@
   "Amuseic.Settings.Advanced.ResetDefaults": {
     "description": "Button label in Advanced settings to reset all preferences back to defaults.",
     "value": "Khôi phục mặc định"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyrics": {
+    "description": "Toggle label in Advanced settings to show the timing offset and external lyrics debug button in the lyrics drawer.",
+    "value": "Hiển thị gỡ lỗi lời bài hát bên ngoài"
+  },
+  "Amuseic.Settings.Advanced.ShowExternalDebuggingLyricsDesc": {
+    "description": "Helper description explaining that enabling this shows the ± timing offset and provider debug controls in the lyrics drawer.",
+    "value": "Hiển thị nút chỉnh độ lệch thời gian (±) và gỡ lỗi nhà cung cấp trong ngăn lời bài hát"
   },
   "Amuseic.Settings.Advanced.SingModelCache": {
     "description": "Row title in Advanced settings for managing downloaded Sing Mode vocal-removal model files.",
@@ -2814,5 +2826,45 @@
   "Reset": {
     "description": "Button label to reset Equalizer bands or a section back to default values.",
     "value": "Đặt lại"
+  },
+  "Amuseic.Library.FindIn": {
+    "description": "Placeholder text for the in-page library search box (@@section@@ is the current library section title).",
+    "value": "Tìm trong @@section@@"
+  },
+  "Amuseic.Library.SortBy": {
+    "description": "Section header in the library sort and filter dropdown menu.",
+    "value": "Sắp xếp theo"
+  },
+  "Amuseic.Library.NoMatchingItems": {
+    "description": "Empty state label shown when a library search or filter yields no matches.",
+    "value": "Không có mục phù hợp"
+  },
+  "Amuseic.Library.RecentlyAdded.Yesterday": {
+    "description": "Time group heading in Recently Added for items added yesterday.",
+    "value": "Hôm qua"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisWeek": {
+    "description": "Time group heading in Recently Added for items added this week.",
+    "value": "Tuần này"
+  },
+  "Amuseic.Library.RecentlyAdded.LastMonth": {
+    "description": "Time group heading in Recently Added for items added last month.",
+    "value": "Tháng trước"
+  },
+  "Amuseic.Library.RecentlyAdded.Last3Months": {
+    "description": "Time group heading in Recently Added for items added in the last 3 months.",
+    "value": "3 tháng qua"
+  },
+  "Amuseic.Library.RecentlyAdded.Last6Months": {
+    "description": "Time group heading in Recently Added for items added in the last 6 months.",
+    "value": "6 tháng qua"
+  },
+  "Amuseic.Library.RecentlyAdded.ThisYear": {
+    "description": "Time group heading in Recently Added for items added earlier this year.",
+    "value": "Năm nay"
+  },
+  "Amuseic.Library.RecentlyAdded.Earlier": {
+    "description": "Time group heading in Recently Added for items without a recent timestamp.",
+    "value": "Trước đó"
   }
 }

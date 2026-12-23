@@ -1,13 +1,17 @@
-use amuseic_core::library_search::{LibraryQuery, lockup_search_text, track_search_text};
+use amuseic_core::library_search::{LibraryQuery, SEARCH_RESULT_LIMIT};
 use amuseic_core::models::{LockupItem, PageData, ShelfSection, TrackItem};
+use amuseic_core::song_list::{Song, SongList, SongListBuilder};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
-pub const DETAIL_STORE_VERSION: u32 = 3;
+pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 11;
+pub const DETAIL_STORE_VERSION: u32 = 8;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
 
@@ -83,6 +87,10 @@ pub struct LibrarySyncMeta {
     pub daap_revision: Option<u32>,
     #[serde(default)]
     pub daap_item_id_map: HashMap<u32, String>,
+    #[serde(default)]
+    pub daap_container_id_map: HashMap<u32, String>,
+    #[serde(default)]
+    pub daap_container_schema_version: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -124,14 +132,7 @@ impl Default for LibrarySyncProgress {
 struct SongsFile {
     version: u32,
     saved_at_unix: u64,
-    tracks: Vec<TrackItem>,
-}
-
-#[derive(Serialize)]
-struct SongsFileRef<'a> {
-    version: u32,
-    saved_at_unix: u64,
-    tracks: &'a [TrackItem],
+    tracks: Arc<SongList>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -161,7 +162,7 @@ struct DetailPageFile {
 struct LibraryStoreInner {
     loaded_from_disk: bool,
     meta: LibrarySyncMeta,
-    songs: Option<Arc<Vec<TrackItem>>>,
+    songs: Option<Arc<SongList>>,
     albums: Option<Vec<LockupItem>>,
     artists: Option<Vec<LockupItem>>,
     playlists: Option<Vec<LockupItem>>,
@@ -214,7 +215,7 @@ impl LibraryStore {
             .unwrap_or_default();
         let songs = read_json::<SongsFile>(&dir.join("songs.json"))
             .filter(|f| f.version == LIBRARY_STORE_VERSION)
-            .map(|f| Arc::new(f.tracks));
+            .map(|f| f.tracks);
         let albums = read_json::<LockupsFile>(&dir.join("albums.json"))
             .filter(|f| f.version == LIBRARY_STORE_VERSION)
             .map(|f| f.items);
@@ -418,6 +419,72 @@ impl LibraryStore {
             .daap_revision
     }
 
+    pub fn daap_item_id_map_is_empty(&self) -> bool {
+        self.inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .meta
+            .daap_item_id_map
+            .is_empty()
+    }
+
+    /// Resolves a track, catalog, or album reference ID into known DAAP `miid` values
+    /// using the persisted `daap_item_id_map` and cached `songs` + `music_videos`.
+    pub fn find_daap_ids_for_ref(&self, id: &str) -> Vec<u32> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let mut matched_track_ids = HashSet::new();
+        matched_track_ids.insert(trimmed.to_owned());
+
+        let mut out = Vec::new();
+        if let Some(rest) = trimmed.strip_prefix("daap.")
+            && let Ok(parsed) = rest.parse::<u32>()
+            && parsed > 0
+        {
+            out.push(parsed);
+        }
+
+        let mut add_match = |id: &str, catalog_id: &str| {
+            if !id.is_empty() {
+                matched_track_ids.insert(id.to_owned());
+                if let Some(rest) = id.strip_prefix("daap.")
+                    && let Ok(parsed) = rest.parse::<u32>()
+                    && parsed > 0
+                {
+                    out.push(parsed);
+                }
+            }
+            if !catalog_id.is_empty() {
+                matched_track_ids.insert(catalog_id.to_owned());
+            }
+        };
+
+        for song in guard.songs.iter().flat_map(|songs| songs.iter()) {
+            if song.has_id(trimmed) || song_album_key(song) == trimmed {
+                add_match(song.id(), song.catalog_id());
+            }
+        }
+        for t in guard.music_videos.iter().flat_map(|(_, tracks)| tracks) {
+            if t.id == trimmed || t.catalog_id == trimmed || track_album_key(t) == trimmed {
+                add_match(&t.id, &t.catalog_id);
+            }
+        }
+
+        for (&daap_id, track_id) in &guard.meta.daap_item_id_map {
+            if daap_id > 0 && matched_track_ids.contains(track_id) {
+                out.push(daap_id);
+            }
+        }
+
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// Returns true if the cached songs list contains legacy synthetic `daap.*` IDs
     /// that AMP API endpoints reject and must be re-synced from AMP.
     pub fn songs_have_synthetic_daap_ids(&self) -> bool {
@@ -426,7 +493,50 @@ impl LibraryStore {
             .unwrap_or_else(|e| e.into_inner())
             .songs
             .as_ref()
-            .is_some_and(|songs| songs.iter().any(|t| t.id.starts_with("daap.")))
+            .is_some_and(|songs| songs.iter().any(|t| t.id().starts_with("daap.")))
+    }
+
+    /// Returns true if cached playlists contain legacy unnamed DAAP containers,
+    /// dropped curated `pl.*` playlists, or folder / favorite-songs entries
+    /// missing required sidebar metadata.
+    pub fn playlists_need_heal(&self) -> bool {
+        fn item_needs_heal(item: &LockupItem) -> bool {
+            if item.title.trim().is_empty() {
+                return true;
+            }
+            if item.kind == "library-playlist-folders" && !item.is_folder {
+                return true;
+            }
+            if !item.is_folder
+                && !item.is_favorite_songs
+                && matches!(
+                    item.title.trim().to_ascii_lowercase().as_str(),
+                    "favorite songs" | "favourite songs"
+                )
+            {
+                return true;
+            }
+            item.children.iter().any(item_needs_heal)
+        }
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        if guard.meta.daap_revision.is_some()
+            && guard.meta.daap_container_schema_version < DAAP_CONTAINER_SCHEMA_VERSION
+        {
+            return true;
+        }
+        let Some(items) = guard.playlists.as_ref() else {
+            return false;
+        };
+        if items.iter().any(item_needs_heal) {
+            return true;
+        }
+        // Recover curated `pl.*` playlists that were recorded in `daap_container_id_map`
+        // but previously dropped when DAAP returned them with empty titles.
+        guard
+            .meta
+            .daap_container_id_map
+            .values()
+            .any(|id| id.starts_with("pl.") && find_playlist_recursive(items, id).is_none())
     }
 
     pub fn has_all_cached_collections(&self, lang: &str) -> bool {
@@ -473,6 +583,7 @@ impl LibraryStore {
         &self,
         daap_revision: u32,
         id_map: Option<HashMap<u32, String>>,
+        container_id_map: Option<HashMap<u32, String>>,
         lang: &str,
         now_unix: u64,
         full_sync_completed: bool,
@@ -488,6 +599,12 @@ impl LibraryStore {
             guard.meta.daap_revision = Some(daap_revision);
             if let Some(map) = id_map {
                 guard.meta.daap_item_id_map = map;
+            }
+            if let Some(cmap) = container_id_map {
+                guard.meta.daap_container_id_map = cmap;
+                guard.meta.daap_container_schema_version = DAAP_CONTAINER_SCHEMA_VERSION;
+            } else if full_sync_completed {
+                guard.meta.daap_container_schema_version = DAAP_CONTAINER_SCHEMA_VERSION;
             }
             if let Some(songs) = guard.songs.as_ref() {
                 guard.meta.songs_total = Some(songs.len() as u64);
@@ -514,28 +631,24 @@ impl LibraryStore {
         incoming: Vec<(u32, TrackItem)>,
         deleted_daap_ids: &[u32],
         is_full_snapshot: bool,
-    ) -> (Arc<Vec<TrackItem>>, HashMap<u32, String>) {
+    ) -> (Arc<SongList>, HashMap<u32, String>) {
         let (existing_songs, existing_albums, mut id_map) = {
             let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
             (
-                guard
-                    .songs
-                    .as_ref()
-                    .map(|s| s.as_ref().clone())
-                    .unwrap_or_default(),
+                guard.songs.clone().unwrap_or_default(),
                 guard.albums.clone().unwrap_or_default(),
                 guard.meta.daap_item_id_map.clone(),
             )
         };
 
-        let mut prev_by_id: HashMap<String, &TrackItem> = HashMap::new();
-        let mut prev_by_cat: HashMap<String, &TrackItem> = HashMap::new();
-        for t in &existing_songs {
-            if !t.id.is_empty() {
-                prev_by_id.insert(t.id.clone(), t);
+        let mut prev_by_id: HashMap<&str, Song> = HashMap::new();
+        let mut prev_by_cat: HashMap<&str, Song> = HashMap::new();
+        for song in existing_songs.iter() {
+            if !song.id().is_empty() {
+                prev_by_id.insert(song.id(), song);
             }
-            if !t.catalog_id.is_empty() {
-                prev_by_cat.insert(t.catalog_id.clone(), t);
+            if !song.catalog_id().is_empty() {
+                prev_by_cat.insert(song.catalog_id(), song);
             }
         }
 
@@ -556,32 +669,33 @@ impl LibraryStore {
         }
 
         let enrich = |mut track: TrackItem| -> TrackItem {
-            let prev = prev_by_id.get(&track.id).copied().or_else(|| {
+            let prev = prev_by_id.get(track.id.as_str()).or_else(|| {
                 (!track.catalog_id.is_empty())
-                    .then(|| prev_by_cat.get(&track.catalog_id).copied())
+                    .then(|| prev_by_cat.get(track.catalog_id.as_str()))
                     .flatten()
             });
-            if let Some(p) = prev {
-                if track.artwork_url.is_empty() && !p.artwork_url.is_empty() {
-                    track.artwork_url = p.artwork_url.clone();
+            if let Some(prev) = prev {
+                let prev = prev.to_track();
+                if track.artwork_url.is_empty() {
+                    track.artwork_url = prev.artwork_url;
                 }
-                if track.artwork_colors.is_empty() && !p.artwork_colors.is_empty() {
-                    track.artwork_colors = p.artwork_colors.clone();
+                if track.artwork_colors.is_empty() {
+                    track.artwork_colors = prev.artwork_colors;
                 }
-                if track.artist_id.is_empty() && !p.artist_id.is_empty() {
-                    track.artist_id = p.artist_id.clone();
+                if track.artist_id.is_empty() {
+                    track.artist_id = prev.artist_id;
                 }
-                if track.artists.is_empty() && !p.artists.is_empty() {
-                    track.artists = p.artists.clone();
+                if track.artists.is_empty() {
+                    track.artists = prev.artists;
                 }
-                if track.album_id.is_empty() && !p.album_id.is_empty() {
-                    track.album_id = p.album_id.clone();
+                if track.album_id.is_empty() {
+                    track.album_id = prev.album_id;
                 }
-                if track.preview_url.is_empty() && !p.preview_url.is_empty() {
-                    track.preview_url = p.preview_url.clone();
+                if track.preview_url.is_empty() {
+                    track.preview_url = prev.preview_url;
                 }
-                if track.share_url.is_empty() && !p.share_url.is_empty() {
-                    track.share_url = p.share_url.clone();
+                if track.share_url.is_empty() {
+                    track.share_url = prev.share_url;
                 }
             }
             if track.artwork_url.is_empty() {
@@ -599,8 +713,119 @@ impl LibraryStore {
             track
         };
 
-        let merged: Vec<TrackItem> = if is_full_snapshot {
+        let mut merged = SongListBuilder::default();
+        if is_full_snapshot {
             id_map.clear();
+            for (daap_id, track) in incoming {
+                let track = enrich(track);
+                if daap_id > 0 && !track.id.is_empty() {
+                    id_map.insert(daap_id, track.id.clone());
+                }
+                merged.push(&track);
+            }
+        } else {
+            let mut deleted_track_ids = HashSet::new();
+            for daap_id in deleted_daap_ids {
+                if let Some(tid) = id_map.remove(daap_id) {
+                    deleted_track_ids.insert(tid);
+                }
+                deleted_track_ids.insert(format!("daap.{daap_id}"));
+            }
+            let mut changed: Vec<TrackItem> = Vec::new();
+            let mut changed_pos: HashMap<String, usize> = HashMap::new();
+            for (daap_id, track) in incoming {
+                let track = enrich(track);
+                if daap_id > 0 && !track.id.is_empty() {
+                    id_map.insert(daap_id, track.id.clone());
+                }
+                if let Some(&idx) = changed_pos.get(&track.id) {
+                    changed[idx] = track;
+                } else {
+                    changed_pos.insert(track.id.clone(), changed.len());
+                    changed.push(track);
+                }
+            }
+            let mut replaced = HashSet::new();
+            for song in existing_songs.iter() {
+                if deleted_track_ids.contains(song.id()) {
+                    continue;
+                }
+                if let Some(&idx) = changed_pos.get(song.id()) {
+                    merged.push(&changed[idx]);
+                    replaced.insert(idx);
+                } else {
+                    merged.push(&song.to_track());
+                }
+            }
+            for (idx, track) in changed.iter().enumerate() {
+                if !replaced.contains(&idx) {
+                    merged.push(track);
+                }
+            }
+        }
+
+        let shared = Arc::new(merged.finish());
+        self.save_songs_shared(Arc::clone(&shared));
+        (shared, id_map)
+    }
+
+    pub fn apply_daap_music_videos_sync(
+        &self,
+        incoming: Vec<(u32, TrackItem)>,
+        deleted_daap_ids: &[u32],
+        is_full_snapshot: bool,
+        id_map: &mut HashMap<u32, String>,
+    ) {
+        let existing_tracks = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            guard
+                .music_videos
+                .as_ref()
+                .map(|(_, tracks)| tracks.clone())
+                .unwrap_or_default()
+        };
+
+        let mut prev_by_id: HashMap<String, &TrackItem> = HashMap::new();
+        let mut prev_by_cat: HashMap<String, &TrackItem> = HashMap::new();
+        for t in &existing_tracks {
+            if !t.id.is_empty() {
+                prev_by_id.insert(t.id.clone(), t);
+            }
+            if !t.catalog_id.is_empty() {
+                prev_by_cat.insert(t.catalog_id.clone(), t);
+            }
+        }
+
+        let enrich = |mut track: TrackItem| -> TrackItem {
+            let prev = prev_by_id.get(&track.id).copied().or_else(|| {
+                (!track.catalog_id.is_empty())
+                    .then(|| prev_by_cat.get(&track.catalog_id).copied())
+                    .flatten()
+            });
+            if let Some(p) = prev {
+                if track.artwork_url.is_empty() && !p.artwork_url.is_empty() {
+                    track.artwork_url = p.artwork_url.clone();
+                }
+                if track.artwork_colors.is_empty() && !p.artwork_colors.is_empty() {
+                    track.artwork_colors = p.artwork_colors.clone();
+                }
+                if track.artist_id.is_empty() && !p.artist_id.is_empty() {
+                    track.artist_id = p.artist_id.clone();
+                }
+                if track.album_id.is_empty() && !p.album_id.is_empty() {
+                    track.album_id = p.album_id.clone();
+                }
+                if track.preview_url.is_empty() && !p.preview_url.is_empty() {
+                    track.preview_url = p.preview_url.clone();
+                }
+                if track.share_url.is_empty() && !p.share_url.is_empty() {
+                    track.share_url = p.share_url.clone();
+                }
+            }
+            track
+        };
+
+        let merged_tracks: Vec<TrackItem> = if is_full_snapshot {
             let mut out = Vec::with_capacity(incoming.len());
             for (daap_id, track) in incoming {
                 let track = enrich(track);
@@ -611,16 +836,16 @@ impl LibraryStore {
             }
             out
         } else {
-            let mut deleted_track_ids = std::collections::HashSet::new();
+            let mut deleted_ids = HashSet::new();
             for daap_id in deleted_daap_ids {
                 if let Some(tid) = id_map.remove(daap_id) {
-                    deleted_track_ids.insert(tid);
+                    deleted_ids.insert(tid);
                 }
-                deleted_track_ids.insert(format!("daap.{daap_id}"));
+                deleted_ids.insert(format!("daap.{daap_id}"));
             }
-            let mut out: Vec<TrackItem> = existing_songs
+            let mut out: Vec<TrackItem> = existing_tracks
                 .iter()
-                .filter(|t| !deleted_track_ids.contains(&t.id))
+                .filter(|t| !deleted_ids.contains(&t.id))
                 .cloned()
                 .collect();
             let mut pos_by_id: HashMap<String, usize> = out
@@ -643,21 +868,1573 @@ impl LibraryStore {
             out
         };
 
-        let shared = Arc::new(merged);
-        self.save_songs_shared(Arc::clone(&shared));
-        (shared, id_map)
+        let items: Vec<LockupItem> = merged_tracks
+            .iter()
+            .map(|t| {
+                let target_id = if !t.catalog_id.is_empty() {
+                    t.catalog_id.as_str()
+                } else {
+                    t.id.as_str()
+                };
+                LockupItem {
+                    id: t.id.clone(),
+                    kind: "library-music-videos".into(),
+                    title: t.title.clone(),
+                    subtitle: t.artist_name.clone(),
+                    artwork_url: t.artwork_url.clone(),
+                    route_path: format!("/music-video/{target_id}"),
+                    is_explicit: t.is_explicit,
+                    aspect_ratio: "wide".into(),
+                    catalog_id: t.catalog_id.clone(),
+                    in_library: true,
+                    share_url: t.share_url.clone(),
+                    date_added_unix: t.date_added_unix,
+                    ..Default::default()
+                }
+            })
+            .collect();
+
+        self.save_music_videos(items, merged_tracks);
     }
 
-    pub fn save_songs_shared(&self, tracks: Arc<Vec<TrackItem>>) {
+    pub fn apply_daap_containers_sync(
+        &self,
+        incoming: Vec<(u32, u32, LockupItem)>,
+        deleted_daap_ids: &[u32],
+        is_full_snapshot: bool,
+    ) -> (Vec<LockupItem>, HashMap<u32, String>) {
+        let (existing_playlists, mut container_id_map) = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            (
+                guard.playlists.clone().unwrap_or_default(),
+                guard.meta.daap_container_id_map.clone(),
+            )
+        };
+
+        let mut prev_by_id: HashMap<String, &LockupItem> = HashMap::new();
+        let mut prev_by_cat: HashMap<String, &LockupItem> = HashMap::new();
+        let mut prev_by_title: HashMap<String, &LockupItem> = HashMap::new();
+        fn index_prev<'a>(
+            items: &'a [LockupItem],
+            by_id: &mut HashMap<String, &'a LockupItem>,
+            by_cat: &mut HashMap<String, &'a LockupItem>,
+            by_title: &mut HashMap<String, &'a LockupItem>,
+        ) {
+            for p in items {
+                if !p.id.is_empty() {
+                    by_id.insert(p.id.clone(), p);
+                }
+                if !p.catalog_id.is_empty() {
+                    by_cat.insert(p.catalog_id.clone(), p);
+                }
+                let key = p.title.trim().to_ascii_lowercase();
+                if !key.is_empty() {
+                    by_title.entry(key).or_insert(p);
+                }
+                if !p.children.is_empty() {
+                    index_prev(&p.children, by_id, by_cat, by_title);
+                }
+            }
+        }
+        index_prev(
+            &existing_playlists,
+            &mut prev_by_id,
+            &mut prev_by_cat,
+            &mut prev_by_title,
+        );
+
+        let enrich = |mut item: LockupItem, preserve_children: bool| -> LockupItem {
+            let prev = prev_by_id
+                .get(&item.id)
+                .copied()
+                .or_else(|| {
+                    (!item.catalog_id.is_empty())
+                        .then(|| prev_by_cat.get(&item.catalog_id).copied())
+                        .flatten()
+                })
+                .or_else(|| {
+                    let key = item.title.trim().to_ascii_lowercase();
+                    (!key.is_empty())
+                        .then(|| prev_by_title.get(&key).copied())
+                        .flatten()
+                });
+            if let Some(p) = prev {
+                if item.title.trim().is_empty() && !p.title.trim().is_empty() {
+                    item.title = p.title.clone();
+                }
+                if item.description.is_empty() && !p.description.is_empty() {
+                    item.description = p.description.clone();
+                }
+                if item.artwork_url.is_empty() && !p.artwork_url.is_empty() {
+                    item.artwork_url = p.artwork_url.clone();
+                }
+                if item.bg_color.is_empty() && !p.bg_color.is_empty() {
+                    item.bg_color = p.bg_color.clone();
+                }
+                if item.has_collaboration {
+                    if !item.is_collaborative_host && p.is_collaborative_host {
+                        item.is_collaborative_host = true;
+                    }
+                    if item.collaboration_invite_url.is_empty()
+                        && !p.collaboration_invite_url.is_empty()
+                    {
+                        item.collaboration_invite_url = p.collaboration_invite_url.clone();
+                    }
+                    if item.collaboration_invite_type == 0 && p.collaboration_invite_type > 0 {
+                        item.collaboration_invite_type = p.collaboration_invite_type;
+                    }
+                    if item.collaboration_invite_expiration == 0
+                        && p.collaboration_invite_expiration > 0
+                    {
+                        item.collaboration_invite_expiration = p.collaboration_invite_expiration;
+                    }
+                } else {
+                    item.is_collaborative_host = false;
+                    item.collaboration_invite_url.clear();
+                    item.collaboration_invite_type = 0;
+                    item.collaboration_invite_expiration = 0;
+                }
+                if !item.is_public && p.is_public {
+                    item.is_public = true;
+                }
+                if !item.is_folder && p.is_folder {
+                    item.is_folder = true;
+                    item.kind = "library-playlist-folders".into();
+                    item.route_path = format!("/library/playlist-folder/{}", item.id);
+                    item.subtitle = "Folder".into();
+                    item.can_edit = false;
+                }
+                if !item.is_favorite_songs && p.is_favorite_songs {
+                    item.is_favorite_songs = true;
+                    item.can_edit = false;
+                }
+                let is_curated_id =
+                    item.id.starts_with("pl.") && !item.id.starts_with("pl.u-");
+                if item.is_folder || item.is_favorite_songs || is_curated_id {
+                    item.can_edit = false;
+                }
+                if item.share_url.is_empty() && !p.share_url.is_empty() {
+                    item.share_url = p.share_url.clone();
+                }
+                if item.subtitle.is_empty() && !p.subtitle.is_empty() {
+                    item.subtitle = p.subtitle.clone();
+                }
+                if preserve_children && item.children.is_empty() && !p.children.is_empty() {
+                    item.children = p.children.clone();
+                }
+                if item.catalog_id.is_empty() && !p.catalog_id.is_empty() {
+                    item.catalog_id = p.catalog_id.clone();
+                }
+                if item.date_added_unix == 0 && p.date_added_unix > 0 {
+                    item.date_added_unix = p.date_added_unix;
+                }
+            }
+            item
+        };
+
+        let merged: Vec<LockupItem> = if is_full_snapshot {
+            container_id_map.clear();
+            let mut flat: Vec<(u32, u32, LockupItem)> = Vec::with_capacity(incoming.len());
+            let mut seen_ids = HashSet::with_capacity(incoming.len());
+            for (daap_id, parent_id, item) in incoming {
+                let mut item = enrich(item, false);
+                item.children.clear();
+                if item.title.trim().is_empty() {
+                    continue;
+                }
+                if daap_id > 0 && !item.id.is_empty() {
+                    container_id_map.insert(daap_id, item.id.clone());
+                }
+                if !item.id.is_empty() && !seen_ids.insert(item.id.clone()) {
+                    continue;
+                }
+                flat.push((daap_id, parent_id, item));
+            }
+
+            let mut idx_by_daap_id: HashMap<u32, usize> = HashMap::with_capacity(flat.len());
+            for (idx, (daap_id, _, _)) in flat.iter().enumerate() {
+                if *daap_id > 0 {
+                    idx_by_daap_id.entry(*daap_id).or_insert(idx);
+                }
+            }
+            let mut children_by_parent: HashMap<usize, Vec<usize>> = HashMap::new();
+            let mut root_indices: Vec<usize> = Vec::new();
+            for (idx, (_, parent_id, _)) in flat.iter().enumerate() {
+                if *parent_id > 0
+                    && let Some(&parent_idx) = idx_by_daap_id.get(parent_id)
+                    && parent_idx != idx
+                {
+                    children_by_parent.entry(parent_idx).or_default().push(idx);
+                } else {
+                    root_indices.push(idx);
+                }
+            }
+            for &parent_idx in children_by_parent.keys() {
+                let folder = &mut flat[parent_idx].2;
+                if !folder.is_folder {
+                    folder.is_folder = true;
+                    folder.kind = "library-playlist-folders".into();
+                    folder.route_path = format!("/library/playlist-folder/{}", folder.id);
+                    folder.subtitle = "Folder".into();
+                    folder.can_edit = false;
+                }
+            }
+
+            fn build_node(
+                idx: usize,
+                flat: &[(u32, u32, LockupItem)],
+                children_by_parent: &HashMap<usize, Vec<usize>>,
+                visiting: &mut HashSet<usize>,
+            ) -> LockupItem {
+                let mut item = flat[idx].2.clone();
+                if visiting.insert(idx) {
+                    if let Some(child_indices) = children_by_parent.get(&idx) {
+                        for &c_idx in child_indices {
+                            if !visiting.contains(&c_idx) {
+                                item.children.push(build_node(
+                                    c_idx,
+                                    flat,
+                                    children_by_parent,
+                                    visiting,
+                                ));
+                            }
+                        }
+                    }
+                    visiting.remove(&idx);
+                }
+                item
+            }
+
+            let mut visiting = HashSet::new();
+            root_indices
+                .into_iter()
+                .map(|idx| build_node(idx, &flat, &children_by_parent, &mut visiting))
+                .collect()
+        } else {
+            let mut deleted_ids = HashSet::new();
+            for daap_id in deleted_daap_ids {
+                if let Some(pid) = container_id_map.remove(daap_id) {
+                    deleted_ids.insert(pid);
+                }
+                deleted_ids.insert(format!("daap.pl.{daap_id}"));
+            }
+
+            fn prune_deleted(
+                items: &[LockupItem],
+                deleted_ids: &HashSet<String>,
+            ) -> Vec<LockupItem> {
+                items
+                    .iter()
+                    .filter(|p| !deleted_ids.contains(&p.id) && !p.title.trim().is_empty())
+                    .map(|p| {
+                        let mut cloned = p.clone();
+                        if !cloned.children.is_empty() {
+                            cloned.children = prune_deleted(&cloned.children, deleted_ids);
+                        }
+                        cloned
+                    })
+                    .collect()
+            }
+            fn update_in_place(items: &mut [LockupItem], updated: &LockupItem) -> bool {
+                for item in items.iter_mut() {
+                    if item.id == updated.id {
+                        *item = updated.clone();
+                        return true;
+                    }
+                    if !item.children.is_empty() && update_in_place(&mut item.children, updated) {
+                        return true;
+                    }
+                }
+                false
+            }
+            fn insert_into_folder(
+                items: &mut [LockupItem],
+                folder_id: &str,
+                child: LockupItem,
+            ) -> Result<(), LockupItem> {
+                let mut pending = child;
+                for item in items.iter_mut() {
+                    if item.id == folder_id {
+                        if !item.is_folder {
+                            item.is_folder = true;
+                            item.kind = "library-playlist-folders".into();
+                            item.route_path = format!("/library/playlist-folder/{}", item.id);
+                            item.subtitle = "Folder".into();
+                            item.can_edit = false;
+                        }
+                        item.children.push(pending);
+                        return Ok(());
+                    }
+                    if !item.children.is_empty() {
+                        match insert_into_folder(&mut item.children, folder_id, pending) {
+                            Ok(()) => return Ok(()),
+                            Err(returned) => pending = returned,
+                        }
+                    }
+                }
+                Err(pending)
+            }
+
+            let mut out = prune_deleted(&existing_playlists, &deleted_ids);
+            for (daap_id, parent_id, item) in incoming {
+                let item = enrich(item, true);
+                if item.title.trim().is_empty() {
+                    continue;
+                }
+                if daap_id > 0 && !item.id.is_empty() {
+                    container_id_map.insert(daap_id, item.id.clone());
+                }
+                if update_in_place(&mut out, &item) {
+                    continue;
+                }
+                if parent_id > 0
+                    && let Some(parent_item_id) = container_id_map.get(&parent_id).cloned()
+                {
+                    if let Err(unmatched) = insert_into_folder(&mut out, &parent_item_id, item) {
+                        out.push(unmatched);
+                    }
+                } else {
+                    out.push(item);
+                }
+            }
+            out
+        };
+
+        self.save_playlists(merged.clone());
+        (merged, container_id_map)
+    }
+
+    pub fn ensure_made_for_you_initialized(&self) {
+        let needs_init = self
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .made_for_you
+            .is_none();
+        if needs_init {
+            self.save_made_for_you(Vec::new());
+        }
+    }
+
+    /// Derives `albums`, `artists`, and `recently_added` locally from cached DAAP
+    /// `songs` and `playlists`, preserving any previously cached artwork URLs.
+    pub fn rebuild_daap_derived_collections(&self) {
+        let (songs, playlists, existing_albums, existing_artists) = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            (
+                guard.songs.clone().unwrap_or_default(),
+                guard.playlists.clone().unwrap_or_default(),
+                guard.albums.clone().unwrap_or_default(),
+                guard.artists.clone().unwrap_or_default(),
+            )
+        };
+
+        let mut album_art_by_id: HashMap<String, String> = HashMap::new();
+        let mut album_art_by_title: HashMap<String, String> = HashMap::new();
+        let mut album_bg_by_id: HashMap<String, String> = HashMap::new();
+        let mut album_bg_by_title: HashMap<String, String> = HashMap::new();
+        for a in &existing_albums {
+            let key = a.title.trim().to_ascii_lowercase();
+            if !a.artwork_url.is_empty() {
+                if !a.id.is_empty() {
+                    album_art_by_id.insert(a.id.clone(), a.artwork_url.clone());
+                }
+                if !key.is_empty() {
+                    album_art_by_title
+                        .entry(key.clone())
+                        .or_insert_with(|| a.artwork_url.clone());
+                }
+            }
+            if !a.bg_color.is_empty() {
+                if !a.id.is_empty() {
+                    album_bg_by_id.insert(a.id.clone(), a.bg_color.clone());
+                }
+                if !key.is_empty() {
+                    album_bg_by_title
+                        .entry(key)
+                        .or_insert_with(|| a.bg_color.clone());
+                }
+            }
+        }
+
+        let mut artist_art_by_id: HashMap<String, String> = HashMap::new();
+        let mut artist_art_by_name: HashMap<String, String> = HashMap::new();
+        for a in &existing_artists {
+            if !a.artwork_url.is_empty() {
+                if !a.id.is_empty() {
+                    artist_art_by_id.insert(a.id.clone(), a.artwork_url.clone());
+                }
+                let key = a.title.trim().to_ascii_lowercase();
+                if !key.is_empty() {
+                    artist_art_by_name
+                        .entry(key)
+                        .or_insert_with(|| a.artwork_url.clone());
+                }
+            }
+        }
+
+        // Group songs into albums
+        let mut album_groups: HashMap<Cow<str>, Vec<Song>> = HashMap::new();
+        for song in songs.iter() {
+            album_groups
+                .entry(song_album_key(song))
+                .or_default()
+                .push(song);
+        }
+
+        let mut albums: Vec<LockupItem> = Vec::with_capacity(album_groups.len());
+        for (key, group) in album_groups {
+            let key = key.into_owned();
+            let Some(first) = group.first() else {
+                continue;
+            };
+            let title = if !first.album_name().trim().is_empty() {
+                first.album_name().trim().to_owned()
+            } else {
+                first.title().trim().to_owned()
+            };
+            let is_compilation = group.iter().any(|t| t.is_compilation());
+            let subtitle = if is_compilation {
+                "Various Artists".to_owned()
+            } else {
+                group
+                    .iter()
+                    .find(|t| !t.artist_name().trim().is_empty())
+                    .map(|t| t.artist_name().trim().to_owned())
+                    .unwrap_or_default()
+            };
+            let artwork_url = group
+                .iter()
+                .find(|t| !t.artwork_url().is_empty())
+                .map(|t| t.artwork_url().to_owned())
+                .or_else(|| album_art_by_id.get(&key).cloned())
+                .or_else(|| {
+                    let k = title.to_ascii_lowercase();
+                    album_art_by_title.get(&k).cloned()
+                })
+                .unwrap_or_default();
+            let bg_color = album_bg_by_id
+                .get(&key)
+                .cloned()
+                .or_else(|| {
+                    let k = title.to_ascii_lowercase();
+                    album_bg_by_title.get(&k).cloned()
+                })
+                .or_else(|| {
+                    group
+                        .iter()
+                        .find_map(|t| t.artwork_colors().next().map(str::to_owned))
+                })
+                .unwrap_or_default();
+            let is_explicit = group.iter().any(|t| t.is_explicit());
+            let date_added_unix = group.iter().map(|t| t.date_added_unix()).max().unwrap_or(0);
+            albums.push(LockupItem {
+                id: key.clone(),
+                kind: "library-albums".into(),
+                title,
+                subtitle,
+                artwork_url,
+                bg_color,
+                route_path: format!("/library/albums/{key}"),
+                is_explicit,
+                aspect_ratio: "square".into(),
+                in_library: true,
+                is_compilation,
+                date_added_unix,
+                ..Default::default()
+            });
+        }
+        albums.sort_by_key(|a| a.title.to_lowercase());
+
+        // Group songs into artists
+        let mut artist_groups: HashMap<Cow<str>, Vec<Song>> = HashMap::new();
+        for song in songs.iter() {
+            if song.artist_name().trim().is_empty() && song.artist_id().trim().is_empty() {
+                continue;
+            }
+            artist_groups
+                .entry(song_artist_key(song))
+                .or_default()
+                .push(song);
+        }
+
+        let mut artists: Vec<LockupItem> = Vec::with_capacity(artist_groups.len());
+        for (key, group) in artist_groups {
+            let key = key.into_owned();
+            let name = group
+                .iter()
+                .find(|t| !t.artist_name().trim().is_empty())
+                .map(|t| t.artist_name().trim().to_owned())
+                .unwrap_or_else(|| "Unknown Artist".into());
+            let artwork_url = artist_art_by_id
+                .get(&key)
+                .cloned()
+                .or_else(|| {
+                    let k = name.to_ascii_lowercase();
+                    artist_art_by_name.get(&k).cloned()
+                })
+                .or_else(|| {
+                    group
+                        .iter()
+                        .find(|t| !t.artwork_url().is_empty())
+                        .map(|t| t.artwork_url().to_owned())
+                })
+                .unwrap_or_default();
+            let date_added_unix = group.iter().map(|t| t.date_added_unix()).max().unwrap_or(0);
+            artists.push(LockupItem {
+                id: key.clone(),
+                kind: "library-artists".into(),
+                title: name,
+                subtitle: "Artist".into(),
+                artwork_url,
+                route_path: format!("/library/artist/{key}"),
+                aspect_ratio: "circle".into(),
+                in_library: true,
+                date_added_unix,
+                ..Default::default()
+            });
+        }
+        artists.sort_by_key(|a| a.title.to_lowercase());
+
+        // Recently Added: combine albums + non-folder playlists sorted by date_added_unix desc
+        let mut recent: Vec<LockupItem> = Vec::with_capacity(albums.len() + playlists.len());
+        recent.extend(albums.iter().cloned());
+        for pl in &playlists {
+            if pl.kind != "library-playlist-folders" {
+                recent.push(pl.clone());
+            }
+        }
+        recent.sort_by(|a, b| {
+            b.date_added_unix
+                .cmp(&a.date_added_unix)
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        recent.truncate(200);
+
+        self.save_albums(albums);
+        self.save_artists(artists);
+        self.save_recently_added(recent);
+    }
+
+    pub fn apply_daap_groups_metadata(
+        &self,
+        albums_meta: &[(String, String, bool, u64)],
+        artists_meta: &[(String, String, bool)],
+    ) {
+        if albums_meta.is_empty() && artists_meta.is_empty() {
+            return;
+        }
+        let mut album_by_id: HashMap<&str, (bool, u64)> = HashMap::new();
+        let mut album_by_title: HashMap<String, (bool, u64)> = HashMap::new();
+        for (cloud_id, name, is_fav, date_added) in albums_meta {
+            if !cloud_id.trim().is_empty() {
+                album_by_id.insert(cloud_id.trim(), (*is_fav, *date_added));
+            }
+            let key = name.trim().to_ascii_lowercase();
+            if !key.is_empty() {
+                album_by_title.entry(key).or_insert((*is_fav, *date_added));
+            }
+        }
+        let mut artist_by_id: HashMap<&str, bool> = HashMap::new();
+        let mut artist_by_name: HashMap<String, bool> = HashMap::new();
+        for (cloud_id, name, is_fav) in artists_meta {
+            if !cloud_id.trim().is_empty() {
+                artist_by_id.insert(cloud_id.trim(), *is_fav);
+            }
+            let key = name.trim().to_ascii_lowercase();
+            if !key.is_empty() {
+                artist_by_name.entry(key).or_insert(*is_fav);
+            }
+        }
+
+        let mut albums_to_write = None;
+        let mut artists_to_write = None;
+        let mut recent_to_write = None;
+        {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            if let Some(albums) = guard.albums.as_mut() {
+                let mut changed = false;
+                for a in albums.iter_mut() {
+                    let matched = album_by_id.get(a.id.as_str()).copied().or_else(|| {
+                        album_by_title
+                            .get(&a.title.trim().to_ascii_lowercase())
+                            .copied()
+                    });
+                    if let Some((is_fav, date_added)) = matched {
+                        if is_fav && !a.is_favorited {
+                            a.is_favorited = true;
+                            changed = true;
+                        }
+                        if date_added > a.date_added_unix {
+                            a.date_added_unix = date_added;
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    albums_to_write = Some(albums.clone());
+                }
+            }
+            if let Some(artists) = guard.artists.as_mut() {
+                let mut changed = false;
+                for a in artists.iter_mut() {
+                    let matched = artist_by_id.get(a.id.as_str()).copied().or_else(|| {
+                        artist_by_name
+                            .get(&a.title.trim().to_ascii_lowercase())
+                            .copied()
+                    });
+                    if let Some(is_fav) = matched
+                        && is_fav
+                        && !a.is_favorited
+                    {
+                        a.is_favorited = true;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    artists_to_write = Some(artists.clone());
+                }
+            }
+            if let Some(recent) = guard.recently_added.as_mut() {
+                let mut changed = false;
+                for item in recent.iter_mut() {
+                    if item.kind != "library-albums" {
+                        continue;
+                    }
+                    let matched = album_by_id.get(item.id.as_str()).copied().or_else(|| {
+                        album_by_title
+                            .get(&item.title.trim().to_ascii_lowercase())
+                            .copied()
+                    });
+                    if let Some((is_fav, date_added)) = matched {
+                        if is_fav && !item.is_favorited {
+                            item.is_favorited = true;
+                            changed = true;
+                        }
+                        if date_added > item.date_added_unix {
+                            item.date_added_unix = date_added;
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    recent.sort_by(|a, b| {
+                        b.date_added_unix
+                            .cmp(&a.date_added_unix)
+                            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+                    });
+                    recent_to_write = Some(recent.clone());
+                }
+            }
+        }
+
+        if let Some(dir) = self.root_dir.as_deref() {
+            let now = now_unix_secs();
+            if let Some(items) = albums_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("albums.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+            if let Some(items) = artists_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("artists.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+            if let Some(items) = recent_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("recently_added.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+        }
+    }
+
+    pub fn local_album_detail(&self, id: &str) -> Option<PageData> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let songs = guard.songs.as_ref()?;
+        let mut tracks: Vec<TrackItem> = songs
+            .iter()
+            .filter(|song| song_album_key(*song) == trimmed)
+            .map(|song| song.to_track())
+            .collect();
+        if tracks.is_empty() {
+            return None;
+        }
+        tracks.sort_by(|a, b| {
+            a.disc_number
+                .cmp(&b.disc_number)
+                .then_with(|| a.track_number.cmp(&b.track_number))
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        let cached_album = guard
+            .albums
+            .as_ref()
+            .and_then(|albs| albs.iter().find(|a| a.id == trimmed));
+        let first = tracks.first()?;
+        let title = cached_album
+            .map(|a| a.title.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                if !first.album_name.is_empty() {
+                    first.album_name.clone()
+                } else {
+                    first.title.clone()
+                }
+            });
+        let subtitle = cached_album
+            .map(|a| a.subtitle.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| first.artist_name.clone());
+        let artwork_url = cached_album
+            .map(|a| a.artwork_url.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find(|t| !t.artwork_url.is_empty())
+                    .map(|t| t.artwork_url.clone())
+            })
+            .unwrap_or_default();
+        let bg_color = cached_album
+            .map(|a| a.bg_color.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find_map(|t| t.artwork_colors.first().cloned())
+            })
+            .unwrap_or_default();
+        let is_dark_ambient = is_hex_color_dark(&bg_color);
+        let genre = tracks
+            .iter()
+            .find_map(|t| t.genre_names.first().cloned())
+            .unwrap_or_default();
+        let artist_id = first.artist_id.clone();
+        let artists = first.artists.clone();
+        Some(PageData {
+            title,
+            subtitle,
+            artist_id,
+            artists,
+            artwork_url,
+            bg_color,
+            is_dark_ambient,
+            genre,
+            resource_id: trimmed.to_owned(),
+            resource_kind: "library-albums".into(),
+            in_library: true,
+            tracks,
+            ..Default::default()
+        })
+    }
+
+    /// Persists an album's ambient background hex color onto cached album lockups
+    /// so subsequent opens render the exact ambient tint synchronously.
+    pub fn update_album_bg_color(&self, id: &str, bg_color: &str) {
+        let trimmed_id = id.trim();
+        let trimmed_bg = bg_color.trim();
+        if trimmed_id.is_empty() || trimmed_bg.is_empty() {
+            return;
+        }
+        let mut albums_to_write = None;
+        let mut recent_to_write = None;
+        {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            if let Some(albums) = guard.albums.as_mut() {
+                let mut changed = false;
+                for a in albums.iter_mut() {
+                    if (a.id == trimmed_id
+                        || (!a.catalog_id.is_empty() && a.catalog_id == trimmed_id))
+                        && a.bg_color != trimmed_bg
+                    {
+                        a.bg_color = trimmed_bg.to_owned();
+                        changed = true;
+                    }
+                }
+                if changed {
+                    albums_to_write = Some(albums.clone());
+                }
+            }
+            if let Some(recent) = guard.recently_added.as_mut() {
+                let mut changed = false;
+                for item in recent.iter_mut() {
+                    if (item.id == trimmed_id
+                        || (!item.catalog_id.is_empty() && item.catalog_id == trimmed_id))
+                        && item.bg_color != trimmed_bg
+                    {
+                        item.bg_color = trimmed_bg.to_owned();
+                        changed = true;
+                    }
+                }
+                if changed {
+                    recent_to_write = Some(recent.clone());
+                }
+            }
+        }
+        if let Some(dir) = self.root_dir.as_deref() {
+            let now = now_unix_secs();
+            if let Some(items) = albums_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("albums.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+            if let Some(items) = recent_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("recently_added.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Returns `(album_id, numeric_catalog_song_id)` pairs for cached albums
+    /// that are missing either `artwork_url` or `bg_color` (e.g. after DAAP sync).
+    pub fn albums_missing_artwork_or_bg(&self) -> Vec<(String, String)> {
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let (Some(albums), Some(songs)) = (guard.albums.as_ref(), guard.songs.as_ref()) else {
+            return Vec::new();
+        };
+        let mut missing_ids: std::collections::HashSet<&str> = albums
+            .iter()
+            .filter(|a| a.artwork_url.is_empty() || a.bg_color.is_empty())
+            .map(|a| a.id.as_str())
+            .collect();
+        if missing_ids.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(missing_ids.len());
+        for t in songs.iter() {
+            if missing_ids.is_empty() {
+                break;
+            }
+            let cat = t.catalog_id().trim();
+            if cat.is_empty() || !cat.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let key = song_album_key(t);
+            let matched_id = if !t.album_id().is_empty() && missing_ids.contains(t.album_id()) {
+                Some(t.album_id().to_owned())
+            } else if missing_ids.contains(key.as_ref()) {
+                Some(key.into_owned())
+            } else {
+                None
+            };
+            if let Some(alb_id) = matched_id {
+                missing_ids.remove(alb_id.as_str());
+                out.push((alb_id, cat.to_owned()));
+            }
+        }
+        out
+    }
+
+    /// Applies hydrated catalog artwork URLs and `artwork_colors` (keyed by
+    /// numeric catalog song ID) onto cached songs, albums, and recently added.
+    pub fn apply_hydrated_album_artworks(
+        &self,
+        updates: &HashMap<String, (String, Vec<String>)>,
+    ) -> bool {
+        if updates.is_empty() {
+            return false;
+        }
+        let mut songs_to_write = None;
+        let mut albums_to_write = None;
+        let mut recent_to_write = None;
+        {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            let mut album_art_map: HashMap<String, (String, String)> = HashMap::new();
+            if let Some(songs) = guard.songs.as_mut() {
+                let mut songs_changed = false;
+                for t in songs.iter() {
+                    let Some((art, colors)) = updates.get(t.catalog_id()) else {
+                        continue;
+                    };
+                    if (t.artwork_url().is_empty() && !art.is_empty())
+                        || (t.artwork_colors().next().is_none() && !colors.is_empty())
+                    {
+                        songs_changed = true;
+                    }
+                    let bg = colors.first().cloned().unwrap_or_default();
+                    let key = song_album_key(t).into_owned();
+                    album_art_map
+                        .entry(key)
+                        .or_insert_with(|| (art.clone(), bg.clone()));
+                    if !t.album_id().is_empty() {
+                        album_art_map
+                            .entry(t.album_id().to_owned())
+                            .or_insert_with(|| (art.clone(), bg));
+                    }
+                }
+                if songs_changed {
+                    let mut builder = SongListBuilder::default();
+                    for t in songs.iter() {
+                        let mut track = t.to_track();
+                        if let Some((art, colors)) = updates.get(track.catalog_id.as_str()) {
+                            if track.artwork_url.is_empty() && !art.is_empty() {
+                                track.artwork_url = art.clone();
+                            }
+                            if track.artwork_colors.is_empty() && !colors.is_empty() {
+                                track.artwork_colors = colors.clone();
+                            }
+                        }
+                        builder.push(&track);
+                    }
+                    let updated = Arc::new(builder.finish());
+                    *songs = Arc::clone(&updated);
+                    songs_to_write = Some(updated);
+                }
+            }
+            if !album_art_map.is_empty() {
+                if let Some(albums) = guard.albums.as_mut() {
+                    let mut changed = false;
+                    for a in albums.iter_mut() {
+                        if let Some((art, bg)) = album_art_map.get(&a.id) {
+                            if a.artwork_url.is_empty() && !art.is_empty() {
+                                a.artwork_url = art.clone();
+                                changed = true;
+                            }
+                            if a.bg_color.is_empty() && !bg.is_empty() {
+                                a.bg_color = bg.clone();
+                                changed = true;
+                            }
+                        }
+                    }
+                    if changed {
+                        albums_to_write = Some(albums.clone());
+                    }
+                }
+                if let Some(recent) = guard.recently_added.as_mut() {
+                    let mut changed = false;
+                    for item in recent.iter_mut() {
+                        if let Some((art, bg)) = album_art_map.get(&item.id) {
+                            if item.artwork_url.is_empty() && !art.is_empty() {
+                                item.artwork_url = art.clone();
+                                changed = true;
+                            }
+                            if item.bg_color.is_empty() && !bg.is_empty() {
+                                item.bg_color = bg.clone();
+                                changed = true;
+                            }
+                        }
+                    }
+                    if changed {
+                        recent_to_write = Some(recent.clone());
+                    }
+                }
+            }
+        }
+        let any_changed =
+            songs_to_write.is_some() || albums_to_write.is_some() || recent_to_write.is_some();
+        if let Some(dir) = self.root_dir.as_deref() {
+            let now = now_unix_secs();
+            if let Some(tracks) = songs_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("songs.json"),
+                    &SongsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        tracks,
+                    },
+                );
+            }
+            if let Some(items) = albums_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("albums.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+            if let Some(items) = recent_to_write {
+                let _ = write_json_atomic(
+                    &dir.join("recently_added.json"),
+                    &LockupsFile {
+                        version: LIBRARY_STORE_VERSION,
+                        saved_at_unix: now,
+                        items,
+                    },
+                );
+            }
+        }
+        any_changed
+    }
+
+    pub fn local_artist_detail(&self, id: &str) -> Option<PageData> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let songs = guard.songs.as_ref()?;
+        let mut tracks: Vec<TrackItem> = songs
+            .iter()
+            .filter(|song| song_artist_key(*song) == trimmed)
+            .map(|song| song.to_track())
+            .collect();
+        if tracks.is_empty() {
+            return None;
+        }
+        tracks.sort_by(|a, b| {
+            a.album_name
+                .to_lowercase()
+                .cmp(&b.album_name.to_lowercase())
+                .then_with(|| a.disc_number.cmp(&b.disc_number))
+                .then_with(|| a.track_number.cmp(&b.track_number))
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        let matching_album_keys: HashSet<Cow<str>> = tracks.iter().map(track_album_key).collect();
+        let mut artist_albums: Vec<LockupItem> = guard
+            .albums
+            .as_ref()
+            .map(|albs| {
+                albs.iter()
+                    .filter(|a| matching_album_keys.contains(a.id.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        artist_albums.sort_by_key(|a| a.title.to_lowercase());
+
+        let cached_artist = guard
+            .artists
+            .as_ref()
+            .and_then(|arts| arts.iter().find(|a| a.id == trimmed));
+        let first = tracks.first()?;
+        let title = cached_artist
+            .map(|a| a.title.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| first.artist_name.clone());
+        let artwork_url = cached_artist
+            .map(|a| a.artwork_url.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find(|t| !t.artwork_url.is_empty())
+                    .map(|t| t.artwork_url.clone())
+            })
+            .unwrap_or_default();
+
+        let mut shelves = Vec::new();
+        if !artist_albums.is_empty() {
+            shelves.push(ShelfSection {
+                id: format!("library-artist-albums-{trimmed}"),
+                title: "Albums".into(),
+                kind: "lockup".into(),
+                items: artist_albums,
+                ..Default::default()
+            });
+        }
+        Some(PageData {
+            title,
+            subtitle: "Artist".into(),
+            artist_id: trimmed.to_owned(),
+            artwork_url,
+            resource_id: trimmed.to_owned(),
+            resource_kind: "library-artists".into(),
+            in_library: true,
+            shelves,
+            tracks,
+            ..Default::default()
+        })
+    }
+
+    pub fn find_daap_container_id(&self, id: &str) -> Option<u32> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Some(rest) = trimmed.strip_prefix("daap.pl.")
+            && let Ok(parsed) = rest.parse::<u32>()
+            && parsed > 0
+        {
+            return Some(parsed);
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        for (&daap_id, stored_id) in &guard.meta.daap_container_id_map {
+            if daap_id > 0 && stored_id == trimmed {
+                return Some(daap_id);
+            }
+        }
+        if let Some(playlists) = guard.playlists.as_ref()
+            && let Some(matched) = find_playlist_recursive(playlists, trimmed)
+        {
+            for (&daap_id, stored_id) in &guard.meta.daap_container_id_map {
+                if daap_id > 0 && stored_id == &matched.id {
+                    return Some(daap_id);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn is_playlist_editable(&self, id: &str) -> Option<bool> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        guard
+            .playlists
+            .as_ref()
+            .and_then(|pls| find_playlist_recursive(pls, trimmed))
+            .map(|p| p.can_edit)
+    }
+
+    /// Updates collaboration metadata (`has_collaboration`, `is_collaborative_host`,
+    /// `catalog_id`) on a cached playlist (including inside nested folders) and
+    /// persists `playlists.json` when changed.
+    pub fn update_playlist_collaboration_meta(
+        &self,
+        id: &str,
+        has_collaboration: bool,
+        is_collaborative_host: bool,
+        catalog_id: &str,
+    ) {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        fn update_rec(
+            items: &mut [LockupItem],
+            id: &str,
+            has_collaboration: bool,
+            is_collaborative_host: bool,
+            catalog_id: &str,
+        ) -> bool {
+            let mut changed = false;
+            for item in items.iter_mut() {
+                if item.id == id || (!item.catalog_id.is_empty() && item.catalog_id == id) {
+                    if item.has_collaboration != has_collaboration {
+                        item.has_collaboration = has_collaboration;
+                        changed = true;
+                    }
+                    if item.is_collaborative_host != is_collaborative_host {
+                        item.is_collaborative_host = is_collaborative_host;
+                        changed = true;
+                    }
+                    if !has_collaboration {
+                        if !item.collaboration_invite_url.is_empty() {
+                            item.collaboration_invite_url.clear();
+                            changed = true;
+                        }
+                        if item.collaboration_invite_type != 0 {
+                            item.collaboration_invite_type = 0;
+                            changed = true;
+                        }
+                        if item.collaboration_invite_expiration != 0 {
+                            item.collaboration_invite_expiration = 0;
+                            changed = true;
+                        }
+                    }
+                    if !catalog_id.is_empty() && item.catalog_id != catalog_id {
+                        item.catalog_id = catalog_id.to_owned();
+                        changed = true;
+                    }
+                }
+                if !item.children.is_empty()
+                    && update_rec(
+                        &mut item.children,
+                        id,
+                        has_collaboration,
+                        is_collaborative_host,
+                        catalog_id,
+                    )
+                {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        let playlists_to_write = {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            guard.playlists.as_mut().and_then(|pls| {
+                update_rec(
+                    pls,
+                    trimmed,
+                    has_collaboration,
+                    is_collaborative_host,
+                    catalog_id.trim(),
+                )
+                .then(|| pls.clone())
+            })
+        };
+        if let Some(items) = playlists_to_write
+            && let Some(dir) = self.root_dir.as_deref()
+        {
+            let _ = write_json_atomic(
+                &dir.join("playlists.json"),
+                &LockupsFile {
+                    version: LIBRARY_STORE_VERSION,
+                    saved_at_unix: now_unix_secs(),
+                    items,
+                },
+            );
+        }
+    }
+
+    pub fn local_playlist_detail(&self, id: &str, fetched_tracks: Vec<TrackItem>) -> PageData {
+        self.local_playlist_detail_with_extra(id, fetched_tracks, &HashMap::new())
+    }
+
+    /// Persists updated collaboration invite URL and/or invite type on a cached playlist
+    /// (including inside nested folders) so reopening Manage Collaboration reuses the
+    /// current invite link without regenerating it.
+    pub fn update_playlist_collaboration_invite(
+        &self,
+        id: &str,
+        invite_url: Option<&str>,
+        invite_type: Option<u32>,
+    ) {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        fn update_rec(
+            items: &mut [LockupItem],
+            id: &str,
+            invite_url: Option<&str>,
+            invite_type: Option<u32>,
+        ) -> bool {
+            let mut changed = false;
+            for item in items.iter_mut() {
+                if item.id == id || (!item.catalog_id.is_empty() && item.catalog_id == id) {
+                    if let Some(url) = invite_url {
+                        let u = url.trim();
+                        if item.collaboration_invite_url != u {
+                            item.collaboration_invite_url = u.to_owned();
+                            changed = true;
+                        }
+                    }
+                    if let Some(itype) = invite_type
+                        && item.collaboration_invite_type != itype
+                    {
+                        item.collaboration_invite_type = itype;
+                        changed = true;
+                    }
+                }
+                if !item.children.is_empty()
+                    && update_rec(&mut item.children, id, invite_url, invite_type)
+                {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        let playlists_to_write = {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            guard.playlists.as_mut().and_then(|pls| {
+                update_rec(pls, trimmed, invite_url, invite_type).then(|| pls.clone())
+            })
+        };
+        if let Some(items) = playlists_to_write
+            && let Some(dir) = self.root_dir.as_deref()
+        {
+            let _ = write_json_atomic(
+                &dir.join("playlists.json"),
+                &LockupsFile {
+                    version: LIBRARY_STORE_VERSION,
+                    saved_at_unix: now_unix_secs(),
+                    items,
+                },
+            );
+        }
+    }
+
+    pub fn local_playlist_detail_with_extra(
+        &self,
+        id: &str,
+        fetched_tracks: Vec<TrackItem>,
+        extra_by_daap_id: &HashMap<u32, TrackItem>,
+    ) -> PageData {
+        let trimmed = id.trim();
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let cached_pl = guard
+            .playlists
+            .as_ref()
+            .and_then(|pls| find_playlist_recursive(pls, trimmed));
+
+        let parse_daap_id = |raw: &str| raw.strip_prefix("daap.")?.parse::<u32>().ok();
+        let mapped_id = |raw: &str| {
+            let daap_id = parse_daap_id(raw)?;
+            guard.meta.daap_item_id_map.get(&daap_id)
+        };
+        let wanted: HashSet<&str> = fetched_tracks
+            .iter()
+            .flat_map(|t| {
+                [
+                    t.id.as_str(),
+                    t.catalog_id.as_str(),
+                    mapped_id(&t.id).map_or("", String::as_str),
+                ]
+            })
+            .filter(|id| !id.is_empty())
+            .collect();
+        let mut by_id: HashMap<String, Arc<TrackItem>> = HashMap::new();
+        let mut by_cat: HashMap<String, Arc<TrackItem>> = HashMap::new();
+        let mut keep = |track: TrackItem| {
+            let track = Arc::new(track);
+            if !track.id.is_empty() {
+                by_id.insert(track.id.clone(), Arc::clone(&track));
+            }
+            if !track.catalog_id.is_empty() {
+                by_cat.insert(track.catalog_id.clone(), track);
+            }
+        };
+        for song in guard.songs.iter().flat_map(|songs| songs.iter()) {
+            if wanted.contains(song.id()) || wanted.contains(song.catalog_id()) {
+                keep(song.to_track());
+            }
+        }
+        for t in guard.music_videos.iter().flat_map(|(_, tracks)| tracks) {
+            if wanted.contains(t.id.as_str()) || wanted.contains(t.catalog_id.as_str()) {
+                keep(t.clone());
+            }
+        }
+        for t in extra_by_daap_id.values() {
+            if wanted.contains(t.id.as_str()) || wanted.contains(t.catalog_id.as_str()) {
+                keep(t.clone());
+            }
+        }
+
+        let tracks: Vec<TrackItem> = fetched_tracks
+            .into_iter()
+            .map(|mut t| {
+                let extra_hit = parse_daap_id(&t.id)
+                    .and_then(|did| extra_by_daap_id.get(&did));
+                let cached = by_id
+                    .get(&t.id)
+                    .map(Arc::as_ref)
+                    .or_else(|| by_id.get(mapped_id(&t.id)?).map(Arc::as_ref))
+                    .or(extra_hit)
+                    .or_else(|| by_cat.get(&t.catalog_id).map(Arc::as_ref));
+                if let Some(c) = cached {
+                    if (t.id.is_empty() || t.id.starts_with("daap."))
+                        && !c.id.is_empty()
+                        && !c.id.starts_with("daap.")
+                    {
+                        t.id = c.id.clone();
+                    }
+                    if t.catalog_id.is_empty() && !c.catalog_id.is_empty() {
+                        t.catalog_id = c.catalog_id.clone();
+                    }
+                    if t.title.is_empty() && !c.title.is_empty() {
+                        t.title = c.title.clone();
+                    }
+                    if t.artist_name.is_empty() && !c.artist_name.is_empty() {
+                        t.artist_name = c.artist_name.clone();
+                    }
+                    if t.album_name.is_empty() && !c.album_name.is_empty() {
+                        t.album_name = c.album_name.clone();
+                    }
+                    if t.duration_ms == 0 && c.duration_ms > 0 {
+                        t.duration_ms = c.duration_ms;
+                    }
+                    if t.artwork_url.is_empty() && !c.artwork_url.is_empty() {
+                        t.artwork_url = c.artwork_url.clone();
+                    }
+                    if t.artwork_colors.is_empty() && !c.artwork_colors.is_empty() {
+                        t.artwork_colors = c.artwork_colors.clone();
+                    }
+                    if t.artist_id.is_empty() && !c.artist_id.is_empty() {
+                        t.artist_id = c.artist_id.clone();
+                    }
+                    if t.artists.is_empty() && !c.artists.is_empty() {
+                        t.artists = c.artists.clone();
+                    }
+                    if t.album_id.is_empty() && !c.album_id.is_empty() {
+                        t.album_id = c.album_id.clone();
+                    }
+                    if t.preview_url.is_empty() && !c.preview_url.is_empty() {
+                        t.preview_url = c.preview_url.clone();
+                    }
+                    if t.share_url.is_empty() && !c.share_url.is_empty() {
+                        t.share_url = c.share_url.clone();
+                    }
+                    if !t.is_favorited && c.is_favorited {
+                        t.is_favorited = true;
+                    }
+                    if t.rating == 0 && c.rating != 0 {
+                        t.rating = c.rating;
+                    }
+                    if !t.is_explicit && c.is_explicit {
+                        t.is_explicit = true;
+                    }
+                    if t.composer_name.is_empty() && !c.composer_name.is_empty() {
+                        t.composer_name = c.composer_name.clone();
+                    }
+                    if t.genre_names.is_empty() && !c.genre_names.is_empty() {
+                        t.genre_names = c.genre_names.clone();
+                    }
+                    if t.date_added_unix == 0 && c.date_added_unix > 0 {
+                        t.date_added_unix = c.date_added_unix;
+                    }
+                    if !t.is_compilation && c.is_compilation {
+                        t.is_compilation = true;
+                    }
+                }
+                t
+            })
+            .collect();
+
+        let title = cached_pl
+            .map(|p| p.title.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Playlist".into());
+        let subtitle = cached_pl
+            .map(|p| p.subtitle.clone())
+            .unwrap_or_else(|| "Playlist".into());
+        let artwork_url = cached_pl
+            .map(|p| p.artwork_url.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find(|t| !t.artwork_url.is_empty())
+                    .map(|t| t.artwork_url.clone())
+            })
+            .unwrap_or_default();
+        let bg_color = cached_pl
+            .map(|p| p.bg_color.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find_map(|t| t.artwork_colors.first().cloned())
+            })
+            .unwrap_or_default();
+        let is_dark_ambient = is_hex_color_dark(&bg_color);
+        let catalog_id = cached_pl.map(|p| p.catalog_id.clone()).unwrap_or_default();
+        let editorial_notes = cached_pl.map(|p| p.description.clone()).unwrap_or_default();
+        let is_favorited = cached_pl.map(|p| p.is_favorited).unwrap_or(false);
+        let has_collaboration = cached_pl.map(|p| p.has_collaboration).unwrap_or(false);
+        let is_collaborative_host = cached_pl
+            .map(|p| p.is_collaborative_host)
+            .unwrap_or(false);
+        let collaboration_invite_url = cached_pl
+            .map(|p| p.collaboration_invite_url.clone())
+            .unwrap_or_default();
+        let collaboration_invite_type = cached_pl
+            .map(|p| p.collaboration_invite_type)
+            .unwrap_or(0);
+        let collaboration_invite_expiration = cached_pl
+            .map(|p| p.collaboration_invite_expiration)
+            .unwrap_or(0);
+        let is_public = cached_pl.map(|p| p.is_public).unwrap_or(false);
+        let share_url = cached_pl.map(|p| p.share_url.clone()).unwrap_or_default();
+        let can_edit = cached_pl.map(|p| p.can_edit).unwrap_or(false);
+
+        PageData {
+            title,
+            subtitle,
+            artwork_url,
+            bg_color,
+            is_dark_ambient,
+            editorial_notes,
+            resource_id: trimmed.to_owned(),
+            resource_kind: "library-playlists".into(),
+            catalog_id,
+            in_library: true,
+            is_favorited,
+            can_edit,
+            is_public,
+            has_collaboration,
+            is_collaborative_host,
+            collaboration_invite_url,
+            collaboration_invite_type,
+            collaboration_invite_expiration,
+            share_url,
+            tracks,
+            ..Default::default()
+        }
+    }
+
+    pub fn local_playlist_folder(&self, id: &str) -> Option<PageData> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.load_from_disk_if_needed();
+        let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let playlists = guard.playlists.as_ref()?;
+        fn find_folder<'a>(items: &'a [LockupItem], id: &str) -> Option<&'a LockupItem> {
+            for item in items {
+                if item.id == id {
+                    return Some(item);
+                }
+                if let Some(found) = find_folder(&item.children, id) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let folder = find_folder(playlists, trimmed)?;
+        let shelves = if folder.children.is_empty() {
+            Vec::new()
+        } else {
+            vec![ShelfSection {
+                id: format!("library-folder-{trimmed}"),
+                title: folder.title.clone(),
+                kind: "lockup".into(),
+                items: folder.children.clone(),
+                ..Default::default()
+            }]
+        };
+        Some(PageData {
+            title: folder.title.clone(),
+            subtitle: "Folder".into(),
+            resource_id: trimmed.to_owned(),
+            resource_kind: "library-playlist-folders".into(),
+            in_library: true,
+            shelves,
+            ..Default::default()
+        })
+    }
+
+    pub fn save_songs_shared(&self, tracks: Arc<SongList>) {
         {
             let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
             guard.songs = Some(Arc::clone(&tracks));
         }
         if let Some(dir) = self.root_dir.as_deref() {
-            let file = SongsFileRef {
+            let file = SongsFile {
                 version: LIBRARY_STORE_VERSION,
                 saved_at_unix: now_unix_secs(),
-                tracks: &tracks,
+                tracks,
             };
             let _ = write_json_atomic(&dir.join("songs.json"), &file);
         }
@@ -763,7 +2540,7 @@ impl LibraryStore {
         }
     }
 
-    pub fn songs_all(&self) -> Option<Arc<Vec<TrackItem>>> {
+    pub fn songs_all(&self) -> Option<Arc<SongList>> {
         self.load_from_disk_if_needed();
         self.inner
             .read()
@@ -776,13 +2553,13 @@ impl LibraryStore {
         self.load_from_disk_if_needed();
         let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
         let songs = guard.songs.as_ref()?;
-        if offset >= songs.len() {
-            return Some((Vec::new(), 0));
-        }
-        let end = (offset + limit).min(songs.len());
-        let slice = songs[offset..end].to_vec();
-        let count = slice.len();
-        Some((slice, count))
+        let window: Vec<TrackItem> = (offset..songs.len())
+            .take(limit)
+            .filter_map(|index| songs.get(index))
+            .map(|song| song.to_track())
+            .collect();
+        let count = window.len();
+        Some((window, count))
     }
 
     pub fn playlists_items(&self) -> Option<Vec<LockupItem>> {
@@ -791,7 +2568,8 @@ impl LibraryStore {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .playlists
-            .clone()
+            .as_deref()
+            .map(filter_named_playlists)
     }
 
     pub fn recently_added_page(&self) -> Option<PageData> {
@@ -884,7 +2662,8 @@ impl LibraryStore {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .playlists
-            .clone()?;
+            .as_deref()
+            .map(filter_named_playlists)?;
         let shelves = if items.is_empty() {
             Vec::new()
         } else {
@@ -973,7 +2752,7 @@ impl LibraryStore {
             .clone()?;
         let mut by_composer: HashMap<String, (usize, String)> = HashMap::new();
         for t in songs.iter() {
-            let name = t.composer_name.trim();
+            let name = t.composer_name().trim();
             if name.is_empty() {
                 continue;
             }
@@ -981,8 +2760,8 @@ impl LibraryStore {
                 .entry(name.to_owned())
                 .or_insert_with(|| (0, String::new()));
             entry.0 += 1;
-            if entry.1.is_empty() && !t.artwork_url.is_empty() {
-                entry.1 = t.artwork_url.clone();
+            if entry.1.is_empty() && !t.artwork_url().is_empty() {
+                entry.1 = t.artwork_url().to_owned();
             }
         }
         let mut items: Vec<LockupItem> = by_composer
@@ -1005,7 +2784,7 @@ impl LibraryStore {
                 }
             })
             .collect();
-        items.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        items.sort_by_key(|a| a.title.to_lowercase());
         let shelves = if items.is_empty() {
             Vec::new()
         } else {
@@ -1034,15 +2813,20 @@ impl LibraryStore {
             .clone()?;
         let mut by_genre: HashMap<String, (usize, String)> = HashMap::new();
         for t in songs.iter() {
-            let Some(genre) = t.genre_names.first().map(|g| g.trim()).filter(|g| !g.is_empty()) else {
+            let Some(genre) = t
+                .genre_names()
+                .next()
+                .map(str::trim)
+                .filter(|g| !g.is_empty())
+            else {
                 continue;
             };
             let entry = by_genre
                 .entry(genre.to_owned())
                 .or_insert_with(|| (0, String::new()));
             entry.0 += 1;
-            if entry.1.is_empty() && !t.artwork_url.is_empty() {
-                entry.1 = t.artwork_url.clone();
+            if entry.1.is_empty() && !t.artwork_url().is_empty() {
+                entry.1 = t.artwork_url().to_owned();
             }
         }
         let mut items: Vec<LockupItem> = by_genre
@@ -1065,7 +2849,7 @@ impl LibraryStore {
                 }
             })
             .collect();
-        items.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        items.sort_by_key(|a| a.title.to_lowercase());
         let shelves = if items.is_empty() {
             Vec::new()
         } else {
@@ -1095,10 +2879,7 @@ impl LibraryStore {
         self.fill_album_items_from_songs(&mut albums);
         let items: Vec<LockupItem> = albums
             .into_iter()
-            .filter(|a| {
-                a.is_compilation
-                    || a.subtitle.eq_ignore_ascii_case("Various Artists")
-            })
+            .filter(|a| a.is_compilation || a.subtitle.eq_ignore_ascii_case("Various Artists"))
             .collect();
         let shelves = if items.is_empty() {
             Vec::new()
@@ -1316,7 +3097,7 @@ impl LibraryStore {
 
         if !query.is_empty() {
             if let Some(songs) = guard.songs.as_ref() {
-                let tracks = query.rank(songs, track_search_text);
+                let tracks = query.rank_songs(songs, SEARCH_RESULT_LIMIT);
                 if !tracks.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-songs".into(),
@@ -1330,7 +3111,7 @@ impl LibraryStore {
             }
 
             if let Some(albums) = guard.albums.as_ref() {
-                let items = query.rank(albums, lockup_search_text);
+                let items = query.rank_items(albums, SEARCH_RESULT_LIMIT);
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-albums".into(),
@@ -1344,7 +3125,7 @@ impl LibraryStore {
             }
 
             if let Some(artists) = guard.artists.as_ref() {
-                let items = query.rank(artists, lockup_search_text);
+                let items = query.rank_items(artists, SEARCH_RESULT_LIMIT);
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-artists".into(),
@@ -1359,7 +3140,7 @@ impl LibraryStore {
 
             if let Some((videos, _)) = guard.music_videos.as_ref() {
                 let items: Vec<LockupItem> = query
-                    .rank(videos, lockup_search_text)
+                    .rank_items(videos, SEARCH_RESULT_LIMIT)
                     .into_iter()
                     .map(|mut l| {
                         l.aspect_ratio = "wide".into();
@@ -1379,7 +3160,7 @@ impl LibraryStore {
             }
 
             if let Some(playlists) = guard.playlists.as_ref() {
-                let items = query.rank(playlists, lockup_search_text);
+                let items = query.rank_items(playlists, SEARCH_RESULT_LIMIT);
                 if !items.is_empty() {
                     shelves.push(ShelfSection {
                         id: "library-search-library-playlists".into(),
@@ -1414,11 +3195,12 @@ impl LibraryStore {
         {
             let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
             if let Some(songs) = guard.songs.as_mut() {
-                let songs = Arc::make_mut(songs);
-                let before = songs.len();
-                songs.retain(|t| t.id != id && t.catalog_id != id && t.album_id != id);
-                if songs.len() != before {
-                    songs_to_write = Some(songs.clone());
+                let is_removed =
+                    |song: &Song| [song.id(), song.catalog_id(), song.album_id()].contains(&id);
+                if songs.iter().any(|song| is_removed(&song)) {
+                    let kept = songs.iter().filter(|song| !is_removed(song));
+                    *songs = Arc::new(kept.map(|song| song.to_track()).collect());
+                    songs_to_write = Some(Arc::clone(songs));
                 }
             }
             if let Some(albums) = guard.albums.as_mut() {
@@ -1561,11 +3343,135 @@ impl LibraryStore {
     }
 }
 
-fn fill_album_metadata_from_songs(items: &mut [LockupItem], songs: &[TrackItem]) {
+fn filter_named_playlists(items: &[LockupItem]) -> Vec<LockupItem> {
+    items
+        .iter()
+        .filter(|item| !item.title.trim().is_empty())
+        .map(|item| {
+            let mut cloned = item.clone();
+            if !cloned.children.is_empty() {
+                cloned.children = filter_named_playlists(&cloned.children);
+            }
+            cloned
+        })
+        .collect()
+}
+
+fn find_playlist_recursive<'a>(items: &'a [LockupItem], id: &str) -> Option<&'a LockupItem> {
+    for item in items {
+        if item.id == id || (!item.catalog_id.is_empty() && item.catalog_id == id) {
+            return Some(item);
+        }
+        if !item.children.is_empty()
+            && let Some(found) = find_playlist_recursive(&item.children, id)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn srgb_to_linear(channel: u8) -> f64 {
+    let v = f64::from(channel) / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn is_hex_color_dark(hex: &str) -> bool {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return false;
+    }
+    let Ok(r) = u8::from_str_radix(&h[0..2], 16) else {
+        return false;
+    };
+    let Ok(g) = u8::from_str_radix(&h[2..4], 16) else {
+        return false;
+    };
+    let Ok(b) = u8::from_str_radix(&h[4..6], 16) else {
+        return false;
+    };
+    let lum = 0.2224952 * srgb_to_linear(r)
+        + 0.71689504 * srgb_to_linear(g)
+        + 0.060609758 * srgb_to_linear(b);
+    lum < 0.43
+}
+
+fn fnv1a_64(input: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in input.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn song_album_key<'a>(song: Song<'a>) -> Cow<'a, str> {
+    daap_album_key(
+        song.album_id(),
+        song.album_name(),
+        song.artist_name(),
+        song.is_compilation(),
+        song.id(),
+    )
+}
+
+fn track_album_key(t: &TrackItem) -> Cow<'_, str> {
+    daap_album_key(
+        &t.album_id,
+        &t.album_name,
+        &t.artist_name,
+        t.is_compilation,
+        &t.id,
+    )
+}
+
+fn daap_album_key<'a>(
+    album_id: &'a str,
+    album_name: &str,
+    artist_name: &str,
+    is_compilation: bool,
+    track_id: &str,
+) -> Cow<'a, str> {
+    let raw = album_id.trim();
+    if !raw.is_empty() {
+        return Cow::Borrowed(raw);
+    }
+    let basis = if !album_name.trim().is_empty() {
+        format!(
+            "{}::{}",
+            album_name.trim().to_ascii_lowercase(),
+            if is_compilation {
+                "various artists".to_owned()
+            } else {
+                artist_name.trim().to_ascii_lowercase()
+            }
+        )
+    } else {
+        format!("single::{track_id}")
+    };
+    Cow::Owned(format!("daap-alb.{:016x}", fnv1a_64(&basis)))
+}
+
+fn song_artist_key<'a>(song: Song<'a>) -> Cow<'a, str> {
+    let raw = song.artist_id().trim();
+    if !raw.is_empty() {
+        return Cow::Borrowed(raw);
+    }
+    let basis = song.artist_name().trim().to_ascii_lowercase();
+    Cow::Owned(format!("daap-art.{:016x}", fnv1a_64(&basis)))
+}
+
+fn fill_album_metadata_from_songs(items: &mut [LockupItem], songs: &SongList) {
     let mut wanted: HashMap<String, usize> = HashMap::new();
     for (idx, item) in items.iter().enumerate() {
         if item.kind != "library-albums"
-            || (!item.subtitle.is_empty() && !item.artwork_url.is_empty())
+            || (!item.subtitle.is_empty()
+                && !item.artwork_url.is_empty()
+                && !item.bg_color.is_empty())
         {
             continue;
         }
@@ -1579,19 +3485,25 @@ fn fill_album_metadata_from_songs(items: &mut [LockupItem], songs: &[TrackItem])
     if wanted.is_empty() {
         return;
     }
-    for track in songs {
-        if track.album_id.is_empty() {
-            continue;
-        }
-        let Some(&idx) = wanted.get(track.album_id.as_str()) else {
+    for song in songs.iter() {
+        let idx = (!song.album_id().is_empty())
+            .then(|| wanted.get(song.album_id()).copied())
+            .flatten()
+            .or_else(|| wanted.get(song_album_key(song).as_ref()).copied());
+        let Some(idx) = idx else {
             continue;
         };
         let item = &mut items[idx];
-        if item.subtitle.is_empty() && !track.artist_name.is_empty() {
-            item.subtitle = track.artist_name.clone();
+        if item.subtitle.is_empty() {
+            item.subtitle = song.artist_name().to_owned();
         }
-        if item.artwork_url.is_empty() && !track.artwork_url.is_empty() {
-            item.artwork_url = track.artwork_url.clone();
+        if item.artwork_url.is_empty() {
+            item.artwork_url = song.artwork_url().to_owned();
+        }
+        if item.bg_color.is_empty()
+            && let Some(bg) = song.artwork_colors().next()
+        {
+            item.bg_color = bg.to_owned();
         }
     }
 }
@@ -1603,23 +3515,25 @@ pub fn now_unix_secs() -> u64 {
         .unwrap_or_default()
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     let raw = std::fs::read(path).ok()?;
     serde_json::from_slice(&raw).ok()
 }
 
-fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> bool {
+pub(crate) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> bool {
     let Some(parent) = path.parent() else {
         return false;
     };
     if std::fs::create_dir_all(parent).is_err() {
         return false;
     }
-    let Ok(bytes) = serde_json::to_vec(value) else {
-        return false;
-    };
     let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &bytes).is_err() {
+    let write = || -> std::io::Result<()> {
+        let mut file = std::io::BufWriter::with_capacity(1 << 16, std::fs::File::create(&tmp)?);
+        serde_json::to_writer(&mut file, value)?;
+        file.flush()
+    };
+    if write().is_err() {
         let _ = std::fs::remove_file(&tmp);
         return false;
     }
@@ -1667,10 +3581,9 @@ mod tests {
 
     fn seed_complete_store(base: &Path, now: u64) -> (LibraryStore, LibraryProbeSnapshot) {
         let store = LibraryStore::new(Some(base.to_path_buf()));
-        store.save_songs_shared(std::sync::Arc::new(vec![
-            sample_track("i.1"),
-            sample_track("i.2"),
-        ]));
+        store.save_songs_shared(Arc::new(
+            ["i.1", "i.2"].map(sample_track).into_iter().collect(),
+        ));
         store.save_albums(vec![sample_lockup("l.1", "library-albums")]);
         store.save_artists(vec![sample_lockup("r.1", "library-artists")]);
         store.save_playlists(vec![sample_lockup("p.1", "library-playlists")]);
@@ -1917,7 +3830,7 @@ mod tests {
         track.artist_name = "The Dead C".into();
         track.artwork_url =
             "https://store-033.blobstore.apple.com/eusa/image?X-Amz-Signature=x".into();
-        store.save_songs_shared(std::sync::Arc::new(vec![track]));
+        store.save_songs_shared(Arc::new([track].into_iter().collect()));
 
         let reloaded = LibraryStore::new(Some(base.clone()));
         assert!(reloaded.load_from_disk_if_needed());
@@ -1973,7 +3886,7 @@ mod tests {
     fn store_with_titles(tag: &str, titles: &[&str]) -> (LibraryStore, PathBuf) {
         let base = temp_base(tag);
         let store = LibraryStore::new(Some(base.clone()));
-        store.save_songs_shared(std::sync::Arc::new(
+        store.save_songs_shared(Arc::new(
             titles
                 .iter()
                 .enumerate()
@@ -1985,6 +3898,17 @@ mod tests {
                 .collect(),
         ));
         (store, base)
+    }
+
+    #[test]
+    fn local_search_keeps_only_the_best_matches() {
+        let mut titles = vec!["Gloves"; SEARCH_RESULT_LIMIT + 50];
+        titles.push("Love");
+        let (store, base) = store_with_titles("search-limit", &titles);
+        let found = search_song_titles(&store, "love");
+        assert_eq!(found.len(), SEARCH_RESULT_LIMIT);
+        assert_eq!(found[0], "Love");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -2071,6 +3995,100 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    fn song_ids(store: &LibraryStore) -> Vec<String> {
+        let (tracks, _) = store.songs_window(0, 1000).expect("songs are saved");
+        tracks.into_iter().map(|t| t.id).collect()
+    }
+
+    fn daap_track(id: &str, title: &str) -> TrackItem {
+        TrackItem {
+            title: title.into(),
+            ..sample_track(id)
+        }
+    }
+
+    #[test]
+    fn songs_window_returns_the_requested_range() {
+        let store = LibraryStore::new(None);
+        assert!(store.songs_window(0, 2).is_none());
+        store.save_songs_shared(Arc::new(
+            ["i.0", "i.1", "i.2"]
+                .map(sample_track)
+                .into_iter()
+                .collect(),
+        ));
+        assert_eq!(
+            store.songs_window(1, 5).unwrap(),
+            (vec![sample_track("i.1"), sample_track("i.2")], 2)
+        );
+        assert_eq!(store.songs_window(3, 5).unwrap(), (Vec::new(), 0));
+    }
+
+    #[test]
+    fn removing_a_song_or_its_album_is_saved_to_disk() {
+        let base = temp_base("remove-songs");
+        let store = LibraryStore::new(Some(base.clone()));
+        let on_album = TrackItem {
+            album_id: "l.album".into(),
+            ..sample_track("i.1")
+        };
+        let by_catalog_id = TrackItem {
+            catalog_id: "555".into(),
+            ..sample_track("i.2")
+        };
+        store.save_songs_shared(Arc::new(
+            [
+                sample_track("i.0"),
+                on_album,
+                by_catalog_id,
+                sample_track("i.3"),
+            ]
+            .into_iter()
+            .collect(),
+        ));
+
+        store.remove_item_locally("l.album");
+        store.remove_item_locally("555");
+        store.remove_item_locally("i.3");
+        store.remove_item_locally("missing");
+
+        assert_eq!(song_ids(&store), ["i.0"]);
+        assert_eq!(song_ids(&LibraryStore::new(Some(base.clone()))), ["i.0"]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn daap_delta_updates_songs_in_place_and_appends_new_ones() {
+        let store = LibraryStore::new(None);
+        let first = ["i.1", "i.2", "i.3"].map(|id| daap_track(id, "old"));
+        let (_, id_map) = store.apply_daap_songs_sync((1..).zip(first).collect(), &[], true);
+        store.record_daap_commit(1, Some(id_map), None, "en", 1, true);
+
+        let delta = vec![
+            (5, daap_track("i.5", "new")),
+            (2, daap_track("i.2", "changed")),
+            (4, daap_track("i.4", "new")),
+            (5, daap_track("i.5", "newer")),
+        ];
+        let (_, id_map) = store.apply_daap_songs_sync(delta, &[1], false);
+
+        let (tracks, _) = store.songs_window(0, 10).unwrap();
+        let got: Vec<(&str, &str)> = tracks
+            .iter()
+            .map(|t| (t.id.as_str(), t.title.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("i.2", "changed"),
+                ("i.3", "old"),
+                ("i.5", "newer"),
+                ("i.4", "new")
+            ]
+        );
+        assert_eq!(id_map.get(&5).map(String::as_str), Some("i.5"));
+    }
+
     #[test]
     fn daap_songs_sync_preserves_artwork_and_applies_deltas() {
         let base = temp_base("daap-sync");
@@ -2080,7 +4098,7 @@ mod tests {
         existing.catalog_id = "1001".into();
         existing.artwork_url = "cached-art-1.jpg".into();
         existing.album_id = "l.1".into();
-        store.save_songs_shared(std::sync::Arc::new(vec![existing]));
+        store.save_songs_shared(Arc::new([existing].into_iter().collect()));
 
         let mut album = sample_lockup("l.2", "library-albums");
         album.title = "Homework".into();
@@ -2096,20 +4114,21 @@ mod tests {
         let (songs, id_map) =
             store.apply_daap_songs_sync(vec![(101, incoming_1), (102, incoming_2)], &[], true);
         assert_eq!(songs.len(), 2);
-        assert_eq!(songs[0].title, "One More Time");
-        assert_eq!(songs[0].artwork_url, "cached-art-1.jpg");
-        assert_eq!(songs[1].artwork_url, "cached-album-art-2.jpg");
-        store.record_daap_commit(42, Some(id_map), "en-GB", 1_750_000_000, true);
+        let song = |index| songs.get(index).unwrap().to_track();
+        assert_eq!(song(0).title, "One More Time");
+        assert_eq!(song(0).artwork_url, "cached-art-1.jpg");
+        assert_eq!(song(1).artwork_url, "cached-album-art-2.jpg");
+        store.record_daap_commit(42, Some(id_map), None, "en-GB", 1_750_000_000, true);
         assert_eq!(store.daap_revision(), Some(42));
 
         // Incremental DAAP delta removes track 2 (daap id 102) and adds track 3.
         let incoming_3 = sample_track("i.3");
         let (songs2, id_map2) = store.apply_daap_songs_sync(vec![(103, incoming_3)], &[102], false);
         assert_eq!(songs2.len(), 2);
-        assert!(songs2.iter().any(|t| t.id == "i.1"));
-        assert!(songs2.iter().any(|t| t.id == "i.3"));
-        assert!(!songs2.iter().any(|t| t.id == "i.2"));
-        store.record_daap_commit(43, Some(id_map2), "en-GB", 1_750_000_060, false);
+        assert!(songs2.iter().any(|t| t.id() == "i.1"));
+        assert!(songs2.iter().any(|t| t.id() == "i.3"));
+        assert!(!songs2.iter().any(|t| t.id() == "i.2"));
+        store.record_daap_commit(43, Some(id_map2), None, "en-GB", 1_750_000_060, false);
 
         let reloaded = LibraryStore::new(Some(base.clone()));
         assert!(reloaded.load_from_disk_if_needed());
@@ -2117,5 +4136,276 @@ mod tests {
         assert_eq!(reloaded.songs_all().unwrap().len(), 2);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Two songs with Apple ids, two uploads of one album without them, and a compilation.
+    fn daap_library() -> (LibraryStore, PathBuf) {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base =
+            std::env::temp_dir().join(format!("amuseic-daap-derived-{}-{n}", std::process::id()));
+        let store = LibraryStore::new(Some(base.clone()));
+        let song = |daap_id: u32, id: &str, title: &str, artist: &str, album: &str| {
+            let track = TrackItem {
+                id: id.into(),
+                title: title.into(),
+                artist_name: artist.into(),
+                album_name: album.into(),
+                date_added_unix: u64::from(daap_id),
+                ..Default::default()
+            };
+            (daap_id, track)
+        };
+        let mut songs = vec![
+            song(1, "i.1", "Second", "Air", "Moon"),
+            song(2, "i.2", "First", "Air", "Moon"),
+            song(3, "daap.3", "Tape B", "Zed", "Tapes"),
+            song(4, "daap.4", "Tape A", "zed ", "tapes"),
+            song(5, "i.5", "Mixed", "Bee", "Hits"),
+            song(6, "i.6", "Loose", "Bee", ""),
+        ];
+        for (index, track_number) in [(0, 2), (1, 1)] {
+            let track = &mut songs[index].1;
+            track.album_id = "l.moon".into();
+            track.artist_id = "r.air".into();
+            track.catalog_id = format!("90{index}");
+            track.track_number = track_number;
+            track.artwork_url = "moon.jpg".into();
+        }
+        songs[4].1.is_compilation = true;
+        songs[4].1.is_explicit = true;
+        let (_, id_map) = store.apply_daap_songs_sync(songs, &[], true);
+        store.record_daap_commit(1, Some(id_map), None, "en-GB", 1_750_000_000, true);
+        store.rebuild_daap_derived_collections();
+        (store, base)
+    }
+
+    fn titles<T>(items: &[T], title: impl Fn(&T) -> &str) -> Vec<String> {
+        items.iter().map(|item| title(item).to_owned()).collect()
+    }
+
+    #[test]
+    fn daap_songs_are_grouped_into_albums_and_artists() {
+        let (store, base) = daap_library();
+
+        let albums = store.albums_page().unwrap().shelves.remove(0).items;
+        let shown: Vec<_> = albums
+            .iter()
+            .map(|a| (a.title.as_str(), a.subtitle.as_str(), a.date_added_unix))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Hits", "Various Artists", 5),
+                ("Loose", "Bee", 6),
+                ("Moon", "Air", 2),
+                ("Tapes", "Zed", 4),
+            ]
+        );
+        assert!(albums[0].is_compilation && albums[0].is_explicit);
+        assert_eq!(albums[2].id, "l.moon");
+        assert_eq!(albums[2].artwork_url, "moon.jpg");
+
+        let artists = store.artists_page().unwrap().shelves.remove(0).items;
+        assert_eq!(titles(&artists, |a| &a.title), ["Air", "Bee", "Zed"]);
+        assert_eq!(artists[0].id, "r.air");
+
+        let recent = store.recently_added_page().unwrap().shelves.remove(0).items;
+        assert_eq!(
+            titles(&recent, |a| &a.title),
+            ["Loose", "Hits", "Tapes", "Moon"]
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn daap_album_and_artist_pages_open_with_and_without_apple_ids() {
+        let (store, base) = daap_library();
+        let albums = store.albums_page().unwrap().shelves.remove(0).items;
+        let artists = store.artists_page().unwrap().shelves.remove(0).items;
+
+        let moon = store.local_album_detail("l.moon").unwrap();
+        assert_eq!(titles(&moon.tracks, |t| &t.title), ["First", "Second"]);
+        let tapes = store.local_album_detail(&albums[3].id).unwrap();
+        assert_eq!(titles(&tapes.tracks, |t| &t.title), ["Tape A", "Tape B"]);
+        assert!(store.local_album_detail("l.none").is_none());
+
+        let air = store.local_artist_detail("r.air").unwrap();
+        assert_eq!(titles(&air.tracks, |t| &t.title), ["First", "Second"]);
+        let zed = store.local_artist_detail(&artists[2].id).unwrap();
+        assert_eq!(titles(&zed.tracks, |t| &t.title), ["Tape A", "Tape B"]);
+        assert_eq!(titles(&zed.shelves[0].items, |a| &a.title), ["Tapes"]);
+        assert!(store.local_artist_detail("r.none").is_none());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn daap_ids_are_found_by_song_catalog_and_album() {
+        let (store, base) = daap_library();
+        let albums = store.albums_page().unwrap().shelves.remove(0).items;
+        assert_eq!(store.find_daap_ids_for_ref("i.1"), [1]);
+        assert_eq!(store.find_daap_ids_for_ref("901"), [2]);
+        assert_eq!(store.find_daap_ids_for_ref("l.moon"), [1, 2]);
+        assert_eq!(store.find_daap_ids_for_ref(&albums[3].id), [3, 4]);
+        assert_eq!(store.find_daap_ids_for_ref("daap.3"), [3]);
+        assert!(store.find_daap_ids_for_ref("missing").is_empty());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn playlist_tracks_are_filled_in_from_library_songs_and_videos() {
+        let (store, base) = daap_library();
+        store.save_music_videos(
+            Vec::new(),
+            vec![TrackItem {
+                id: "i.video".into(),
+                catalog_id: "777".into(),
+                title: "Clip".into(),
+                ..Default::default()
+            }],
+        );
+        let entry = |id: &str, catalog_id: &str| TrackItem {
+            id: id.into(),
+            catalog_id: catalog_id.into(),
+            ..Default::default()
+        };
+        let page = store.local_playlist_detail(
+            "p.1",
+            vec![
+                entry("i.5", ""),
+                entry("daap.1", ""),
+                entry("", "901"),
+                entry("", "777"),
+                entry("i.gone", ""),
+            ],
+        );
+        let shown: Vec<_> = page
+            .tracks
+            .iter()
+            .map(|t| (t.id.as_str(), t.title.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("i.5", "Mixed"),
+                ("i.1", "Second"),
+                ("i.2", "First"),
+                ("i.video", "Clip"),
+                ("i.gone", ""),
+            ]
+        );
+        assert_eq!(page.artwork_url, "moon.jpg");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_song_listed_twice_is_saved_once() {
+        let base = std::env::temp_dir().join(format!("amuseic-dup-songs-{}", std::process::id()));
+        let store = LibraryStore::new(Some(base.clone()));
+        let tracks = [
+            sample_track("i.1"),
+            sample_track("i.2"),
+            sample_track("i.1"),
+        ];
+        store.save_songs_shared(Arc::new(tracks.into_iter().collect()));
+        assert_eq!(store.songs_all().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn daap_containers_filter_unnamed_nest_folders_and_preserve_delta_titles() {
+        let store = LibraryStore::new(None);
+
+        let mut folder = sample_lockup("daap.pl.10", "library-playlist-folders");
+        folder.title = "Folodeler".into();
+        folder.is_folder = false; // auto-promoted because child references parent_id 10
+
+        let mut child = sample_lockup("p.child", "library-playlists");
+        child.title = "Inside Folder".into();
+        child.can_edit = true;
+
+        let mut unnamed = sample_lockup("daap.pl.99", "library-playlists");
+        unnamed.title = "   ".into();
+
+        let mut fav = sample_lockup("p.fav", "library-playlists");
+        fav.title = "Favourite Songs".into();
+        fav.is_favorite_songs = true;
+
+        let (merged, cmap) = store.apply_daap_containers_sync(
+            vec![(10, 0, folder), (11, 10, child), (99, 0, unnamed), (12, 0, fav)],
+            &[],
+            true,
+        );
+        store.record_daap_commit(1, None, Some(cmap), "id-ID", 1, true);
+
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].title, "Folodeler");
+        assert!(merged[0].is_folder);
+        assert_eq!(merged[0].children.len(), 1);
+        assert_eq!(merged[0].children[0].title, "Inside Folder");
+        assert_eq!(merged[1].title, "Favourite Songs");
+        assert!(merged[1].is_favorite_songs);
+        assert!(!store.playlists_need_heal());
+        assert_eq!(store.find_daap_container_id("p.child"), Some(11));
+
+        // Delta update with empty title preserves existing title and stays nested.
+        let mut delta_child = sample_lockup("p.child", "library-playlists");
+        delta_child.title.clear();
+        let (after_delta, _) = store.apply_daap_containers_sync(vec![(11, 10, delta_child)], &[], false);
+        assert_eq!(after_delta.len(), 2);
+        assert_eq!(after_delta[0].children[0].title, "Inside Folder");
+
+        // Cached playlists with unnamed entries or missing is_folder trigger heal.
+        let mut broken = sample_lockup("daap.pl.77", "library-playlists");
+        broken.title.clear();
+        store.save_playlists(vec![broken]);
+        assert!(store.playlists_need_heal());
+        assert!(store.playlists_items().unwrap().is_empty());
+    }
+
+    #[test]
+    fn daap_containers_propagate_collaborative_host_to_detail() {
+        let store = LibraryStore::new(None);
+        let mut collab = sample_lockup("p.aduh", "library-playlists");
+        collab.title = "aduh".into();
+        collab.catalog_id = "pl.u-ADUH123".into();
+        collab.has_collaboration = true;
+        collab.is_collaborative_host = true;
+        collab.can_edit = true;
+
+        let (merged, cmap) = store.apply_daap_containers_sync(vec![(55, 0, collab)], &[], true);
+        store.record_daap_commit(1, None, Some(cmap), "id-ID", 1, true);
+        assert_eq!(merged.len(), 1);
+        assert!(merged[0].has_collaboration);
+        assert!(merged[0].is_collaborative_host);
+
+        let detail = store.local_playlist_detail("p.aduh", Vec::new());
+        assert!(detail.has_collaboration);
+        assert!(detail.is_collaborative_host);
+        assert_eq!(detail.catalog_id, "pl.u-ADUH123");
+    }
+
+    #[test]
+    fn update_playlist_collaboration_meta_updates_nested_folder_playlist() {
+        let store = LibraryStore::new(None);
+        let mut folder = sample_lockup("daap.pl.10", "library-playlist-folders");
+        folder.title = "Folodeler".into();
+        folder.is_folder = true;
+
+        let mut child = sample_lockup("p.aduh", "library-playlists");
+        child.title = "aduh".into();
+        child.has_collaboration = true;
+        child.is_collaborative_host = false;
+        child.can_edit = true;
+
+        let (_, cmap) = store.apply_daap_containers_sync(vec![(10, 0, folder), (11, 10, child)], &[], true);
+        store.record_daap_commit(1, None, Some(cmap), "id-ID", 1, true);
+
+        store.update_playlist_collaboration_meta("p.aduh", true, true, "pl.u-ADUH999");
+
+        let detail = store.local_playlist_detail("p.aduh", Vec::new());
+        assert!(detail.has_collaboration);
+        assert!(detail.is_collaborative_host);
+        assert_eq!(detail.catalog_id, "pl.u-ADUH999");
     }
 }

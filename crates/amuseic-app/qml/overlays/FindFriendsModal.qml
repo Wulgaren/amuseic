@@ -172,7 +172,7 @@ Item {
                         height: 11
                         iconWidth: 11
                         iconHeight: 11
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.systemPrimary
                     }
 
@@ -204,7 +204,7 @@ Item {
                         Layout.preferredHeight: 14
                         iconWidth: 14
                         iconHeight: 14
-                        source: "qrc:/icons/search.svg"
+                        source: "qrc:/icons/nav/search.svg"
                         iconColor: Theme.systemSecondary
                     }
 
@@ -250,7 +250,7 @@ Item {
                             height: 8
                             iconWidth: 8
                             iconHeight: 8
-                            source: "qrc:/icons/close.svg"
+                            source: "qrc:/icons/ui/close.svg"
                             iconColor: Theme.systemPrimary
                         }
 
@@ -340,7 +340,7 @@ Item {
                                         Layout.preferredHeight: 13
                                         iconWidth: 13
                                         iconHeight: 13
-                                        source: "qrc:/icons/checkmark.svg"
+                                        source: "qrc:/icons/status/checkmark.svg"
                                         iconColor: Theme.accentColor
                                     }
                                 }

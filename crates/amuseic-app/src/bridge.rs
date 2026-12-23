@@ -97,6 +97,9 @@ pub mod qobject {
         );
 
         #[qinvokable]
+        fn hidden_window_mode(self: &AppBridge) -> bool;
+
+        #[qinvokable]
         fn window_chrome_mode(self: &AppBridge) -> QString;
 
         #[qinvokable]
@@ -596,6 +599,8 @@ pub mod qobject {
         #[qproperty(bool, is_public)]
         #[qproperty(bool, has_collaboration)]
         #[qproperty(bool, is_collaborative_host)]
+        #[qproperty(QString, collaboration_invite_url)]
+        #[qproperty(i32, collaboration_invite_type)]
         #[qproperty(QString, collaborators_json)]
         #[qproperty(QString, follow_state)]
         #[qproperty(bool, is_own_profile)]
@@ -676,6 +681,11 @@ pub mod qobject {
 
         #[qsignal]
         fn resolved_route(self: Pin<&mut PageModel>, route: QString);
+
+        /// The next Songs page as a JSON array. `tracks_json` already contains it, and does
+        /// not announce the change, so the page only has to parse the new songs.
+        #[qsignal]
+        fn library_songs_appended(self: Pin<&mut PageModel>, songs: QString);
     }
 
     impl cxx_qt::Threading for PageModel {}
@@ -723,7 +733,8 @@ pub mod qobject {
         #[qproperty(bool, queue_open)]
         #[qproperty(i32, current_index)]
         #[qproperty(QString, queue_context_title)]
-        #[qproperty(QString, queue_json)]
+        #[qproperty(QString, upcoming_json)]
+        #[qproperty(bool, upcoming_has_more)]
         #[qproperty(QString, history_json)]
         #[qproperty(QString, playback_error)]
         #[qproperty(bool, drm_cdm_loaded)]
@@ -834,6 +845,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn play_queue_index(self: Pin<&mut PlayerBridge>, index: i32);
+
+        #[qinvokable]
+        fn show_upcoming(self: Pin<&mut PlayerBridge>, count: i32);
 
         #[qinvokable]
         fn remove_queue_item(self: Pin<&mut PlayerBridge>, index: i32);

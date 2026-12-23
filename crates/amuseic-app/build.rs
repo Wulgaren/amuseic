@@ -195,20 +195,35 @@ fn main() {
     std::fs::create_dir_all(&processed_icons_dir).expect("create processed_icons dir");
 
     if icons_dir.exists() {
-        let mut entries: Vec<_> = std::fs::read_dir(&icons_dir)
-            .expect("assets/icons directory must exist")
-            .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|ext| ext == "svg"))
-            .collect();
-        entries.sort_by_key(|e| e.file_name());
-        for entry in entries {
-            let p = entry.path();
-            let name = p.file_name().unwrap().to_string_lossy();
+        fn collect_svgs(dir: &Path, out: &mut Vec<PathBuf>) {
+            println!("cargo::rerun-if-changed={}", dir.display());
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in rd.filter_map(|e| e.ok()) {
+                let p = entry.path();
+                if p.is_dir() {
+                    collect_svgs(&p, out);
+                } else if p.extension().is_some_and(|ext| ext == "svg") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut svg_files = Vec::new();
+        collect_svgs(&icons_dir, &mut svg_files);
+        svg_files.sort();
+        for p in svg_files {
+            println!("cargo::rerun-if-changed={}", p.display());
+            let rel = p.strip_prefix(&icons_dir).expect("icon inside icons_dir");
+            let alias = rel.to_string_lossy().replace('\\', "/");
             let mut svg = std::fs::read_to_string(&p).expect("read svg");
             if !svg.contains("fill=\"#") && !svg.contains("fill=\"none\"") {
                 svg = svg.replacen("<svg ", "<svg fill=\"#ffffff\" ", 1);
             }
-            let dest = processed_icons_dir.join(name.as_ref());
+            let dest = processed_icons_dir.join(rel);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).expect("create processed icon parent dir");
+            }
             if std::fs::read_to_string(&dest)
                 .map(|existing| existing != svg)
                 .unwrap_or(true)
@@ -216,7 +231,7 @@ fn main() {
                 std::fs::write(&dest, svg).expect("write processed svg");
             }
             qrc.push_str(&format!(
-                "        <file alias=\"{name}\">{}</file>\n",
+                "        <file alias=\"{alias}\">{}</file>\n",
                 dest.display()
             ));
         }
@@ -282,6 +297,7 @@ fn main() {
         "qml/components/HeroShelf.qml",
         "qml/components/SongGridShelf.qml",
         "qml/components/MoreToExploreShelf.qml",
+        "qml/components/RowWindow.qml",
         "qml/components/TrackRow.qml",
         "qml/components/TrackSelection.qml",
         "qml/components/ContextMenu.qml",
@@ -341,6 +357,8 @@ fn main() {
         "qml/chrome/Footer.qml",
         "qml/chrome/PlayerBar.qml",
         "qml/chrome/SearchBarOverlay.qml",
+        "qml/chrome/LibraryBarOverlay.qml",
+        "qml/chrome/PlaylistBarOverlay.qml",
         "qml/chrome/UpNextDrawer.qml",
         "qml/chrome/LyricsDrawer.qml",
         "qml/chrome/LinuxWindowControls.qml",

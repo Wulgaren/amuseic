@@ -732,7 +732,7 @@ Window {
                         height: root.miniMode ? 10 : 12
                         iconWidth: width
                         iconHeight: height
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: "#ffffff"
                     }
 
@@ -816,7 +816,7 @@ Window {
                         height: root.miniMode ? 12 : 14
                         iconWidth: width
                         iconHeight: height
-                        source: root.miniMode ? "qrc:/icons/expand.svg" : "qrc:/icons/miniplayer.svg"
+                        source: root.miniMode ? "qrc:/icons/player/expand.svg" : "qrc:/icons/player/miniplayer.svg"
                         iconColor: "#ffffff"
                     }
 
@@ -867,7 +867,7 @@ Window {
                     height: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/previous.svg"
+                    source: "qrc:/icons/player/previous.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -909,7 +909,7 @@ Window {
                     height: 17
                     iconWidth: 17
                     iconHeight: 17
-                    source: videoMedia.playbackState === MediaPlayer.PlayingState ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                    source: videoMedia.playbackState === MediaPlayer.PlayingState ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -952,7 +952,7 @@ Window {
                     height: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/next.svg"
+                    source: "qrc:/icons/player/next.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -1033,7 +1033,7 @@ Window {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: "#ffffff"
                         }
                     }
@@ -1082,7 +1082,7 @@ Window {
                                 height: 12
                                 iconWidth: 12
                                 iconHeight: 12
-                                source: "qrc:/icons/checkmark.svg"
+                                source: "qrc:/icons/status/checkmark.svg"
                                 iconColor: "#ffffff"
                             }
                         }
@@ -1312,9 +1312,9 @@ Window {
                             iconWidth: 16
                             iconHeight: 16
                             source: {
-                                if (!playerBridge || playerBridge.is_muted || playerBridge.volume <= 0.001) return "qrc:/icons/volume-mute.svg"
-                                if (playerBridge.volume < 0.45) return "qrc:/icons/volume-low.svg"
-                                return "qrc:/icons/volume.svg"
+                                if (!playerBridge || playerBridge.is_muted || playerBridge.volume <= 0.001) return "qrc:/icons/player/volume-mute.svg"
+                                if (playerBridge.volume < 0.45) return "qrc:/icons/player/volume-low.svg"
+                                return "qrc:/icons/player/volume.svg"
                             }
                             iconColor: "#ffffff"
                             opacity: playerBridge && playerBridge.is_muted ? 0.55 : 1.0
@@ -1394,7 +1394,7 @@ Window {
                             height: 20
                             iconWidth: 20
                             iconHeight: 20
-                            source: "qrc:/icons/previous.svg"
+                            source: "qrc:/icons/player/previous.svg"
                             iconColor: "#e0ffffff"
 
                             MouseArea {
@@ -1413,7 +1413,7 @@ Window {
                             height: 24
                             iconWidth: 24
                             iconHeight: 24
-                            source: "qrc:/icons/seek-back-10.svg"
+                            source: "qrc:/icons/player/seek-back-10.svg"
                             iconColor: "#e6ffffff"
 
                             MouseArea {
@@ -1452,7 +1452,7 @@ Window {
                                 height: 18
                                 iconWidth: 18
                                 iconHeight: 18
-                                source: videoMedia.playbackState === MediaPlayer.PlayingState ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                                source: videoMedia.playbackState === MediaPlayer.PlayingState ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                                 iconColor: "#ffffff"
                             }
 
@@ -1474,7 +1474,7 @@ Window {
                             height: 24
                             iconWidth: 24
                             iconHeight: 24
-                            source: "qrc:/icons/seek-forward-10.svg"
+                            source: "qrc:/icons/player/seek-forward-10.svg"
                             iconColor: "#e6ffffff"
 
                             MouseArea {
@@ -1494,7 +1494,7 @@ Window {
                             height: 20
                             iconWidth: 20
                             iconHeight: 20
-                            source: "qrc:/icons/next.svg"
+                            source: "qrc:/icons/player/next.svg"
                             iconColor: "#e0ffffff"
 
                             MouseArea {
@@ -1589,7 +1589,7 @@ Window {
                                 height: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: "qrc:/icons/expand.svg"
+                                source: "qrc:/icons/player/expand.svg"
                                 iconColor: "#ffffff"
                             }
 

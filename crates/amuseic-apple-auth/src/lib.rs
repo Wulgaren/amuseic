@@ -11,7 +11,10 @@ pub mod transport;
 pub use client::{AppleMusicStore, AppleStoreError, FPS_CERTIFICATE_URL, FPS_URL};
 pub use daap::{
     CollaborationResponse, CollaborativeEditCommand, CollaborativeMetadataUpdate,
-    CollaborativePosition, CollaborativeTrackEntry, CollaboratorInviteType, DaapContainer,
-    DaapLibrarySyncResult, DaapTrack,
+    CollaborativePosition, CollaborativeTrackEntry, CollaboratorInviteType, DaapAddTarget,
+    DaapAlbum, DaapArtist, DaapCollaborator, DaapContainer, DaapLibrarySyncResult,
+    DaapMutationResult, DaapPin, DaapPinEditCommand, DaapPinEntity, DaapPinPositionType,
+    DaapPlaylistMetadataOptions, DaapPlaylistTrackRef, DaapTrack,
 };
+pub use state_storage::session_path_for;
 pub use store_playback::{LEASE_SYNC, StorePlayback, TRACK_SYNC};

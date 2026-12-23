@@ -21,6 +21,7 @@
 #include <QRectF>
 #include <QWindow>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
@@ -171,6 +172,14 @@ extern "C" int amuseic_debug_grab(const char *path_utf8, int *out_w, int *out_h)
     return 1;
 }
 
+// Hidden-window runs must not raise the app: activating it pulls focus from the
+// user's other apps. Events below go straight to the window, so focus is not needed.
+static void activateForInput(QQuickWindow *window) {
+    if (qEnvironmentVariableIntValue("AMUSEIC_HIDDEN_WINDOW") != 1) {
+        window->requestActivate();
+    }
+}
+
 extern "C" int amuseic_debug_click(double x, double y) {
     QQuickWindow *window = mainWindow();
     if (!window) {
@@ -180,7 +189,7 @@ extern "C" int amuseic_debug_click(double x, double y) {
     if (!QRectF(0, 0, window->width(), window->height()).contains(localPos)) {
         return 0;
     }
-    window->requestActivate();
+    activateForInput(window);
     const QPointF globalPos(window->mapToGlobal(localPos.toPoint()));
     QMouseEvent move(QEvent::MouseMove, localPos, localPos, globalPos,
         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
@@ -232,7 +241,7 @@ extern "C" int amuseic_debug_type(const char *text_utf8) {
     if (!window) {
         return -1;
     }
-    window->requestActivate();
+    activateForInput(window);
     if (!window->activeFocusItem()) {
         return -1;
     }
@@ -272,7 +281,7 @@ extern "C" int amuseic_debug_key(const char *sequence_utf8) {
     if (!window) {
         return -1;
     }
-    window->requestActivate();
+    activateForInput(window);
     if (!window->activeFocusItem()) {
         return -1;
     }
@@ -363,4 +372,40 @@ extern "C" void amuseic_install_desktop_flickable_filter() {
     }
     installed = true;
     qApp->installEventFilter(new DesktopFlickableFilter(qApp));
+}
+
+static QQuickItem *scrollableAt(QQuickItem *item, const QPointF &scenePos) {
+    if (!item->isVisible()) {
+        return nullptr;
+    }
+    QList<QQuickItem *> children = item->childItems();
+    std::reverse(children.begin(), children.end());
+    std::stable_sort(children.begin(), children.end(),
+        [](QQuickItem *a, QQuickItem *b) { return a->z() > b->z(); });
+    for (QQuickItem *child : children) {
+        if (QQuickItem *hit = scrollableAt(child, scenePos)) {
+            return hit;
+        }
+    }
+    const bool scrollable = item->inherits("QQuickFlickable")
+        && item->contains(item->mapFromScene(scenePos))
+        && item->property("interactive").toBool()
+        && item->property("contentHeight").toReal() > item->height();
+    return scrollable ? item : nullptr;
+}
+
+// Moves the Flickable directly: synthetic wheel events do not reach it in a hidden window.
+extern "C" int amuseic_debug_scroll(double dy) {
+    QQuickWindow *window = mainWindow();
+    if (!window) {
+        return 0;
+    }
+    QQuickItem *view = scrollableAt(window->contentItem(),
+        QPointF(window->width() / 2.0, window->height() / 2.0));
+    if (!view) {
+        return -1;
+    }
+    const qreal maxY = view->property("contentHeight").toReal() - view->height();
+    view->setProperty("contentY", qBound(0.0, view->property("contentY").toReal() + dy, maxY));
+    return 1;
 }

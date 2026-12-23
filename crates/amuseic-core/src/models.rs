@@ -44,6 +44,14 @@ pub struct LockupItem {
     #[serde(default)]
     pub has_collaboration: bool,
     #[serde(default)]
+    pub is_collaborative_host: bool,
+    #[serde(default)]
+    pub collaboration_invite_url: String,
+    #[serde(default)]
+    pub collaboration_invite_type: u32,
+    #[serde(default)]
+    pub collaboration_invite_expiration: u64,
+    #[serde(default)]
     pub is_favorite_songs: bool,
     #[serde(default)]
     pub follow_state: String,
@@ -55,6 +63,8 @@ pub struct LockupItem {
     pub classical_url: String,
     #[serde(default)]
     pub lyrics_snippet: String,
+    #[serde(default)]
+    pub date_added_unix: u64,
     #[serde(default)]
     pub children: Vec<LockupItem>,
 }
@@ -162,6 +172,10 @@ pub struct TrackItem {
     pub classical_url: String,
     #[serde(default)]
     pub lyrics_snippet: String,
+    #[serde(default)]
+    pub date_added_unix: u64,
+    #[serde(default)]
+    pub is_compilation: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -238,6 +252,12 @@ pub struct PageData {
     pub has_collaboration: bool,
     #[serde(default)]
     pub is_collaborative_host: bool,
+    #[serde(default)]
+    pub collaboration_invite_url: String,
+    #[serde(default)]
+    pub collaboration_invite_type: u32,
+    #[serde(default)]
+    pub collaboration_invite_expiration: u64,
     #[serde(default)]
     pub collaborators: Vec<PlaylistCollaborator>,
     #[serde(default)]

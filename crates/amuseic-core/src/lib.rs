@@ -5,6 +5,7 @@ pub mod logging;
 pub mod models;
 pub mod resource_map;
 pub mod router;
+pub mod song_list;
 
 pub const DEFAULT_STOREFRONT: &str = "us";
 pub const RESTRICTED_STOREFRONTS: &[&str] = &[

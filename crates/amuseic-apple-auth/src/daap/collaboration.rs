@@ -1,9 +1,3 @@
-//! Apple Cloud Library DAAP Collaborative Playlist protocol.
-//!
-//! Wire format derived from Android Apple Music (`libmedialibrarycore.so`):
-//! all collaborative management and edit operations POST DMAP payloads to
-//! `/databases/{db_id}/collaboration?session-id={session_id}`.
-
 use super::dmap;
 use super::session::DaapSession;
 use crate::client::AppleStoreError;
@@ -11,16 +5,13 @@ use crate::cloud_bag::resolve_cloud_bag_urls;
 use crate::ffi::{aauth_client, aauth_store_session};
 use std::collections::HashMap;
 
-const COLLAB_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id";
+const COLLAB_CONTAINERS_META: &str = "dmap.itemid,dmap.itemname,dmap.parentcontainerid,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.store.playlist-global-id,com.apple.itunes.store.universal-library-id";
 const COLLAB_CONTAINER_ITEMS_META: &str = "dmap.itemid,dmap.containeritemid,dmap.itemname,com.apple.itunes.adam-ids-array,com.apple.itunes.store.song-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store-collaborative-playlist-item-uuid,com.apple.itunes.store.collaborative-playlist-item-position-uuid";
 
-/// Invite mode for a collaborative playlist (`ajCO`, `StoreDAAPCollaboratorInviteType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
 pub enum CollaboratorInviteType {
-    /// Anyone with the invite link can join immediately.
     Open = 1,
-    /// Host must approve each join request.
     ApprovalRequired = 2,
 }
 
@@ -37,30 +28,22 @@ impl CollaboratorInviteType {
     }
 }
 
-/// Target insertion or move position (`ajPt` + optional `ajRi`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CollaborativePosition {
-    /// Insert/move to the start of the playlist (`ajPt = 1`).
     Start,
-    /// Append/move to the end of the playlist (`ajPt = 2`).
     End,
-    /// Insert/move immediately after the track with the given `item_uuid` (`ajPt = 3`, `ajRi`).
     After(String),
 }
 
-/// Track-level edit command inside `ajPe -> mbcl`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CollaborativeEditCommand {
-    /// `ajCa`: add a catalog song by numeric adam ID.
     Add {
         adam_id: i64,
         position: CollaborativePosition,
         item_uuid: String,
         position_uuid: String,
     },
-    /// `ajCr`: remove an existing track by its collaborative item UUID.
     Remove { item_uuid: String },
-    /// `ajCm`: move/reorder an existing track by its collaborative item UUID.
     Move {
         item_uuid: String,
         position: CollaborativePosition,
@@ -68,7 +51,6 @@ pub enum CollaborativeEditCommand {
     },
 }
 
-/// Playlist-level metadata updates inside `ajPe -> mbcl -> ajMU`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CollaborativeMetadataUpdate {
     pub name: Option<String>,
@@ -86,7 +68,6 @@ impl CollaborativeMetadataUpdate {
     }
 }
 
-/// Collaborative track entry returned by `GET /databases/{db_id}/containers/{id}/items`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CollaborativeTrackEntry {
     pub item_id: u32,
@@ -97,7 +78,6 @@ pub struct CollaborativeTrackEntry {
     pub title: String,
 }
 
-/// Parsed response from `POST /databases/{db_id}/collaboration`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CollaborationResponse {
     pub status: u32,
@@ -114,7 +94,6 @@ pub struct CollaborationResponse {
     pub social_profile_id: String,
 }
 
-/// Generates an uppercase RFC 4122 UUID v4 suitable for `ajCU`, `ajPu`, and `ajES`.
 pub fn generate_collab_uuid() -> String {
     let mut bytes = [0u8; 16];
     if let Ok(raw) = kotone::tllv::os_rand_bytes(16)
@@ -128,7 +107,6 @@ pub fn generate_collab_uuid() -> String {
             .as_nanos();
         bytes.copy_from_slice(&nanos.to_be_bytes());
     }
-    // RFC 4122 version 4, variant 1
     bytes[6] = (bytes[6] & 0x0F) | 0x40;
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
     format!(
@@ -159,7 +137,6 @@ fn unix_timestamp_u32() -> u32 {
         .as_secs() as u32
 }
 
-/// Encodes `ajcs` (`StartCollaborationRequest`).
 pub fn build_start_collaboration_dmap(
     timestamp: u32,
     session_id: u32,
@@ -176,7 +153,6 @@ pub fn build_start_collaboration_dmap(
     out
 }
 
-/// Encodes `ajce` (`EndCollaborationRequest`).
 pub fn build_end_collaboration_dmap(timestamp: u32, session_id: u32, container_id: u32) -> Vec<u8> {
     let mut body = Vec::with_capacity(48);
     dmap::push_atom(&mut body, b"mstc", &timestamp.to_be_bytes());
@@ -187,7 +163,6 @@ pub fn build_end_collaboration_dmap(timestamp: u32, session_id: u32, container_i
     out
 }
 
-/// Encodes `ajPj` (`JoinCollaborationRequest`).
 pub fn build_join_collaboration_dmap(
     timestamp: u32,
     session_id: u32,
@@ -214,7 +189,6 @@ pub fn build_join_collaboration_dmap(
     out
 }
 
-/// Encodes `ajPL` (`LeaveCollaborationRequest` / remove collaborator).
 pub fn build_leave_collaboration_dmap(
     timestamp: u32,
     session_id: u32,
@@ -244,7 +218,6 @@ pub fn build_leave_collaboration_dmap(
     out
 }
 
-/// Encodes `ajPA` (`ApproveCollaboratorRequest`: `approve = true` -> 1, `false` -> 2).
 pub fn build_approve_collaborator_dmap(
     timestamp: u32,
     session_id: u32,
@@ -271,7 +244,6 @@ pub fn build_approve_collaborator_dmap(
     out
 }
 
-/// Encodes `ajPr` (`RefreshCollaborationLinkRequest`).
 pub fn build_refresh_invite_link_dmap(
     timestamp: u32,
     session_id: u32,
@@ -286,7 +258,6 @@ pub fn build_refresh_invite_link_dmap(
     out
 }
 
-/// Encodes `ajPe` (`DAAPPlaylistRefreshCollaborationInviteTypeRequest`).
 pub fn build_change_invite_type_dmap(
     timestamp: u32,
     revision: u32,
@@ -310,6 +281,43 @@ pub fn build_change_invite_type_dmap(
     )
 }
 
+pub fn build_playlist_item_reaction_dmap(
+    timestamp: u32,
+    revision: u32,
+    session_id: u32,
+    container_id: u32,
+    item_uuid: &str,
+    add_reaction: Option<&str>,
+    remove_reaction: Option<&str>,
+    reaction_timestamp: u64,
+) -> Vec<u8> {
+    let mut mbcl = Vec::with_capacity(64);
+    if let Some(reaction) = add_reaction.map(str::trim).filter(|s| !s.is_empty()) {
+        let mut ajrs = Vec::with_capacity(48 + item_uuid.len() + reaction.len());
+        dmap::push_atom(&mut ajrs, b"ajCU", item_uuid.trim().as_bytes());
+        dmap::push_atom(&mut ajrs, b"ajRU", reaction.as_bytes());
+        dmap::push_atom(&mut ajrs, b"ajRD", &reaction_timestamp.to_be_bytes());
+        dmap::push_atom(&mut mbcl, b"ajRs", &ajrs);
+    } else {
+        let reaction = remove_reaction.map(str::trim).unwrap_or_default();
+        let mut ajru = Vec::with_capacity(32 + item_uuid.len() + reaction.len());
+        dmap::push_atom(&mut ajru, b"ajCU", item_uuid.trim().as_bytes());
+        dmap::push_atom(&mut ajru, b"ajRU", reaction.as_bytes());
+        dmap::push_atom(&mut mbcl, b"ajRu", &ajru);
+    }
+
+    let mut body = Vec::with_capacity(56 + mbcl.len());
+    dmap::push_atom(&mut body, b"mstc", &timestamp.to_be_bytes());
+    dmap::push_atom(&mut body, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut body, b"mlid", &session_id.to_be_bytes());
+    dmap::push_atom(&mut body, b"miid", &container_id.to_be_bytes());
+    dmap::push_atom(&mut body, b"mbcl", &mbcl);
+
+    let mut out = Vec::with_capacity(8 + body.len());
+    dmap::push_atom(&mut out, b"ajPe", &body);
+    out
+}
+
 fn push_position_atoms(out: &mut Vec<u8>, position: &CollaborativePosition) {
     match position {
         CollaborativePosition::Start => {
@@ -325,7 +333,6 @@ fn push_position_atoms(out: &mut Vec<u8>, position: &CollaborativePosition) {
     }
 }
 
-/// Encodes `ajPe` (`DAAPCollaborativePlaylistEditRequest`).
 pub fn build_collaborative_edit_dmap(
     timestamp: u32,
     revision: u32,
@@ -404,8 +411,6 @@ pub fn build_collaborative_edit_dmap(
     out
 }
 
-/// Checks if a payload looks like a sequence of valid nested DMAP atoms (fallback for
-/// undocumented response root containers).
 fn looks_like_nested_dmap(payload: &[u8]) -> bool {
     if payload.len() < 8 {
         return false;
@@ -434,7 +439,6 @@ fn looks_like_nested_dmap(payload: &[u8]) -> bool {
     count > 0 && offset == payload.len()
 }
 
-/// Parses `DAAPPlaylistCollaborationResponse` and `DAAPCollaborativePlaylistEditResponse`.
 pub fn parse_collaboration_response(data: &[u8]) -> CollaborationResponse {
     let mut resp = CollaborationResponse::default();
 
@@ -513,7 +517,6 @@ pub fn parse_collaboration_response(data: &[u8]) -> CollaborationResponse {
     resp
 }
 
-/// Parses `GET /databases/{db_id}/containers/{id}/items` into collaborative track entries.
 pub fn parse_collaborative_tracks_response(data: &[u8]) -> Vec<CollaborativeTrackEntry> {
     let mut tracks = Vec::new();
 
@@ -564,7 +567,7 @@ fn parse_collab_track_mlit(buf: &[u8]) -> Option<CollaborativeTrackEntry> {
                     entry.title = s;
                 }
             }
-            b"aeS2" => {
+            b"ajsa" | b"aeS2" => {
                 if let Some(v) = dmap::decode_uint(val)
                     && v > 0
                 {
@@ -612,19 +615,23 @@ fn find_container_id(data: &[u8], playlist_global_id: &str, playlist_name: &str)
                 let mut miid: Option<u32> = None;
                 let mut aepg: Option<&str> = None;
                 let mut ajpg: Option<&str> = None;
+                let mut ulid: Option<&str> = None;
                 let mut minm: Option<&str> = None;
                 for (t, v) in dmap::iter_atoms(payload) {
                     match &t {
                         b"miid" => miid = dmap::decode_uint(v).map(|n| n as u32),
                         b"aePG" => aepg = std::str::from_utf8(v).ok().map(str::trim),
                         b"ajPG" => ajpg = std::str::from_utf8(v).ok().map(str::trim),
+                        b"ulid" => ulid = std::str::from_utf8(v).ok().map(str::trim),
                         b"minm" => minm = std::str::from_utf8(v).ok().map(str::trim),
                         _ => {}
                     }
                 }
                 if let Some(id) = miid {
                     if !target_gid.is_empty()
-                        && (aepg == Some(target_gid) || ajpg == Some(target_gid))
+                        && (aepg == Some(target_gid)
+                            || ajpg == Some(target_gid)
+                            || ulid == Some(target_gid))
                     {
                         return Some(id);
                     }
@@ -645,6 +652,63 @@ fn find_container_id(data: &[u8], playlist_global_id: &str, playlist_name: &str)
     }
 
     walk(data, target_gid, target_name, &mut name_fallback).or(name_fallback)
+}
+
+fn find_playlist_global_id(
+    data: &[u8],
+    playlist_ref: &str,
+    playlist_name: &str,
+) -> Option<String> {
+    let mut name_fallback: Option<String> = None;
+    let target_ref = playlist_ref.trim();
+    let target_name = playlist_name.trim();
+
+    fn walk(
+        buf: &[u8],
+        target_ref: &str,
+        target_name: &str,
+        name_fallback: &mut Option<String>,
+    ) -> Option<String> {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                let mut aepg: Option<&str> = None;
+                let mut ajpg: Option<&str> = None;
+                let mut ulid: Option<&str> = None;
+                let mut minm: Option<&str> = None;
+                for (t, v) in dmap::iter_atoms(payload) {
+                    match &t {
+                        b"aePG" => aepg = std::str::from_utf8(v).ok().map(str::trim).filter(|s| !s.is_empty()),
+                        b"ajPG" => ajpg = std::str::from_utf8(v).ok().map(str::trim).filter(|s| !s.is_empty()),
+                        b"ulid" => ulid = std::str::from_utf8(v).ok().map(str::trim).filter(|s| !s.is_empty()),
+                        b"minm" => minm = std::str::from_utf8(v).ok().map(str::trim).filter(|s| !s.is_empty()),
+                        _ => {}
+                    }
+                }
+                if let Some(gid) = ajpg.or(aepg) {
+                    if !target_ref.is_empty()
+                        && (aepg == Some(target_ref)
+                            || ajpg == Some(target_ref)
+                            || ulid == Some(target_ref))
+                    {
+                        return Some(gid.to_owned());
+                    }
+                    if name_fallback.is_none()
+                        && !target_name.is_empty()
+                        && minm.is_some_and(|n| n.eq_ignore_ascii_case(target_name))
+                    {
+                        *name_fallback = Some(gid.to_owned());
+                    }
+                }
+            } else if dmap::is_container(tag)
+                && let Some(found) = walk(payload, target_ref, target_name, name_fallback)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    walk(data, target_ref, target_name, &mut name_fallback).or(name_fallback)
 }
 
 fn summarize_containers(data: &[u8]) -> String {
@@ -710,6 +774,34 @@ fn resolve_playlist_container_id(
     Err(AppleStoreError::Store(format!(
         "Playlist {playlist_global_id} not found in Apple Cloud Library"
     )))
+}
+
+fn resolve_playlist_global_id(
+    daap: &DaapSession,
+    db_id: u32,
+    revision: u32,
+    playlist_ref: &str,
+    playlist_name: &str,
+) -> Result<String, AppleStoreError> {
+    let trimmed = playlist_ref.trim();
+    if trimmed.starts_with("pl.") {
+        return Ok(trimmed.to_owned());
+    }
+    let url = format!(
+        "{}/databases/{db_id}/containers?session-id={}&revision-number={revision}&delta=0&meta={COLLAB_CONTAINERS_META}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let body = daap.get(&url, "DAAP containers")?;
+    if let Some(gid) = find_playlist_global_id(&body, trimmed, playlist_name) {
+        return Ok(gid);
+    }
+    if !trimmed.is_empty() {
+        return Ok(trimmed.to_owned());
+    }
+    Err(AppleStoreError::Store(
+        "Playlist global ID not found in Apple Cloud Library".into(),
+    ))
 }
 
 fn fetch_collaborative_tracks_in_session(
@@ -993,8 +1085,6 @@ pub(crate) fn move_track_in_collaborative_playlist(
     post_collaboration(&daap, db_id, &body, "DAAP collaborative move track")
 }
 
-/// Computes remove/move/add commands to transition a collaborative playlist from
-/// `current` tracks to `desired_adam_ids` while preserving existing item UUIDs.
 pub fn compute_collaborative_diff_commands(
     current: &[CollaborativeTrackEntry],
     desired_adam_ids: &[i64],
@@ -1172,11 +1262,12 @@ pub(crate) fn leave_collaboration(
     playlist_global_id: &str,
     social_profile_ids: &[&str],
 ) -> Result<CollaborationResponse, AppleStoreError> {
-    let (daap, db_id, _revision) = open_session_with_db(client, session)?;
+    let (daap, db_id, revision) = open_session_with_db(client, session)?;
+    let resolved_gid = resolve_playlist_global_id(&daap, db_id, revision, playlist_global_id, "")?;
     let body = build_leave_collaboration_dmap(
         unix_timestamp_u32(),
         daap.session_id(),
-        playlist_global_id.trim(),
+        &resolved_gid,
         social_profile_ids,
     );
     post_collaboration(&daap, db_id, &body, "DAAP leave collaboration")
@@ -1189,11 +1280,12 @@ pub(crate) fn approve_collaborator(
     social_profile_id: &str,
     approve: bool,
 ) -> Result<CollaborationResponse, AppleStoreError> {
-    let (daap, db_id, _revision) = open_session_with_db(client, session)?;
+    let (daap, db_id, revision) = open_session_with_db(client, session)?;
+    let resolved_gid = resolve_playlist_global_id(&daap, db_id, revision, playlist_global_id, "")?;
     let body = build_approve_collaborator_dmap(
         unix_timestamp_u32(),
         daap.session_id(),
-        playlist_global_id.trim(),
+        &resolved_gid,
         social_profile_id.trim(),
         approve,
     );
@@ -1210,16 +1302,98 @@ pub(crate) fn change_collaboration_invite_type(
     let (daap, db_id, revision) = open_session_with_db(client, session)?;
     let container_id =
         resolve_playlist_container_id(&daap, db_id, revision, playlist_global_id, playlist_name)?;
-    let edit_session = generate_collab_uuid();
     let body = build_change_invite_type_dmap(
         unix_timestamp_u32(),
         revision,
         daap.session_id(),
         container_id,
-        Some(&edit_session),
+        None,
         invite_type,
     );
     post_collaboration(&daap, db_id, &body, "DAAP change collaboration invite type")
+}
+
+pub(crate) fn set_playlist_item_reaction(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    playlist_global_id: &str,
+    playlist_name: &str,
+    item_uuid: &str,
+    add_reaction: Option<&str>,
+    remove_reaction: Option<&str>,
+) -> Result<CollaborationResponse, AppleStoreError> {
+    let trimmed_uuid = item_uuid.trim();
+    if trimmed_uuid.is_empty() {
+        return Err(AppleStoreError::Store(
+            "DAAP playlist item reaction requires a non-empty item UUID".into(),
+        ));
+    }
+    let (daap, db_id, revision) = open_session_with_db(client, session)?;
+    let container_id =
+        resolve_playlist_container_id(&daap, db_id, revision, playlist_global_id, playlist_name)?;
+    let now = unix_timestamp_u32();
+    let body = build_playlist_item_reaction_dmap(
+        now,
+        revision,
+        daap.session_id(),
+        container_id,
+        trimmed_uuid,
+        add_reaction,
+        remove_reaction,
+        u64::from(now),
+    );
+    post_collaboration(&daap, db_id, &body, "DAAP playlist item reaction")
+}
+
+pub(crate) fn react_to_collaborative_track(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    playlist_global_id: &str,
+    playlist_name: &str,
+    track_index: Option<usize>,
+    adam_id_hint: Option<i64>,
+    add_reaction: Option<&str>,
+    remove_reaction: Option<&str>,
+) -> Result<CollaborationResponse, AppleStoreError> {
+    let (daap, db_id, revision) = open_session_with_db(client, session)?;
+    let container_id =
+        resolve_playlist_container_id(&daap, db_id, revision, playlist_global_id, playlist_name)?;
+    let tracks = fetch_collaborative_tracks_in_session(&daap, db_id, revision, container_id)?;
+    let target = track_index
+        .and_then(|idx| tracks.get(idx))
+        .filter(|t| {
+            !t.item_uuid.is_empty()
+                && adam_id_hint.is_none_or(|hint| hint <= 0 || t.adam_id == 0 || t.adam_id == hint)
+        })
+        .or_else(|| {
+            adam_id_hint.filter(|&id| id > 0).and_then(|id| {
+                tracks
+                    .iter()
+                    .find(|t| t.adam_id == id && !t.item_uuid.is_empty())
+            })
+        })
+        .or_else(|| {
+            track_index
+                .and_then(|idx| tracks.get(idx))
+                .filter(|t| !t.item_uuid.is_empty())
+        })
+        .ok_or_else(|| {
+            AppleStoreError::Store(
+                "Could not locate collaborative track UUID for reaction".into(),
+            )
+        })?;
+    let now = unix_timestamp_u32();
+    let body = build_playlist_item_reaction_dmap(
+        now,
+        revision,
+        daap.session_id(),
+        container_id,
+        &target.item_uuid,
+        add_reaction,
+        remove_reaction,
+        u64::from(now),
+    );
+    post_collaboration(&daap, db_id, &body, "DAAP playlist item reaction")
 }
 
 pub(crate) fn refresh_collaboration_invite_link(
@@ -1227,11 +1401,12 @@ pub(crate) fn refresh_collaboration_invite_link(
     session: *mut aauth_store_session,
     playlist_global_id: &str,
 ) -> Result<CollaborationResponse, AppleStoreError> {
-    let (daap, db_id, _revision) = open_session_with_db(client, session)?;
+    let (daap, db_id, revision) = open_session_with_db(client, session)?;
+    let resolved_gid = resolve_playlist_global_id(&daap, db_id, revision, playlist_global_id, "")?;
     let body = build_refresh_invite_link_dmap(
         unix_timestamp_u32(),
         daap.session_id(),
-        playlist_global_id.trim(),
+        &resolved_gid,
     );
     post_collaboration(&daap, db_id, &body, "DAAP refresh invite link")
 }
@@ -1453,5 +1628,88 @@ mod tests {
             } if r == "U1"
         ));
         assert_eq!(cmds.len(), 3);
+    }
+
+    #[test]
+    fn encodes_playlist_item_reaction_add_and_remove() {
+        let add = build_playlist_item_reaction_dmap(
+            1_700_000_000,
+            15,
+            88,
+            303,
+            "ITEM-UUID-9",
+            Some("🔥"),
+            None,
+            1_700_000_123,
+        );
+        assert_eq!(&add[0..4], b"ajPe");
+        assert_eq!(dmap::parse_u32_recursive(&add, *b"musr"), Some(15));
+        assert_eq!(dmap::parse_u32_recursive(&add, *b"mlid"), Some(88));
+        assert_eq!(dmap::parse_u32_recursive(&add, *b"miid"), Some(303));
+        assert!(add.windows(4).any(|w| w == b"ajRs"));
+        assert!(!add.windows(4).any(|w| w == b"ajRu"));
+        assert!(add.windows(4).any(|w| w == b"ajCU"));
+        assert!(add.windows(4).any(|w| w == b"ajRU"));
+        assert!(add.windows(4).any(|w| w == b"ajRD"));
+
+        let remove = build_playlist_item_reaction_dmap(
+            1_700_000_005,
+            16,
+            88,
+            303,
+            "ITEM-UUID-9",
+            None,
+            Some("🔥"),
+            0,
+        );
+        assert_eq!(&remove[0..4], b"ajPe");
+        assert!(remove.windows(4).any(|w| w == b"ajRu"));
+        assert!(!remove.windows(4).any(|w| w == b"ajRs"));
+        assert!(remove.windows(4).any(|w| w == b"ajCU"));
+        assert!(remove.windows(4).any(|w| w == b"ajRU"));
+        assert!(!remove.windows(4).any(|w| w == b"ajRD"));
+    }
+
+    #[test]
+    fn finds_container_id_via_ulid() {
+        let mut mlit = Vec::new();
+        mlit.extend_from_slice(&atom(b"miid", &777u32.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"ulid", b"p.ULID123"));
+        mlit.extend_from_slice(&atom(b"minm", b"My Mix"));
+        let raw = atom(b"aply", &atom(b"mlcl", &atom(b"mlit", &mlit)));
+        assert_eq!(find_container_id(&raw, "p.ULID123", ""), Some(777));
+    }
+
+    #[test]
+    fn change_invite_type_without_edit_session_omits_ajes() {
+        let dmap = build_change_invite_type_dmap(
+            1_700_000_000,
+            12,
+            34,
+            56,
+            None,
+            CollaboratorInviteType::ApprovalRequired,
+        );
+        assert_eq!(&dmap[0..4], b"ajPe");
+        assert!(!dmap.windows(4).any(|w| w == b"ajES"));
+        assert_eq!(dmap::parse_u32_recursive(&dmap, *b"ajCO"), Some(2));
+    }
+
+    #[test]
+    fn resolves_playlist_global_id_from_ulid() {
+        let mut mlit = Vec::new();
+        mlit.extend_from_slice(&atom(b"miid", &888u32.to_be_bytes()));
+        mlit.extend_from_slice(&atom(b"ulid", b"p.ADUH1"));
+        mlit.extend_from_slice(&atom(b"ajPG", b"pl.u-ADUH999"));
+        mlit.extend_from_slice(&atom(b"minm", b"aduh"));
+        let raw = atom(b"aply", &atom(b"mlcl", &atom(b"mlit", &mlit)));
+        assert_eq!(
+            find_playlist_global_id(&raw, "p.ADUH1", "").as_deref(),
+            Some("pl.u-ADUH999")
+        );
+        assert_eq!(
+            find_playlist_global_id(&raw, "", "ADUH").as_deref(),
+            Some("pl.u-ADUH999")
+        );
     }
 }

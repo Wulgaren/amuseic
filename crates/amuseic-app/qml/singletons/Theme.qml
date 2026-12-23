@@ -50,6 +50,7 @@ QtObject {
     property string lyricsRenderer: "youly"
     property bool lyricsBlurInactive: true
     property bool lyricsRelaxScroll: false
+    property bool showExternalLyricsDebug: false
     property string lyricsLargerTextMode: "lyrics"
     property bool lyricsOfflineRomanization: false
     property bool lyricsCompactPronunciation: true
@@ -804,6 +805,7 @@ QtObject {
             if (s.lyricsRenderer === "youly" || s.lyricsRenderer === "yourLyrics") lyricsRenderer = s.lyricsRenderer
             if (typeof s.lyricsBlurInactive === "boolean") lyricsBlurInactive = s.lyricsBlurInactive
             if (typeof s.lyricsRelaxScroll === "boolean") lyricsRelaxScroll = s.lyricsRelaxScroll
+            if (typeof s.showExternalLyricsDebug === "boolean") showExternalLyricsDebug = s.showExternalLyricsDebug
             if (s.lyricsLargerTextMode === "lyrics" || s.lyricsLargerTextMode === "romanization") lyricsLargerTextMode = s.lyricsLargerTextMode
             if (typeof s.lyricsOfflineRomanization === "boolean") lyricsOfflineRomanization = s.lyricsOfflineRomanization
             if (typeof s.lyricsCompactPronunciation === "boolean") lyricsCompactPronunciation = s.lyricsCompactPronunciation
@@ -970,6 +972,7 @@ QtObject {
             lyricsRenderer: lyricsRenderer,
             lyricsBlurInactive: lyricsBlurInactive,
             lyricsRelaxScroll: lyricsRelaxScroll,
+            showExternalLyricsDebug: showExternalLyricsDebug,
             lyricsLargerTextMode: lyricsLargerTextMode,
             lyricsOfflineRomanization: lyricsOfflineRomanization,
             lyricsCompactPronunciation: lyricsCompactPronunciation,
@@ -1133,6 +1136,7 @@ QtObject {
         lyricsRenderer = "youly"
         lyricsBlurInactive = true
         lyricsRelaxScroll = false
+        showExternalLyricsDebug = false
         lyricsLargerTextMode = "lyrics"
         lyricsOfflineRomanization = false
         lyricsCompactPronunciation = true
@@ -1232,6 +1236,7 @@ QtObject {
     onLyricsRendererChanged: saveSettings()
     onLyricsBlurInactiveChanged: saveSettings()
     onLyricsRelaxScrollChanged: saveSettings()
+    onShowExternalLyricsDebugChanged: saveSettings()
     onGaplessPlaybackChanged: saveSettings()
     onSoundCheckChanged: saveSettings()
     onCaptureMediaKeysChanged: saveSettings()
@@ -1558,40 +1563,85 @@ QtObject {
         return u <= 0.04045 ? (u / 12.92) : Math.pow((u + 0.055) / 1.055, 2.4)
     }
 
-    function _cieLabLightness(c) {
+    function _linearToSrgb(u) {
+        const clamped = Math.min(Math.max(0.0, u), 1.0)
+        return clamped <= 0.0031308 ? (clamped * 12.92) : (Math.pow(clamped, 0.41666666) * 1.055 - 0.055)
+    }
+
+    function _linearLuminance(c) {
         const rl = _srgbToLinear(c.r)
         const gl = _srgbToLinear(c.g)
         const bl = _srgbToLinear(c.b)
-        const y = 0.2126390059 * rl + 0.7151686788 * gl + 0.0721923154 * bl
-        const fy = y > (216.0 / 24389.0) ? Math.cbrt(y) : ((24389.0 / 27.0) * y + 16.0) / 116.0
-        return (116.0 * fy - 16.0) / 100.0
+        return 0.2224952 * rl + 0.71689504 * gl + 0.060609758 * bl
+    }
+
+    function _rgbToOklch(c) {
+        const rl = _srgbToLinear(c.r)
+        const gl = _srgbToLinear(c.g)
+        const bl = _srgbToLinear(c.b)
+        const l = Math.cbrt(0.41222146 * rl + 0.53633255 * gl + 0.051445995 * bl)
+        const m = Math.cbrt(0.2119035 * rl + 0.6806995 * gl + 0.10739696 * bl)
+        const s = Math.cbrt(0.08830246 * rl + 0.28171885 * gl + 0.6299787 * bl)
+        const L = 0.21045426 * l + 0.7936178 * m - 0.004072047 * s
+        const a = 1.9779985 * l - 2.4285922 * m + 0.4505937 * s
+        const b = 0.025904037 * l + 0.78277177 * m - 0.80867577 * s
+        const C = Math.sqrt(a * a + b * b)
+        let H = Math.atan2(b, a) * 180.0 / 3.1415927
+        if (H < 0.0) H += 360.0
+        return { l: L, c: C, h: H }
+    }
+
+    function _oklchToRgb(L, C, H) {
+        const rad = H * 3.1415927 / 180.0
+        const a = C * Math.cos(rad)
+        const b = C * Math.sin(rad)
+        const l_ = L + 0.39633778 * a + 0.21580376 * b
+        const m_ = L - 0.105561346 * a - 0.06385417 * b
+        const s_ = L - 0.08948418 * a - 1.2914855 * b
+        const l = l_ * l_ * l_
+        const m = m_ * m_ * m_
+        const s = s_ * s_ * s_
+        const r = _linearToSrgb(4.0767417 * l - 3.3077116 * m + 0.23096994 * s)
+        const g = _linearToSrgb(-1.268438 * l + 2.6097574 * m - 0.34131938 * s)
+        const bl = _linearToSrgb(-0.0041960864 * l - 0.7034186 * m + 1.7076147 * s)
+        return Qt.rgba(r, g, bl, 1.0)
     }
 
     function adaptedPageBg(rawBg) {
         if (!rawBg || rawBg.length === 0) return Theme.pageBg
-        const c = Qt.color(rawBg)
-        const labL = _cieLabLightness(c)
-        if (labL > 0.50) {
-            const shift = Math.min(1.0, labL * 0.65)
-            return Qt.rgba(
-                Math.max(0.0, c.r - shift),
-                Math.max(0.0, c.g - shift),
-                Math.max(0.0, c.b - shift),
+        const orig = Qt.color(rawBg)
+        const oklch = _rgbToOklch(orig)
+        if (Theme.isDark) {
+            const l = Math.min(Math.max(oklch.l, 0.18), 0.30)
+            const c = Math.min(oklch.c, 0.125)
+            return _oklchToRgb(l, c, oklch.h)
+        }
+        let l = oklch.l
+        let c = oklch.c
+        if (c > 0.13) {
+            l = l / (0.11 * l + 1.0)
+            c = c / (0.9 * c + 1.0)
+        }
+        if (l < 0.18) l = 0.18
+        let rgb = _oklchToRgb(l, c, oklch.h)
+        const rawDark = _linearLuminance(orig) < 0.43
+        const adjLum = _linearLuminance(rgb)
+        if (adjLum > 0.15 && rawDark) {
+            const f = adjLum * 0.25
+            rgb = Qt.rgba(
+                Math.max(0.0, rgb.r - f),
+                Math.max(0.0, rgb.g - f),
+                Math.max(0.0, rgb.b - f),
                 1.0
             )
         }
-        if (Theme.isDark && labL > 0.32) {
-            const scale = 0.26 / labL
-            return Qt.rgba(c.r * scale, c.g * scale, c.b * scale, 1.0)
-        }
-        return c
+        return rgb
     }
 
     function adaptedIsDark(rawBg, rawIsDark) {
         if (!rawBg || rawBg.length === 0) return Theme.isDark
         const c = adaptedPageBg(rawBg)
-        const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-        return lum < 0.45
+        return _linearLuminance(c) < 0.43
     }
 
     function addRecentSearch(term) {

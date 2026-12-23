@@ -46,8 +46,8 @@ RowLayout {
             iconWidth: 19
             iconHeight: 19
             source: (root.muted || root.volume <= 0.001)
-                ? "qrc:/icons/volume-mute.svg"
-                : (root.volume < 0.5 ? "qrc:/icons/volume-low.svg" : "qrc:/icons/volume.svg")
+                ? "qrc:/icons/player/volume-mute.svg"
+                : (root.volume < 0.5 ? "qrc:/icons/player/volume-low.svg" : "qrc:/icons/player/volume.svg")
             iconColor: (root.muted || root.volume <= 0.001) ? root.fgTertiary : root.fgSecondary
         }
 

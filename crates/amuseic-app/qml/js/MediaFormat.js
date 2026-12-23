@@ -8,7 +8,10 @@ function highResArt(url) {
     const qIdx = url.indexOf("?")
     const base = qIdx >= 0 ? url.slice(0, qIdx) : url
     const query = qIdx >= 0 ? url.slice(qIdx) : ""
-    return base.replace(/\/\d+x\d+([^/]*\.\w+)$/, "/1200x1200$1") + query
+    return base.replace(/\/\d+x\d+([^/]*)\.(\w+)$/, function (_, cropAndQual, ext) {
+        const normalizedCrop = cropAndQual.replace(/^bf(?=-|$)/, "bb")
+        return "/1200x1200" + normalizedCrop + "." + ext
+    }) + query
 }
 
 function formatTime(ms) {

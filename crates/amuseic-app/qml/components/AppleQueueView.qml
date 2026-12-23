@@ -41,15 +41,23 @@ Item {
     readonly property bool isAutoplayEnabled: playerBridge ? playerBridge.autoplay_enabled : true
     readonly property int curIdx: playerBridge ? playerBridge.current_index : -1
 
-    readonly property var allQueueItems: {
-        const raw = playerBridge ? (playerBridge.queue_json || "[]") : "[]"
+    // The tracks after the current one as { queueIndex, item }: only the next few hundred of
+    // a long queue, with more on request.
+    readonly property var upcomingEntries: {
         try {
-            const arr = JSON.parse(raw)
+            const arr = JSON.parse(playerBridge ? (playerBridge.upcoming_json || "[]") : "[]")
             return Array.isArray(arr) ? arr : []
         } catch (e) {
             return []
         }
     }
+    readonly property bool wantsMoreUpcoming: panelOpen && !!playerBridge && playerBridge.upcoming_has_more
+        && flick.contentY + flick.height * 3 > queueViewport.continueSecTop + continueBodyHeight
+
+    function loadMoreUpcoming() {
+        if (root.wantsMoreUpcoming) root.playerBridge.show_upcoming(root.upcomingEntries.length + 200)
+    }
+    onWantsMoreUpcomingChanged: root.loadMoreUpcoming()
 
     // Chronological order (oldest at top, most recently played right above Continue Playing / AutoPlay)
     readonly property var historyEntries: {
@@ -62,29 +70,8 @@ Item {
         }
     }
 
-    readonly property var continueEntries: {
-        const out = []
-        const start = root.curIdx >= 0 ? root.curIdx + 1 : 0
-        for (let i = start; i < root.allQueueItems.length; i++) {
-            const it = root.allQueueItems[i]
-            if (it && !it.is_autoplay) {
-                out.push({ queueIndex: i, item: it })
-            }
-        }
-        return out
-    }
-
-    readonly property var autoplayEntries: {
-        const out = []
-        const start = root.curIdx >= 0 ? root.curIdx + 1 : 0
-        for (let i = start; i < root.allQueueItems.length; i++) {
-            const it = root.allQueueItems[i]
-            if (it && it.is_autoplay) {
-                out.push({ queueIndex: i, item: it })
-            }
-        }
-        return out
-    }
+    readonly property var continueEntries: upcomingEntries.filter(entry => !entry.item.is_autoplay)
+    readonly property var autoplayEntries: upcomingEntries.filter(entry => entry.item.is_autoplay)
 
     readonly property bool showAutoplaySection: root.isAutoplayEnabled && (root.autoplayEntries.length > 0 || root.curIdx >= 0)
     readonly property bool showContinueSection: root.continueEntries.length > 0 || !root.showAutoplaySection
@@ -240,9 +227,11 @@ Item {
     onCurIdxChanged: root.clearSelection()
 
     // Drop selected indices that fall outside the queue after it shrinks or is replaced.
-    onAllQueueItemsChanged: {
+    onUpcomingEntriesChanged: {
+        root.loadMoreUpcoming()
         if (root.selectedQueueIndices.length === 0) return
-        const valid = root.selectedQueueIndices.filter(i => i >= 0 && i < root.allQueueItems.length)
+        const selectable = new Set(root.upcomingEntries.map(entry => entry.queueIndex))
+        const valid = root.selectedQueueIndices.filter(i => selectable.has(i))
         if (valid.length !== root.selectedQueueIndices.length) {
             root.selectedQueueIndices = valid
             if (valid.indexOf(root.selectionAnchor) < 0) {
@@ -407,6 +396,7 @@ Item {
             Qt.callLater(root.snapToAnchor)
         } else {
             root.cancelDrag()
+            if (root.playerBridge) root.playerBridge.show_upcoming(0)
         }
     }
 
@@ -651,7 +641,7 @@ Item {
                     height: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: moreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                 }
 
@@ -675,6 +665,39 @@ Item {
             anchors.bottom: parent.bottom
             height: 1
             color: root.dividerColor
+        }
+    }
+
+    component QueueRows: RowWindow {
+        id: queueRows
+        property var entries: []
+        property Item section
+        property bool isHistory: false
+
+        width: parent ? parent.width : 0
+        height: implicitHeight
+        count: entries.length
+        rowHeight: root.trackRowHeight
+        spacing: 0
+        active: root.panelOpen
+        viewTop: flick.contentY - section.y - y
+        viewHeight: flick.height
+        pinnedRow: root.dragActive && !isHistory
+            ? entries.findIndex(entry => entry.queueIndex === root.dragSourceQueueIdx) : -1
+
+        Repeater {
+            model: queueRows.slotCount
+            delegate: QueueTrackRow {
+                required property int index
+                readonly property int row: queueRows.rowAt(index)
+                readonly property var entry: queueRows.entries[row] || null
+                visible: row >= 0
+                y: queueRows.rowTop(row)
+                itemObj: (queueRows.isHistory ? entry : (entry && entry.item)) || ({})
+                queueIndex: queueRows.isHistory || !entry ? -1 : entry.queueIndex
+                isHistory: queueRows.isHistory
+                showDivider: row + 1 < queueRows.count
+            }
         }
     }
 
@@ -705,7 +728,7 @@ Item {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: "qrc:/icons/autoplay.svg"
+                        source: "qrc:/icons/player/autoplay.svg"
                         iconColor: root.isAutoplayEnabled ? root.activePillFg : root.fgPrimary
                     }
 
@@ -914,7 +937,7 @@ Item {
                             height: root.compact ? 16 : 18
                             iconWidth: root.compact ? 16 : 18
                             iconHeight: root.compact ? 16 : 18
-                            source: "qrc:/icons/autoplay.svg"
+                            source: "qrc:/icons/player/autoplay.svg"
                             iconColor: root.fgPrimary
                         }
 
@@ -1041,33 +1064,10 @@ Item {
                             }
                         }
 
-                        Repeater {
-                            model: root.panelOpen ? root.historyEntries : []
-                            delegate: Item {
-                                id: historySlot
-                                required property var modelData
-                                required property int index
-                                width: parent ? parent.width : 0
-                                height: root.trackRowHeight
-                                readonly property bool inWindow: {
-                                    if (!flick || flick.height <= 0) return true
-                                    const top = historySection.y + historySlot.y
-                                    return top + height >= flick.contentY - height * 3
-                                        && top <= flick.contentY + flick.height + height * 3
-                                }
-                                Loader {
-                                    anchors.fill: parent
-                                    active: historySlot.inWindow
-                                    sourceComponent: Component {
-                                        QueueTrackRow {
-                                            itemObj: historySlot.modelData
-                                            queueIndex: -1
-                                            isHistory: true
-                                            showDivider: historySlot.index + 1 < root.historyEntries.length
-                                        }
-                                    }
-                                }
-                            }
+                        QueueRows {
+                            entries: root.historyEntries
+                            section: historySection
+                            isHistory: true
                         }
                     }
 
@@ -1140,33 +1140,10 @@ Item {
                             }
                         }
 
-                        Repeater {
-                            model: root.panelOpen ? root.continueEntries : []
-                            delegate: Item {
-                                id: continueSlot
-                                required property var modelData
-                                required property int index
-                                width: parent ? parent.width : 0
-                                height: root.trackRowHeight
-                                readonly property bool inWindow: {
-                                    if (!flick || flick.height <= 0) return true
-                                    const top = continueSection.y + continueSlot.y
-                                    return top + height >= flick.contentY - height * 3
-                                        && top <= flick.contentY + flick.height + height * 3
-                                }
-                                Loader {
-                                    anchors.fill: parent
-                                    active: continueSlot.inWindow
-                                    sourceComponent: Component {
-                                        QueueTrackRow {
-                                            itemObj: continueSlot.modelData.item || ({})
-                                            queueIndex: continueSlot.modelData.queueIndex
-                                            isHistory: false
-                                            showDivider: continueSlot.index + 1 < root.continueEntries.length
-                                        }
-                                    }
-                                }
-                            }
+                        QueueRows {
+                            entries: root.continueEntries
+                            section: continueSection
+                            isHistory: false
                         }
 
                         Item {
@@ -1218,7 +1195,7 @@ Item {
                                         height: root.compact ? 16 : 18
                                         iconWidth: root.compact ? 16 : 18
                                         iconHeight: root.compact ? 16 : 18
-                                        source: "qrc:/icons/autoplay.svg"
+                                        source: "qrc:/icons/player/autoplay.svg"
                                         iconColor: root.fgPrimary
                                     }
 
@@ -1244,33 +1221,10 @@ Item {
                             }
                         }
 
-                        Repeater {
-                            model: root.panelOpen ? root.autoplayEntries : []
-                            delegate: Item {
-                                id: autoplaySlot
-                                required property var modelData
-                                required property int index
-                                width: parent ? parent.width : 0
-                                height: root.trackRowHeight
-                                readonly property bool inWindow: {
-                                    if (!flick || flick.height <= 0) return true
-                                    const top = autoplaySection.y + autoplaySlot.y
-                                    return top + height >= flick.contentY - height * 3
-                                        && top <= flick.contentY + flick.height + height * 3
-                                }
-                                Loader {
-                                    anchors.fill: parent
-                                    active: autoplaySlot.inWindow
-                                    sourceComponent: Component {
-                                        QueueTrackRow {
-                                            itemObj: autoplaySlot.modelData.item || ({})
-                                            queueIndex: autoplaySlot.modelData.queueIndex
-                                            isHistory: false
-                                            showDivider: autoplaySlot.index + 1 < root.autoplayEntries.length
-                                        }
-                                    }
-                                }
-                            }
+                        QueueRows {
+                            entries: root.autoplayEntries
+                            section: autoplaySection
+                            isHistory: false
                         }
                     }
 
