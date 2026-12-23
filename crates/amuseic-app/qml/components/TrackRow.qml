@@ -162,21 +162,26 @@ Rectangle {
     readonly property int actionsGap: 2
     readonly property int actionsGroupW: dlColW + favColW + moreColW + (2 * actionsGap)
 
+    readonly property bool showCollabCols: root.isPlaylist && root.isCollaborative
+    readonly property int addedByColW: showCollabCols ? (root.width < 880 ? 116 : 152) : 0
+    readonly property int reactionsColW: showCollabCols ? 72 : 0
     readonly property int playlistFixedWidth: {
-        // margins + dot + (number?) + (artwork?) + time + actionsGroup + spacing between visible items
+        // margins + dot + (number?) + (artwork?) + (addedBy + reactions?) + time + actionsGroup + spacing between visible items
         let count = 5 // dot, title, artist, album, time, actionsGroup -> 6 items => 5 gaps
         if (showNumber) count += 1
         if (showArtwork) count += 1
+        if (showCollabCols) count += 2
         return rowPaddingLeft + rowPaddingRight
             + dotColW + numColW + artColW
+            + addedByColW + reactionsColW
             + timeColW + actionsGroupW
             + (count * colSpacing)
     }
     readonly property real playlistFlexWidth: Math.max(120, root.width - playlistFixedWidth)
-    readonly property real titleColW: Math.floor(playlistFlexWidth * 0.44)
-    readonly property real artistColW: Math.floor(playlistFlexWidth * 0.28)
+    readonly property real titleColW: Math.floor(playlistFlexWidth * (showCollabCols ? 0.38 : 0.44))
+    readonly property real artistColW: Math.floor(playlistFlexWidth * (showCollabCols ? 0.30 : 0.28))
     readonly property real albumColW: Math.max(0, playlistFlexWidth - titleColW - artistColW)
-    readonly property bool hasContributor: root.isPlaylist && Boolean(root.trackData && ((root.trackData.contributor_artwork_url && root.trackData.contributor_artwork_url.length > 0) || (root.trackData.contributor_name && root.trackData.contributor_name.length > 0)))
+    readonly property bool hasContributor: root.isPlaylist && Boolean(root.trackData && ((root.trackData.contributor_artwork_url && root.trackData.contributor_artwork_url.length > 0) || (root.trackData.contributor_name && root.trackData.contributor_name.length > 0) || (root.trackData.contributor_handle && root.trackData.contributor_handle.length > 0)))
     readonly property bool hasWorkLine: Boolean(root.trackData && root.trackData.work_name && String(root.trackData.work_name).length > 0)
     readonly property bool hasLyricsSnippet: Boolean(root.trackData && root.trackData.lyrics_snippet && String(root.trackData.lyrics_snippet).length > 0)
 
@@ -320,7 +325,7 @@ Rectangle {
                 height: 14
                 iconWidth: 14
                 iconHeight: 14
-                source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
+                source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/player/volume.svg" : "qrc:/icons/player/play.svg"
                 iconColor: Theme.systemRed
             }
 
@@ -343,6 +348,7 @@ Rectangle {
             ArtworkImage {
                 anchors.fill: parent
                 cornerRadius: 4
+                lazyLoad: false
                 sourceUrl: root.trackData.artwork_url || ""
             }
 
@@ -358,7 +364,7 @@ Rectangle {
                     height: 15
                     iconWidth: 15
                     iconHeight: 15
-                    source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
+                    source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/player/volume.svg" : "qrc:/icons/player/play.svg"
                     iconColor: "#ffffff"
                 }
             }
@@ -384,7 +390,6 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: Math.max(titleText.implicitHeight, 16)
-                clip: true
 
                 // @style TrackRow kind=text selected=root.isCurrentTrack
                 Text {
@@ -393,6 +398,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, Math.max(0, parent.width - (explicitBadge.visible ? 20 : 0)))
                     text: root.trackData.title || ""
+                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.bodySize
@@ -427,7 +433,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: Math.max(16, subArtistRow.implicitHeight)
-                clip: true
+                clip: root.artistSegments.length > 1
 
                 Row {
                     id: subArtistRow
@@ -436,12 +442,13 @@ Rectangle {
                     spacing: 0
 
                     Repeater {
-                        model: root.artistSegments
+                        model: !root.isPlaylist ? root.artistSegments : []
                         delegate: Text {
                             required property var modelData
                             required property int index
                             readonly property bool isLast: index === root.artistSegments.length - 1
                             text: modelData.text
+                            textFormat: Text.PlainText
                             elide: Text.ElideRight
                             width: isLast ? Math.min(implicitWidth, Math.max(0, subArtistRow.parent.width - x)) : implicitWidth
                             font.family: Typography.fontFamily
@@ -495,7 +502,7 @@ Rectangle {
             Layout.maximumWidth: root.artistColW
             Layout.preferredHeight: Math.max(18, colArtistRow.implicitHeight)
             Layout.alignment: Qt.AlignVCenter
-            clip: true
+            clip: root.artistSegments.length > 1
             opacity: root.isUnavailable ? 0.42 : 1.0
 
             Row {
@@ -505,12 +512,13 @@ Rectangle {
                 spacing: 0
 
                 Repeater {
-                    model: root.artistSegments
+                    model: root.isPlaylist ? root.artistSegments : []
                     delegate: Text {
                         required property var modelData
                         required property int index
                         readonly property bool isLast: index === root.artistSegments.length - 1
                         text: modelData.text
+                        textFormat: Text.PlainText
                         elide: Text.ElideRight
                         width: isLast ? Math.min(implicitWidth, Math.max(0, colArtistRow.parent.width - x)) : implicitWidth
                         font.family: Typography.fontFamily
@@ -538,46 +546,59 @@ Rectangle {
             Layout.maximumWidth: root.albumColW
             Layout.fillHeight: true
 
-            RowLayout {
-                anchors.fill: parent
-                spacing: 8
+            Text {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.trackData.album_name || ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.family: Typography.fontFamily
+                font.pixelSize: Typography.calloutSize
+                font.underline: colAlbumMouse.containsMouse
+                color: colAlbumMouse.containsMouse ? root.fgPrimary : root.fgSecondary
+                opacity: root.isUnavailable ? 0.42 : 1.0
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: root.trackData.album_name || ""
-                    elide: Text.ElideRight
-                    font.family: Typography.fontFamily
-                    font.pixelSize: Typography.calloutSize
-                    font.underline: colAlbumMouse.containsMouse
-                    color: colAlbumMouse.containsMouse ? root.fgPrimary : root.fgSecondary
-                    opacity: root.isUnavailable ? 0.42 : 1.0
-
-                    MouseArea {
-                        id: colAlbumMouse
-                        anchors.fill: parent
-                        enabled: (root.trackData.album_name || "").length > 0
-                        hoverEnabled: enabled
-                        onClicked: root.albumClicked(
-                            root.trackData.album_id || "",
-                            root.trackData.album_name || "",
-                            root.trackData.id || "",
-                            root.trackData.kind || "songs"
-                        )
-                    }
+                MouseArea {
+                    id: colAlbumMouse
+                    anchors.fill: parent
+                    enabled: (root.trackData.album_name || "").length > 0
+                    hoverEnabled: enabled
+                    onClicked: root.albumClicked(
+                        root.trackData.album_id || "",
+                        root.trackData.album_name || "",
+                        root.trackData.id || "",
+                        root.trackData.kind || "songs"
+                    )
                 }
+            }
+        }
+
+        // Dedicated "Added By" column (Apple Music desktop collaborative playlist layout)
+        Item {
+            visible: root.showCollabCols
+            Layout.fillWidth: false
+            Layout.preferredWidth: root.addedByColW
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.addedByColW
+            Layout.fillHeight: true
+
+            RowLayout {
+                visible: root.hasContributor
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
 
                 Item {
                     id: contribAvatarWrap
-                    visible: root.hasContributor
-                    Layout.preferredWidth: 22
-                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
                     Layout.alignment: Qt.AlignVCenter
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 11
+                        radius: 12
                         color: Theme.systemQuinary
                         visible: !root.trackData.contributor_artwork_url || root.trackData.contributor_artwork_url.length === 0
 
@@ -597,58 +618,48 @@ Rectangle {
                         sourceUrl: root.trackData.contributor_artwork_url || ""
                         circular: true
                         lazyLoad: false
-                        cornerRadius: 11
+                        cornerRadius: 12
                     }
+                }
 
-                    HoverHandler {
-                        id: contribHover
-                    }
-
-                    Rectangle {
-                        visible: contribHover.hovered && ((root.trackData.contributor_name || root.trackData.contributor_handle || "").length > 0)
-                        z: 20
-                        anchors.bottom: parent.top
-                        anchors.bottomMargin: 4
-                        anchors.right: parent.right
-                        implicitWidth: contribTipTxt.implicitWidth + 12
-                        implicitHeight: contribTipTxt.implicitHeight + 6
-                        radius: 6
-                        color: Theme.glassMaterialBackground
-                        border.width: 1
-                        border.color: Theme.navigationBorderColor
-
-                        Text {
-                            id: contribTipTxt
-                            anchors.centerIn: parent
-                            text: root.trackData.contributor_name || root.trackData.contributor_handle || ""
-                            font.family: Typography.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.systemPrimary
-                        }
-                    }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
+                    text: root.trackData.contributor_name || root.trackData.contributor_handle || ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.family: Typography.fontFamily
+                    font.pixelSize: Typography.calloutSize
+                    color: root.fgSecondary
+                    opacity: root.isUnavailable ? 0.42 : 1.0
                 }
             }
         }
 
+        // Dedicated "Reactions" column (Apple Music desktop collaborative playlist layout)
         Item {
-            visible: root.isCollaborative && root.playlistId.length > 0
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 24
-            Layout.alignment: Qt.AlignVCenter
+            visible: root.showCollabCols
+            Layout.fillWidth: false
+            Layout.preferredWidth: root.reactionsColW
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.reactionsColW
+            Layout.fillHeight: true
 
             Rectangle {
-                anchors.centerIn: parent
-                width: 26
-                height: 22
-                radius: 11
-                visible: root.localReaction.length > 0 || root.rowHovered || root.reactionPickerOpen
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.localReaction.length > 0 ? 30 : 26
+                height: 24
+                radius: 12
+                visible: root.playlistId.length > 0 && (root.localReaction.length > 0 || root.rowHovered || root.reactionPickerOpen)
                 color: reactBtnMouse.containsMouse || root.reactionPickerOpen ? Theme.systemQuaternary : Theme.systemQuinary
 
                 Text {
                     anchors.centerIn: parent
                     text: root.localReaction.length > 0 ? root.localReaction : "+"
                     font.family: Typography.fontFamily
-                    font.pixelSize: root.localReaction.length > 0 ? 12 : 13
+                    font.pixelSize: root.localReaction.length > 0 ? 13 : 14
                     font.weight: Font.DemiBold
                     color: root.fgPrimary
                 }
@@ -657,51 +668,54 @@ Rectangle {
                     id: reactBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.reactionPickerOpen = !root.reactionPickerOpen
                 }
             }
 
-            Rectangle {
-                visible: root.reactionPickerOpen
+            Loader {
+                active: root.reactionPickerOpen
                 z: 30
                 anchors.bottom: parent.top
                 anchors.bottomMargin: 4
                 anchors.right: parent.right
-                implicitWidth: reactPickerRow.implicitWidth + 12
-                implicitHeight: 32
-                radius: 16
-                color: Theme.glassMaterialBackground
-                border.width: 1
-                border.color: Theme.navigationBorderColor
+                sourceComponent: Rectangle {
+                    implicitWidth: reactPickerRow.implicitWidth + 12
+                    implicitHeight: 32
+                    radius: 16
+                    color: Theme.glassMaterialBackground
+                    border.width: 1
+                    border.color: Theme.navigationBorderColor
 
-                Row {
-                    id: reactPickerRow
-                    anchors.centerIn: parent
-                    spacing: 4
+                    Row {
+                        id: reactPickerRow
+                        anchors.centerIn: parent
+                        spacing: 4
 
-                    Repeater {
-                        model: ["❤️", "🔥", "👍", "😂", "🎉", "😢"]
-                        delegate: Rectangle {
-                            required property string modelData
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: emoMouse.containsMouse ? Theme.systemQuaternary : "transparent"
+                        Repeater {
+                            model: ["❤️", "🔥", "👍", "😂", "🎉", "😢"]
+                            delegate: Rectangle {
+                                required property string modelData
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: emoMouse.containsMouse ? Theme.systemQuaternary : "transparent"
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData
-                                font.pixelSize: 13
-                            }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    font.pixelSize: 13
+                                }
 
-                            MouseArea {
-                                id: emoMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: {
-                                    root.localReaction = modelData
-                                    root.reactionPickerOpen = false
-                                    root.reactionSelected(root.trackIdVal, modelData)
+                                MouseArea {
+                                    id: emoMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        root.localReaction = modelData
+                                        root.reactionPickerOpen = false
+                                        root.reactionSelected(root.trackIdVal, modelData)
+                                    }
                                 }
                             }
                         }
@@ -717,6 +731,7 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             horizontalAlignment: Text.AlignRight
             text: formatDuration(root.trackData.duration_ms || 0)
+            textFormat: Text.PlainText
             font.family: Typography.fontFamily
             font.pixelSize: Typography.calloutSize
             color: root.fgSecondary
@@ -747,7 +762,7 @@ Rectangle {
                     height: 12
                     iconWidth: 12
                     iconHeight: 12
-                    source: "qrc:/icons/download.svg"
+                    source: root.isDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
                     iconColor: root.isDownloaded ? Theme.systemRed : root.fgSecondary
                 }
             }
@@ -770,7 +785,7 @@ Rectangle {
                     height: 12
                     iconWidth: 12
                     iconHeight: 12
-                    source: root.trackData.is_favorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    source: root.trackData.is_favorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                     iconColor: root.trackData.is_favorited ? Theme.favoriteColor : root.fgSecondary
                 }
 
@@ -801,7 +816,7 @@ Rectangle {
                     height: 13
                     iconWidth: 13
                     iconHeight: 13
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: Theme.systemRed
                 }
 

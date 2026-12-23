@@ -753,39 +753,13 @@ async fn resolve_tracks_from_payload_json(
                     return Err(format!("Library artist '{id}' not found in local DAAP cache"));
                 }
                 "library-playlists" => {
-                    if let Some(cached) = shared_library_store().get_detail(
-                        amuseic_musickit::library_store::LibraryDetailKind::Playlist,
-                        &id,
+                    let page = super::library_sync::load_daap_playlist_detail(
+                        shared_client(),
+                        sf,
                         lang,
-                    ) {
-                        return Ok((
-                            cached.tracks,
-                            Some(id),
-                            context_title.or(Some(cached.title)),
-                        ));
-                    }
-                    let cid = shared_library_store()
-                        .find_daap_container_id(&id)
-                        .unwrap_or(0);
-                    let apple_store = Arc::clone(shared_hls_backend().apple_store());
-                    let pid = id.clone();
-                    let daap_tracks = tokio::task::spawn_blocking(move || {
-                        apple_store.daap_fetch_playlist_items(cid, &pid)
-                    })
-                    .await
-                    .map_err(|e| format!("DAAP playlist task failed: {e}"))?
-                    .map_err(|e| e.to_string())?;
-                    let tracks: Vec<TrackItem> = daap_tracks
-                        .iter()
-                        .map(super::library_sync::daap_track_to_track_item)
-                        .collect();
-                    let page = shared_library_store().local_playlist_detail(&id, tracks);
-                    shared_library_store().save_detail(
-                        amuseic_musickit::library_store::LibraryDetailKind::Playlist,
                         &id,
-                        lang,
-                        page.clone(),
-                    );
+                    )
+                    .await?;
                     return Ok((page.tracks, Some(id), context_title.or(Some(page.title))));
                 }
                 "library-songs" => {

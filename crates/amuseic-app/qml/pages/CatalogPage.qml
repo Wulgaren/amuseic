@@ -330,7 +330,7 @@ ColumnLayout {
                         iconWidth: 9
                         iconHeight: 9
                         rotation: root.chartGenreMenuOpen ? 180 : 0
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
                     }
                 }
@@ -423,7 +423,7 @@ ColumnLayout {
                         height: 12
                         iconWidth: 12
                         iconHeight: 12
-                        source: "qrc:/icons/pin.svg"
+                        source: "qrc:/icons/actions/pin.svg"
                         iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemPrimary
                     }
 
@@ -443,7 +443,7 @@ ColumnLayout {
                         iconWidth: 9
                         iconHeight: 9
                         rotation: root.cityMenuOpen ? 180 : 0
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
                     }
                 }
@@ -488,7 +488,7 @@ ColumnLayout {
                         iconWidth: 9
                         iconHeight: 9
                         rotation: root.dateMenuOpen ? 180 : 0
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
                     }
                 }
@@ -533,7 +533,7 @@ ColumnLayout {
                         iconWidth: 9
                         iconHeight: 9
                         rotation: root.genreMenuOpen ? 180 : 0
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: parent.parent.isFiltered ? "#ffffff" : Theme.systemSecondary
                     }
                 }
@@ -748,7 +748,7 @@ ColumnLayout {
                 anchors.right: parent.right
                 asynchronous: shelfSlot.index > 1
                 active: shelfSlot.everLoaded
-                visible: root.pageActive && shelfSlot.inRenderWindow
+                visible: shelfSlot.inRenderWindow
                 onItemChanged: {
                     if (!item) return
                     shelfSlot.measuredHeight = Math.max(1, item.implicitHeight)
@@ -910,7 +910,7 @@ ColumnLayout {
                                         iconWidth: 9
                                         iconHeight: 9
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemTertiary
                                     }
                                 }
@@ -1130,7 +1130,7 @@ ColumnLayout {
                     anchors.right: parent.right
                     asynchronous: true
                     active: catalogTrackSlot.everLoaded
-                    visible: root.pageActive && catalogTrackSlot.inRenderWindow
+                    visible: catalogTrackSlot.inRenderWindow
                     onItemChanged: {
                         if (!item) return
                         catalogTrackSlot.measuredHeight = Math.max(44, item.implicitHeight)

@@ -332,7 +332,7 @@ Item {
                                     Layout.preferredHeight: tvWin.isDolby ? 10 : 9
                                     iconWidth: 14
                                     iconHeight: tvWin.isDolby ? 10 : 9
-                                    source: tvWin.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                    source: tvWin.isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                     iconColor: "#ccffffff"
                                 }
 

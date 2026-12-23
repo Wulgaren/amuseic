@@ -210,7 +210,7 @@ ColumnLayout {
                                 height: 13
                                 iconWidth: 13
                                 iconHeight: 13
-                                source: "qrc:/icons/play.svg"
+                                source: "qrc:/icons/player/play.svg"
                                 iconColor: "#ffffff"
                             }
 
@@ -239,7 +239,7 @@ ColumnLayout {
                                 height: 15
                                 iconWidth: 15
                                 iconHeight: 15
-                                source: "qrc:/icons/more.svg"
+                                source: "qrc:/icons/actions/more.svg"
                                 iconColor: "#ffffff"
                             }
 
@@ -310,7 +310,7 @@ ColumnLayout {
             iconWidth: 14
             iconHeight: 8
             rotation: parent.pointingRight ? -90 : 90
-            source: "qrc:/icons/chevron.svg"
+            source: "qrc:/icons/ui/chevron-down.svg"
             iconColor: Theme.systemSecondary
         }
 

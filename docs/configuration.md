@@ -23,13 +23,15 @@ On macOS, a build running outside an `.app` bundle (`cargo run`,
 `target/debug/AMuseic`, `scripts/run-debug.sh`) keeps only its encrypted audio
 cache and offline downloads in `~/Library/Application Support/amuseic-dev`
 instead, since it cannot read the signed app's Keychain key and would otherwise
-wipe undecryptable audio files. Non-encrypted data (settings, queue, themes,
-library cache, and sign-in) stays shared in
+wipe undecryptable audio files. For the same reason its Apple Store session is
+`~/.config/amuseic-dev/apple_store.json`, so it needs its own sign-in. Bundled
+builds started with `AMUSEIC_NO_KEYCHAIN=1` use that session too. Non-encrypted
+data (settings, queue, themes and library cache) stays shared in
 `~/Library/Application Support/amuseic`.
 
 A hidden-window run (`scripts/run-debug.sh --hidden`, `AMUSEIC_HIDDEN_WINDOW=1`)
-uses `amuseic-hidden` instead of `amuseic-dev`, so it leaves your files untouched.
-The library cache and sign-in stay shared.
+uses `amuseic-hidden` for that data, so it leaves your files untouched. It shares
+the library cache, and the `amuseic-dev` Apple Store session.
 
 ## Custom themes directory
 

@@ -48,13 +48,14 @@ ApplicationWindow {
     readonly property bool isLinuxCsdChrome: windowChromeMode === "linux-csd"
     readonly property int topRightWindowInset: isWindowsExpandedChrome ? 142 : (isLinuxCsdChrome ? 116 : 0)
     readonly property int topWindowControlsHeight: (isWindowsExpandedChrome || isLinuxCsdChrome) ? 38 : 0
-    flags: isWindowsExpandedChrome
+    // A hidden debug run must not take focus from the user's apps when it is shown.
+    flags: (bridge.hidden_window_mode() ? Qt.WindowDoesNotAcceptFocus : 0) | (isWindowsExpandedChrome
         ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
            | Qt.CustomizeWindowHint | Qt.WindowMinimizeButtonHint
            | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint)
         : (isMacChrome
             ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
-            : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window))
+            : (isLinuxCsdChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window)))
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
@@ -64,6 +65,7 @@ ApplicationWindow {
     readonly property var pageFlickable: activeEntry ? activeEntry.flickable : fallbackFlickable
     readonly property var searchPage: activeEntry ? activeEntry.searchPageItem : null
     readonly property var libraryPage: activeEntry ? activeEntry.libraryPageItem : null
+    readonly property var detailPage: activeEntry ? activeEntry.detailPageItem : null
     readonly property string effectiveBgHex: activeEntry ? activeEntry.effectiveBgHex : ""
     readonly property bool effectiveDarkAmbient: activeEntry ? activeEntry.effectiveDarkAmbient : Theme.isDark
     property var activeSeeAllShelf: null
@@ -223,6 +225,8 @@ ApplicationWindow {
             can_edit: pageModel.can_edit,
             has_collaboration: pageModel.has_collaboration,
             is_host: pageModel.is_collaborative_host,
+            invite_link: pageModel.collaboration_invite_url,
+            invite_type: pageModel.collaboration_invite_type,
             collaborators_json: pageModel.collaborators_json
         })
     }
@@ -237,10 +241,6 @@ ApplicationWindow {
         return Math.min(654, Math.max(324, Math.round(contentW / aspect)))
     }
     color: root.effectiveBgHex.length > 0 ? root.effectiveBgHex : Theme.pageBg
-    Behavior on color {
-        enabled: !Theme.reducedMotion
-        ColorAnimation { duration: 250; easing.type: Easing.OutQuad }
-    }
 
     function openSeeAllShelf(shelfPayload) {
         if (!shelfPayload) return
@@ -1334,6 +1334,7 @@ ApplicationWindow {
             if (Theme.themeDebugPickerActive) Theme.themeDebugPickerActive = false
             else if (contextMenu.isOpen) contextMenu.close()
             else if (libraryBarOverlay.sortMenuOpen) libraryBarOverlay.closeMenu()
+            else if (playlistBarOverlay.sortMenuOpen) playlistBarOverlay.closeMenu()
             else if (playerBar.sleepTimerMenuOpen) playerBar.closeSleepTimerMenu()
             else if (editPlaylistModal.isOpen) editPlaylistModal.requestClose()
             else if (collaborationModal.isOpen) collaborationModal.requestClose()
@@ -1397,6 +1398,17 @@ ApplicationWindow {
                 if (active && !libraryBarOverlay.containsWindowPoint(point.position.x, point.position.y)) {
                     libraryBarOverlay.clearFocus()
                     libraryBarOverlay.closeMenu()
+                }
+            }
+        }
+
+        PointHandler {
+            enabled: playlistBarOverlay.visible && (playlistBarOverlay.inputActiveFocus || playlistBarOverlay.sortMenuOpen)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onActiveChanged: {
+                if (active && !playlistBarOverlay.containsWindowPoint(point.position.x, point.position.y)) {
+                    playlistBarOverlay.clearFocus()
+                    playlistBarOverlay.closeMenu()
                 }
             }
         }
@@ -1528,6 +1540,10 @@ ApplicationWindow {
                     popped.isActive = false
                     popped.isPeeking = false
                 }
+                if (fromSwipe) {
+                    swipeOffset = 0
+                    swipeAnimating = false
+                }
                 const f = _forwardEntries.slice()
                 if (popped) {
                     f.push(popped)
@@ -1543,9 +1559,8 @@ ApplicationWindow {
                 }
                 const prev = b[b.length - 1]
                 if (prev) {
-                    prev.isPeeking = false
                     prev.isActive = true
-                    if (!fromSwipe) prev.playFadeAnim()
+                    prev.isPeeking = false
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1566,10 +1581,9 @@ ApplicationWindow {
                     b[b.length - 1].isPeeking = false
                 }
                 if (next) {
-                    next.isPeeking = false
                     next.isActive = true
+                    next.isPeeking = false
                     b.push(next)
-                    next.playFadeAnim()
                 }
                 _backEntries = b
                 _forwardEntries = f
@@ -1688,6 +1702,7 @@ ApplicationWindow {
                     readonly property alias flickable: pageFlickable
                     readonly property var searchPageItem: searchPageLoader.item
                     readonly property var libraryPageItem: libraryPageLoader.item
+                    readonly property var detailPageItem: detailPageLoader.item
                     property string _pendingSearchQuery: ""
                     property string _pendingSearchScope: ""
                     property bool _pendingSearchFocus: false
@@ -1769,10 +1784,6 @@ ApplicationWindow {
                         width: scrollViewportContainer.width
                         height: scrollViewportContainer.height
                         color: entryHost.effectiveBgHex.length > 0 ? entryHost.effectiveBgHex : Theme.pageBg
-                        Behavior on color {
-                            enabled: !Theme.reducedMotion
-                            ColorAnimation { duration: 250; easing.type: Easing.OutQuad }
-                        }
 
             Image {
                 anchors.fill: parent
@@ -1932,7 +1943,7 @@ ApplicationWindow {
                                         iconWidth: 11
                                         iconHeight: 7
                                         rotation: 90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemPrimary
                                     }
 
@@ -1957,7 +1968,7 @@ ApplicationWindow {
                                         iconWidth: 11
                                         iconHeight: 7
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemPrimary
                                     }
 
@@ -2552,7 +2563,7 @@ ApplicationWindow {
                     iconWidth: 11
                     iconHeight: 7
                     rotation: 90
-                    source: "qrc:/icons/chevron.svg"
+                    source: "qrc:/icons/ui/chevron-down.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -2577,7 +2588,7 @@ ApplicationWindow {
                     iconWidth: 11
                     iconHeight: 7
                     rotation: -90
-                    source: "qrc:/icons/chevron.svg"
+                    source: "qrc:/icons/ui/chevron-down.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -2738,6 +2749,52 @@ ApplicationWindow {
             backdropSource: scrollViewportContainer
             libraryPage: root.libraryPage
             scrollY: root.pageFlickable ? root.pageFlickable.contentY : 0
+        }
+
+        PlaylistBarOverlay {
+            id: playlistBarOverlay
+            visible: !root.fullscreenCoversMain
+                     && root.activeSeeAllShelf === null
+                     && !root.pageModel.loading
+                     && root.pageModel.error_message.length === 0
+                     && (root.pageModel.route_kind === "playlist" || root.pageModel.route_kind === "album")
+                     && root.detailPage !== null
+                     && scrollViewportContainer.swipeOffset <= 0.5
+            anchors.top: root.isMobileLayout ? mobileHeader.bottom : parent.top
+            anchors.topMargin: (root.isMobileLayout && (Router.canGoBack || Router.canGoForward) ? 62 : 16) + root.contentTopInset
+            anchors.left: parent.left
+            anchors.leftMargin: root.contentLeftInset
+            anchors.right: parent.right
+            anchors.rightMargin: root.contentRightInset
+            z: playlistBarOverlay.sortMenuOpen ? Theme.zContextualMenus : Theme.zPlayerBar
+            gutter: Theme.bodyGutterFor(root.width)
+            backdropSource: scrollViewportContainer
+            detailPage: root.detailPage
+            scrollY: root.pageFlickable ? root.pageFlickable.contentY : 0
+            darkAmbient: root.effectiveBgHex.length > 0 ? root.effectiveDarkAmbient : Theme.isDark
+            onCollaborateRequested: {
+                if (!authBridge.is_authenticated) { authModal.open(); return }
+                root.openCollaborationModal()
+            }
+            onEditRequested: {
+                if (!authBridge.is_authenticated) { authModal.open(); return }
+                root.openEditPlaylistModal({
+                    id: pageModel.resource_id,
+                    title: pageModel.title,
+                    description: pageModel.editorial_notes,
+                    is_public: pageModel.is_public,
+                    artwork_url: pageModel.artwork_url,
+                    bg_color: pageModel.bg_color,
+                    key_color: pageModel.key_color
+                })
+            }
+            onShareRequested: {
+                if (!root.detailPage) return
+                root.handleContextAction("copy_link", root.detailPage.headerPayload(), null)
+            }
+            onMoreRequested: (gx, gy) => {
+                if (root.detailPage) contextMenu.openAt(root.detailPage.headerPayload(), gx, gy)
+            }
         }
 
         PlayerBar {
@@ -3088,14 +3145,21 @@ ApplicationWindow {
                     color: Theme.isDark ? "#ffd6d6" : "#8c1d18"
                 }
 
-                Text {
-                    text: "×"
-                    font.family: Typography.fontFamily
-                    font.pixelSize: 15
-                    font.weight: Font.Bold
-                    color: Theme.destructiveColor
+                Item {
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 10
+                        height: 10
+                        iconWidth: 10
+                        iconHeight: 10
+                        source: "qrc:/icons/ui/close.svg"
+                        iconColor: Theme.destructiveColor
+                    }
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: Theme.customSlotError = ""
                     }
                 }
@@ -3814,6 +3878,9 @@ ApplicationWindow {
                 if (containsPt(libraryBarOverlay, mx, my)) {
                     return pickFromContainer(libraryBarOverlay, "Input", "LibraryBarOverlay", mx, my)
                 }
+                if (containsPt(playlistBarOverlay, mx, my)) {
+                    return pickFromContainer(playlistBarOverlay, "Input", "PlaylistBarOverlay", mx, my)
+                }
                 if (containsPt(mobileHeader, mx, my)) {
                     return pickFromContainer(mobileHeader, "Window", "TopMobileHeader", mx, my)
                 }
@@ -4026,8 +4093,6 @@ ApplicationWindow {
         appleStoreSignedIn: playerBridge.apple_store_signed_in
         busy: authBridge.collab_busy
         errorText: authBridge.collab_error
-        inviteLink: authBridge.collab_invite_link
-        inviteType: authBridge.collab_invite_type
         onClosed: collaborationModal.isOpen = false
         onClearErrorRequested: authBridge.clear_collab_error()
         onStartCollaborationRequested: (pid, title, requireApproval) => authBridge.start_playlist_collaboration(pid, title, requireApproval)
@@ -4042,6 +4107,21 @@ ApplicationWindow {
     }
 
     Connections {
+        target: authBridge
+        function onCollab_revisionChanged() {
+            if (!collaborationModal.isOpen) return
+            if (authBridge.collab_invite_link && authBridge.collab_invite_link.length > 0) {
+                collaborationModal.inviteLink = authBridge.collab_invite_link
+            } else if (!pageModel.has_collaboration) {
+                collaborationModal.inviteLink = ""
+            }
+            if (authBridge.collab_invite_type > 0) {
+                collaborationModal.inviteType = authBridge.collab_invite_type
+            }
+        }
+    }
+
+    Connections {
         target: pageModel
         function onLoadingChanged() {
             if (!pageModel.loading && collaborationModal.isOpen && pageModel.route_kind === "playlist") {
@@ -4052,6 +4132,8 @@ ApplicationWindow {
                     can_edit: pageModel.can_edit,
                     has_collaboration: pageModel.has_collaboration,
                     is_host: pageModel.is_collaborative_host,
+                    invite_link: pageModel.collaboration_invite_url,
+                    invite_type: pageModel.collaboration_invite_type,
                     collaborators_json: pageModel.collaborators_json
                 })
             }

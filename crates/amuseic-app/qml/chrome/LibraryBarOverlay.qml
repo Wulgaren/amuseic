@@ -122,7 +122,7 @@ Item {
                 height: 15
                 iconWidth: 15
                 iconHeight: 15
-                source: "qrc:/icons/filter.svg"
+                source: "qrc:/icons/actions/filter.svg"
                 iconColor: (root.sortMenuOpen || root.hasActiveFilter) ? Theme.systemRed : Theme.systemPrimary
             }
 
@@ -215,7 +215,7 @@ Item {
                     Layout.preferredHeight: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/search.svg"
+                    source: "qrc:/icons/nav/search.svg"
                     iconColor: Theme.systemSecondary
                 }
 
@@ -259,7 +259,7 @@ Item {
                         height: 10
                         iconWidth: 10
                         iconHeight: 10
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.systemSecondary
                     }
 
@@ -311,6 +311,7 @@ Item {
 
         // @style ContextMenu kind=shadow keep-radius
         RectShadow {
+            visible: sortMenuPanel.visible
             radius: sortMenuPanel.radius
             offsetY: 8
             blur: 24
@@ -328,6 +329,7 @@ Item {
             saturation: Theme.glassSaturation
             cornerRadius: sortMenuPanel.radius
             sourceRect: {
+                if (!visible) return Qt.rect(0, 0, 1, 1)
                 const _deps = root.x + root.y + root.width + sortMenuPanel.x + sortMenuPanel.y + sortMenuPanel.width + sortMenuPanel.height
                 return root._backdropRectFor(sortMenuPanel, 0, 0)
             }
@@ -366,7 +368,7 @@ Item {
             }
 
             Repeater {
-                model: root.libraryPage ? root.libraryPage.sortOptions : []
+                model: (sortMenuPanel.visible && root.libraryPage) ? root.libraryPage.sortOptions : []
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool isSel: root.libraryPage !== null && root.libraryPage.sortKey === modelData.key
@@ -388,7 +390,7 @@ Item {
                             iconWidth: 12
                             iconHeight: 12
                             opacity: isSel ? 1.0 : 0.0
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.systemRed
                         }
 
@@ -402,13 +404,15 @@ Item {
                             elide: Text.ElideRight
                         }
 
-                        Text {
+                        SvgIcon {
                             visible: isSel
-                            text: (root.libraryPage && root.libraryPage.sortAsc) ? "↑" : "↓"
-                            font.family: Typography.fontFamily
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            color: Theme.systemSecondary
+                            Layout.preferredWidth: 11
+                            Layout.preferredHeight: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            rotation: (root.libraryPage && root.libraryPage.sortAsc) ? 180 : 0
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: Theme.systemSecondary
                         }
                     }
 
@@ -439,7 +443,7 @@ Item {
             }
 
             Repeater {
-                model: (root.libraryPage && root.libraryPage.isAllPlaylistsPage) ? [
+                model: (sortMenuPanel.visible && root.libraryPage && root.libraryPage.isAllPlaylistsPage) ? [
                     { key: "all", label: Strings.t("Amuseic.Library.FilterAll") },
                     { key: "yours", label: Strings.t("Amuseic.Library.FilterYourPlaylists") },
                     { key: "apple", label: Strings.t("ASE.Web.Music.AppleMusic") }
@@ -465,7 +469,7 @@ Item {
                             iconWidth: 12
                             iconHeight: 12
                             opacity: isSel ? 1.0 : 0.0
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.systemRed
                         }
 
@@ -515,7 +519,7 @@ Item {
                         iconWidth: 12
                         iconHeight: 12
                         opacity: (root.libraryPage && root.libraryPage.favoritesOnly) ? 1.0 : 0.0
-                        source: "qrc:/icons/checkmark.svg"
+                        source: "qrc:/icons/status/checkmark.svg"
                         iconColor: Theme.systemRed
                     }
 
@@ -573,7 +577,7 @@ Item {
                         height: 12
                         iconWidth: 12
                         iconHeight: 12
-                        source: "qrc:/icons/shuffle.svg"
+                        source: "qrc:/icons/player/shuffle.svg"
                         iconColor: Theme.systemPrimary
                     }
 

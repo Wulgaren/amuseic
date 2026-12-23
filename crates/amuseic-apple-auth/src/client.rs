@@ -1271,6 +1271,204 @@ impl AppleMusicStore {
         Ok(res)
     }
 
+    pub fn daap_set_playlist_item_reaction(
+        &self,
+        playlist_global_id: &str,
+        playlist_name: &str,
+        item_uuid: &str,
+        add_reaction: Option<&str>,
+        remove_reaction: Option<&str>,
+    ) -> Result<crate::daap::CollaborationResponse, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::collaboration::set_playlist_item_reaction(
+            state.client,
+            state.session,
+            playlist_global_id,
+            playlist_name,
+            item_uuid,
+            add_reaction,
+            remove_reaction,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_react_to_collaborative_track(
+        &self,
+        playlist_global_id: &str,
+        playlist_name: &str,
+        track_index: Option<usize>,
+        adam_id_hint: Option<i64>,
+        add_reaction: Option<&str>,
+        remove_reaction: Option<&str>,
+    ) -> Result<crate::daap::CollaborationResponse, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::collaboration::react_to_collaborative_track(
+            state.client,
+            state.session,
+            playlist_global_id,
+            playlist_name,
+            track_index,
+            adam_id_hint,
+            add_reaction,
+            remove_reaction,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_create_playlist_with_options(
+        &self,
+        name: &str,
+        description: &str,
+        adam_ids: &[u64],
+        options: &crate::daap::DaapPlaylistMetadataOptions,
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::create_playlist_with_options(
+            state.client,
+            state.session,
+            name,
+            description,
+            adam_ids,
+            options,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_update_playlist_metadata_with_options(
+        &self,
+        playlist_global_id: &str,
+        old_name: &str,
+        new_name: Option<&str>,
+        new_description: Option<&str>,
+        options: &crate::daap::DaapPlaylistMetadataOptions,
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::update_playlist_metadata_with_options(
+            state.client,
+            state.session,
+            playlist_global_id,
+            old_name,
+            new_name,
+            new_description,
+            options,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_set_artist_liked_state(
+        &self,
+        artist_daap_id: u32,
+        liked_state: u8,
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::set_artist_liked_state(
+            state.client,
+            state.session,
+            artist_daap_id,
+            liked_state,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_set_add_to_playlist_behavior(
+        &self,
+        behavior: u8,
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::set_add_to_playlist_behavior(
+            state.client,
+            state.session,
+            behavior,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_set_add_to_favorites_behavior(
+        &self,
+        behavior: u8,
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::set_add_to_favorites_behavior(
+            state.client,
+            state.session,
+            behavior,
+        )?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
+    pub fn daap_edit_pins(
+        &self,
+        commands: &[crate::daap::DaapPinEditCommand],
+    ) -> Result<crate::daap::DaapMutationResult, AppleStoreError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppleStoreError::Store("store mutex poisoned".into()))?;
+        let state = guard.as_mut().ok_or(AppleStoreError::NotSignedIn)?;
+        if state.session.is_null() {
+            return Err(AppleStoreError::NotSignedIn);
+        }
+        let res = crate::daap::mutations::edit_pins(state.client, state.session, commands)?;
+        checkpoint_state(state.client, state.session, &self.state_path)?;
+        Ok(res)
+    }
+
     pub fn sign_amp_request(
         &self,
         method: &str,

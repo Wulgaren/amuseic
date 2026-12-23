@@ -841,17 +841,21 @@ Item {
                         width: 28
                         height: 28
                         radius: 14
-                        color: fsFavM.containsMouse ? "#38ffffff" : "#24ffffff"
+                        color: root.isFavorited
+                            ? "transparent"
+                            : (fsFavM.pressed ? "#44ffffff" : (fsFavM.containsMouse ? "#38ffffff" : "#24ffffff"))
                         Behavior on color { ColorAnimation { duration: 110 } }
 
                         SvgIcon {
                             anchors.centerIn: parent
-                            width: 14
-                            height: 14
-                            iconWidth: 14
-                            iconHeight: 14
-                            source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
-                            iconColor: root.isFavorited ? "#ffffff" : "#e6ffffff"
+                            width: root.isFavorited ? 30 : 14
+                            height: root.isFavorited ? 30 : 14
+                            iconWidth: root.isFavorited ? 30 : 14
+                            iconHeight: root.isFavorited ? 30 : 14
+                            source: root.isFavorited ? "qrc:/icons/player/favorite-on.svg" : "qrc:/icons/actions/favorite.svg"
+                            iconColor: root.isFavorited
+                                ? (fsFavM.pressed ? "#ffffff" : (fsFavM.containsMouse ? "#f5ffffff" : "#e6ffffff"))
+                                : "#e6ffffff"
                         }
 
                         MouseArea {
@@ -876,7 +880,7 @@ Item {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/more.svg"
+                            source: "qrc:/icons/actions/more.svg"
                             iconColor: "#e6ffffff"
                         }
 
@@ -1069,7 +1073,7 @@ Item {
                                         Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 10 : 9
                                         iconWidth: 14
                                         iconHeight: fsQualityBadgeAnchor.isDolby ? 10 : 9
-                                        source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                        source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                         iconColor: "#ccffffff"
                                     }
 
@@ -1176,7 +1180,7 @@ Item {
                     Layout.topMargin: 2
 
                     FsTransportButton {
-                        iconSource: "qrc:/icons/shuffle.svg"
+                        iconSource: "qrc:/icons/player/shuffle.svg"
                         iconSize: 19
                         buttonSize: 38
                         enabled: !root.isRadioEpisode && !root.isLiveStream
@@ -1188,7 +1192,7 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/player/seek-back-30.svg" : "qrc:/icons/player/previous.svg"
                         iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
                         isTonal: true
@@ -1208,7 +1212,7 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                         iconSize: 34
                         buttonSize: 52
                         triggerOnPress: true
@@ -1220,7 +1224,7 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/player/seek-forward-30.svg" : "qrc:/icons/player/next.svg"
                         iconSize: root.isRadioEpisode ? 30 : 28
                         buttonSize: 44
                         isTonal: true
@@ -1240,7 +1244,7 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     FsTransportButton {
-                        iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/player/repeat-one.svg" : "qrc:/icons/player/repeat.svg"
                         iconSize: 19
                         buttonSize: 38
                         enabled: !root.isRadioEpisode && !root.isLiveStream
@@ -1261,7 +1265,7 @@ Item {
                         height: 18
                         iconWidth: 18
                         iconHeight: 18
-                        source: (root.playerBridge && root.playerBridge.is_muted) ? "qrc:/icons/volume-mute.svg" : "qrc:/icons/volume-low.svg"
+                        source: (root.playerBridge && root.playerBridge.is_muted) ? "qrc:/icons/player/volume-mute.svg" : "qrc:/icons/player/volume-low.svg"
                         iconColor: "#b3ffffff"
 
                         MouseArea {
@@ -1329,7 +1333,7 @@ Item {
                         height: 20
                         iconWidth: 20
                         iconHeight: 20
-                        source: "qrc:/icons/volume.svg"
+                        source: "qrc:/icons/player/volume.svg"
                         iconColor: "#b3ffffff"
 
                         MouseArea {
@@ -1351,7 +1355,7 @@ Item {
                         spacing: 28
 
                         FsTransportButton {
-                            iconSource: "qrc:/icons/lyrics.svg"
+                            iconSource: root.rightPaneMode === "lyrics" ? "qrc:/icons/player/lyrics-filled.svg" : "qrc:/icons/player/lyrics.svg"
                             iconSize: 21
                             buttonSize: 38
                             active: root.rightPaneMode === "lyrics"
@@ -1366,7 +1370,7 @@ Item {
                         }
 
                         FsTransportButton {
-                            iconSource: (root.playerBridge && root.playerBridge.cast_connected) ? "qrc:/icons/cast-connected.svg" : "qrc:/icons/cast.svg"
+                            iconSource: (root.playerBridge && root.playerBridge.cast_connected) ? "qrc:/icons/player/cast-connected.svg" : "qrc:/icons/player/cast.svg"
                             iconSize: 20
                             buttonSize: 38
                             active: root.playerBridge ? (root.playerBridge.cast_connected || root.playerBridge.cast_connecting) : false
@@ -1374,7 +1378,7 @@ Item {
                         }
 
                         FsTransportButton {
-                            iconSource: "qrc:/icons/queue.svg"
+                            iconSource: root.rightPaneMode === "queue" ? "qrc:/icons/player/queue-filled.svg" : "qrc:/icons/player/queue.svg"
                             iconSize: 21
                             buttonSize: 38
                             active: root.rightPaneMode === "queue"
@@ -1500,7 +1504,7 @@ Item {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: "#f2ffffff"
                     }
 
@@ -1526,7 +1530,7 @@ Item {
                         height: 18
                         iconWidth: 18
                         iconHeight: 18
-                        source: "qrc:/icons/miniplayer.svg"
+                        source: "qrc:/icons/player/miniplayer.svg"
                         iconColor: "#f2ffffff"
                     }
 
@@ -1583,7 +1587,7 @@ Item {
                     height: 24
                     iconWidth: 24
                     iconHeight: 24
-                    source: "qrc:/icons/translate.svg"
+                    source: "qrc:/icons/player/translate.svg"
                     iconColor: (root.langMenuOpen || root.showTranslation || root.showTransliteration) ? "#1c1c1e" : "#ffffff"
                 }
 
@@ -1729,7 +1733,7 @@ Item {
                         iconWidth: 32
                         iconHeight: 32
                         scale: singPlatterContent.iconScale
-                        source: "qrc:/icons/sing.svg"
+                        source: "qrc:/icons/player/sing.svg"
                         iconColor: "#ffffff"
                     }
 
@@ -1753,7 +1757,7 @@ Item {
                             iconWidth: 32
                             iconHeight: 32
                             scale: singPlatterContent.iconScale
-                            source: "qrc:/icons/sing.svg"
+                            source: "qrc:/icons/player/sing.svg"
                             iconColor: "#1c1c1e"
                         }
                     }
@@ -1950,7 +1954,7 @@ Item {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.showTranslation ? "qrc:/icons/translate-on.svg" : "qrc:/icons/translate.svg"
+                        source: root.showTranslation ? "qrc:/icons/status/hide-translation.svg" : "qrc:/icons/status/translation.svg"
                         iconColor: root.showTranslation ? Theme.keyAccentColor : "#ebffffff"
                     }
 
@@ -1989,12 +1993,13 @@ Item {
                     anchors.rightMargin: 10
                     spacing: 8
 
-                    Text {
-                        text: "Aa"
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        color: root.showTransliteration ? Theme.keyAccentColor : "#ebffffff"
+                    SvgIcon {
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.showTransliteration ? "qrc:/icons/status/hide-pronunciation.svg" : "qrc:/icons/status/pronunciation.svg"
+                        iconColor: root.showTransliteration ? Theme.keyAccentColor : "#ebffffff"
                     }
 
                     Text {
@@ -2112,7 +2117,7 @@ Item {
                 Layout.preferredHeight: fsQualityBadgeAnchor.isDolby ? 21 : 20
                 iconWidth: Layout.preferredWidth
                 iconHeight: Layout.preferredHeight
-                source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                source: fsQualityBadgeAnchor.isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                 iconColor: "#ffffff"
             }
 

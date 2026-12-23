@@ -88,7 +88,7 @@ Rectangle {
                 iconWidth: 15
                 iconHeight: 9
                 rotation: 90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: Theme.systemRed
             }
 
@@ -105,7 +105,7 @@ Rectangle {
             iconHeight: 20
             width: 104
             height: 20
-            source: "qrc:/icons/apple-music-logo.svg"
+            source: "qrc:/icons/brand/apple-music-logo.svg"
             iconColor: Theme.systemPrimary
         }
 
@@ -121,7 +121,7 @@ Rectangle {
                 height: 24
                 iconWidth: 24
                 iconHeight: 24
-                source: "qrc:/icons/account.svg"
+                source: "qrc:/icons/nav/account.svg"
                 iconColor: Theme.systemRed
             }
 

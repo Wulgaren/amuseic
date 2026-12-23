@@ -169,7 +169,7 @@ Item {
                     Layout.preferredHeight: 15
                     iconWidth: 15
                     iconHeight: 15
-                    source: "qrc:/icons/search.svg"
+                    source: "qrc:/icons/nav/search.svg"
                     iconColor: Theme.systemSecondary
                 }
 
@@ -224,7 +224,7 @@ Item {
                         height: 10
                         iconWidth: 10
                         iconHeight: 10
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.systemSecondary
                     }
 
@@ -479,7 +479,7 @@ Item {
                                     height: 13
                                     iconWidth: 13
                                     iconHeight: 13
-                                    source: "qrc:/icons/search.svg"
+                                    source: "qrc:/icons/nav/search.svg"
                                     iconColor: Theme.systemSecondary
                                 }
 

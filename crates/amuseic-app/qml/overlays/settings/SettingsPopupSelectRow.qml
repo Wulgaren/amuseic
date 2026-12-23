@@ -70,15 +70,16 @@ RowLayout {
             color: Theme.systemPrimary
         }
 
-        // @style "SettingsModal Button" kind=text hover=popM.containsMouse hover-fallback-base
-        Text {
+        SvgIcon {
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            text: "⌄"
-            font.family: Typography.fontFamily
-            font.pixelSize: 11
-            color: Theme.systemSecondary
+            width: 10
+            height: 10
+            iconWidth: 10
+            iconHeight: 6
+            source: "qrc:/icons/ui/chevron-down.svg"
+            iconColor: Theme.systemSecondary
         }
 
         MouseArea {
@@ -210,7 +211,7 @@ RowLayout {
                             Layout.preferredHeight: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.accentColor
                         }
                     }

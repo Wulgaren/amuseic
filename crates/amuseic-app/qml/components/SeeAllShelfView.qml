@@ -55,7 +55,7 @@ ColumnLayout {
                     iconWidth: 9
                     iconHeight: 6
                     rotation: 90
-                    source: "qrc:/icons/chevron.svg"
+                    source: "qrc:/icons/ui/chevron-down.svg"
                     iconColor: seeAllCol.seeAllFg
                 }
 

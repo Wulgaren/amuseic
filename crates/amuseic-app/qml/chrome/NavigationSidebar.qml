@@ -37,7 +37,7 @@ Rectangle {
         const rootPlaylists = []
         for (let i = 0; i < src.length; i++) {
             const it = src[i]
-            if (!it) continue
+            if (!it || !(it.title || "").trim()) continue
             const isFav = !!it.is_favorite_songs
             if (it.is_folder) folders.push(it)
             else if (isFav) favs.push(it)
@@ -45,13 +45,16 @@ Rectangle {
         }
         const out = []
         function appendFolderTree(folder, depth) {
-            const kids = Array.isArray(folder.children) ? folder.children : []
+            const rawKids = Array.isArray(folder.children) ? folder.children : []
+            const kids = []
+            for (let j = 0; j < rawKids.length; j++) {
+                if (rawKids[j] && (rawKids[j].title || "").trim()) kids.push(rawKids[j])
+            }
             const exp = isFolderExpanded(folder.id || "")
             out.push({ item: folder, depth: depth, isFav: false, hasChildren: kids.length > 0, expanded: exp })
             if (exp) {
                 for (let j = 0; j < kids.length; j++) {
                     const ch = kids[j]
-                    if (!ch) continue
                     if (ch.is_folder) {
                         appendFolderTree(ch, depth + 1)
                     } else {
@@ -253,7 +256,7 @@ Rectangle {
                         iconWidth: 14
                         iconHeight: 8
                         rotation: 90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: root.fg
                     }
 
@@ -288,7 +291,7 @@ Rectangle {
                         iconWidth: 14
                         iconHeight: 8
                         rotation: -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: root.fg
                     }
 
@@ -307,7 +310,7 @@ Rectangle {
                     iconHeight: 20
                     width: 104
                     height: 20
-                    source: "qrc:/icons/apple-music-logo.svg"
+                    source: "qrc:/icons/brand/apple-music-logo.svg"
                     iconColor: root.fg
                 }
 
@@ -329,28 +332,28 @@ Rectangle {
 
                 NavRow {
                     label: Strings.t("ASE.Web.Music.Search.Pageheader")
-                    iconSource: "qrc:/icons/search.svg"
+                    iconSource: "qrc:/icons/nav/search.svg"
                     routePath: "/search"
                 }
 
                 NavRow {
                     label: Strings.t("ASE.Web.Music.Home.Pageheader")
-                    iconSource: "qrc:/icons/home.svg"
+                    iconSource: "qrc:/icons/nav/home.svg"
                     routePath: "/home"
                 }
                 NavRow {
                     label: Strings.t("ASE.Web.Music.New.Pageheader")
-                    iconSource: "qrc:/icons/new.svg"
+                    iconSource: "qrc:/icons/nav/new.svg"
                     routePath: "/new"
                 }
                 NavRow {
                     label: Strings.t("ASE.Web.Music.Radio.Pageheader")
-                    iconSource: "qrc:/icons/radio.svg"
+                    iconSource: "qrc:/icons/nav/radio.svg"
                     routePath: "/radio"
                 }
                 NavRow {
                     label: Strings.t("Amuseic.Routes.Concerts")
-                    iconSource: "qrc:/icons/pin.svg"
+                    iconSource: "qrc:/icons/nav/concerts.svg"
                     routePath: "/concerts"
                 }
 
@@ -367,17 +370,17 @@ Rectangle {
                     property bool dragInsertAfter: false
 
                     readonly property var librarySectionMeta: ({
-                        "recently_added": { label: Strings.t("ASE.Web.Music.SideBar.RecentlyAdded"), icon: "qrc:/icons/library-recently-added.svg", route: "/library/recently-added", requiresAuth: true },
-                        "artists": { label: Strings.t("ASE.Web.Music.SideBar.Artists"), icon: "qrc:/icons/library-artists.svg", route: "/library/artist/all", requiresAuth: true },
-                        "albums": { label: Strings.t("ASE.Web.Music.SideBar.Album"), icon: "qrc:/icons/library-albums.svg", route: "/library/albums", requiresAuth: true },
-                        "songs": { label: Strings.t("ASE.Web.Music.SideBar.Songs"), icon: "qrc:/icons/library-songs.svg", route: "/library/songs", requiresAuth: true },
-                        "downloaded": { label: Strings.t("Amuseic.Offline.Downloaded"), icon: "qrc:/icons/download.svg", route: "/library/downloaded", requiresAuth: false },
-                        "music_videos": { label: Strings.t("ASE.Web.Music.SideBar.MusicVideos"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/music-videos", requiresAuth: true },
-                        "made_for_you": { label: Strings.t("ASE.Web.Music.MadeForYou"), icon: "qrc:/icons/library-made-for-you.svg", route: "/library/made-for-you", requiresAuth: true },
-                        "composers": { label: Strings.t("Amuseic.Library.Composers"), icon: "qrc:/icons/library-artists.svg", route: "/library/composers", requiresAuth: true },
-                        "genres": { label: Strings.t("Amuseic.Library.Genres"), icon: "qrc:/icons/library-songs.svg", route: "/library/genres", requiresAuth: true },
-                        "compilations": { label: Strings.t("Amuseic.Library.Compilations"), icon: "qrc:/icons/library-albums.svg", route: "/library/compilations", requiresAuth: true },
-                        "tv_and_movies": { label: Strings.t("Amuseic.Library.TvAndMovies"), icon: "qrc:/icons/library-music-videos.svg", route: "/library/tv-and-movies", requiresAuth: true }
+                        "recently_added": { label: Strings.t("ASE.Web.Music.SideBar.RecentlyAdded"), icon: "qrc:/icons/library/recently-added.svg", route: "/library/recently-added", requiresAuth: true },
+                        "artists": { label: Strings.t("ASE.Web.Music.SideBar.Artists"), icon: "qrc:/icons/library/artists.svg", route: "/library/artist/all", requiresAuth: true },
+                        "albums": { label: Strings.t("ASE.Web.Music.SideBar.Album"), icon: "qrc:/icons/library/albums.svg", route: "/library/albums", requiresAuth: true },
+                        "songs": { label: Strings.t("ASE.Web.Music.SideBar.Songs"), icon: "qrc:/icons/library/songs.svg", route: "/library/songs", requiresAuth: true },
+                        "downloaded": { label: Strings.t("Amuseic.Offline.Downloaded"), icon: "qrc:/icons/library/downloads.svg", route: "/library/downloaded", requiresAuth: false },
+                        "music_videos": { label: Strings.t("ASE.Web.Music.SideBar.MusicVideos"), icon: "qrc:/icons/library/music-videos.svg", route: "/library/music-videos", requiresAuth: true },
+                        "made_for_you": { label: Strings.t("ASE.Web.Music.MadeForYou"), icon: "qrc:/icons/library/made-for-you.svg", route: "/library/made-for-you", requiresAuth: true },
+                        "composers": { label: Strings.t("Amuseic.Library.Composers"), icon: "qrc:/icons/library/composers.svg", route: "/library/composers", requiresAuth: true },
+                        "genres": { label: Strings.t("Amuseic.Library.Genres"), icon: "qrc:/icons/library/genres.svg", route: "/library/genres", requiresAuth: true },
+                        "compilations": { label: Strings.t("Amuseic.Library.Compilations"), icon: "qrc:/icons/library/compilations.svg", route: "/library/compilations", requiresAuth: true },
+                        "tv_and_movies": { label: Strings.t("Amuseic.Library.TvAndMovies"), icon: "qrc:/icons/library/tv-movies.svg", route: "/library/tv-and-movies", requiresAuth: true }
                     })
 
                     function updateLibraryDrag(fromKey, globalY) {
@@ -499,7 +502,7 @@ Rectangle {
                                     height: 20
                                     iconWidth: 20
                                     iconHeight: 20
-                                    source: "qrc:/icons/library-albums.svg"
+                                    source: "qrc:/icons/actions/pin.svg"
                                     iconColor: Theme.accentColor
                                 }
 
@@ -525,7 +528,7 @@ Rectangle {
                                         height: 16
                                         iconWidth: 16
                                         iconHeight: 16
-                                        source: "qrc:/icons/more.svg"
+                                        source: "qrc:/icons/actions/more.svg"
                                         iconColor: pinMoreMouse.containsMouse ? root.fg : Theme.systemSecondary
                                     }
 
@@ -599,8 +602,10 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: 22
-                        height: 22
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.bottomMargin: 1
                         radius: 6
                         color: newFolderBtnM.containsMouse ? Theme.systemQuinary : "transparent"
 
@@ -610,7 +615,7 @@ Rectangle {
                             height: 13
                             iconWidth: 13
                             iconHeight: 13
-                            source: "qrc:/icons/folder.svg"
+                            source: "qrc:/icons/library/folder.svg"
                             iconColor: newFolderBtnM.containsMouse ? root.fg : Theme.systemSecondary
                         }
 
@@ -625,7 +630,7 @@ Rectangle {
                 NavRow {
                     visible: root.isAuthenticated
                     label: Strings.t("ASE.Web.Music.AllPlaylists.Pageheader")
-                    iconSource: "qrc:/icons/library-all-playlists.svg"
+                    iconSource: "qrc:/icons/library/playlists.svg"
                     routePath: "/library/all-playlists/"
                 }
 
@@ -653,9 +658,10 @@ Rectangle {
                                     isExpanded: !!playlistSlot.modelData.expanded
                                     artworkUrl: (!playlistSlot.itemObj.is_folder && !playlistSlot.modelData.isFav) ? (playlistSlot.itemObj.artwork_url || "") : ""
                                     iconSource: playlistSlot.itemObj.is_folder
-                                        ? "qrc:/icons/folder.svg"
-                                        : (playlistSlot.modelData.isFav ? "qrc:/icons/favorite.svg" : "qrc:/icons/library-all-playlists.svg")
+                                        ? "qrc:/icons/library/folder.svg"
+                                        : (playlistSlot.modelData.isFav ? "qrc:/icons/actions/favorite.svg" : "qrc:/icons/library/playlists.svg")
                                     routePath: playlistSlot.itemObj.route_path || "/library/all-playlists/"
+                                    hasCollaboration: !playlistSlot.itemObj.is_folder && !!playlistSlot.itemObj.has_collaboration
                                     dropPlaylistId: playlistSlot.itemObj.id || ""
                                     canDropTracks: !playlistSlot.itemObj.is_folder
                                         && !playlistSlot.modelData.isFav
@@ -670,7 +676,8 @@ Rectangle {
                                         route_path: playlistSlot.itemObj.route_path || "",
                                         in_library: true,
                                         can_edit: !!playlistSlot.itemObj.can_edit,
-                                        is_public: !!playlistSlot.itemObj.is_public
+                                        is_public: !!playlistSlot.itemObj.is_public,
+                                        has_collaboration: !!playlistSlot.itemObj.has_collaboration
                                     }
                                 }
                             }
@@ -966,7 +973,7 @@ Rectangle {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/download.svg"
+                            source: "qrc:/icons/status/downloading.svg"
                             iconColor: Theme.accentColor
                         }
 
@@ -996,7 +1003,7 @@ Rectangle {
                                 enabled: !Theme.reducedMotion
                                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                             }
-                            source: "qrc:/icons/chevron.svg"
+                            source: "qrc:/icons/ui/chevron-down.svg"
                             iconColor: Theme.systemSecondary
                         }
                     }
@@ -1171,7 +1178,7 @@ Rectangle {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/repeat.svg"
+                            source: "qrc:/icons/actions/refresh.svg"
                             iconColor: Theme.accentColor
                         }
 
@@ -1195,7 +1202,7 @@ Rectangle {
                                 enabled: !Theme.reducedMotion
                                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                             }
-                            source: "qrc:/icons/chevron.svg"
+                            source: "qrc:/icons/ui/chevron-down.svg"
                             iconColor: Theme.systemSecondary
                         }
                     }
@@ -1284,7 +1291,7 @@ Rectangle {
                             iconHeight: 20
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
-                            source: "qrc:/icons/account.svg"
+                            source: "qrc:/icons/nav/account.svg"
                             iconColor: root.isAuthenticated ? Theme.accentColor : root.fg
                         }
 
@@ -1320,7 +1327,7 @@ Rectangle {
                                 enabled: !Theme.reducedMotion
                                 SpringAnimation { spring: Theme.springFast; damping: Theme.dampingFast }
                             }
-                            source: "qrc:/icons/chevron.svg"
+                            source: "qrc:/icons/ui/chevron-down.svg"
                             iconColor: root.fgSecondary
                         }
                     }
@@ -1358,7 +1365,7 @@ Rectangle {
                         height: 18
                         iconWidth: 18
                         iconHeight: 18
-                        source: "qrc:/icons/settings.svg"
+                        source: "qrc:/icons/nav/settings.svg"
                         iconColor: root.fgSecondary
                     }
 
@@ -1408,6 +1415,7 @@ Rectangle {
         property bool isFolder: false
         property bool hasChildren: false
         property bool isExpanded: true
+        property bool hasCollaboration: false
         property string routePath: ""
         property var contextPayload: null
         property string dropPlaylistId: ""
@@ -1555,7 +1563,7 @@ Rectangle {
                         iconWidth: 10
                         iconHeight: 6
                         rotation: isExpanded ? 0 : -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: Theme.systemSecondary
                     }
 
@@ -1600,6 +1608,18 @@ Rectangle {
                     font.letterSpacing: Typography.letterSpacing
                     font.weight: isSelected ? Font.DemiBold : Typography.bodyWeight
                     color: root.fg
+                }
+
+                SvgIcon {
+                    visible: hasCollaboration
+                    Layout.preferredWidth: 15
+                    Layout.preferredHeight: 15
+                    width: 15
+                    height: 15
+                    iconWidth: 15
+                    iconHeight: 15
+                    source: "qrc:/icons/social/collaborators.svg"
+                    iconColor: root.fgSecondary
                 }
             }
         }
