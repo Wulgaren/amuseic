@@ -224,7 +224,7 @@ ColumnLayout {
 
             ActionPillButton {
                 label: Strings.t("Amuseic.Settings.Appearance.OpenThemesFolder")
-                iconSource: "qrc:/icons/folder.svg"
+                iconSource: "qrc:/icons/library/folder.svg"
                 onClicked: if (modal.appBridge) modal.appBridge.open_themes_folder()
             }
 
@@ -388,7 +388,7 @@ ColumnLayout {
                                     height: 10
                                     iconWidth: 10
                                     iconHeight: 10
-                                    source: "qrc:/icons/close.svg"
+                                    source: "qrc:/icons/ui/close.svg"
                                     iconColor: delMouse.containsMouse ? Theme.destructiveColor : Theme.systemTertiary
                                 }
 
@@ -591,7 +591,7 @@ ColumnLayout {
                             height: 13
                             iconWidth: 13
                             iconHeight: 13
-                            source: "qrc:/icons/search.svg"
+                            source: "qrc:/icons/nav/search.svg"
                             iconColor: Theme.systemTertiary
                         }
 
@@ -772,7 +772,7 @@ ColumnLayout {
                                         Layout.preferredHeight: 10
                                         iconWidth: 10
                                         iconHeight: 10
-                                        source: "qrc:/icons/favorite-filled.svg"
+                                        source: "qrc:/icons/actions/favorite-filled.svg"
                                         iconColor: Theme.systemSecondary
                                     }
 
@@ -1044,7 +1044,7 @@ ColumnLayout {
             }
 
             ActionPillButton {
-                iconSource: "qrc:/icons/minus.svg"
+                iconSource: "qrc:/icons/ui/minus.svg"
                 enabled: Theme.uiScale > 0.751
                 onClicked: Theme.uiScale = Math.max(0.75, Math.round((Theme.uiScale - 0.05) * 20) / 20)
             }
@@ -1058,7 +1058,7 @@ ColumnLayout {
                 color: Theme.systemPrimary
             }
             ActionPillButton {
-                iconSource: "qrc:/icons/add-to-library.svg"
+                iconSource: "qrc:/icons/actions/add.svg"
                 enabled: Theme.uiScale < 1.499
                 onClicked: Theme.uiScale = Math.min(1.50, Math.round((Theme.uiScale + 0.05) * 20) / 20)
             }

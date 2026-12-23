@@ -608,7 +608,7 @@ Item {
                     spacing: 5
 
                     HeaderIconBtn {
-                        iconSource: "qrc:/icons/target.svg"
+                        iconSource: "qrc:/icons/ui/target.svg"
                         label: Theme.themeDebugPickerActive ? "Picking..." : "Pick"
                         active: Theme.themeDebugPickerActive
                         onClicked: Theme.themeDebugPickerActive = !Theme.themeDebugPickerActive
@@ -672,7 +672,7 @@ Item {
                     }
 
                     HeaderIconBtn {
-                        iconSource: "qrc:/icons/refresh.svg"
+                        iconSource: "qrc:/icons/actions/refresh.svg"
                         onClicked: {
                             if (inspectorRoot.appBridge) inspectorRoot.appBridge.reload_themes()
                             else Theme.refreshThemes()
@@ -682,14 +682,14 @@ Item {
                     }
 
                     HeaderIconBtn {
-                        iconSource: "qrc:/icons/chevron.svg"
+                        iconSource: "qrc:/icons/ui/chevron-down.svg"
                         iconSize: 10
                         iconRotation: inspectorRoot.collapsed ? 0 : 180
                         onClicked: inspectorRoot.collapsed = !inspectorRoot.collapsed
                     }
 
                     HeaderIconBtn {
-                        iconSource: "qrc:/icons/close.svg"
+                        iconSource: "qrc:/icons/ui/close.svg"
                         iconSize: 10
                         onClicked: {
                             Theme.themeDebugPickerActive = false
@@ -794,7 +794,7 @@ Item {
                             height: 9
                             iconWidth: 9
                             iconHeight: 9
-                            source: "qrc:/icons/close.svg"
+                            source: "qrc:/icons/ui/close.svg"
                             iconColor: Theme.systemTertiary
                         }
                         MouseArea {
@@ -968,7 +968,7 @@ Item {
                                     }
 
                                     HeaderIconBtn {
-                                        iconSource: "qrc:/icons/arrow-down.svg"
+                                        iconSource: "qrc:/icons/ui/arrow-down.svg"
                                         iconRotation: -90
                                         iconSize: 10
                                         label: "CSS"
@@ -982,7 +982,7 @@ Item {
                                     }
 
                                     HeaderIconBtn {
-                                        iconSource: "qrc:/icons/close.svg"
+                                        iconSource: "qrc:/icons/ui/close.svg"
                                         iconSize: 10
                                         onClicked: {
                                             inspectorRoot.inspectedElement = null
@@ -1015,7 +1015,7 @@ Item {
                                                 iconWidth: 8
                                                 iconHeight: 5
                                                 rotation: -90
-                                                source: "qrc:/icons/chevron.svg"
+                                                source: "qrc:/icons/ui/chevron-down.svg"
                                                 iconColor: Theme.systemTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
@@ -1756,7 +1756,7 @@ Item {
                 height: 10
                 iconWidth: 10
                 iconHeight: 10
-                source: "qrc:/icons/minus.svg"
+                source: "qrc:/icons/ui/minus.svg"
                 iconColor: Theme.systemPrimary
             }
             MouseArea {
@@ -1813,7 +1813,7 @@ Item {
                 height: 10
                 iconWidth: 10
                 iconHeight: 10
-                source: "qrc:/icons/add-to-library.svg"
+                source: "qrc:/icons/actions/add.svg"
                 iconColor: Theme.systemPrimary
             }
             MouseArea {

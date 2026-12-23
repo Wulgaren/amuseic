@@ -1081,7 +1081,7 @@ Item {
                                                 height: 24
                                                 iconWidth: 24
                                                 iconHeight: 24
-                                                source: "qrc:/icons/camera.svg"
+                                                source: "qrc:/icons/actions/camera.svg"
                                                 iconColor: "#ffffff"
                                             }
                                         }
@@ -1214,7 +1214,7 @@ Item {
                             iconWidth: 14
                             iconHeight: 8
                             rotation: 90
-                            source: "qrc:/icons/chevron.svg"
+                            source: "qrc:/icons/ui/chevron-down.svg"
                             iconColor: Theme.systemPrimary
                         }
 
@@ -1254,7 +1254,7 @@ Item {
                             iconWidth: 14
                             iconHeight: 8
                             rotation: -90
-                            source: "qrc:/icons/chevron.svg"
+                            source: "qrc:/icons/ui/chevron-down.svg"
                             iconColor: Theme.systemPrimary
                         }
 
@@ -1288,7 +1288,7 @@ Item {
                                 height: 13
                                 iconWidth: 13
                                 iconHeight: 13
-                                source: "qrc:/icons/camera.svg"
+                                source: "qrc:/icons/actions/camera.svg"
                                 iconColor: active ? Theme.systemPrimary : Theme.systemTertiary
                             }
 
@@ -1426,7 +1426,7 @@ Item {
                             height: 11
                             iconWidth: 11
                             iconHeight: 11
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: "#ffffff"
                         }
 

@@ -34,7 +34,7 @@ Rectangle {
             iconWidth: 10
             iconHeight: 6
             rotation: expanded ? 0 : -90
-            source: "qrc:/icons/chevron.svg"
+            source: "qrc:/icons/ui/chevron-down.svg"
             iconColor: Theme.systemTertiary
         }
     }

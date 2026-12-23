@@ -122,7 +122,7 @@ Item {
                 height: 15
                 iconWidth: 15
                 iconHeight: 15
-                source: "qrc:/icons/actionsheet-line4horizontal.svg"
+                source: "qrc:/icons/actions/filter.svg"
                 iconColor: (root.sortMenuOpen || root.hasActiveFilter) ? Theme.systemRed : Theme.systemPrimary
             }
 
@@ -215,7 +215,7 @@ Item {
                     Layout.preferredHeight: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/search.svg"
+                    source: "qrc:/icons/nav/search.svg"
                     iconColor: Theme.systemSecondary
                 }
 
@@ -259,7 +259,7 @@ Item {
                         height: 10
                         iconWidth: 10
                         iconHeight: 10
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.systemSecondary
                     }
 
@@ -390,7 +390,7 @@ Item {
                             iconWidth: 12
                             iconHeight: 12
                             opacity: isSel ? 1.0 : 0.0
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.systemRed
                         }
 
@@ -411,7 +411,7 @@ Item {
                             iconWidth: 11
                             iconHeight: 11
                             rotation: (root.libraryPage && root.libraryPage.sortAsc) ? 180 : 0
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: Theme.systemSecondary
                         }
                     }
@@ -469,7 +469,7 @@ Item {
                             iconWidth: 12
                             iconHeight: 12
                             opacity: isSel ? 1.0 : 0.0
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.systemRed
                         }
 
@@ -519,7 +519,7 @@ Item {
                         iconWidth: 12
                         iconHeight: 12
                         opacity: (root.libraryPage && root.libraryPage.favoritesOnly) ? 1.0 : 0.0
-                        source: "qrc:/icons/checkmark.svg"
+                        source: "qrc:/icons/status/checkmark.svg"
                         iconColor: Theme.systemRed
                     }
 
@@ -577,7 +577,7 @@ Item {
                         height: 12
                         iconWidth: 12
                         iconHeight: 12
-                        source: "qrc:/icons/shuffle.svg"
+                        source: "qrc:/icons/player/shuffle.svg"
                         iconColor: Theme.systemPrimary
                     }
 

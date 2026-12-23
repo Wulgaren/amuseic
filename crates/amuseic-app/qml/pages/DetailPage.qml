@@ -518,7 +518,7 @@ ColumnLayout {
                 height: 15
                 iconWidth: 15
                 iconHeight: 15
-                source: "qrc:/icons/more.svg"
+                source: "qrc:/icons/actions/more.svg"
                 iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
             }
 
@@ -622,7 +622,7 @@ ColumnLayout {
                         height: 14
                         iconWidth: 14
                         iconHeight: 14
-                        source: "qrc:/icons/pin.svg"
+                        source: "qrc:/icons/actions/pin.svg"
                         iconColor: "#ffffff"
                     }
 
@@ -689,7 +689,7 @@ ColumnLayout {
                         height: 17
                         iconWidth: 17
                         iconHeight: 17
-                        source: "qrc:/icons/info.svg"
+                        source: "qrc:/icons/actions/info.svg"
                         iconColor: root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary
                     }
 
@@ -724,7 +724,7 @@ ColumnLayout {
                         height: 20
                         iconWidth: 20
                         iconHeight: 20
-                        source: "qrc:/icons/play.svg"
+                        source: "qrc:/icons/player/play.svg"
                         iconColor: artistPlayBtn.lightPlayBg ? "#1f1f1f" : "#ffffff"
                     }
 
@@ -752,7 +752,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: "qrc:/icons/download.svg"
+                        source: root.allTracksDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
                         iconColor: root.allTracksDownloaded ? Theme.systemRed : root.fgPrimary
                     }
 
@@ -793,7 +793,7 @@ ColumnLayout {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                         iconColor: root.isFavorited ? Theme.favoriteColor : (root.hasArtistHeroVisual ? "#ffffff" : root.fgPrimary)
                     }
 
@@ -854,7 +854,7 @@ ColumnLayout {
                     height: 18
                     iconWidth: 18
                     iconHeight: 18
-                    source: "qrc:/icons/play.svg"
+                    source: "qrc:/icons/player/play.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -902,7 +902,7 @@ ColumnLayout {
                         height: 11
                         iconWidth: 11
                         iconHeight: 11
-                        source: "qrc:/icons/checkmark.svg"
+                        source: "qrc:/icons/status/checkmark.svg"
                         iconColor: "#ffffff"
                     }
                 }
@@ -1257,7 +1257,7 @@ ColumnLayout {
                                 height: 11
                                 iconWidth: width
                                 iconHeight: height
-                                source: isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                source: isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                 iconColor: root.fgSecondary
                             }
 
@@ -1400,7 +1400,7 @@ ColumnLayout {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/play.svg"
+                            source: "qrc:/icons/player/play.svg"
                             iconColor: root.effectiveDark ? "#000000" : "#ffffff"
                         }
 
@@ -1446,7 +1446,7 @@ ColumnLayout {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/external-arrow.svg"
+                            source: "qrc:/icons/actions/external-arrow.svg"
                             iconColor: "#ffffff"
                         }
                     }
@@ -1567,7 +1567,7 @@ ColumnLayout {
                             height: 11
                             iconWidth: 11
                             iconHeight: 11
-                            source: "qrc:/icons/external-arrow.svg"
+                            source: "qrc:/icons/actions/external-arrow.svg"
                             iconColor: root.fgPrimary
                         }
                     }
@@ -1742,7 +1742,7 @@ ColumnLayout {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/shuffle.svg"
+                            source: "qrc:/icons/player/shuffle.svg"
                             iconColor: root.fgPrimary
                         }
 
@@ -1806,7 +1806,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: root.inLibrary ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                        source: root.inLibrary ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/actions/add.svg"
                         iconColor: root.inLibrary ? Theme.systemRed : root.fgPrimary
                     }
 
@@ -1840,7 +1840,7 @@ ColumnLayout {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                         iconColor: root.isFavorited ? Theme.favoriteColor : root.fgPrimary
                     }
 
@@ -1869,7 +1869,7 @@ ColumnLayout {
                         height: 15
                         iconWidth: 15
                         iconHeight: 15
-                        source: "qrc:/icons/more.svg"
+                        source: "qrc:/icons/actions/more.svg"
                         iconColor: root.fgPrimary
                     }
 
@@ -1948,7 +1948,7 @@ ColumnLayout {
                                 height: 22
                                 iconWidth: 22
                                 iconHeight: 22
-                                source: "qrc:/icons/play.svg"
+                                source: "qrc:/icons/player/play.svg"
                                 iconColor: "#ffffff"
                             }
                         }
@@ -2002,7 +2002,7 @@ ColumnLayout {
                                 height: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: latestReleaseCol.firstItem.in_library ? "qrc:/icons/checkmark.svg" : "qrc:/icons/add-to-library.svg"
+                                source: latestReleaseCol.firstItem.in_library ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/actions/add.svg"
                                 iconColor: latestReleaseCol.firstItem.in_library ? Theme.systemRed : root.fgPrimary
                             }
 
@@ -2070,7 +2070,7 @@ ColumnLayout {
                         iconWidth: 12
                         iconHeight: 7
                         rotation: -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: topSongsHeaderMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                     }
                 }
@@ -2191,7 +2191,7 @@ ColumnLayout {
                             iconWidth: 10
                             iconHeight: 10
                             rotation: root.playlistSortAsc ? 180 : 0
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: root.fgPrimary
                         }
                         Item { Layout.fillWidth: true }
@@ -2228,7 +2228,7 @@ ColumnLayout {
                             iconWidth: 10
                             iconHeight: 10
                             rotation: root.playlistSortAsc ? 180 : 0
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: root.fgPrimary
                         }
                         Item { Layout.fillWidth: true }
@@ -2265,7 +2265,7 @@ ColumnLayout {
                             iconWidth: 10
                             iconHeight: 10
                             rotation: root.playlistSortAsc ? 180 : 0
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: root.fgPrimary
                         }
                         Item { Layout.fillWidth: true }
@@ -2299,7 +2299,7 @@ ColumnLayout {
                             iconWidth: 10
                             iconHeight: 10
                             rotation: root.playlistSortAsc ? 180 : 0
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: root.fgPrimary
                         }
                     }
@@ -2838,7 +2838,7 @@ ColumnLayout {
                                         height: 14
                                         iconWidth: 14
                                         iconHeight: 14
-                                        source: (sugItem.isActiveSug && root.isPlaying) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                                        source: (sugItem.isActiveSug && root.isPlaying) ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                                         iconColor: "#ffffff"
                                     }
                                 }
@@ -2888,7 +2888,7 @@ ColumnLayout {
                                         height: 10
                                         iconWidth: 10
                                         iconHeight: 10
-                                        source: "qrc:/icons/add-to-library.svg"
+                                        source: "qrc:/icons/actions/add.svg"
                                         iconColor: addSugMouse.containsMouse ? "#ffffff" : root.fgSecondary
                                     }
                                 }
@@ -3170,7 +3170,7 @@ ColumnLayout {
                                             height: 11
                                             iconWidth: width
                                             iconHeight: height
-                                            source: parent.parent.isDolbyChip ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                            source: parent.parent.isDolbyChip ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                             iconColor: root.fgPrimary
                                         }
 
@@ -3302,7 +3302,7 @@ ColumnLayout {
                                 iconWidth: 11
                                 iconHeight: 11
                                 rotation: -90
-                                source: "qrc:/icons/chevron.svg"
+                                source: "qrc:/icons/ui/chevron-down.svg"
                                 iconColor: root.fgSecondary
                             }
                         }
@@ -3400,7 +3400,7 @@ ColumnLayout {
                                         iconWidth: 9
                                         iconHeight: 9
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: root.fgSecondary
                                     }
                                 }

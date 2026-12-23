@@ -249,13 +249,13 @@ Item {
                             Layout.bottomMargin: 6
                         }
 
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.General"); sectionId: "general"; iconSource: "qrc:/icons/settings.svg" }
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Playback"); sectionId: "audio"; iconSource: "qrc:/icons/play.svg" }
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Equalizer"); sectionId: "eq"; iconSource: "qrc:/icons/volume.svg" }
-                        NavTab { label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header"); sectionId: "lyrics"; iconSource: "qrc:/icons/lyrics.svg" }
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Appearance"); sectionId: "appearance"; iconSource: "qrc:/icons/app-icon.svg" }
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Integrations"); sectionId: "integrations"; iconSource: "qrc:/icons/link.svg" }
-                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Advanced"); sectionId: "advanced"; iconSource: "qrc:/icons/folder.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.General"); sectionId: "general"; iconSource: "qrc:/icons/nav/settings.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Playback"); sectionId: "audio"; iconSource: "qrc:/icons/player/play.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Equalizer"); sectionId: "eq"; iconSource: "qrc:/icons/player/volume.svg" }
+                        NavTab { label: Strings.t("ASE.Web.Music.MediaComponents.Lyrics.Header"); sectionId: "lyrics"; iconSource: "qrc:/icons/player/lyrics.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Appearance"); sectionId: "appearance"; iconSource: "qrc:/icons/actions/sparkles.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Integrations"); sectionId: "integrations"; iconSource: "qrc:/icons/actions/copy-link.svg" }
+                        NavTab { label: Strings.t("Amuseic.Settings.Nav.Advanced"); sectionId: "advanced"; iconSource: "qrc:/icons/library/folder.svg" }
 
                         Item { Layout.fillHeight: true }
 
@@ -338,7 +338,7 @@ Item {
                                     height: 10
                                     iconWidth: 10
                                     iconHeight: 10
-                                    source: "qrc:/icons/close.svg"
+                                    source: "qrc:/icons/ui/close.svg"
                                     iconColor: Theme.systemSecondary
                                 }
 

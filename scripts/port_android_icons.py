@@ -88,72 +88,178 @@ TINTABLE_COLOR_REFS = {
     "#fff",
 }
 
-# Exact 1-to-1 mapping from Android drawable kebab-case names to existing
-# AMuseic `assets/icons/` filenames. Matched Android icons are renamed to the
-# original filename and overwrite the old icon in place (no duplicates).
-ANDROID_TO_ORIGINAL: dict[str, str] = {
-    "ic-person-crop-circle-regular.svg": "account.svg",
-    "ic-actionsheet-add.svg": "add-to-library.svg",
-    "ic-actionsheet-add-to-playlist.svg": "add-to-playlist.svg",
-    "apple-logo.svg": "apple-mark.svg",
-    "apple-music-wordmark.svg": "apple-music-logo.svg",
-    "ic-actionitem-active-download-arrow.svg": "arrow-down.svg",
-    "ic-nowplaying-autoplay-no-padding.svg": "autoplay.svg",
-    "playlistcollaboration-camera-coverart.svg": "camera.svg",
-    "ic-nowplaying-fullscreen-cast-on.svg": "cast-connected.svg",
-    "ic-nowplaying-fullscreen-cast.svg": "cast.svg",
-    "ic-actionsheet-check.svg": "checkmark.svg",
-    "ic-actionsheet-chevron-down.svg": "chevron.svg",
-    "ic-close.svg": "close.svg",
-    "collab-manage.svg": "collaborators.svg",
-    "ic-library-link-icon-downloads.svg": "download.svg",
-    "ic-arrow-outward-28.svg": "external-arrow.svg",
-    "ic-navbar-favorite-selected.svg": "favorite-filled.svg",
-    "ic-actionsheet-favorite.svg": "favorite.svg",
-    "ic-uitabbar-listennow.svg": "home.svg",
-    "actionsheet-info.svg": "info.svg",
-    "ic-library-link-icon-album.svg": "library-albums.svg",
-    "ic-library-link-icon-playlists.svg": "library-all-playlists.svg",
-    "ic-library-link-icon-artists.svg": "library-artists.svg",
-    "ic-library-link-icon-madeforyou.svg": "library-made-for-you.svg",
-    "ic-library-link-icon-music-videos.svg": "library-music-videos.svg",
-    "ic-library-link-icon-recentlyadded.svg": "library-recently-added.svg",
-    "ic-library-link-icon-songs.svg": "library-songs.svg",
-    "copylink.svg": "link.svg",
-    "ic-nowplaying-lossless.svg": "lossless.svg",
-    "ic-nowplaying-lyricson.svg": "lyrics-filled.svg",
-    "ic-nowplaying-lyrics.svg": "lyrics.svg",
-    "library-pin-edit-mode-minus.svg": "minus.svg",
-    "ic-actionsheet-more.svg": "more.svg",
-    "ic-uitabbar-browse.svg": "new.svg",
-    "ic-nowplaying-fforward.svg": "next.svg",
-    "ic-nowplaying-pause.svg": "pause.svg",
-    "actionsheet-pin.svg": "pin.svg",
-    "ic-actionsheet-add-to-queue.svg": "play-later.svg",
-    "ic-actionsheet-playnext.svg": "play-next.svg",
-    "ic-nowplaying-play.svg": "play.svg",
-    "ic-nowplaying-rewind.svg": "previous.svg",
-    "ic-nowplaying-queueon.svg": "queue-filled.svg",
-    "ic-nowplaying-queue.svg": "queue.svg",
-    "ic-uitabbar-radio.svg": "radio.svg",
-    "quickactions-refresh.svg": "refresh.svg",
-    "ic-nowplaying-repeatone.svg": "repeat-one.svg",
-    "ic-nowplaying-repeat.svg": "repeat.svg",
-    "ic-search-magnifyingglass.svg": "search.svg",
-    "ic-nowplaying-back30.svg": "seek-back-30.svg",
-    "ic-nowplaying-forward30.svg": "seek-forward-30.svg",
-    "ic-actionsheet-share.svg": "share.svg",
-    "ic-nowplaying-shuffle.svg": "shuffle.svg",
-    "ic-nowplaying-vocal.svg": "sing.svg",
-    "ic-nowplaying-sleeptimer.svg": "sleep-timer.svg",
-    "action-sheet-suggest-less.svg": "suggest-less.svg",
-    "ic-nowplaying-translate-on.svg": "translate-on.svg",
-    "ic-navbar-translate-24x24.svg": "translate.svg",
-    "ic-swipe-delete.svg": "trash.svg",
-    "ic-actionsheet-unfavorite.svg": "unfavorite.svg",
-    "ic-video-player-volume-low.svg": "volume-low.svg",
-    "ic-video-player-volume-muted.svg": "volume-mute.svg",
-    "ic-video-player-volume-full.svg": "volume.svg",
+# Curated, semantically grouped icon mapping: Android drawable XML stem ->
+# clean `category/name.svg` path inside `assets/icons/`.
+CURATED_ICON_MAP: dict[str, str] = {
+    # actions/
+    "ic_actionsheet_add": "actions/add.svg",
+    "ic_actionsheet_add_to_playlist": "actions/add-to-playlist.svg",
+    "actionsheet_musicbadgeplus": "actions/add-music.svg",
+    "actionsheet_calendarbadgeplus": "actions/add-to-calendar.svg",
+    "playlistcollaboration_camera_coverart": "actions/camera.svg",
+    "copylink": "actions/copy-link.svg",
+    "ic_actionsheet_createstation": "actions/create-station.svg",
+    "ic_actionsheet_download": "actions/download.svg",
+    "playlist_button_pencil": "actions/edit.svg",
+    "ic_arrow_outward_28": "actions/external-arrow.svg",
+    "ic_actionsheet_favorite": "actions/favorite.svg",
+    "ic_navbar_favorite_selected": "actions/favorite-filled.svg",
+    "actionsheet_line4horizontal": "actions/filter.svg",
+    "actionsheet_eyeslash": "actions/hide.svg",
+    "actionsheet_info": "actions/info.svg",
+    "ic_actionsheet_lyrics_sharing": "actions/lyrics-share.svg",
+    "ic_actionsheet_more": "actions/more.svg",
+    "toolbar_new_playlist": "actions/new-playlist.svg",
+    "actionsheet_photo": "actions/photo.svg",
+    "actionsheet_pin": "actions/pin.svg",
+    "ic_actionsheet_add_to_queue": "actions/play-later.svg",
+    "ic_actionsheet_playnext": "actions/play-next.svg",
+    "playlistcollaboration_qrcode": "actions/qr-code.svg",
+    "playlistedit_redo": "actions/redo.svg",
+    "quickactions_refresh": "actions/refresh.svg",
+    "action_sheet_remove_from_playlist": "actions/remove-from-playlist.svg",
+    "actionsheet_remove_playlist": "actions/remove-playlist.svg",
+    "playlist_editing_quickaction_reorder": "actions/reorder.svg",
+    "ic_actionsheet_report": "actions/report.svg",
+    "ic_actionsheet_schedule": "actions/schedule.svg",
+    "actionsheet_selectall": "actions/select-all.svg",
+    "ic_actionsheet_share": "actions/share.svg",
+    "playlistcollaboration_sharelink": "actions/share-link.svg",
+    "actionsheet_show_artist": "actions/show-artist.svg",
+    "ic_actionsheet_sort": "actions/sort.svg",
+    "ic_sparkles": "actions/sparkles.svg",
+    "action_sheet_suggest_less": "actions/suggest-less.svg",
+    "action_sheet_thumbsdown_filled": "actions/suggest-less-filled.svg",
+    "actionsheet_textquote": "actions/quote.svg",
+    "ic_swipe_delete": "actions/trash.svg",
+    "playlistedit_undo": "actions/undo.svg",
+    "ic_actionsheet_unfavorite": "actions/unfavorite.svg",
+    "actionsheet_pinslash": "actions/unpin.svg",
+    # badges/
+    "ic_disclosure_appledigitalmasters": "badges/digital-master.svg",
+    "ic_nowplaying_dolby_atmos": "badges/dolby-atmos.svg",
+    "ic_explicit_badge_widget": "badges/explicit.svg",
+    "ic_nowplaying_lossless": "badges/lossless.svg",
+    "ic_track_popular": "badges/popular.svg",
+    # brand/
+    "apple_intelligence": "brand/apple-intelligence.svg",
+    "apple_logo": "brand/apple-mark.svg",
+    "apple_music_wordmark": "brand/apple-music-logo.svg",
+    "ic_navbar_classical": "brand/classical.svg",
+    "app_icon_music_note_cropped_tight": "brand/music-note.svg",
+    # library/
+    "ic_library_link_icon_album": "library/albums.svg",
+    "ic_library_link_icon_artists": "library/artists.svg",
+    "ic_library_link_icon_compilations": "library/compilations.svg",
+    "ic_library_link_icon_composers": "library/composers.svg",
+    "ic_library_link_icon_downloads": "library/downloads.svg",
+    "ic_library_link_icon_genres": "library/genres.svg",
+    "ic_library_link_icon_madeforyou": "library/made-for-you.svg",
+    "ic_library_link_icon_music_videos": "library/music-videos.svg",
+    "ic_library_link_icon_playlists": "library/playlists.svg",
+    "ic_library_link_icon_recentlyadded": "library/recently-added.svg",
+    "ic_library_link_icon_songs": "library/songs.svg",
+    "ic_library_link_icon_tv_movies": "library/tv-movies.svg",
+    # nav/
+    "ic_person_crop_circle_regular": "nav/account.svg",
+    "actionsheet_ticket": "nav/concerts.svg",
+    "ic_uitabbar_listennow": "nav/home.svg",
+    "ic_uitabbar_library": "nav/library.svg",
+    "ic_uitabbar_browse": "nav/new.svg",
+    "ic_uitabbar_radio": "nav/radio.svg",
+    "ic_search_magnifyingglass": "nav/search.svg",
+    # placeholders/
+    "ic_missingartwork_artist3_4_dark": "placeholders/artist.svg",
+    "ic_missingartwork_folder3_4_dark": "placeholders/folder.svg",
+    "ic_missingartwork_gear3_4_dark": "placeholders/gear.svg",
+    "ic_missingartwork_movie3_4_dark": "placeholders/movie.svg",
+    "ic_missingartwork_music3_4_dark": "placeholders/music.svg",
+    "ic_missingartwork_musicvideo3_4_dark": "placeholders/music-video.svg",
+    "ic_missingartwork_people3_4_dark": "placeholders/people.svg",
+    "ic_missingartwork_playlist3_4_dark": "placeholders/playlist.svg",
+    "ic_missingartwork_smartplaylist3_4_dark": "placeholders/smart-playlist.svg",
+    # player/
+    "ic_nowplaying_autoplay_no_padding": "player/autoplay.svg",
+    "ic_nowplaying_autoplay_on": "player/autoplay-on.svg",
+    "ic_nowplaying_fullscreen_cast": "player/cast.svg",
+    "ic_nowplaying_fullscreen_cast_on": "player/cast-connected.svg",
+    "ic_player_exit": "player/exit.svg",
+    "ic_nowplaying_favorited": "player/favorite-on.svg",
+    "ic_nowplaying_lyrics": "player/lyrics.svg",
+    "ic_nowplaying_fforward": "player/next.svg",
+    "ic_nowplaying_pause": "player/pause.svg",
+    "ic_nowplaying_play": "player/play.svg",
+    "ic_nowplaying_rewind": "player/previous.svg",
+    "ic_nowplaying_queue": "player/queue.svg",
+    "ic_nowplaying_repeat": "player/repeat.svg",
+    "ic_nowplaying_repeatone": "player/repeat-one.svg",
+    "ic_nowplaying_back30": "player/seek-back-30.svg",
+    "ic_nowplaying_forward30": "player/seek-forward-30.svg",
+    "ic_nowplaying_shuffle": "player/shuffle.svg",
+    "ic_nowplaying_vocal": "player/sing.svg",
+    "ic_nowplaying_sleeptimer": "player/sleep-timer.svg",
+    "ic_nowplaying_stop": "player/stop.svg",
+    "ic_video_player_subtitles": "player/subtitles.svg",
+    "ic_navbar_translate_24x24": "player/translate.svg",
+    "ic_nowplaying_translate_on": "player/translate-on.svg",
+    "ic_video_player_volume_full": "player/volume.svg",
+    "ic_video_player_volume_low": "player/volume-low.svg",
+    "ic_video_player_volume_medium": "player/volume-medium.svg",
+    "ic_video_player_volume_muted": "player/volume-mute.svg",
+    # social/
+    "addcollaborator": "social/add-collaborator.svg",
+    "collab_pending": "social/collab-pending.svg",
+    "collab_start": "social/collab-start.svg",
+    "collab_manage": "social/collaborators.svg",
+    "np_wrangler_people": "social/people.svg",
+    "np_wrangler_monogram_person": "social/person.svg",
+    "playlist_reactions_emoji": "social/reactions.svg",
+    "np_wrangler_shareplay": "social/shareplay.svg",
+    # status/
+    "ic_actionsheet_check": "status/checkmark.svg",
+    "ic_checkmark_circle_fill": "status/checkmark-circle.svg",
+    "ic_actionitem_error": "status/download-error.svg",
+    "ic_actionitem_pause": "status/download-paused.svg",
+    "ic_actionitem_queued_download": "status/download-queued.svg",
+    "ic_actionitem_downloaded": "status/downloaded.svg",
+    "ic_actionitem_active_download_arrow": "status/downloading.svg",
+    "ic_hide_pronunciation": "status/hide-pronunciation.svg",
+    "ic_hide_translation": "status/hide-translation.svg",
+    "ic_location_on": "status/location.svg",
+    "lock": "status/lock.svg",
+    "ic_passkey": "status/passkey.svg",
+    "ic_password": "status/password.svg",
+    "ic_privacy_icon": "status/privacy.svg",
+    "ic_pronunciation": "status/pronunciation.svg",
+    "ic_translation": "status/translation.svg",
+    # ui/
+    "ic_arrow_down_24dp": "ui/arrow-down.svg",
+    "button_icon_arrowupward": "ui/arrow-up.svg",
+    "ic_actionsheet_chevron_down": "ui/chevron-down.svg",
+    "sf_chevron_backward_monochrome_medium_medium": "ui/chevron-left.svg",
+    "actionsheet_chevronright": "ui/chevron-right.svg",
+    "ic_actionsheet_chevron_up": "ui/chevron-up.svg",
+    "ic_close": "ui/close.svg",
+    "ic_nowplaying_drag_handle": "ui/drag-handle.svg",
+    "library_pin_edit_mode_minus": "ui/minus.svg",
+    "ic_xmark_circle_fill": "ui/xmark-circle.svg",
+}
+
+# Custom/hand-crafted icons that do not come from Android drawables, preserved
+# in their semantic folders whenever the icon set is regenerated.
+PRESERVED_CUSTOM_ICONS: dict[str, str] = {
+    "app-icon.svg": "brand/app-icon.svg",
+    "dolby.svg": "badges/dolby.svg",
+    "expand.svg": "player/expand.svg",
+    "folder.svg": "library/folder.svg",
+    "lyrics-filled.svg": "player/lyrics-filled.svg",
+    "miniplayer.svg": "player/miniplayer.svg",
+    "queue-filled.svg": "player/queue-filled.svg",
+    "plus-minus.svg": "ui/plus-minus.svg",
+    "seek-back-10.svg": "player/seek-back-10.svg",
+    "seek-forward-10.svg": "player/seek-forward-10.svg",
+    "settings.svg": "nav/settings.svg",
+    "target.svg": "ui/target.svg",
 }
 
 
@@ -879,15 +985,16 @@ def convert_vector_xml(
 
     # Compute proper viewBox:
     # - Full-bleed cards/illustrations keep original canvas viewBox.
-    # - Monochrome UI icons get a tight, centered square viewBox (+4% margin) matching `assets/icons/`.
-    # - Wide logos/wordmarks (aspect > 1.8) get a tight rectangular viewBox (+2% margin).
+    # - Wide/tall glyphs (aspect > 1.25) keep a tight rectangular viewBox (+2% margin)
+    #   so rectangular SvgIcon slots (e.g. lossless 16x11, chevrons 14x8) do not shrink them.
+    # - Near-square monochrome UI icons get a tight, centered square viewBox (+4% margin).
     vb_str = f"0 0 {fmt_num(vw_num)} {fmt_num(vh_num)}"
     if mono and not has_full_bg[0] and bbox[0] < float("inf"):
         bx0, by0, bx1, by1 = bbox
         bw = max(bx1 - bx0, 1e-3)
         bh = max(by1 - by0, 1e-3)
         aspect = max(bw / bh, bh / bw)
-        if aspect > 1.8:
+        if aspect > 1.25:
             pad = max(bw, bh) * 0.02
             vb_str = f"{fmt_num(bx0 - pad)} {fmt_num(by0 - pad)} {fmt_num(bw + 2 * pad)} {fmt_num(bh + 2 * pad)}"
         else:
@@ -921,7 +1028,6 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     res_dir = repo_root / "reference" / "resources" / "res"
     out_dir = repo_root / "assets" / "icons"
-    legacy_dir = repo_root / "assets" / "icons-android"
 
     if not res_dir.exists():
         print(f"Error: {res_dir} not found", file=sys.stderr)
@@ -931,23 +1037,26 @@ def main() -> int:
     colors_night = load_color_map(res_dir, night=True)
     dimens = load_dimens(res_dir)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    if legacy_dir.exists():
-        shutil.rmtree(legacy_dir)
+    # Preserve custom non-Android SVGs (whether at flat root or already in subfolders).
+    saved_custom: dict[str, str] = {}
+    for old_flat, new_rel in PRESERVED_CUSTOM_ICONS.items():
+        for cand in (out_dir / new_rel, out_dir / old_flat):
+            if cand.exists():
+                saved_custom[new_rel] = cand.read_text(encoding="utf-8")
+                break
 
-    candidates: list[tuple[Path, str, bool]] = []
+    # Index available Android vector drawables (preferring drawable-night over drawable).
+    xml_by_stem: dict[str, tuple[Path, bool]] = {}
     for dirpath, _, filenames in os.walk(res_dir):
         rel_dir = Path(dirpath).relative_to(res_dir).as_posix()
         if not rel_dir.startswith("drawable"):
             continue
-        suffix = ""
         is_night = "night" in rel_dir and "notnight" not in rel_dir
-        if rel_dir != "drawable" and not rel_dir.startswith("drawable-anydpi"):
-            suffix = "-" + rel_dir.removeprefix("drawable-")
         for fn in sorted(filenames):
             if not fn.endswith(".xml"):
                 continue
-            if fn.startswith("_") or fn.startswith(THIRD_PARTY_PREFIXES):
+            stem = Path(fn).stem
+            if stem not in CURATED_ICON_MAP:
                 continue
             full = Path(dirpath) / fn
             try:
@@ -956,40 +1065,42 @@ def main() -> int:
                 continue
             if "<vector" not in head:
                 continue
-            stem = Path(fn).stem.replace("_", "-")
-            candidates.append((full, f"{stem}{suffix}.svg", is_night))
+            if stem not in xml_by_stem or is_night:
+                xml_by_stem[stem] = (full, is_night)
 
-    candidates.sort(key=lambda x: x[1])
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     written = 0
-    overwritten = 0
-    skipped = 0
-    seen: set[str] = set()
-    for src, raw_name, is_night in candidates:
-        out_name = ANDROID_TO_ORIGINAL.get(raw_name, raw_name)
-        if out_name in seen:
+    missing: list[str] = []
+    for stem, rel_out in sorted(CURATED_ICON_MAP.items(), key=lambda kv: kv[1]):
+        if stem not in xml_by_stem:
+            missing.append(stem)
             continue
-        # Default to dark/night palette for dark-mode-first AMuseic unless explicitly -notnight.
-        use_night = is_night or ("notnight" not in raw_name)
-        cmap = colors_night if use_night else colors_light
-        svg = convert_vector_xml(src, res_dir, cmap, dimens, night=use_night)
+        src, is_night = xml_by_stem[stem]
+        svg = convert_vector_xml(src, res_dir, colors_night, dimens, night=True)
         if not svg:
-            skipped += 1
+            missing.append(stem)
             continue
-        target = out_dir / out_name
-        if raw_name in ANDROID_TO_ORIGINAL:
-            overwritten += 1
-            # Remove any stale copy under the raw Android name if present.
-            stale = out_dir / raw_name
-            if stale != target and stale.exists():
-                stale.unlink()
-        target.write_text(svg, encoding="utf-8")
-        seen.add(out_name)
+        dest = out_dir / rel_out
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(svg, encoding="utf-8")
         written += 1
 
-    total_in_dir = len(list(out_dir.glob("*.svg")))
+    preserved = 0
+    for rel_out, content in sorted(saved_custom.items()):
+        dest = out_dir / rel_out
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+        preserved += 1
+
+    if missing:
+        print(f"Warning: {len(missing)} curated stems not found: {missing}", file=sys.stderr)
     print(
-        f"Ported {written} Apple Music Android icons into {out_dir.relative_to(repo_root)} "
-        f"(overwrote {overwritten} original filenames, skipped {skipped}, total in dir: {total_in_dir})"
+        f"Organized {written} Android icons + {preserved} custom icons into "
+        f"{out_dir.relative_to(repo_root)} ({written + preserved} total across "
+        f"{len([d for d in out_dir.iterdir() if d.is_dir()])} folders)"
     )
     return 0
 

@@ -25,7 +25,7 @@ Item {
     readonly property string resolvedVideoUrl: root.effectiveVideoUrl.length > 0 ? Theme.cachedVideoUrl(root.effectiveVideoUrl) : ""
     property int cornerRadius: Theme.artworkRadius
     property bool circular: false
-    property url placeholderIconSource: "qrc:/icons/app-icon.svg"
+    property url placeholderIconSource: "qrc:/icons/brand/app-icon.svg"
     property real placeholderIconScale: 0.35
     property real placeholderIconMaxSize: 40
     // True when sourceUrl is an artist portrait, so it lands in the artist

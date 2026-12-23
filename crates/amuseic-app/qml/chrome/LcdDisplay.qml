@@ -159,7 +159,7 @@ Item {
         height: 24
         iconWidth: 20
         iconHeight: 24
-        source: "qrc:/icons/apple-mark.svg"
+        source: "qrc:/icons/brand/apple-mark.svg"
         iconColor: root.fgTertiary
     }
 
@@ -200,7 +200,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: "qrc:/icons/expand.svg"
+                    source: "qrc:/icons/player/expand.svg"
                     iconColor: "#ffffff"
                 }
             }
@@ -272,7 +272,7 @@ Item {
                             Layout.preferredHeight: 8
                             iconWidth: 11
                             iconHeight: 8
-                            source: "qrc:/icons/dolby.svg"
+                            source: "qrc:/icons/badges/dolby.svg"
                             iconColor: root.fgSecondary
                         }
 
@@ -668,7 +668,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: root.isFavorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                     iconColor: root.isFavorited ? Theme.favoriteColor : (lcdFavMouse.containsMouse ? root.fgPrimary : root.fgSecondary)
                 }
 
@@ -699,7 +699,7 @@ Item {
                     height: 16
                     iconWidth: 16
                     iconHeight: 16
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: lcdMoreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                 }
 

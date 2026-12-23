@@ -78,7 +78,7 @@ RowLayout {
             height: 10
             iconWidth: 10
             iconHeight: 6
-            source: "qrc:/icons/chevron.svg"
+            source: "qrc:/icons/ui/chevron-down.svg"
             iconColor: Theme.systemSecondary
         }
 
@@ -211,7 +211,7 @@ RowLayout {
                             Layout.preferredHeight: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/checkmark.svg"
+                            source: "qrc:/icons/status/checkmark.svg"
                             iconColor: Theme.accentColor
                         }
                     }

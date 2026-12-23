@@ -252,7 +252,7 @@ ColumnLayout {
                             iconWidth: 11
                             iconHeight: 11
                             rotation: 180
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: Theme.systemPrimary
                         }
                         MouseArea {
@@ -276,7 +276,7 @@ ColumnLayout {
                             height: 11
                             iconWidth: 11
                             iconHeight: 11
-                            source: "qrc:/icons/arrow-down.svg"
+                            source: "qrc:/icons/ui/arrow-down.svg"
                             iconColor: Theme.systemPrimary
                         }
                         MouseArea {
@@ -300,7 +300,7 @@ ColumnLayout {
                             height: 10
                             iconWidth: 10
                             iconHeight: 10
-                            source: "qrc:/icons/close.svg"
+                            source: "qrc:/icons/ui/close.svg"
                             iconColor: Theme.systemSecondary
                         }
                         MouseArea {

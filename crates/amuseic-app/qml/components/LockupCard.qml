@@ -118,7 +118,7 @@ Item {
                 artistPictures: root.itemKind === "artists" || root.itemKind === "library-artists"
                 cornerRadius: Theme.artworkRadius
                 lazyLoad: root.lazyArtwork
-                placeholderIconSource: root.isFolder ? "qrc:/icons/folder.svg" : "qrc:/icons/app-icon.svg"
+                placeholderIconSource: root.isFolder ? "qrc:/icons/library/folder.svg" : "qrc:/icons/brand/app-icon.svg"
                 placeholderIconScale: root.isFolder ? 0.44 : 0.35
                 placeholderIconMaxSize: root.isFolder ? 74 : 40
             }
@@ -237,7 +237,7 @@ Item {
                             height: 15
                             iconWidth: 15
                             iconHeight: 15
-                            source: "qrc:/icons/play.svg"
+                            source: "qrc:/icons/player/play.svg"
                             iconColor: "#ffffff"
                         }
 
@@ -272,7 +272,7 @@ Item {
                             height: 16
                             iconWidth: 16
                             iconHeight: 16
-                            source: "qrc:/icons/more.svg"
+                            source: "qrc:/icons/actions/more.svg"
                             iconColor: "#ffffff"
                         }
 

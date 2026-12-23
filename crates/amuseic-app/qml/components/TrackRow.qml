@@ -320,7 +320,7 @@ Rectangle {
                 height: 14
                 iconWidth: 14
                 iconHeight: 14
-                source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
+                source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/player/volume.svg" : "qrc:/icons/player/play.svg"
                 iconColor: Theme.systemRed
             }
 
@@ -359,7 +359,7 @@ Rectangle {
                     height: 15
                     iconWidth: 15
                     iconHeight: 15
-                    source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/volume.svg" : "qrc:/icons/play.svg"
+                    source: (root.isCurrentTrack && root.isPlaying && !root.rowHovered) ? "qrc:/icons/player/volume.svg" : "qrc:/icons/player/play.svg"
                     iconColor: "#ffffff"
                 }
             }
@@ -754,7 +754,7 @@ Rectangle {
                     height: 12
                     iconWidth: 12
                     iconHeight: 12
-                    source: "qrc:/icons/download.svg"
+                    source: root.isDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
                     iconColor: root.isDownloaded ? Theme.systemRed : root.fgSecondary
                 }
             }
@@ -777,7 +777,7 @@ Rectangle {
                     height: 12
                     iconWidth: 12
                     iconHeight: 12
-                    source: root.trackData.is_favorited ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                    source: root.trackData.is_favorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                     iconColor: root.trackData.is_favorited ? Theme.favoriteColor : root.fgSecondary
                 }
 
@@ -808,7 +808,7 @@ Rectangle {
                     height: 13
                     iconWidth: 13
                     iconHeight: 13
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: Theme.systemRed
                 }
 

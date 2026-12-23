@@ -565,7 +565,7 @@ ColumnLayout {
                             height: 15
                             iconWidth: 15
                             iconHeight: 15
-                            source: "qrc:/icons/actionsheet-line4horizontal.svg"
+                            source: "qrc:/icons/actions/filter.svg"
                             iconColor: Theme.systemPrimary
                         }
 
@@ -607,7 +607,7 @@ ColumnLayout {
                                 Layout.preferredHeight: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: "qrc:/icons/search.svg"
+                                source: "qrc:/icons/nav/search.svg"
                                 iconColor: Theme.systemSecondary
                             }
 
@@ -649,7 +649,7 @@ ColumnLayout {
                                     height: 10
                                     iconWidth: 10
                                     iconHeight: 10
-                                    source: "qrc:/icons/close.svg"
+                                    source: "qrc:/icons/ui/close.svg"
                                     iconColor: Theme.systemSecondary
                                 }
 
@@ -839,7 +839,7 @@ ColumnLayout {
                                     iconWidth: 12
                                     iconHeight: 8
                                     rotation: -90
-                                    source: "qrc:/icons/chevron.svg"
+                                    source: "qrc:/icons/ui/chevron-down.svg"
                                     iconColor: Theme.systemSecondary
                                 }
                             }
@@ -856,7 +856,7 @@ ColumnLayout {
                                     height: 12
                                     iconWidth: 12
                                     iconHeight: 12
-                                    source: "qrc:/icons/play.svg"
+                                    source: "qrc:/icons/player/play.svg"
                                     iconColor: Theme.systemPrimary
                                 }
 
@@ -880,7 +880,7 @@ ColumnLayout {
                                     height: 14
                                     iconWidth: 14
                                     iconHeight: 14
-                                    source: "qrc:/icons/shuffle.svg"
+                                    source: "qrc:/icons/player/shuffle.svg"
                                     iconColor: Theme.systemPrimary
                                 }
 
@@ -904,7 +904,7 @@ ColumnLayout {
                                     height: 14
                                     iconWidth: 14
                                     iconHeight: 14
-                                    source: (artistDetailHeaderRow.curPayload.is_favorited) ? "qrc:/icons/favorite-filled.svg" : "qrc:/icons/favorite.svg"
+                                    source: (artistDetailHeaderRow.curPayload.is_favorited) ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
                                     iconColor: (artistDetailHeaderRow.curPayload.is_favorited) ? Theme.favoriteColor : Theme.systemPrimary
                                 }
 
@@ -929,7 +929,7 @@ ColumnLayout {
                                     height: 14
                                     iconWidth: 14
                                     iconHeight: 14
-                                    source: "qrc:/icons/more.svg"
+                                    source: "qrc:/icons/actions/more.svg"
                                     iconColor: Theme.systemPrimary
                                 }
 
@@ -1270,7 +1270,7 @@ ColumnLayout {
                                 iconWidth: 10
                                 iconHeight: 10
                                 rotation: root.sortAsc ? 180 : 0
-                                source: "qrc:/icons/arrow-down.svg"
+                                source: "qrc:/icons/ui/arrow-down.svg"
                                 iconColor: Theme.systemPrimary
                             }
                             Item { Layout.fillWidth: true }
@@ -1309,7 +1309,7 @@ ColumnLayout {
                                 iconWidth: 10
                                 iconHeight: 10
                                 rotation: root.sortAsc ? 180 : 0
-                                source: "qrc:/icons/arrow-down.svg"
+                                source: "qrc:/icons/ui/arrow-down.svg"
                                 iconColor: Theme.systemPrimary
                             }
                             Item { Layout.fillWidth: true }
@@ -1348,7 +1348,7 @@ ColumnLayout {
                                 iconWidth: 10
                                 iconHeight: 10
                                 rotation: root.sortAsc ? 180 : 0
-                                source: "qrc:/icons/arrow-down.svg"
+                                source: "qrc:/icons/ui/arrow-down.svg"
                                 iconColor: Theme.systemPrimary
                             }
                             Item { Layout.fillWidth: true }
@@ -1384,7 +1384,7 @@ ColumnLayout {
                                 iconWidth: 10
                                 iconHeight: 10
                                 rotation: root.sortAsc ? 180 : 0
-                                source: "qrc:/icons/arrow-down.svg"
+                                source: "qrc:/icons/ui/arrow-down.svg"
                                 iconColor: Theme.systemPrimary
                             }
                         }

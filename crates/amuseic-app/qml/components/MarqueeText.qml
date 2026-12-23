@@ -97,7 +97,7 @@ Item {
                     height: root.losslessHeight
                     iconWidth: root.losslessWidth
                     iconHeight: root.losslessHeight
-                    source: "qrc:/icons/lossless.svg"
+                    source: "qrc:/icons/badges/lossless.svg"
                     iconColor: root.losslessColor
                 }
 
@@ -159,7 +159,7 @@ Item {
                     height: root.losslessHeight
                     iconWidth: root.losslessWidth
                     iconHeight: root.losslessHeight
-                    source: "qrc:/icons/lossless.svg"
+                    source: "qrc:/icons/badges/lossless.svg"
                     iconColor: root.losslessColor
                 }
 

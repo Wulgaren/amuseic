@@ -1925,7 +1925,7 @@ ApplicationWindow {
                                         iconWidth: 11
                                         iconHeight: 7
                                         rotation: 90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemPrimary
                                     }
 
@@ -1950,7 +1950,7 @@ ApplicationWindow {
                                         iconWidth: 11
                                         iconHeight: 7
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemPrimary
                                     }
 
@@ -2545,7 +2545,7 @@ ApplicationWindow {
                     iconWidth: 11
                     iconHeight: 7
                     rotation: 90
-                    source: "qrc:/icons/chevron.svg"
+                    source: "qrc:/icons/ui/chevron-down.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -2570,7 +2570,7 @@ ApplicationWindow {
                     iconWidth: 11
                     iconHeight: 7
                     rotation: -90
-                    source: "qrc:/icons/chevron.svg"
+                    source: "qrc:/icons/ui/chevron-down.svg"
                     iconColor: "#ffffff"
                 }
 
@@ -3090,7 +3090,7 @@ ApplicationWindow {
                         height: 10
                         iconWidth: 10
                         iconHeight: 10
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.destructiveColor
                     }
                     MouseArea {

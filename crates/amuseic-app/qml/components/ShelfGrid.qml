@@ -92,7 +92,7 @@ ColumnLayout {
                         iconWidth: 12
                         iconHeight: 7
                         rotation: -90
-                        source: "qrc:/icons/chevron.svg"
+                        source: "qrc:/icons/ui/chevron-down.svg"
                         iconColor: shelfHeaderMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                     }
                 }
@@ -201,7 +201,7 @@ ColumnLayout {
                 iconWidth: 14
                 iconHeight: 8
                 rotation: 90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: Theme.systemSecondary
             }
 
@@ -240,7 +240,7 @@ ColumnLayout {
                 iconWidth: 14
                 iconHeight: 8
                 rotation: -90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: Theme.systemSecondary
             }
 
