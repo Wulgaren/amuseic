@@ -266,7 +266,7 @@ pub(super) fn lockup_artwork_from_value(v: &Value, kind: &str) -> String {
         | "station-events" | "curators" | "apple-curators" | "record-labels"
         | "uploaded-videos" | "uploaded-audios" => "cc",
         "editorial-items" => "sr",
-        _ => "bf",
+        _ => "bb",
     };
     let (w, h) = if is_wide { (640, 360) } else { (632, 632) };
     format_artwork_url_js(raw, w, h, Some(crop), None, ArtworkFormat::Webp, 1.0)

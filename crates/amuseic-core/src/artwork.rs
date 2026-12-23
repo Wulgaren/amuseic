@@ -268,7 +268,11 @@ fn rewrite_concrete_segment(
     let crop = if is_composite_crop {
         existing_base_crop.unwrap()
     } else {
-        crop_override.or(existing_base_crop).unwrap_or("bb")
+        let normalized_existing = match existing_base_crop {
+            Some("bf") => Some("bb"),
+            other => other,
+        };
+        crop_override.or(normalized_existing).unwrap_or("bb")
     };
     let qual_suffix = quality.map(|q| format!("-{q}")).unwrap_or_default();
     Some(format!("{w}x{h}{crop}{qual_suffix}.{}", format.ext()))

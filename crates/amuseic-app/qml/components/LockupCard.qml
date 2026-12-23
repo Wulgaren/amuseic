@@ -100,13 +100,12 @@ Item {
             width: root.cardWidth
             height: root.artHeight
 
-            Rectangle {
-                visible: !Theme.increasedContrast
-                anchors.fill: parent
-                anchors.topMargin: 3
-                anchors.bottomMargin: -3
+            RectShadow {
                 radius: root.isArtist ? root.cardWidth * 0.5 : Theme.artworkRadius
-                color: Theme.isDark ? "#26000000" : "#14000000"
+                offsetY: 6
+                blur: 14
+                spread: -2
+                color: Theme.isDark ? "#33000000" : "#1a000000"
             }
 
             ArtworkImage {

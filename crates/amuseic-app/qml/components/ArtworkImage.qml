@@ -124,7 +124,8 @@ Item {
         const curH = parseInt(m[3], 10)
         if (isNaN(curW) || isNaN(curH) || curW <= 0 || curH <= 0) return raw
 
-        const cropOnly = (m[4] || "").replace(/-\d+$/, "")
+        const rawCrop = (m[4] || "").replace(/-\d+$/, "")
+        const cropOnly = rawCrop === "bf" ? "bb" : rawCrop
         const isComposite = /^[A-Za-z]{1,6}\.[\w]{1,8}$/.test(cropOnly)
         const finalCrop = isComposite ? cropOnly : (cropOnly.length > 0 ? cropOnly : defaultCrop)
 
