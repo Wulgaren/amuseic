@@ -16,4 +16,5 @@ pub use daap::{
     DaapMutationResult, DaapPin, DaapPinEditCommand, DaapPinEntity, DaapPinPositionType,
     DaapPlaylistMetadataOptions, DaapPlaylistTrackRef, DaapTrack,
 };
+pub use state_storage::session_path_for;
 pub use store_playback::{LEASE_SYNC, StorePlayback, TRACK_SYNC};

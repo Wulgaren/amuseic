@@ -318,7 +318,9 @@ impl NativeHlsBackend {
         let store_path = default_wvd_config_path()
             .map(|p| p.with_file_name("apple_store.json"))
             .unwrap_or_else(|| std::path::PathBuf::from("apple_store.json"));
-        let apple_store = Arc::new(AppleMusicStore::new(store_path));
+        let apple_store = Arc::new(AppleMusicStore::new(amuseic_apple_auth::session_path_for(
+            store_path,
+        )));
         match apple_store.load_saved() {
             Ok(true) => {
                 eprintln!(
