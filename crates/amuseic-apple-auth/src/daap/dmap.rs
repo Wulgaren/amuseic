@@ -56,6 +56,22 @@ pub(crate) fn is_container(tag: [u8; 4]) -> bool {
             | b"apsn"
             | b"aplx"
             | b"aeGS"
+            | b"agal"
+            | b"agar"
+            | b"agak"
+            | b"ajAk"
+            | b"ajAl"
+            | b"mudk"
+            | b"aeBA"
+            | b"aeBR"
+            | b"ajng"
+            | b"ajnr"
+            | b"mdcl"
+            | b"mebo"
+            | b"spli"
+            | b"spro"
+            | b"ajcR"
+            | b"ajcQ"
     )
 }
 

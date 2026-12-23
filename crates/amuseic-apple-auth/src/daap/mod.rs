@@ -9,9 +9,13 @@ pub use collaboration::{
     CollaborativePosition, CollaborativeTrackEntry, CollaboratorInviteType,
 };
 pub use library::{
-    DaapContainer, DaapLibrarySyncResult, DaapTrack,
+    DaapAlbum, DaapArtist, DaapContainer, DaapLibrarySyncResult, DaapPin, DaapTrack,
+    parse_albums_response as parse_daap_albums_response,
+    parse_artists_response as parse_daap_artists_response,
+    parse_artwork_response as parse_daap_artwork_response,
     parse_containers_response as parse_daap_containers_response,
     parse_items_response as parse_daap_items_response,
+    parse_pins_response as parse_daap_pins_response,
 };
 pub use mutations::{DaapAddTarget, DaapMutationResult, DaapPlaylistTrackRef};
 pub(crate) use library::{check_revision, fetch_container_items, sync_library};

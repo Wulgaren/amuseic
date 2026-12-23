@@ -642,7 +642,7 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             title.to_ascii_lowercase().as_str(),
             "favorite songs" | "favourite songs"
         );
-    let can_edit = !c.is_folder && !is_favorite_songs && !is_curated;
+    let can_edit = !c.is_folder && !is_favorite_songs && c.is_editable.unwrap_or(!is_curated);
     let is_public = !c.is_folder && (c.is_shared || gid.starts_with("pl.u-"));
     let (kind, route_path) = if c.is_folder {
         (
@@ -664,6 +664,9 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
         } else {
             "Playlist".into()
         },
+        description: c.description.trim().to_owned(),
+        artwork_url: c.artwork_url.clone(),
+        bg_color: c.bg_color.clone(),
         route_path,
         aspect_ratio: "square".into(),
         catalog_id: if gid.starts_with("pl.") {
@@ -672,8 +675,10 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             String::new()
         },
         in_library: true,
+        is_favorited: c.liked_state == 2,
         can_edit,
         is_public,
+        has_collaboration: c.is_collaborative,
         is_folder: c.is_folder,
         is_favorite_songs,
         date_added_unix: c.date_added_unix,
@@ -785,6 +790,7 @@ async fn try_run_daap_sync(
     let mut daap_id_map: Option<std::collections::HashMap<u32, String>> = None;
     let mut daap_container_id_map: Option<std::collections::HashMap<u32, String>> = None;
     let mut synced_collections: Vec<LibraryCollection> = Vec::new();
+    let mut prebuilt_playlist_details: Vec<(String, PageData)> = Vec::new();
 
     let (final_rev, is_full, containers_changed, delta_summary) = if need_daap_fetch {
         let since_rev = if need_daap_full { 0 } else { prev_rev };
@@ -810,6 +816,8 @@ async fn try_run_daap_sync(
         let is_full = daap_res.is_full_snapshot();
         let items_changed = daap_res.items_changed();
         let containers_changed = daap_res.containers_changed();
+        let mut playlist_only_by_daap_id: std::collections::HashMap<u32, TrackItem> =
+            std::collections::HashMap::new();
 
         if is_full || items_changed {
             let mut incoming_songs = Vec::new();
@@ -817,6 +825,12 @@ async fn try_run_daap_sync(
             for t in &daap_res.upserted_items {
                 let item = daap_track_to_track_item(t);
                 if t.daap_id == 0 && item.id.is_empty() {
+                    continue;
+                }
+                if t.is_playlist_only {
+                    if t.daap_id > 0 {
+                        playlist_only_by_daap_id.insert(t.daap_id, item);
+                    }
                     continue;
                 }
                 if t.is_music_video() {
@@ -962,15 +976,60 @@ async fn try_run_daap_sync(
         if is_full || items_changed || containers_changed {
             store.rebuild_daap_derived_collections();
         }
+        if !daap_res.upserted_albums.is_empty() || !daap_res.upserted_artists.is_empty() {
+            let albums_meta: Vec<(String, String, bool, u64)> = daap_res
+                .upserted_albums
+                .iter()
+                .map(|a| {
+                    (
+                        a.cloud_album_id.clone(),
+                        a.name.clone(),
+                        a.liked_state == 2,
+                        a.date_added_unix,
+                    )
+                })
+                .collect();
+            let artists_meta: Vec<(String, String, bool)> = daap_res
+                .upserted_artists
+                .iter()
+                .map(|a| (a.cloud_artist_id.clone(), a.name.clone(), a.liked_state == 2))
+                .collect();
+            store.apply_daap_groups_metadata(&albums_meta, &artists_meta);
+        }
         store.ensure_made_for_you_initialized();
 
+        if is_full || containers_changed {
+            for c in &daap_res.upserted_containers {
+                if c.is_folder || c.is_system_or_smart() || c.item_tracks.is_empty() {
+                    continue;
+                }
+                let pl_id = daap_container_to_lockup_item(c).id;
+                if pl_id.is_empty() {
+                    continue;
+                }
+                let raw_tracks: Vec<TrackItem> =
+                    c.item_tracks.iter().map(daap_track_to_track_item).collect();
+                let page = store.local_playlist_detail_with_extra(
+                    &pl_id,
+                    raw_tracks,
+                    &playlist_only_by_daap_id,
+                );
+                prebuilt_playlist_details.push((pl_id, page));
+            }
+        }
+
         let summary = format!(
-            "delta_from={}, upserted_items={}, deleted_items={}, upserted_containers={}, deleted_containers={}",
+            "delta_from={}, upserted_items={} (playlist_only={}), deleted_items={}, upserted_albums={}, upserted_artists={}, upserted_containers={} (inline_tracks={}), deleted_containers={}, pins={}",
             daap_res.delta_from_revision,
             daap_res.upserted_items.len(),
+            playlist_only_by_daap_id.len(),
             daap_res.deleted_item_ids.len(),
+            daap_res.upserted_albums.len(),
+            daap_res.upserted_artists.len(),
             daap_res.upserted_containers.len(),
-            daap_res.deleted_container_ids.len()
+            prebuilt_playlist_details.len(),
+            daap_res.deleted_container_ids.len(),
+            daap_res.pins.len()
         );
         (
             daap_res.server_revision,
@@ -991,6 +1050,9 @@ async fn try_run_daap_sync(
             &[],
             force_full || containers_changed,
         );
+    }
+    for (pl_id, page) in prebuilt_playlist_details {
+        store.save_detail(LibraryDetailKind::Playlist, &pl_id, lang, page);
     }
 
     let finished_unix = now_unix_secs();
@@ -1095,7 +1157,30 @@ pub(super) async fn load_daap_playlist_detail(
     id: &str,
 ) -> Result<PageData, String> {
     let store = shared_library_store();
-    if let Some(cached) = store.get_detail(LibraryDetailKind::Playlist, id, lang) {
+    if let Some(mut cached) = store.get_detail(LibraryDetailKind::Playlist, id, lang) {
+        if cached.tracks.iter().any(|t| t.title.trim().is_empty()) {
+            hydrate_daap_playlist_tracks(client, sf, lang, &mut cached.tracks).await;
+            if cached.artwork_url.is_empty() {
+                if let Some(art) = cached
+                    .tracks
+                    .iter()
+                    .find(|t| !t.artwork_url.is_empty())
+                    .map(|t| t.artwork_url.clone())
+                {
+                    cached.artwork_url = art;
+                }
+            }
+            if cached.bg_color.is_empty() {
+                if let Some(bg) = cached
+                    .tracks
+                    .iter()
+                    .find_map(|t| t.artwork_colors.first().cloned())
+                {
+                    cached.bg_color = bg;
+                }
+            }
+            store.save_detail(LibraryDetailKind::Playlist, id, lang, cached.clone());
+        }
         return Ok(cached);
     }
 

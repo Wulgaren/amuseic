@@ -1007,9 +1007,15 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property bool isCurrent: index === coverList.currentIndex
-                            readonly property string photoSrc: modal.pendingArtworkPath.length > 0
-                                ? modal.pendingArtworkPath
-                                : modal.playlistArtworkUrl
+                            readonly property string photoSrc: {
+                                if (modal.pendingArtworkPath.length > 0) return modal.pendingArtworkPath
+                                if (modal.playlistArtworkUrl.length === 0) return ""
+                                return modal.playlistArtworkUrl
+                                    .replace(/\{w\}/g, "600")
+                                    .replace(/\{h\}/g, "600")
+                                    .replace(/\{c\}/g, "bb")
+                                    .replace(/\{f\}/g, "jpg")
+                            }
 
                             width: 172
                             height: 184

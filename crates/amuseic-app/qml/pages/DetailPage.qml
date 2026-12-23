@@ -426,9 +426,16 @@ ColumnLayout {
             id: noArtAmbientSource
             width: 256
             height: 256
-            visible: !root.externalHeroBackdrop && !root.hasArtistHeroVisual && status === Image.Ready
+            visible: root.isArtist && !root.externalHeroBackdrop && !root.hasArtistHeroVisual && status === Image.Ready
             opacity: 0.001
-            source: (!root.externalHeroBackdrop && !root.hasArtistHeroVisual && root.artworkUrl.length > 0) ? root.artworkUrl : ""
+            source: {
+                if (!root.isArtist || root.externalHeroBackdrop || root.hasArtistHeroVisual || root.artworkUrl.length === 0) return ""
+                return root.artworkUrl
+                    .replace(/\{w\}/g, "256")
+                    .replace(/\{h\}/g, "256")
+                    .replace(/\{c\}/g, "bb")
+                    .replace(/\{f\}/g, "jpg")
+            }
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true

@@ -3,8 +3,9 @@ use super::session::DaapSession;
 use crate::client::AppleStoreError;
 use crate::cloud_bag::resolve_cloud_bag_urls;
 use crate::ffi::{aauth_client, aauth_store_session};
+use std::collections::HashMap;
 
-const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songgenre,daap.songcomposer,daap.songcompilation,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.asset-adam-id,com.apple.itunes.store.reporting-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id";
+const DAAP_ITEMS_META: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songgenre,daap.songcomposer,daap.songcompilation,daap.songtime,daap.songtracknumber,daap.songdiscnumber,daap.songuserrating,daap.songcontentrating,com.apple.itunes.cloud-id,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.asset-adam-id,com.apple.itunes.store.reporting-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state,com.apple.itunes.store.cloud-album-id,com.apple.itunes.store.cloud-artist-id,com.apple.itunes.store.is-playlist-only";
 const DAAP_ITEMS_META_MINIMAL: &str = "dmap.itemid,dmap.itemavailable,dmap.itemname,dmap.itemkind,dmap.itemdateadded,daap.songartist,daap.songalbum,daap.songalbumartist,daap.songtime,daap.songtracknumber,daap.songdiscnumber,com.apple.itunes.adam-id,com.apple.itunes.store.subscription-adam-id,com.apple.itunes.store.universal-library-id,com.apple.itunes.extended-media-kind,com.apple.itunes.liked-state";
 const DAAP_CONTAINERS_META_FALLBACK: &str = "dmap.itemid,dmap.itemname,dmap.itemhidden,dmap.parentcontainerid,dmap.itemdateadded,daap.baseplaylist,com.apple.itunes.cloud-id,com.apple.itunes.is-folder,com.apple.itunes.liked-state,com.apple.itunes.store.universal-library-id";
 
@@ -27,6 +28,7 @@ pub struct DaapTrack {
     pub disc_number: u32,
     pub is_explicit: bool,
     pub is_compilation: bool,
+    pub is_playlist_only: bool,
     pub extended_media_kind: u32,
     pub liked_state: u8,
     pub user_rating: u8,
@@ -69,6 +71,9 @@ pub struct DaapContainer {
     pub global_id: String,
     pub name: String,
     pub description: String,
+    pub artwork_url: String,
+    pub bg_color: String,
+    pub cover_artwork_recipe: String,
     pub parent_id: u32,
     pub is_base_playlist: bool,
     pub is_hidden: bool,
@@ -76,12 +81,16 @@ pub struct DaapContainer {
     pub is_subscribed: bool,
     pub is_curator_owned: bool,
     pub is_shared: bool,
+    pub is_collaborative: bool,
     pub is_smart: bool,
     pub is_genius: bool,
     pub playlist_kind: u32,
     pub special_playlist: u32,
+    pub container_type: u32,
+    pub is_editable: Option<bool>,
     pub liked_state: u8,
     pub date_added_unix: u64,
+    pub item_tracks: Vec<DaapTrack>,
 }
 
 impl DaapContainer {
@@ -114,6 +123,38 @@ impl DaapContainer {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapAlbum {
+    pub daap_id: u32,
+    pub cloud_album_id: String,
+    pub name: String,
+    pub artist_name: String,
+    pub cloud_artist_id: String,
+    pub liked_state: u8,
+    pub item_count: u32,
+    pub date_added_unix: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapArtist {
+    pub daap_id: u32,
+    pub cloud_artist_id: String,
+    pub artist_adam_id: u64,
+    pub name: String,
+    pub liked_state: u8,
+    pub item_count: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapPin {
+    pub daap_id: u32,
+    pub item_kind: u8,
+    pub cloud_album_id: String,
+    pub cloud_artist_id: String,
+    pub playlist_global_id: String,
+    pub location_uuid: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaapSubscribedContainer {
     pub container: DaapContainer,
     pub tracks: Vec<DaapTrack>,
@@ -125,8 +166,13 @@ pub struct DaapLibrarySyncResult {
     pub delta_from_revision: u32,
     pub upserted_items: Vec<DaapTrack>,
     pub deleted_item_ids: Vec<u32>,
+    pub upserted_albums: Vec<DaapAlbum>,
+    pub deleted_album_cloud_ids: Vec<String>,
+    pub upserted_artists: Vec<DaapArtist>,
+    pub deleted_artist_cloud_ids: Vec<String>,
     pub upserted_containers: Vec<DaapContainer>,
     pub deleted_container_ids: Vec<u32>,
+    pub pins: Vec<DaapPin>,
 }
 
 impl DaapLibrarySyncResult {
@@ -136,6 +182,14 @@ impl DaapLibrarySyncResult {
 
     pub fn items_changed(&self) -> bool {
         !self.upserted_items.is_empty() || !self.deleted_item_ids.is_empty()
+    }
+
+    pub fn albums_changed(&self) -> bool {
+        !self.upserted_albums.is_empty() || !self.deleted_album_cloud_ids.is_empty()
+    }
+
+    pub fn artists_changed(&self) -> bool {
+        !self.upserted_artists.is_empty() || !self.deleted_artist_cloud_ids.is_empty()
     }
 
     pub fn containers_changed(&self) -> bool {
@@ -161,8 +215,9 @@ pub(crate) fn sync_library(
     let bag = resolve_cloud_bag_urls(client, session)?;
     let daap = DaapSession::open(client, session, &bag.daap_base_url)?;
 
-    let server_revision = daap.update_revision()?;
-    if since_revision > 0 && since_revision == server_revision {
+    let update = daap.update_revision_since(since_revision)?;
+    let server_revision = update.server_revision;
+    if !update.reset_sync_required && since_revision > 0 && since_revision == server_revision {
         return Ok(DaapLibrarySyncResult {
             server_revision,
             delta_from_revision: since_revision,
@@ -170,12 +225,17 @@ pub(crate) fn sync_library(
         });
     }
 
-    let db_id = daap.database_id(server_revision)?;
+    let requested_delta = if update.reset_sync_required {
+        0
+    } else {
+        since_revision
+    };
+    let db_id = daap.database_id_for_delta(server_revision, requested_delta)?;
 
     let (effective_delta, (upserted_items, deleted_item_ids)) =
-        match fetch_items_all(&daap, db_id, server_revision, since_revision) {
-            Ok(parsed) => (since_revision, parsed),
-            Err(_) if since_revision > 0 => {
+        match fetch_items_all(&daap, db_id, server_revision, requested_delta) {
+            Ok(parsed) => (requested_delta, parsed),
+            Err(_) if requested_delta > 0 => {
                 let parsed = fetch_items_all(&daap, db_id, server_revision, 0)?;
                 (0, parsed)
             }
@@ -222,13 +282,80 @@ pub(crate) fn sync_library(
         }
     }
 
+    let mut artwork_container_ids: Vec<u32> = upserted_containers
+        .iter()
+        .filter(|c| {
+            c.daap_id > 0
+                && !c.is_base_playlist
+                && !c.is_folder
+                && !c.is_system_or_smart()
+                && c.artwork_url.is_empty()
+        })
+        .map(|c| c.daap_id)
+        .collect();
+    artwork_container_ids.sort_unstable();
+    artwork_container_ids.dedup();
+    for chunk in artwork_container_ids.chunks(50) {
+        match fetch_cloud_artwork_info(&daap, db_id, 1, chunk, &[]) {
+            Ok(art_map) => {
+                for c in &mut upserted_containers {
+                    if c.daap_id == 0 || !c.artwork_url.is_empty() {
+                        continue;
+                    }
+                    let key = c.daap_id.to_string();
+                    if let Some(entries) = art_map.get(&key) {
+                        let (url, bg) = extract_artwork_url_and_bg(entries);
+                        if !url.is_empty() {
+                            c.artwork_url = url;
+                        }
+                        if c.bg_color.is_empty() && !bg.is_empty() {
+                            c.bg_color = bg;
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                eprintln!("[amuseic-daap] playlist cloud-artwork-info batch failed: {err}");
+            }
+        }
+    }
+
+    let (upserted_albums, deleted_album_cloud_ids) = match fetch_albums_all(&daap, db_id, server_revision, effective_delta) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[amuseic-daap] albums group sync skipped: {err}");
+            (Vec::new(), Vec::new())
+        }
+    };
+
+    let (upserted_artists, deleted_artist_cloud_ids) = match fetch_artists_all(&daap, db_id, server_revision, effective_delta) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[amuseic-daap] artists group sync skipped: {err}");
+            (Vec::new(), Vec::new())
+        }
+    };
+
+    let pins = match fetch_pins(&daap, db_id, server_revision, effective_delta) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[amuseic-daap] pins sync skipped: {err}");
+            Vec::new()
+        }
+    };
+
     Ok(DaapLibrarySyncResult {
         server_revision,
         delta_from_revision: effective_delta,
         upserted_items,
         deleted_item_ids,
+        upserted_albums,
+        deleted_album_cloud_ids,
+        upserted_artists,
+        deleted_artist_cloud_ids,
         upserted_containers,
         deleted_container_ids,
+        pins,
     })
 }
 
@@ -326,12 +453,23 @@ pub(crate) fn fetch_container_items(
     }
 }
 
-fn build_items_request_payload(meta: &str, pagination_token: Option<&str>) -> Vec<u8> {
-    let mut inner = Vec::with_capacity(meta.len() + 64);
+fn build_items_request_payload(
+    meta: &str,
+    pagination_token: Option<&str>,
+    query_filter: Option<&str>,
+    include_hidden: Option<bool>,
+) -> Vec<u8> {
+    let mut inner = Vec::with_capacity(meta.len() + 96);
     if let Some(token) = pagination_token.filter(|t| !t.is_empty()) {
         dmap::push_atom(&mut inner, b"mpag", token.as_bytes());
     }
     dmap::push_atom(&mut inner, b"meta", meta.as_bytes());
+    if let Some(query) = query_filter.filter(|q| !q.is_empty()) {
+        dmap::push_atom(&mut inner, b"mque", query.as_bytes());
+    }
+    if let Some(hidden) = include_hidden {
+        dmap::push_atom(&mut inner, b"mhid", &[u8::from(hidden)]);
+    }
     let mut body = Vec::with_capacity(inner.len() + 8);
     dmap::push_atom(&mut body, b"adsr", &inner);
     body
@@ -383,7 +521,7 @@ fn fetch_items_with_meta(
     let mut next_token: Option<String> = None;
 
     for _ in 0..MAX_DAAP_ITEM_PAGES {
-        let payload = build_items_request_payload(meta, next_token.as_deref());
+        let payload = build_items_request_payload(meta, next_token.as_deref(), None, Some(false));
         let body = daap.post_dmap(&url, &payload, "DAAP items")?;
         let (mut items, mut deleted, page_token) = parse_items_response_page(&body);
         all_items.append(&mut items);
@@ -426,36 +564,187 @@ pub(crate) fn fetch_containers_raw(
     revision: u32,
     delta: u32,
 ) -> Result<Vec<u8>, AppleStoreError> {
-    // Request `meta=all&supportedFeatures=1` (matching Apple Music Android's
-    // `DAAPDatabasePlaylistsRequest`), omitting `revision-number`/`delta` on
-    // full sync (`delta == 0`).
-    let url = build_containers_url(
-        daap.base_url(),
-        db_id,
-        daap.session_id(),
-        revision,
-        delta,
-        "all",
-        true,
-    );
-    match daap.get(&url, "DAAP containers") {
-        Ok(body) => Ok(body),
-        Err(first_err) => {
-            eprintln!(
-                "[amuseic-daap] primary containers meta=all failed ({first_err}); retrying with fallback meta"
-            );
-            let fallback_url = build_containers_url(
-                daap.base_url(),
-                db_id,
-                daap.session_id(),
-                revision,
-                delta,
-                DAAP_CONTAINERS_META_FALLBACK,
-                false,
-            );
-            daap.get(&fallback_url, "DAAP containers")
+    let candidates: &[(&str, bool)] = &[
+        ("all,daap.playlistsongs", true),
+        ("daap.playlistsongs", true),
+        ("all", true),
+        (DAAP_CONTAINERS_META_FALLBACK, false),
+    ];
+    let mut last_err = None;
+    for &(meta, supported_features) in candidates {
+        let url = build_containers_url(
+            daap.base_url(),
+            db_id,
+            daap.session_id(),
+            revision,
+            delta,
+            meta,
+            supported_features,
+        );
+        match daap.get(&url, "DAAP containers") {
+            Ok(body) => return Ok(body),
+            Err(err) => {
+                eprintln!(
+                    "[amuseic-daap] containers meta={meta} failed ({err}); trying next fallback"
+                );
+                last_err = Some(err);
+            }
         }
     }
+    Err(last_err.unwrap_or_else(|| AppleStoreError::Store("DAAP containers failed".into())))
+}
+
+fn build_groups_url(
+    daap_base_url: &str,
+    db_id: u32,
+    session_id: u32,
+    group_type: &str,
+    revision: u32,
+    delta: u32,
+    pagination_token: Option<&str>,
+) -> String {
+    let mut url = format!(
+        "{daap_base_url}/databases/{db_id}/groups?session-id={session_id}&meta=all&groupType={group_type}"
+    );
+    if let Some(token) = pagination_token.filter(|t| !t.is_empty()) {
+        url.push_str(&format!("&dmap.paginationtoken={token}"));
+    }
+    if delta > 0 && revision > delta {
+        url.push_str(&format!("&revision-number={revision}&delta={delta}"));
+    }
+    url
+}
+
+pub(crate) fn fetch_albums_all(
+    daap: &DaapSession,
+    db_id: u32,
+    revision: u32,
+    delta: u32,
+) -> Result<(Vec<DaapAlbum>, Vec<String>), AppleStoreError> {
+    let mut all_albums = Vec::new();
+    let mut all_deleted = Vec::new();
+    let mut next_token: Option<String> = None;
+    for _ in 0..MAX_DAAP_ITEM_PAGES {
+        let url = build_groups_url(
+            daap.base_url(),
+            db_id,
+            daap.session_id(),
+            "albums",
+            revision,
+            delta,
+            next_token.as_deref(),
+        );
+        let body = daap.post_empty(&url, "DAAP albums")?;
+        let (mut albums, mut deleted, page_token) = parse_albums_response_page(&body);
+        all_albums.append(&mut albums);
+        all_deleted.append(&mut deleted);
+        match page_token {
+            Some(token) if Some(token.as_str()) != next_token.as_deref() => {
+                next_token = Some(token);
+            }
+            _ => break,
+        }
+    }
+    Ok((all_albums, all_deleted))
+}
+
+pub(crate) fn fetch_artists_all(
+    daap: &DaapSession,
+    db_id: u32,
+    revision: u32,
+    delta: u32,
+) -> Result<(Vec<DaapArtist>, Vec<String>), AppleStoreError> {
+    let mut all_artists = Vec::new();
+    let mut all_deleted = Vec::new();
+    let mut next_token: Option<String> = None;
+    for _ in 0..MAX_DAAP_ITEM_PAGES {
+        let url = build_groups_url(
+            daap.base_url(),
+            db_id,
+            daap.session_id(),
+            "artists",
+            revision,
+            delta,
+            next_token.as_deref(),
+        );
+        let body = daap.post_empty(&url, "DAAP artists")?;
+        let (mut artists, mut deleted, page_token) = parse_artists_response_page(&body);
+        all_artists.append(&mut artists);
+        all_deleted.append(&mut deleted);
+        match page_token {
+            Some(token) if Some(token.as_str()) != next_token.as_deref() => {
+                next_token = Some(token);
+            }
+            _ => break,
+        }
+    }
+    Ok((all_artists, all_deleted))
+}
+
+fn build_pins_payload(revision: u32, delta: u32) -> Vec<u8> {
+    let mut inner = Vec::with_capacity(24);
+    dmap::push_atom(&mut inner, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut inner, b"mder", &delta.to_be_bytes());
+    let mut body = Vec::with_capacity(inner.len() + 8);
+    dmap::push_atom(&mut body, b"ajng", &inner);
+    body
+}
+
+pub(crate) fn fetch_pins(
+    daap: &DaapSession,
+    db_id: u32,
+    revision: u32,
+    delta: u32,
+) -> Result<Vec<DaapPin>, AppleStoreError> {
+    let payload = build_pins_payload(revision, delta);
+    let url = format!(
+        "{}/databases/{db_id}/pins?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let body = daap.post_dmap(&url, &payload, "DAAP pins")?;
+    Ok(parse_pins_response(&body))
+}
+
+fn build_artwork_info_payload(
+    item_kind: u8,
+    daap_ids: &[u32],
+    cloud_album_ids: &[String],
+) -> Vec<u8> {
+    let mut mida = Vec::with_capacity(daap_ids.len() * 12 + cloud_album_ids.len() * 24);
+    for &id in daap_ids {
+        if id > 0 {
+            dmap::push_atom(&mut mida, b"miid", &id.to_be_bytes());
+        }
+    }
+    for cid in cloud_album_ids {
+        if !cid.trim().is_empty() {
+            dmap::push_atom(&mut mida, b"ajAi", cid.trim().as_bytes());
+        }
+    }
+    let mut inner = Vec::with_capacity(mida.len() + 20);
+    dmap::push_atom(&mut inner, b"mikd", &[item_kind]);
+    dmap::push_atom(&mut inner, b"mida", &mida);
+    let mut body = Vec::with_capacity(inner.len() + 8);
+    dmap::push_atom(&mut body, b"aeBA", &inner);
+    body
+}
+
+pub(crate) fn fetch_cloud_artwork_info(
+    daap: &DaapSession,
+    db_id: u32,
+    item_kind: u8,
+    daap_ids: &[u32],
+    cloud_album_ids: &[String],
+) -> Result<HashMap<String, HashMap<String, String>>, AppleStoreError> {
+    let payload = build_artwork_info_payload(item_kind, daap_ids, cloud_album_ids);
+    let url = format!(
+        "{}/databases/{db_id}/extra_data/cloud-artwork-info?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let body = daap.post_dmap(&url, &payload, "DAAP cloud-artwork-info")?;
+    Ok(parse_artwork_response(&body))
 }
 
 fn build_subscribed_containers_payload(revision: u32, container_ids: &[u32]) -> Vec<u8> {
@@ -508,6 +797,15 @@ fn merge_subscribed_containers(
         if target.description.trim().is_empty() && !sc.description.trim().is_empty() {
             target.description = sc.description.clone();
         }
+        if target.artwork_url.trim().is_empty() && !sc.artwork_url.trim().is_empty() {
+            target.artwork_url = sc.artwork_url.clone();
+        }
+        if target.bg_color.trim().is_empty() && !sc.bg_color.trim().is_empty() {
+            target.bg_color = sc.bg_color.clone();
+        }
+        if target.cover_artwork_recipe.trim().is_empty() && !sc.cover_artwork_recipe.trim().is_empty() {
+            target.cover_artwork_recipe = sc.cover_artwork_recipe.clone();
+        }
         if target.global_id.trim().is_empty() && !sc.global_id.trim().is_empty() {
             target.global_id = sc.global_id.clone();
         }
@@ -525,8 +823,14 @@ fn merge_subscribed_containers(
         if sc.is_shared {
             target.is_shared = true;
         }
+        if sc.is_collaborative {
+            target.is_collaborative = true;
+        }
         if target.date_added_unix == 0 && sc.date_added_unix > 0 {
             target.date_added_unix = sc.date_added_unix;
+        }
+        if target.item_tracks.is_empty() && !sub.tracks.is_empty() {
+            target.item_tracks = sub.tracks.clone();
         }
     }
 }
@@ -716,6 +1020,11 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.is_compilation = v != 0;
                 }
             }
+            b"ajPO" | b"aePO" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.is_playlist_only = v != 0;
+                }
+            }
             _ => {}
         }
     }
@@ -731,6 +1040,399 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
     Some(track)
 }
 
+fn collect_mudk_cloud_ids(buf: &[u8], out: &mut Vec<String>) {
+    for (tag, payload) in dmap::iter_atoms(buf) {
+        if (&tag == b"ajAi" || &tag == b"arid" || &tag == b"ulid" || &tag == b"mlid")
+            && let Some(s) = dmap::decode_str(payload)
+        {
+            out.push(s);
+        }
+    }
+}
+
+pub fn parse_albums_response(data: &[u8]) -> (Vec<DaapAlbum>, Vec<String>) {
+    let (albums, deleted, _) = parse_albums_response_page(data);
+    (albums, deleted)
+}
+
+fn parse_albums_response_page(data: &[u8]) -> (Vec<DaapAlbum>, Vec<String>, Option<String>) {
+    let mut albums = Vec::new();
+    let mut deleted = Vec::new();
+    let mut pagination_token = None;
+
+    fn walk(
+        buf: &[u8],
+        albums: &mut Vec<DaapAlbum>,
+        deleted: &mut Vec<String>,
+        pagination_token: &mut Option<String>,
+    ) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                if let Some(a) = parse_album_mlit(payload) {
+                    albums.push(a);
+                }
+            } else if &tag == b"mudk" {
+                collect_mudk_cloud_ids(payload, deleted);
+            } else if &tag == b"mpag" {
+                if let Some(token) = dmap::decode_str(payload) {
+                    *pagination_token = Some(token);
+                }
+            } else if dmap::is_container(tag) {
+                walk(payload, albums, deleted, pagination_token);
+            }
+        }
+    }
+
+    walk(data, &mut albums, &mut deleted, &mut pagination_token);
+    (albums, deleted, pagination_token)
+}
+
+fn parse_album_mlit(buf: &[u8]) -> Option<DaapAlbum> {
+    let mut a = DaapAlbum::default();
+    for (tag, val) in dmap::iter_atoms(buf) {
+        match &tag {
+            b"miid" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.daap_id = v as u32;
+                }
+            }
+            b"ajAi" | b"aeCL" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    a.cloud_album_id = s;
+                }
+            }
+            b"minm" | b"asal" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    a.name = s;
+                }
+            }
+            b"asaa" | b"asar" => {
+                if a.artist_name.is_empty()
+                    && let Some(s) = dmap::decode_str(val)
+                {
+                    a.artist_name = s;
+                }
+            }
+            b"arid" | b"aeCA" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    a.cloud_artist_id = s;
+                }
+            }
+            b"aels" | b"aeLS" | b"ajsL" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.liked_state = v as u8;
+                }
+            }
+            b"mimc" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.item_count = v as u32;
+                }
+            }
+            b"asda" | b"medc" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.date_added_unix = v;
+                }
+            }
+            _ => {}
+        }
+    }
+    if a.daap_id == 0 && a.cloud_album_id.is_empty() && a.name.is_empty() {
+        return None;
+    }
+    Some(a)
+}
+
+pub fn parse_artists_response(data: &[u8]) -> (Vec<DaapArtist>, Vec<String>) {
+    let (artists, deleted, _) = parse_artists_response_page(data);
+    (artists, deleted)
+}
+
+fn parse_artists_response_page(data: &[u8]) -> (Vec<DaapArtist>, Vec<String>, Option<String>) {
+    let mut artists = Vec::new();
+    let mut deleted = Vec::new();
+    let mut pagination_token = None;
+
+    fn walk(
+        buf: &[u8],
+        artists: &mut Vec<DaapArtist>,
+        deleted: &mut Vec<String>,
+        pagination_token: &mut Option<String>,
+    ) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                if let Some(a) = parse_artist_mlit(payload) {
+                    artists.push(a);
+                }
+            } else if &tag == b"mudk" {
+                collect_mudk_cloud_ids(payload, deleted);
+            } else if &tag == b"mpag" {
+                if let Some(token) = dmap::decode_str(payload) {
+                    *pagination_token = Some(token);
+                }
+            } else if dmap::is_container(tag) {
+                walk(payload, artists, deleted, pagination_token);
+            }
+        }
+    }
+
+    walk(data, &mut artists, &mut deleted, &mut pagination_token);
+    (artists, deleted, pagination_token)
+}
+
+fn parse_artist_mlit(buf: &[u8]) -> Option<DaapArtist> {
+    let mut a = DaapArtist::default();
+    for (tag, val) in dmap::iter_atoms(buf) {
+        match &tag {
+            b"miid" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.daap_id = v as u32;
+                }
+            }
+            b"arid" | b"aeCA" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    a.cloud_artist_id = s;
+                }
+            }
+            b"aeAI" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.artist_adam_id = v;
+                }
+            }
+            b"minm" | b"asar" | b"asaa" => {
+                if a.name.is_empty()
+                    && let Some(s) = dmap::decode_str(val)
+                {
+                    a.name = s;
+                }
+            }
+            b"aels" | b"aeLS" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.liked_state = v as u8;
+                }
+            }
+            b"mimc" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    a.item_count = v as u32;
+                }
+            }
+            _ => {}
+        }
+    }
+    if a.daap_id == 0 && a.cloud_artist_id.is_empty() && a.name.is_empty() {
+        return None;
+    }
+    Some(a)
+}
+
+pub fn parse_pins_response(data: &[u8]) -> Vec<DaapPin> {
+    let mut pins = Vec::new();
+    fn walk(buf: &[u8], pins: &mut Vec<DaapPin>) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                let mut p = DaapPin::default();
+                for (sub_tag, val) in dmap::iter_atoms(payload) {
+                    match &sub_tag {
+                        b"miid" => {
+                            if let Some(v) = dmap::decode_uint(val) {
+                                p.daap_id = v as u32;
+                            }
+                        }
+                        b"mikd" => {
+                            if let Some(v) = dmap::decode_uint(val) {
+                                p.item_kind = v as u8;
+                            }
+                        }
+                        b"ajAi" => {
+                            if let Some(s) = dmap::decode_str(val) {
+                                p.cloud_album_id = s;
+                            }
+                        }
+                        b"arid" => {
+                            if let Some(s) = dmap::decode_str(val) {
+                                p.cloud_artist_id = s;
+                            }
+                        }
+                        b"ajPG" => {
+                            if let Some(s) = dmap::decode_str(val) {
+                                p.playlist_global_id = s;
+                            }
+                        }
+                        b"ajlo" => {
+                            if let Some(s) = dmap::decode_str(val) {
+                                p.location_uuid = s;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if p.daap_id > 0
+                    || !p.cloud_album_id.is_empty()
+                    || !p.cloud_artist_id.is_empty()
+                    || !p.playlist_global_id.is_empty()
+                {
+                    pins.push(p);
+                }
+            } else if dmap::is_container(tag) {
+                walk(payload, pins);
+            }
+        }
+    }
+    walk(data, &mut pins);
+    pins
+}
+
+pub fn parse_artwork_response(data: &[u8]) -> HashMap<String, HashMap<String, String>> {
+    let mut out = HashMap::new();
+    fn walk(buf: &[u8], out: &mut HashMap<String, HashMap<String, String>>) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            if &tag == b"mlit" {
+                let mut key = String::new();
+                let mut entries = HashMap::new();
+                for (sub_tag, val) in dmap::iter_atoms(payload) {
+                    match &sub_tag {
+                        b"ajAi" => {
+                            if let Some(s) = dmap::decode_str(val) {
+                                key = s;
+                            }
+                        }
+                        b"miid" => {
+                            if key.is_empty()
+                                && let Some(v) = dmap::decode_uint(val)
+                                && v > 0
+                            {
+                                key = v.to_string();
+                            }
+                        }
+                        b"aeAU" | b"ajAU" => {
+                            if let Some(s) = dmap::decode_str(val)
+                                && !s.trim().is_empty()
+                            {
+                                entries.insert("artwork_url".into(), s.trim().to_owned());
+                            }
+                        }
+                        b"mdcl" => {
+                            let mut k = String::new();
+                            let mut v = String::new();
+                            for (dt, dv) in dmap::iter_atoms(val) {
+                                if &dt == b"mdky" {
+                                    if let Some(s) = dmap::decode_str(dv) {
+                                        k = s;
+                                    }
+                                } else if (&dt == b"mdvl" || &dt == b"mdvk")
+                                    && let Some(s) = dmap::decode_str(dv)
+                                {
+                                    v = s;
+                                }
+                            }
+                            if !k.is_empty() && !v.is_empty() {
+                                entries.insert(k, v);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if !key.is_empty() && !entries.is_empty() {
+                    out.insert(key, entries);
+                }
+            } else if dmap::is_container(tag) {
+                walk(payload, out);
+            }
+        }
+    }
+    walk(data, &mut out);
+    out
+}
+
+fn normalize_hex_color(raw: &str) -> String {
+    let trimmed = raw.trim().trim_start_matches('#');
+    if trimmed.len() == 6 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        format!("#{trimmed}")
+    } else {
+        String::new()
+    }
+}
+
+fn is_static_image_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let path_part = lower.split('?').next().unwrap_or(&lower);
+    if path_part.ends_with(".m3u8")
+        || path_part.ends_with(".mp4")
+        || path_part.ends_with(".mov")
+        || path_part.ends_with(".m4v")
+        || lower.contains("/hlsmusic")
+    {
+        return false;
+    }
+    true
+}
+
+fn is_preferred_image_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let path_part = lower.split('?').next().unwrap_or(&lower);
+    lower.contains("/image/thumb/")
+        || path_part.contains("{w}")
+        || path_part.contains("{h}")
+        || path_part.ends_with(".jpg")
+        || path_part.ends_with(".jpeg")
+        || path_part.ends_with(".png")
+        || path_part.ends_with(".webp")
+}
+
+fn extract_artwork_url_and_bg(entries: &HashMap<String, String>) -> (String, String) {
+    let mut url = ["artwork_url", "url", "aurl", "artwork-url", "artworkUrl"]
+        .iter()
+        .find_map(|k| entries.get(*k))
+        .map(|s| s.trim().to_owned())
+        .filter(|s| is_static_image_url(s))
+        .unwrap_or_default();
+    if url.is_empty() {
+        let mut keys: Vec<&String> = entries.keys().collect();
+        keys.sort_unstable();
+        url = keys
+            .iter()
+            .filter_map(|k| entries.get(*k))
+            .map(|v| v.trim())
+            .find(|v| is_static_image_url(v) && is_preferred_image_url(v))
+            .or_else(|| {
+                keys.iter()
+                    .filter_map(|k| entries.get(*k))
+                    .map(|v| v.trim())
+                    .find(|v| is_static_image_url(v))
+            })
+            .map(str::to_owned)
+            .unwrap_or_default();
+    }
+    let bg = ["bgColor", "bg_color", "background_color", "bg-color"]
+        .iter()
+        .find_map(|k| entries.get(*k))
+        .map(|v| normalize_hex_color(v))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
+    (url, bg)
+}
+
+fn extract_bg_color_from_recipe(recipe: &str) -> String {
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(recipe) {
+        for path in [
+            val.pointer("/colorInfo/color1"),
+            val.pointer("/color1"),
+            val.pointer("/bgColor"),
+        ] {
+            if let Some(raw) = path.and_then(|v| v.as_str()) {
+                let hex = normalize_hex_color(raw);
+                if !hex.is_empty() {
+                    return hex;
+                }
+            }
+        }
+    }
+    String::new()
+}
+
 pub fn parse_containers_response(data: &[u8]) -> (Vec<DaapContainer>, Vec<u32>) {
     let mut containers = Vec::new();
     let mut deleted = Vec::new();
@@ -743,7 +1445,7 @@ pub fn parse_containers_response(data: &[u8]) -> (Vec<DaapContainer>, Vec<u32>) 
                 }
             } else if &tag == b"mudl" {
                 collect_mudl_ids(payload, deleted);
-            } else if dmap::is_container(tag) {
+            } else if dmap::is_container(tag) && &tag != b"apso" && &tag != b"apsn" {
                 walk(payload, containers, deleted);
             }
         }
@@ -760,13 +1462,7 @@ pub fn parse_subscribed_containers_response(data: &[u8]) -> Vec<DaapSubscribedCo
         for (tag, payload) in dmap::iter_atoms(buf) {
             if &tag == b"mlit" {
                 if let Some(container) = parse_container_mlit(payload) {
-                    let mut tracks = Vec::new();
-                    for (sub_tag, sub_val) in dmap::iter_atoms(payload) {
-                        if &sub_tag == b"apsn" || &sub_tag == b"apso" {
-                            let (mut parsed, _) = parse_items_response(sub_val);
-                            tracks.append(&mut parsed);
-                        }
-                    }
+                    let tracks = container.item_tracks.clone();
                     out.push(DaapSubscribedContainer { container, tracks });
                 }
             } else if dmap::is_container(tag) && &tag != b"apsn" && &tag != b"apso" {
@@ -812,9 +1508,31 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.name = s;
                 }
             }
-            b"aeds" => {
-                if let Some(s) = dmap::decode_str(val) {
+            b"aeds" | b"aeDN" | b"aepd" => {
+                if let Some(s) = dmap::decode_str(val)
+                    && !s.trim().is_empty()
+                {
                     c.description = s;
+                }
+            }
+            b"aeAU" | b"ajAU" => {
+                if let Some(s) = dmap::decode_str(val)
+                    && is_static_image_url(&s)
+                {
+                    c.artwork_url = s.trim().to_owned();
+                }
+            }
+            b"ajAR" => {
+                if let Some(s) = dmap::decode_str(val)
+                    && !s.trim().is_empty()
+                {
+                    if c.bg_color.is_empty() {
+                        let bg = extract_bg_color_from_recipe(&s);
+                        if !bg.is_empty() {
+                            c.bg_color = bg;
+                        }
+                    }
+                    c.cover_artwork_recipe = s;
                 }
             }
             b"mpco" => {
@@ -865,6 +1583,20 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.special_playlist = v as u32;
                 }
             }
+            b"aeCT" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.container_type = v as u32;
+                }
+            }
+            b"ajPE" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_editable = Some(v != 0);
+                }
+            }
+            b"apso" | b"apsn" => {
+                let (mut parsed, _) = parse_items_response(val);
+                c.item_tracks.append(&mut parsed);
+            }
             b"ajSU" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     c.is_subscribed = v != 0;
@@ -880,6 +1612,20 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     && v != 0
                 {
                     c.is_shared = true;
+                }
+            }
+            b"ajCL" | b"ajCP" | b"ajCh" | b"ajcM" => {
+                if let Some(v) = dmap::decode_uint(val)
+                    && v != 0
+                {
+                    c.is_collaborative = true;
+                }
+            }
+            b"ajCi" => {
+                if let Some(s) = dmap::decode_str(val)
+                    && !s.trim().is_empty()
+                {
+                    c.is_collaborative = true;
                 }
             }
             b"aels" | b"aeLS" => {
@@ -1000,17 +1746,26 @@ mod tests {
 
     #[test]
     fn builds_adsr_items_request_payload_and_parses_pagination_token() {
-        let payload = build_items_request_payload("dmap.itemid,dmap.itemname", Some("page-2"));
+        let payload = build_items_request_payload(
+            "dmap.itemid,dmap.itemname",
+            Some("page-2"),
+            Some("'dmap.itemkind:2'"),
+            Some(false),
+        );
         assert_eq!(&payload[..4], b"adsr");
         let inner_len = u32::from_be_bytes(payload[4..8].try_into().unwrap()) as usize;
         assert_eq!(inner_len, payload.len() - 8);
 
-        let inner = &payload[8..];
-        assert_eq!(&inner[..4], b"mpag");
-        let mpag_len = u32::from_be_bytes(inner[4..8].try_into().unwrap()) as usize;
-        assert_eq!(&inner[8..8 + mpag_len], b"page-2");
-        let meta_start = 8 + mpag_len;
-        assert_eq!(&inner[meta_start..meta_start + 4], b"meta");
+        let atoms: Vec<([u8; 4], &[u8])> = dmap::iter_atoms(&payload[8..]).collect();
+        assert_eq!(atoms.len(), 4);
+        assert_eq!(&atoms[0].0, b"mpag");
+        assert_eq!(atoms[0].1, b"page-2");
+        assert_eq!(&atoms[1].0, b"meta");
+        assert_eq!(atoms[1].1, b"dmap.itemid,dmap.itemname");
+        assert_eq!(&atoms[2].0, b"mque");
+        assert_eq!(atoms[2].1, b"'dmap.itemkind:2'");
+        assert_eq!(&atoms[3].0, b"mhid");
+        assert_eq!(atoms[3].1, &[0u8]);
 
         let full_url = build_items_url("https://example.test/daap", 1, 99, 500, 0);
         assert!(full_url.ends_with("/databases/1/items?session-id=99&meta=all"));
@@ -1222,5 +1977,151 @@ mod tests {
         assert!(containers[2].is_genius);
         assert!(!containers[3].is_system_or_smart());
         assert!(containers[3].is_folder);
+    }
+
+    #[test]
+    fn parses_inline_playlistsongs_albums_artists_pins_and_artwork() {
+        let mut song1 = Vec::new();
+        song1.extend_from_slice(&atom(b"miid", &501u32.to_be_bytes()));
+        song1.extend_from_slice(&atom(b"aeAi", &1440857780u64.to_be_bytes()));
+        let apso = atom(b"apso", &atom(b"mlcl", &atom(b"mlit", &song1)));
+        let mut pl = Vec::new();
+        pl.extend_from_slice(&atom(b"miid", &77u32.to_be_bytes()));
+        pl.extend_from_slice(&atom(b"ulid", b"p.INLINE1"));
+        pl.extend_from_slice(&atom(b"minm", b"Inline Tracks"));
+        pl.extend_from_slice(&atom(b"ajPE", &[1u8]));
+        pl.extend_from_slice(&apso);
+        let aply = atom(b"aply", &atom(b"mlcl", &atom(b"mlit", &pl)));
+        let (containers, _) = parse_containers_response(&aply);
+        assert_eq!(containers.len(), 1);
+        assert_eq!(containers[0].is_editable, Some(true));
+        assert_eq!(containers[0].item_tracks.len(), 1);
+        assert_eq!(containers[0].item_tracks[0].daap_id, 501);
+        assert_eq!(containers[0].item_tracks[0].adam_id, 1440857780);
+
+        let albums_url = build_groups_url("https://example.test/daap", 1, 9, "albums", 50, 40, Some("tok1"));
+        assert_eq!(
+            albums_url,
+            "https://example.test/daap/databases/1/groups?session-id=9&meta=all&groupType=albums&dmap.paginationtoken=tok1&revision-number=50&delta=40"
+        );
+        let mut alb_mlit = Vec::new();
+        alb_mlit.extend_from_slice(&atom(b"miid", &11u32.to_be_bytes()));
+        alb_mlit.extend_from_slice(&atom(b"ajAi", b"l.ALB99"));
+        alb_mlit.extend_from_slice(&atom(b"minm", b"Discovery"));
+        alb_mlit.extend_from_slice(&atom(b"asaa", b"Daft Punk"));
+        alb_mlit.extend_from_slice(&atom(b"aels", &[2u8]));
+        let mut agal_body = atom(b"mlcl", &atom(b"mlit", &alb_mlit));
+        agal_body.extend_from_slice(&atom(b"mudk", &atom(b"ajAi", b"l.OLD1")));
+        let (albums, del_albs) = parse_albums_response(&atom(b"agal", &agal_body));
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].cloud_album_id, "l.ALB99");
+        assert_eq!(albums[0].liked_state, 2);
+        assert_eq!(del_albs, vec!["l.OLD1"]);
+
+        let mut art_mlit = Vec::new();
+        art_mlit.extend_from_slice(&atom(b"miid", &22u32.to_be_bytes()));
+        art_mlit.extend_from_slice(&atom(b"arid", b"r.ART77"));
+        art_mlit.extend_from_slice(&atom(b"minm", b"Daft Punk"));
+        art_mlit.extend_from_slice(&atom(b"aels", &[2u8]));
+        let (artists, _) = parse_artists_response(&atom(b"agar", &atom(b"mlcl", &atom(b"mlit", &art_mlit))));
+        assert_eq!(artists.len(), 1);
+        assert_eq!(artists[0].cloud_artist_id, "r.ART77");
+        assert_eq!(artists[0].liked_state, 2);
+
+        let pins_req = build_pins_payload(50, 0);
+        assert_eq!(&pins_req[..4], b"ajng");
+        let mut pin_mlit = Vec::new();
+        pin_mlit.extend_from_slice(&atom(b"miid", &33u32.to_be_bytes()));
+        pin_mlit.extend_from_slice(&atom(b"mikd", &[2u8]));
+        pin_mlit.extend_from_slice(&atom(b"ajPG", b"pl.u-PINNED"));
+        pin_mlit.extend_from_slice(&atom(b"ajlo", b"UUID-1"));
+        let pins = parse_pins_response(&atom(b"ajnr", &atom(b"mlcl", &atom(b"mlit", &pin_mlit))));
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0].playlist_global_id, "pl.u-PINNED");
+        assert_eq!(pins[0].location_uuid, "UUID-1");
+
+        let art_req = build_artwork_info_payload(2, &[33], &["l.ALB99".into()]);
+        assert_eq!(&art_req[..4], b"aeBA");
+        let mut mdcl = Vec::new();
+        mdcl.extend_from_slice(&atom(b"mdky", b"artwork_url"));
+        mdcl.extend_from_slice(&atom(b"mdvl", b"https://example.test/art.jpg"));
+        let mut aw_mlit = Vec::new();
+        aw_mlit.extend_from_slice(&atom(b"ajAi", b"l.ALB99"));
+        aw_mlit.extend_from_slice(&atom(b"mdcl", &mdcl));
+        let aw = parse_artwork_response(&atom(b"aeBR", &atom(b"mlcl", &atom(b"mlit", &aw_mlit))));
+        assert_eq!(
+            aw.get("l.ALB99").and_then(|m| m.get("artwork_url")).map(String::as_str),
+            Some("https://example.test/art.jpg")
+        );
+    }
+
+    #[test]
+    fn parses_playlist_description_collaboration_and_custom_artwork_metadata() {
+        let mut pl = Vec::new();
+        pl.extend_from_slice(&atom(b"miid", &88u32.to_be_bytes()));
+        pl.extend_from_slice(&atom(b"ulid", b"p.NAHJONG"));
+        pl.extend_from_slice(&atom(b"minm", b"Nahjong"));
+        pl.extend_from_slice(&atom(b"aeDN", b"nnn"));
+        pl.extend_from_slice(&atom(b"ajCL", &[1u8]));
+        pl.extend_from_slice(&atom(
+            b"ajAR",
+            br#"{"version":1,"colorInfo":{"color1":"1a2b3c"}}"#,
+        ));
+
+        let mut pl2 = Vec::new();
+        pl2.extend_from_slice(&atom(b"miid", &89u32.to_be_bytes()));
+        pl2.extend_from_slice(&atom(b"ulid", b"p.ADUH"));
+        pl2.extend_from_slice(&atom(b"minm", b"aduh"));
+        pl2.extend_from_slice(&atom(b"aepd", b"collab desc"));
+        pl2.extend_from_slice(&atom(b"ajCi", b"https://example.test/collab/123"));
+
+        let mut mlcl = Vec::new();
+        mlcl.extend_from_slice(&atom(b"mlit", &pl));
+        mlcl.extend_from_slice(&atom(b"mlit", &pl2));
+        let aply = atom(b"aply", &atom(b"mlcl", &mlcl));
+
+        let (containers, _) = parse_containers_response(&aply);
+        assert_eq!(containers.len(), 2);
+        assert_eq!(containers[0].description, "nnn");
+        assert!(containers[0].is_collaborative);
+        assert_eq!(containers[0].bg_color, "#1a2b3c");
+        assert_eq!(containers[1].description, "collab desc");
+        assert!(containers[1].is_collaborative);
+
+        let mut aw_mlit = Vec::new();
+        aw_mlit.extend_from_slice(&atom(b"miid", &88u32.to_be_bytes()));
+        aw_mlit.extend_from_slice(&atom(b"aeAU", b"https://example.test/custom.jpg"));
+        let mut bg_mdcl = Vec::new();
+        bg_mdcl.extend_from_slice(&atom(b"mdky", b"bgColor"));
+        bg_mdcl.extend_from_slice(&atom(b"mdvl", b"223344"));
+        aw_mlit.extend_from_slice(&atom(b"mdcl", &bg_mdcl));
+        let aw = parse_artwork_response(&atom(b"aeBR", &atom(b"mlcl", &atom(b"mlit", &aw_mlit))));
+        let entries = aw.get("88").expect("playlist artwork entry by miid");
+        let (url, bg) = extract_artwork_url_and_bg(entries);
+        assert_eq!(url, "https://example.test/custom.jpg");
+        assert_eq!(bg, "#223344");
+
+        let mut mixed = HashMap::new();
+        mixed.insert(
+            "a_video_preview".into(),
+            "http://example.test/us/r30/HLSMusic211/v4/clip/P1528538218_default.m3u8".into(),
+        );
+        mixed.insert(
+            "z_cover".into(),
+            "https://example.test/image/thumb/gen/{w}x{h}AM.PDCXT09.{f}?vkey=1".into(),
+        );
+        let (filtered_url, _) = extract_artwork_url_and_bg(&mixed);
+        assert_eq!(
+            filtered_url,
+            "https://example.test/image/thumb/gen/{w}x{h}AM.PDCXT09.{f}?vkey=1"
+        );
+
+        let mut video_only = HashMap::new();
+        video_only.insert(
+            "artwork_url".into(),
+            "http://example.test/us/r30/HLSMusic211/v4/clip/P1528538218_default.m3u8".into(),
+        );
+        let (empty_url, _) = extract_artwork_url_and_bg(&video_only);
+        assert!(empty_url.is_empty());
     }
 }

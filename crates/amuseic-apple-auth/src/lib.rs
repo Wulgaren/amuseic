@@ -12,6 +12,7 @@ pub use client::{AppleMusicStore, AppleStoreError, FPS_CERTIFICATE_URL, FPS_URL}
 pub use daap::{
     CollaborationResponse, CollaborativeEditCommand, CollaborativeMetadataUpdate,
     CollaborativePosition, CollaborativeTrackEntry, CollaboratorInviteType, DaapAddTarget,
-    DaapContainer, DaapLibrarySyncResult, DaapMutationResult, DaapPlaylistTrackRef, DaapTrack,
+    DaapAlbum, DaapArtist, DaapContainer, DaapLibrarySyncResult, DaapMutationResult, DaapPin,
+    DaapPlaylistTrackRef, DaapTrack,
 };
 pub use store_playback::{LEASE_SYNC, StorePlayback, TRACK_SYNC};
