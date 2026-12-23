@@ -591,6 +591,13 @@ pub(super) fn lockup_from_value(v: &Value) -> LockupItem {
             .pointer("/attributes/hasCollaboration")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        is_collaborative_host: v
+            .pointer("/attributes/isCollaborativeHost")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        collaboration_invite_url: String::new(),
+        collaboration_invite_type: 0,
+        collaboration_invite_expiration: 0,
         is_favorite_songs,
         follow_state: attr_str(v, "followState"),
         is_verified: v
@@ -1843,6 +1850,67 @@ pub(super) async fn hydrate_playlist_collaboration_metadata(
         .await
     {
         apply_playlist_collaboration_from_body(&body, page);
+    }
+}
+
+/// Hydrates collaboration state (`has_collaboration`, `is_collaborative_host`,
+/// `catalog_id`, `collaborators`, and per-track contributor/reactions) for a
+/// playlist loaded via DAAP.
+pub async fn hydrate_daap_playlist_collaboration(
+    client: &AmpClient,
+    sf: &str,
+    lang: &str,
+    playlist_id: &str,
+    page: &mut PageData,
+) {
+    let trimmed = playlist_id.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if trimmed.starts_with("p.") && client.has_user_token().await {
+        let q = AmpQuery::new(lang)
+            .param("extend", "hasCollaboration,isCollaborativeHost")
+            .param("include", "catalog")
+            .param("omit[resource]", "autos");
+        if let Ok(body) = client
+            .get_json(&format!("/v1/me/library/playlists/{trimmed}"), &q)
+            .await
+        {
+            let mapper = ResourceMapper::from_response(&body);
+            if let Some(pl) = primary_resource_opt(&body, &mapper) {
+                if let Some(has_c) = pl
+                    .pointer("/attributes/hasCollaboration")
+                    .and_then(Value::as_bool)
+                {
+                    page.has_collaboration = has_c;
+                }
+                if let Some(is_host) = pl
+                    .pointer("/attributes/isCollaborativeHost")
+                    .and_then(Value::as_bool)
+                {
+                    page.is_collaborative_host = is_host;
+                }
+                if page.catalog_id.is_empty()
+                    && let Some(cid) = pl
+                        .pointer("/relationships/catalog/data/0/id")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                {
+                    page.catalog_id = cid.to_owned();
+                }
+            }
+        }
+    }
+    let cid = if page.catalog_id.starts_with("pl.") {
+        page.catalog_id.clone()
+    } else if trimmed.starts_with("pl.") {
+        trimmed.to_owned()
+    } else {
+        String::new()
+    };
+    if !cid.is_empty() {
+        hydrate_playlist_collaboration_metadata(client, sf, lang, &cid, page).await;
     }
 }
 

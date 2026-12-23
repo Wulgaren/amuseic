@@ -61,6 +61,7 @@ pub(crate) fn is_container(tag: [u8; 4]) -> bool {
             | b"agak"
             | b"ajAk"
             | b"ajAl"
+            | b"ajPl"
             | b"mudk"
             | b"aeBA"
             | b"aeBR"
@@ -72,6 +73,13 @@ pub(crate) fn is_container(tag: [u8; 4]) -> bool {
             | b"spro"
             | b"ajcR"
             | b"ajcQ"
+            | b"ajne"
+            | b"ajna"
+            | b"ajnd"
+            | b"ajnm"
+            | b"ajpn"
+            | b"ajRs"
+            | b"ajRu"
     )
 }
 

@@ -185,6 +185,8 @@ ColumnLayout {
     property bool isPlaying: false
     property bool isArtist: routeKind === "artist"
     readonly property bool isPlaylist: routeKind === "playlist"
+    readonly property bool isAlbum: routeKind === "album"
+    readonly property bool hasFloatingBar: isPlaylist || isAlbum
     readonly property bool isStation: routeKind === "station"
     readonly property bool isMusicVideo: routeKind === "music-video"
     readonly property bool isCurator: routeKind === "curator"
@@ -264,15 +266,37 @@ ColumnLayout {
 
     property string playlistSortKey: "default"
     property bool playlistSortAsc: true
+    property string playlistSearchQuery: ""
+    property bool playlistSortMenuOpen: false
+    readonly property var playlistSortOptions: [
+        { key: "default", label: "Default" },
+        { key: "title", label: Strings.t("ASE.Web.Music.SongsListHeaders.song") },
+        { key: "artist", label: Strings.t("ASE.Web.Music.SongsListHeaders.artist") },
+        { key: "album", label: Strings.t("ASE.Web.Music.SongsListHeaders.album") },
+        { key: "time", label: Strings.t("ASE.Web.Music.SongsListHeaders.time") }
+    ]
     onResourceIdChanged: {
         friendsPopoverOpen = false
         playlistSortKey = "default"
         playlistSortAsc = true
+        playlistSearchQuery = ""
+        playlistSortMenuOpen = false
     }
 
     readonly property var sortedTracks: {
-        if (!root.isPlaylist || root.playlistSortKey === "default" || root.tracks.length <= 1) return root.tracks
-        const copy = root.tracks.slice()
+        if (!root.hasFloatingBar) return root.tracks
+        const q = (root.playlistSearchQuery || "").trim().toLowerCase()
+        let list = root.tracks
+        if (q.length > 0) {
+            list = list.filter(t => {
+                if (!t) return false
+                return String(t.title || "").toLowerCase().indexOf(q) !== -1
+                    || String(t.artist_name || "").toLowerCase().indexOf(q) !== -1
+                    || String(t.album_name || "").toLowerCase().indexOf(q) !== -1
+            })
+        }
+        if (!root.isPlaylist || root.playlistSortKey === "default" || list.length <= 1) return list
+        const copy = list.slice()
         const dir = root.playlistSortAsc ? 1 : -1
         copy.sort((a, b) => {
             if (root.playlistSortKey === "time") {
@@ -298,6 +322,11 @@ ColumnLayout {
     }
 
     function togglePlaylistSort(key) {
+        if (key === "default") {
+            playlistSortKey = "default"
+            playlistSortAsc = true
+            return
+        }
         if (playlistSortKey === key) {
             if (playlistSortAsc) {
                 playlistSortAsc = false
@@ -869,8 +898,15 @@ ColumnLayout {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
+            Layout.minimumHeight: root.hasFloatingBar ? 240 : -1
+            Layout.alignment: root.hasFloatingBar ? Qt.AlignTop : Qt.AlignVCenter
             spacing: 6
+
+            Item {
+                visible: root.hasFloatingBar
+                Layout.fillHeight: true
+                Layout.maximumHeight: 42
+            }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -878,13 +914,41 @@ ColumnLayout {
 
                 // @style "DetailPage > .title"
                 Text {
-                    Layout.fillWidth: !(root.isProfile && root.isVerifiedProfile)
+                    Layout.fillWidth: !(root.isProfile && root.isVerifiedProfile) && !root.hasFloatingBar
+                    Layout.maximumWidth: root.hasFloatingBar ? Math.max(120, parent.width - 36) : 16777215
                     text: root.title
                     wrapMode: Text.WordWrap
                     font.family: Typography.fontFamily
                     font.pixelSize: Typography.title1Size
                     font.weight: Font.Bold
                     color: root.fgPrimary
+                }
+
+                Rectangle {
+                    visible: root.hasFloatingBar
+                    Layout.alignment: Qt.AlignVCenter
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: plTitleFavMouse.containsMouse ? root.subtleHoverBg : "transparent"
+
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.isFavorited ? "qrc:/icons/actions/favorite-filled.svg" : "qrc:/icons/actions/favorite.svg"
+                        iconColor: root.isFavorited ? Theme.favoriteColor : root.fgSecondary
+                    }
+
+                    MouseArea {
+                        id: plTitleFavMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleFavoriteRequested(root.headerPayload())
+                    }
                 }
 
                 // @style "DetailPage > .badge"
@@ -908,13 +972,14 @@ ColumnLayout {
                 }
 
                 Item {
-                    visible: root.isProfile && root.isVerifiedProfile
+                    visible: (root.isProfile && root.isVerifiedProfile) || root.hasFloatingBar
                     Layout.fillWidth: true
                 }
             }
 
             RowLayout {
                 id: detailSubRow
+                visible: !(root.isPlaylist && (root.subtitle.length === 0 || root.subtitle.toLowerCase() === "playlist"))
                 Layout.fillWidth: true
                 spacing: 8
                 readonly property bool isArtistLink: !root.isPlaylist && !root.isStation && !root.isCurator && !root.isProfile && root.subtitle.length > 0
@@ -1376,9 +1441,42 @@ ColumnLayout {
                 }
             }
 
+            Item {
+                visible: root.hasFloatingBar
+                Layout.fillHeight: true
+            }
+
             RowLayout {
                 Layout.topMargin: 12
                 spacing: 12
+
+                // @style Button.icon hover=plShuffleMouse.containsMouse pressed=plShuffleMouse.pressed morph
+                Rectangle {
+                    visible: root.hasFloatingBar && root.tracks.length > 0
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: plShuffleMouse.containsMouse ? root.subtleHoverBg : root.subtleBg
+
+                    // @style Button.icon kind=icon
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: "qrc:/icons/player/shuffle.svg"
+                        iconColor: root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: plShuffleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPressed: root.playRequested(root.headerPayload(), true)
+                    }
+                }
 
                 // @style Button.primary hover=detailPlayMouse.containsMouse pressed=detailPlayMouse.pressed radius-fallback=Button morph
                 Rectangle {
@@ -1419,6 +1517,50 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         onPressed: root.playRequested(root.headerPayload(), false)
+                    }
+                }
+
+                // @style Button.icon hover=plDlMouse.containsMouse pressed=plDlMouse.pressed morph
+                Rectangle {
+                    visible: root.hasFloatingBar && root.tracks.length > 0
+                    width: 36
+                    height: 36
+                    radius: 18
+                    opacity: root.anyTrackDownloading ? 0.55 : 1.0
+                    color: root.allTracksDownloaded
+                        ? (plDlMouse.containsMouse ? "#38fa233b" : "#24fa233b")
+                        : (plDlMouse.containsMouse ? root.subtleHoverBg : root.subtleBg)
+
+                    // @style Button.icon kind=icon
+                    SvgIcon {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 15
+                        iconWidth: 15
+                        iconHeight: 15
+                        source: root.allTracksDownloaded ? "qrc:/icons/status/downloaded.svg" : "qrc:/icons/actions/download.svg"
+                        iconColor: root.allTracksDownloaded ? Theme.systemRed : root.fgPrimary
+                    }
+
+                    MouseArea {
+                        id: plDlMouse
+                        anchors.fill: parent
+                        enabled: !root.anyTrackDownloading
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.allTracksDownloaded) {
+                                const ids = []
+                                for (let i = 0; i < root.tracks.length; i++) {
+                                    const t = root.tracks[i]
+                                    const tid = t.catalog_id || t.id || ""
+                                    if (tid) ids.push(tid)
+                                }
+                                root.removeTracksDownloadRequested(ids)
+                            } else {
+                                root.downloadTracksRequested(root.tracks)
+                            }
+                        }
                     }
                 }
 
@@ -1581,7 +1723,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.isPlaylist && root.canEdit
+                    visible: false
                     width: Math.max(88, detailEditPlTxt.implicitWidth + 32)
                     height: 36
                     radius: 18
@@ -1724,7 +1866,7 @@ ColumnLayout {
 
                 // @style Button hover=detailShuffleMouse.containsMouse pressed=detailShuffleMouse.pressed morph
                 Rectangle {
-                    visible: !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits && !root.isConcert && !root.isArtistConcerts
+                    visible: !root.hasFloatingBar && !root.isMusicVideo && !root.isStation && !root.isProfile && !root.isCurator && !root.isLyricsSnippet && !root.isCredits && !root.isConcert && !root.isArtistConcerts
                     width: 130
                     height: 36
                     radius: 18
@@ -1765,7 +1907,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.isPlaylist && (root.canEdit || root.hasCollaboration)
+                    visible: false
                     width: Math.max(112, detailCollabTxt.implicitWidth + 32)
                     height: 36
                     radius: 18
@@ -1826,7 +1968,7 @@ ColumnLayout {
 
                 // @style Button.icon hover=detailFavMouse.containsMouse pressed=detailFavMouse.pressed morph
                 Rectangle {
-                    visible: !root.isProfile
+                    visible: !root.isProfile && !root.hasFloatingBar
                     width: 36
                     height: 36
                     radius: 18
@@ -1855,6 +1997,7 @@ ColumnLayout {
                 // @style Button.icon hover=detailMoreMouse.containsMouse pressed=detailMoreMouse.pressed morph
                 Rectangle {
                     id: detailHeaderMoreBtn
+                    visible: !root.hasFloatingBar
                     width: 36
                     height: 36
                     radius: 18
@@ -2142,7 +2285,7 @@ ColumnLayout {
         property int dragTargetIndex: -1
         property real dragY: 0
         property bool dragExporting: false
-        readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default"
+        readonly property bool canReorderPlaylist: root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default" && root.playlistSearchQuery.trim().length === 0
 
         Item {
             id: detailPlaylistHeader
@@ -2151,10 +2294,14 @@ ColumnLayout {
             Layout.preferredHeight: 24
             Layout.bottomMargin: 4
 
-            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + 40 + 66 + 6 * 12))
-            readonly property real titleW: Math.floor(flexW * 0.44)
-            readonly property real artistW: Math.floor(flexW * 0.28)
+            readonly property bool showCollabCols: root.isPlaylist && root.hasCollaboration
+            readonly property int addedByW: showCollabCols ? (width < 880 ? 116 : 152) : 0
+            readonly property int reactionsW: showCollabCols ? 72 : 0
+            readonly property real flexW: Math.max(120, width - (8 + 12 + 12 + 40 + addedByW + reactionsW + 40 + 66 + (showCollabCols ? 8 : 6) * 12))
+            readonly property real titleW: Math.floor(flexW * (showCollabCols ? 0.38 : 0.44))
+            readonly property real artistW: Math.floor(flexW * (showCollabCols ? 0.30 : 0.28))
             readonly property real albumW: Math.max(0, flexW - titleW - artistW)
+            readonly property bool isIndonesian: Strings.t("ASE.Web.Music.Shuffle") === "Acak"
 
             RowLayout {
                 anchors.fill: parent
@@ -2273,6 +2420,44 @@ ColumnLayout {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.togglePlaylistSort("album")
+                    }
+                }
+
+                Item {
+                    visible: detailPlaylistHeader.showCollabCols
+                    Layout.preferredWidth: detailPlaylistHeader.addedByW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.addedByW
+                    Layout.preferredHeight: 18
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        text: detailPlaylistHeader.isIndonesian ? "Ditambahkan Oleh" : "Added By"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Normal
+                        color: root.fgSecondary
+                    }
+                }
+
+                Item {
+                    visible: detailPlaylistHeader.showCollabCols
+                    Layout.preferredWidth: detailPlaylistHeader.reactionsW
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: detailPlaylistHeader.reactionsW
+                    Layout.preferredHeight: 18
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        text: detailPlaylistHeader.isIndonesian ? "Reaksi" : "Reactions"
+                        font.family: Typography.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Normal
+                        color: root.fgSecondary
                     }
                 }
 
@@ -2398,7 +2583,7 @@ ColumnLayout {
                         onPlayRequested: (td, idx) => root.playTrackListRequested(root.sortedTracks, idx)
                         onReactionSelected: (tid, emo) => root.reactionSelected(root.resourceId, tid, emo)
                         onContextMenuRequested: (payload, gx, gy) => {
-                            if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default") {
+                            if (root.isPlaylist && root.canEdit && root.resourceId.startsWith("p.") && root.playlistSortKey === "default" && root.playlistSearchQuery.trim().length === 0) {
                                 const enriched = Object.assign({}, payload, {
                                     playlist_id: root.resourceId,
                                     can_edit: true,

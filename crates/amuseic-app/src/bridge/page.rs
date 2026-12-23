@@ -47,6 +47,8 @@ pub struct PageModelRust {
     pub(super) is_public: bool,
     pub(super) has_collaboration: bool,
     pub(super) is_collaborative_host: bool,
+    pub(super) collaboration_invite_url: QString,
+    pub(super) collaboration_invite_type: i32,
     pub(super) collaborators_json: QString,
     pub(super) follow_state: QString,
     pub(super) is_own_profile: bool,
@@ -110,6 +112,8 @@ impl Default for PageModelRust {
             is_public: false,
             has_collaboration: false,
             is_collaborative_host: false,
+            collaboration_invite_url: QString::default(),
+            collaboration_invite_type: 0,
             collaborators_json: QString::from("[]"),
             follow_state: QString::default(),
             is_own_profile: false,
@@ -191,6 +195,10 @@ fn apply_page_data_to_qt(
     qobj.as_mut().set_has_collaboration(data.has_collaboration);
     qobj.as_mut()
         .set_is_collaborative_host(data.is_collaborative_host);
+    qobj.as_mut()
+        .set_collaboration_invite_url(QString::from(&data.collaboration_invite_url));
+    qobj.as_mut()
+        .set_collaboration_invite_type(data.collaboration_invite_type as i32);
     let collaborators_json =
         serde_json::to_string(&data.collaborators).unwrap_or_else(|_| "[]".into());
     qobj.as_mut()
@@ -573,41 +581,73 @@ impl qobject::PageModel {
                         .map_err(|e| e.to_string());
                     if let Ok(ref mut page) = res
                         && page.has_collaboration
-                        && !page.is_collaborative_host
                     {
                         let lib = super::state::shared_library_store();
                         if let Some(items) = lib.playlists_items() {
-                            fn find_matching_lib_id(
-                                items: &[amuseic_core::models::LockupItem],
+                            fn find_matching_lib_item<'a>(
+                                items: &'a [amuseic_core::models::LockupItem],
                                 cat_id: &str,
-                                lang: &str,
-                                lib: &amuseic_musickit::library_store::LibraryStore,
-                            ) -> Option<amuseic_core::models::PageData> {
+                            ) -> Option<&'a amuseic_core::models::LockupItem> {
                                 for it in items {
-                                    if (it.catalog_id == cat_id || it.id == cat_id)
-                                        && let Some(d) = lib.get_detail(
-                                            amuseic_musickit::library_store::LibraryDetailKind::Playlist,
-                                            &it.id,
-                                            lang,
-                                        )
-                                    {
-                                        return Some(d);
+                                    if it.catalog_id == cat_id || it.id == cat_id {
+                                        return Some(it);
                                     }
                                     if !it.children.is_empty()
                                         && let Some(found) =
-                                            find_matching_lib_id(&it.children, cat_id, lang, lib)
+                                            find_matching_lib_item(&it.children, cat_id)
                                     {
                                         return Some(found);
                                     }
                                 }
                                 None
                             }
-                            if let Some(lib_detail) = find_matching_lib_id(&items, &id, &lang, lib) {
-                                if lib_detail.is_collaborative_host {
+                            if let Some(lib_item) = find_matching_lib_item(&items, &id) {
+                                if page.collaboration_invite_url.is_empty()
+                                    && !lib_item.collaboration_invite_url.is_empty()
+                                {
+                                    page.collaboration_invite_url =
+                                        lib_item.collaboration_invite_url.clone();
+                                }
+                                if page.collaboration_invite_type == 0
+                                    && lib_item.collaboration_invite_type > 0
+                                {
+                                    page.collaboration_invite_type =
+                                        lib_item.collaboration_invite_type;
+                                }
+                                if page.collaboration_invite_expiration == 0
+                                    && lib_item.collaboration_invite_expiration > 0
+                                {
+                                    page.collaboration_invite_expiration =
+                                        lib_item.collaboration_invite_expiration;
+                                }
+                                if !page.is_collaborative_host && lib_item.is_collaborative_host {
                                     page.is_collaborative_host = true;
                                 }
-                                if lib_detail.can_edit {
-                                    page.can_edit = true;
+                                if let Some(lib_detail) = lib.get_detail(
+                                    amuseic_musickit::library_store::LibraryDetailKind::Playlist,
+                                    &lib_item.id,
+                                    &lang,
+                                ) {
+                                    if lib_detail.is_collaborative_host {
+                                        page.is_collaborative_host = true;
+                                    }
+                                    if lib_detail.can_edit
+                                        && (!page.has_collaboration || page.is_collaborative_host)
+                                    {
+                                        page.can_edit = true;
+                                    }
+                                    if page.collaboration_invite_url.is_empty()
+                                        && !lib_detail.collaboration_invite_url.is_empty()
+                                    {
+                                        page.collaboration_invite_url =
+                                            lib_detail.collaboration_invite_url;
+                                    }
+                                    if page.collaboration_invite_type == 0
+                                        && lib_detail.collaboration_invite_type > 0
+                                    {
+                                        page.collaboration_invite_type =
+                                            lib_detail.collaboration_invite_type;
+                                    }
                                 }
                                 if page.is_collaborative_host
                                     && !page.collaborators.iter().any(|c| c.is_host)

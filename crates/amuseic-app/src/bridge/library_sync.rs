@@ -11,8 +11,8 @@ use super::state::{
 };
 use amuseic_api::client::AmpClient;
 use amuseic_api::endpoints;
-use amuseic_apple_auth::{AppleMusicStore, DaapContainer, DaapTrack};
-use amuseic_core::models::{LockupItem, PageData, TrackItem};
+use amuseic_apple_auth::{AppleMusicStore, DaapCollaborator, DaapContainer, DaapTrack};
+use amuseic_core::models::{LockupItem, PageData, PlaylistCollaborator, TrackItem};
 use amuseic_musickit::library_store::{
     LibraryCollection, LibraryDetailKind, LibraryProbeSnapshot, LibraryStore, LibrarySyncProgress,
     RECENTLY_ADDED_PROBE_LIMIT, now_unix_secs,
@@ -603,7 +603,32 @@ pub(super) fn daap_track_to_track_item(t: &DaapTrack) -> TrackItem {
         genre_names,
         date_added_unix: t.date_added_unix,
         is_compilation: t.is_compilation,
+        contributor_id: t.contributor_id.clone(),
+        contributor_name: t.contributor_name.clone(),
+        contributor_handle: t.contributor_handle.clone(),
+        contributor_artwork_url: t.contributor_artwork_url.clone(),
+        reactions: t.reactions.clone(),
         ..Default::default()
+    }
+}
+
+fn daap_collaborator_to_model(c: &DaapCollaborator) -> PlaylistCollaborator {
+    let is_host = c.is_host();
+    PlaylistCollaborator {
+        id: c.social_profile_id.clone(),
+        name: c.name.clone(),
+        handle: c.handle.clone(),
+        artwork_url: c.artwork_url.clone(),
+        role: if c.is_pending {
+            "Pending".into()
+        } else if is_host {
+            "Host".into()
+        } else {
+            "Collaborator".into()
+        },
+        social_profile_url: String::new(),
+        is_host,
+        is_pending: c.is_pending,
     }
 }
 
@@ -642,8 +667,24 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
             title.to_ascii_lowercase().as_str(),
             "favorite songs" | "favourite songs"
         );
-    let can_edit = !c.is_folder && !is_favorite_songs && c.is_editable.unwrap_or(!is_curated);
+    let is_owner = c.is_owner.unwrap_or(!is_curated);
+    let is_guest_collab = c.is_collaborative && c.is_collaborative_host == Some(false);
+    let can_edit = !c.is_folder
+        && !is_favorite_songs
+        && !c.is_smart
+        && !c.is_genius
+        && !is_curated
+        && is_owner
+        && !is_guest_collab
+        && c.is_editable.unwrap_or(true);
     let is_public = !c.is_folder && (c.is_shared || gid.starts_with("pl.u-"));
+    let is_user_owned_id = !ulid.is_empty() || gid.starts_with("pl.u-");
+    let is_collaborative_host = if c.is_collaborative {
+        c.is_collaborative_host
+            .unwrap_or(can_edit && (is_user_owned_id || !is_curated))
+    } else {
+        false
+    };
     let (kind, route_path) = if c.is_folder {
         (
             "library-playlist-folders".to_owned(),
@@ -679,6 +720,22 @@ fn daap_container_to_lockup_item(c: &DaapContainer) -> LockupItem {
         can_edit,
         is_public,
         has_collaboration: c.is_collaborative,
+        is_collaborative_host,
+        collaboration_invite_url: if c.is_collaborative {
+            c.collaboration_invite_url.clone()
+        } else {
+            String::new()
+        },
+        collaboration_invite_type: if c.is_collaborative {
+            c.collaboration_invite_type
+        } else {
+            0
+        },
+        collaboration_invite_expiration: if c.is_collaborative {
+            c.collaboration_invite_expiration
+        } else {
+            0
+        },
         is_folder: c.is_folder,
         is_favorite_songs,
         date_added_unix: c.date_added_unix,
@@ -818,6 +875,7 @@ async fn try_run_daap_sync(
         let containers_changed = daap_res.containers_changed();
         let mut playlist_only_by_daap_id: std::collections::HashMap<u32, TrackItem> =
             std::collections::HashMap::new();
+        let mut upserted_mv_count = 0usize;
 
         if is_full || items_changed {
             let mut incoming_songs = Vec::new();
@@ -839,6 +897,7 @@ async fn try_run_daap_sync(
                     incoming_songs.push((t.daap_id, item));
                 }
             }
+            upserted_mv_count = incoming_mvs.len();
 
             let (songs, mut id_map) =
                 store.apply_daap_songs_sync(incoming_songs, &daap_res.deleted_item_ids, is_full);
@@ -1000,7 +1059,10 @@ async fn try_run_daap_sync(
 
         if is_full || containers_changed {
             for c in &daap_res.upserted_containers {
-                if c.is_folder || c.is_system_or_smart() || c.item_tracks.is_empty() {
+                if c.is_folder
+                    || c.is_system_or_smart()
+                    || (c.item_tracks.is_empty() && c.collaborators.is_empty())
+                {
                     continue;
                 }
                 let pl_id = daap_container_to_lockup_item(c).id;
@@ -1009,19 +1071,30 @@ async fn try_run_daap_sync(
                 }
                 let raw_tracks: Vec<TrackItem> =
                     c.item_tracks.iter().map(daap_track_to_track_item).collect();
-                let page = store.local_playlist_detail_with_extra(
+                let mut page = store.local_playlist_detail_with_extra(
                     &pl_id,
                     raw_tracks,
                     &playlist_only_by_daap_id,
                 );
+                if !c.collaborators.is_empty() {
+                    page.collaborators = c
+                        .collaborators
+                        .iter()
+                        .map(daap_collaborator_to_model)
+                        .collect();
+                }
+                if page.share_url.is_empty() && !c.collaboration_invite_url.is_empty() {
+                    page.share_url = c.collaboration_invite_url.clone();
+                }
                 prebuilt_playlist_details.push((pl_id, page));
             }
         }
 
         let summary = format!(
-            "delta_from={}, upserted_items={} (playlist_only={}), deleted_items={}, upserted_albums={}, upserted_artists={}, upserted_containers={} (inline_tracks={}), deleted_containers={}, pins={}",
+            "delta_from={}, upserted_items={} (music_videos={}, playlist_only={}), deleted_items={}, upserted_albums={}, upserted_artists={}, upserted_containers={} (inline_tracks={}), deleted_containers={}, pins={}",
             daap_res.delta_from_revision,
             daap_res.upserted_items.len(),
+            upserted_mv_count,
             playlist_only_by_daap_id.len(),
             daap_res.deleted_item_ids.len(),
             daap_res.upserted_albums.len(),
@@ -1158,6 +1231,7 @@ pub(super) async fn load_daap_playlist_detail(
 ) -> Result<PageData, String> {
     let store = shared_library_store();
     if let Some(mut cached) = store.get_detail(LibraryDetailKind::Playlist, id, lang) {
+        let mut dirty = false;
         if cached.tracks.iter().any(|t| t.title.trim().is_empty()) {
             hydrate_daap_playlist_tracks(client, sf, lang, &mut cached.tracks).await;
             if cached.artwork_url.is_empty() {
@@ -1179,6 +1253,20 @@ pub(super) async fn load_daap_playlist_detail(
                     cached.bg_color = bg;
                 }
             }
+            dirty = true;
+        }
+        if cached.has_collaboration && cached.collaborators.is_empty() {
+            endpoints::hydrate_daap_playlist_collaboration(client, sf, lang, id, &mut cached)
+                .await;
+            store.update_playlist_collaboration_meta(
+                id,
+                cached.has_collaboration,
+                cached.is_collaborative_host,
+                &cached.catalog_id,
+            );
+            dirty = true;
+        }
+        if dirty {
             store.save_detail(LibraryDetailKind::Playlist, id, lang, cached.clone());
         }
         return Ok(cached);
@@ -1204,6 +1292,16 @@ pub(super) async fn load_daap_playlist_detail(
                 .collect();
             let mut page = store.local_playlist_detail(id, tracks);
             hydrate_daap_playlist_tracks(client, sf, lang, &mut page.tracks).await;
+            if page.has_collaboration {
+                endpoints::hydrate_daap_playlist_collaboration(client, sf, lang, id, &mut page)
+                    .await;
+                store.update_playlist_collaboration_meta(
+                    id,
+                    page.has_collaboration,
+                    page.is_collaborative_host,
+                    &page.catalog_id,
+                );
+            }
             store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
             Ok(page)
         }
@@ -1216,7 +1314,17 @@ pub(super) async fn load_daap_playlist_detail(
             Ok(page)
         }
         Ok(_) => {
-            let page = store.local_playlist_detail(id, Vec::new());
+            let mut page = store.local_playlist_detail(id, Vec::new());
+            if page.has_collaboration {
+                endpoints::hydrate_daap_playlist_collaboration(client, sf, lang, id, &mut page)
+                    .await;
+                store.update_playlist_collaboration_meta(
+                    id,
+                    page.has_collaboration,
+                    page.is_collaborative_host,
+                    &page.catalog_id,
+                );
+            }
             store.save_detail(LibraryDetailKind::Playlist, id, lang, page.clone());
             Ok(page)
         }

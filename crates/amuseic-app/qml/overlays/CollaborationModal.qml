@@ -73,9 +73,12 @@ Item {
         modal.canEdit = Boolean(payload && payload.can_edit)
         modal.hasCollaboration = Boolean(payload && payload.has_collaboration)
         modal.isHost = Boolean(payload && payload.is_host)
+        modal.inviteLink = (payload && payload.invite_link) ? String(payload.invite_link) : ""
+        modal.inviteType = (payload && Number(payload.invite_type) > 0) ? Number(payload.invite_type) : 1
         modal.collaboratorsJson = (payload && payload.collaborators_json) ? String(payload.collaborators_json) : "[]"
         modal.startRequireApproval = modal.approvalRequired
         modal.linkCopied = false
+        modal._pendingCopyLink = false
         joinLinkInput.text = ""
         modal.clearErrorRequested()
         modal.isOpen = true
@@ -88,6 +91,14 @@ Item {
         modal.canEdit = Boolean(payload.can_edit)
         modal.hasCollaboration = Boolean(payload.has_collaboration)
         modal.isHost = Boolean(payload.is_host)
+        if (payload.invite_link && String(payload.invite_link).length > 0) {
+            modal.inviteLink = String(payload.invite_link)
+        } else if (!modal.hasCollaboration) {
+            modal.inviteLink = ""
+        }
+        if (Number(payload.invite_type) > 0) {
+            modal.inviteType = Number(payload.invite_type)
+        }
         modal.collaboratorsJson = payload.collaborators_json ? String(payload.collaborators_json) : "[]"
     }
 
@@ -458,13 +469,17 @@ Item {
                     spacing: 0
 
                     // Action button (manage_collab_header.xml: Share Invite Link)
+                    // 1:1 Android ManageCollabEpoxyController + ManageCollabViewModel:
+                    // - Visible when isHost || inviteType == 1 (AnyoneWithLink)
+                    // - Enabled only when collaborationInviteUrl (ajCi) is present
+                    // - NEVER calls resetCollabInviteURL; only copies/shares the current link
                     Rectangle {
-                        visible: modal.isHost || modal.inviteLink.length > 0
+                        visible: modal.isHost || modal.inviteType === 1
                         Layout.fillWidth: true
                         height: 60
                         radius: Theme.radiusMd
                         color: copyLinkMouse.containsMouse ? Theme.tracklistHoverColor : Theme.systemQuinary
-                        opacity: (modal.busy || (!modal.appleStoreSignedIn && modal.inviteLink.length === 0)) ? 0.45 : 1.0
+                        opacity: (modal.busy || modal.inviteLink.length === 0) ? 0.45 : 1.0
 
                         ColumnLayout {
                             anchors.centerIn: parent
@@ -493,17 +508,12 @@ Item {
                         MouseArea {
                             id: copyLinkMouse
                             anchors.fill: parent
-                            enabled: !modal.busy && (modal.inviteLink.length > 0 || (modal.isHost && modal.appleStoreSignedIn))
+                            enabled: !modal.busy && modal.inviteLink.length > 0
                             hoverEnabled: true
                             onClicked: {
-                                if (modal.inviteLink.length > 0) {
-                                    modal.copyLinkRequested(modal.inviteLink)
-                                    modal.linkCopied = true
-                                    copiedResetTimer.restart()
-                                } else {
-                                    modal._pendingCopyLink = true
-                                    modal.resetInviteLinkRequested(modal.playlistId)
-                                }
+                                modal.copyLinkRequested(modal.inviteLink)
+                                modal.linkCopied = true
+                                copiedResetTimer.restart()
                             }
                         }
                     }
@@ -525,7 +535,7 @@ Item {
                             : ("Link expires in 7 days. To prevent people from joining with the current link, <a href='reset' style='color:" + Theme.keyAccentColor + ";text-decoration:none;'>generate new link</a>.")
                         onLinkActivated: {
                             if (!modal.busy && modal.appleStoreSignedIn && modal.playlistId.length > 0) {
-                                modal._pendingCopyLink = false
+                                modal._pendingCopyLink = true
                                 modal.resetInviteLinkRequested(modal.playlistId)
                             }
                         }

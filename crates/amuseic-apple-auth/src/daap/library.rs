@@ -30,6 +30,8 @@ pub struct DaapTrack {
     pub is_compilation: bool,
     pub is_playlist_only: bool,
     pub extended_media_kind: u32,
+    pub item_kind: u8,
+    pub has_video: bool,
     pub liked_state: u8,
     pub user_rating: u8,
     pub date_added_unix: u64,
@@ -37,11 +39,19 @@ pub struct DaapTrack {
     pub cloud_artist_id: String,
     pub genre: String,
     pub composer: String,
+    pub contributor_id: String,
+    pub contributor_name: String,
+    pub contributor_handle: String,
+    pub contributor_artwork_url: String,
+    pub reactions: Vec<String>,
 }
 
 impl DaapTrack {
     pub fn is_music_video(&self) -> bool {
-        (self.extended_media_kind & 32) != 0 || self.extended_media_kind == 32
+        if (self.extended_media_kind & (32 | 2048)) != 0 {
+            return true;
+        }
+        self.has_video && (self.extended_media_kind & (2 | 4 | 64)) == 0
     }
 
     pub fn effective_catalog_id(&self) -> String {
@@ -64,6 +74,26 @@ impl DaapTrack {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapCollaborator {
+    pub social_profile_id: String,
+    pub name: String,
+    pub handle: String,
+    pub artwork_url: String,
+    /// Android `ajRc` role code (`1` = Host/Owner, `2` = Collaborator).
+    pub role_code: u8,
+    /// Android `spil` flag indicating this profile is the signed-in user.
+    pub is_current_user: bool,
+    /// True when parsed from `ajPl` (pending collaborator request).
+    pub is_pending: bool,
+}
+
+impl DaapCollaborator {
+    pub fn is_host(&self) -> bool {
+        !self.is_pending && self.role_code == 1
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaapContainer {
     pub daap_id: u32,
     pub cloud_id: i64,
@@ -81,7 +111,17 @@ pub struct DaapContainer {
     pub is_subscribed: bool,
     pub is_curator_owned: bool,
     pub is_shared: bool,
+    pub is_owner: Option<bool>,
     pub is_collaborative: bool,
+    pub is_collaborative_host: Option<bool>,
+    /// Android `ajCs` (`B6.a`): 0=Undefined, 1=NotACollaborator, 2=PendingApproval, 3=ActiveCollaborator, 4=Host.
+    pub collaborator_status: u8,
+    /// Android `ajRP` (`collaboration_join_request_pending`).
+    pub collaboration_join_request_pending: bool,
+    pub collaboration_invite_url: String,
+    pub collaboration_invite_expiration: u64,
+    pub collaboration_invite_type: u32,
+    pub collaborators: Vec<DaapCollaborator>,
     pub is_smart: bool,
     pub is_genius: bool,
     pub playlist_kind: u32,
@@ -823,8 +863,32 @@ fn merge_subscribed_containers(
         if sc.is_shared {
             target.is_shared = true;
         }
+        if target.is_owner.is_none() && sc.is_owner.is_some() {
+            target.is_owner = sc.is_owner;
+        }
         if sc.is_collaborative {
             target.is_collaborative = true;
+        }
+        if target.collaborator_status == 0 && sc.collaborator_status > 0 {
+            target.collaborator_status = sc.collaborator_status;
+        }
+        if sc.collaboration_join_request_pending {
+            target.collaboration_join_request_pending = true;
+        }
+        if target.is_collaborative_host.is_none() && sc.is_collaborative_host.is_some() {
+            target.is_collaborative_host = sc.is_collaborative_host;
+        }
+        if target.collaboration_invite_url.is_empty() && !sc.collaboration_invite_url.is_empty() {
+            target.collaboration_invite_url = sc.collaboration_invite_url.clone();
+        }
+        if target.collaboration_invite_expiration == 0 && sc.collaboration_invite_expiration > 0 {
+            target.collaboration_invite_expiration = sc.collaboration_invite_expiration;
+        }
+        if target.collaboration_invite_type == 0 && sc.collaboration_invite_type > 0 {
+            target.collaboration_invite_type = sc.collaboration_invite_type;
+        }
+        if target.collaborators.is_empty() && !sc.collaborators.is_empty() {
+            target.collaborators = sc.collaborators.clone();
         }
         if target.date_added_unix == 0 && sc.date_added_unix > 0 {
             target.date_added_unix = sc.date_added_unix;
@@ -968,9 +1032,19 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.is_explicit = v == 1;
                 }
             }
-            b"aeMK" => {
+            b"aeMk" | b"aeMK" => {
                 if let Some(v) = dmap::decode_uint(val) {
                     track.extended_media_kind = v as u32;
+                }
+            }
+            b"mikd" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.item_kind = v as u8;
+                }
+            }
+            b"aeHV" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    track.has_video = v != 0;
                 }
             }
             b"aels" | b"aeLS" => {
@@ -1025,6 +1099,29 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
                     track.is_playlist_only = v != 0;
                 }
             }
+            b"spli" | b"spro" => {
+                if let Some(profile) = parse_first_social_profile(val) {
+                    if !profile.social_profile_id.is_empty() {
+                        track.contributor_id = profile.social_profile_id;
+                    }
+                    if !profile.name.is_empty() {
+                        track.contributor_name = profile.name;
+                    }
+                    if !profile.handle.is_empty() {
+                        track.contributor_handle = profile.handle;
+                    }
+                    if !profile.artwork_url.is_empty() {
+                        track.contributor_artwork_url = profile.artwork_url;
+                    }
+                }
+            }
+            b"ajcR" => {
+                for reaction in parse_track_reactions(val) {
+                    if !track.reactions.contains(&reaction) {
+                        track.reactions.push(reaction);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1038,6 +1135,137 @@ fn parse_track_mlit(buf: &[u8]) -> Option<DaapTrack> {
         return None;
     }
     Some(track)
+}
+
+fn parse_social_profile_atoms(buf: &[u8], out: &mut DaapCollaborator) {
+    for (tag, val) in dmap::iter_atoms(buf) {
+        match &tag {
+            b"spid" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        out.social_profile_id = trimmed.to_owned();
+                    }
+                }
+            }
+            b"spna" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        out.name = trimmed.to_owned();
+                    }
+                }
+            }
+            b"spha" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        out.handle = trimmed.to_owned();
+                    }
+                }
+            }
+            b"sppu" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if is_static_image_url(trimmed) {
+                        out.artwork_url = trimmed.to_owned();
+                    }
+                }
+            }
+            b"spil" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    out.is_current_user = v != 0;
+                }
+            }
+            b"ajRc" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    out.role_code = v as u8;
+                }
+            }
+            b"spro" => {
+                parse_social_profile_atoms(val, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_first_social_profile(buf: &[u8]) -> Option<DaapCollaborator> {
+    let mut direct = DaapCollaborator::default();
+    parse_social_profile_atoms(buf, &mut direct);
+    if !direct.social_profile_id.is_empty() || !direct.name.is_empty() || !direct.handle.is_empty() {
+        return Some(direct);
+    }
+    for (tag, val) in dmap::iter_atoms(buf) {
+        if matches!(&tag, b"mlcl" | b"mlit" | b"spro" | b"spli") {
+            if let Some(found) = parse_first_social_profile(val) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn parse_track_reactions(buf: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    fn walk(buf: &[u8], out: &mut Vec<String>) {
+        for (tag, val) in dmap::iter_atoms(buf) {
+            if &tag == b"ajRU" {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() && !out.iter().any(|r| r == trimmed) {
+                        out.push(trimmed.to_owned());
+                    }
+                }
+            } else if matches!(&tag, b"mlcl" | b"mlit" | b"ajcR") {
+                walk(val, out);
+            }
+        }
+    }
+    walk(buf, &mut out);
+    out
+}
+
+fn parse_collaborators_list(buf: &[u8], is_pending: bool) -> Vec<DaapCollaborator> {
+    let mut out = Vec::new();
+    fn walk(buf: &[u8], is_pending: bool, out: &mut Vec<DaapCollaborator>) {
+        for (tag, val) in dmap::iter_atoms(buf) {
+            match &tag {
+                b"mlit" => {
+                    let mut col = DaapCollaborator {
+                        is_pending,
+                        ..Default::default()
+                    };
+                    parse_social_profile_atoms(val, &mut col);
+                    if !col.social_profile_id.is_empty()
+                        || !col.name.is_empty()
+                        || !col.handle.is_empty()
+                    {
+                        out.push(col);
+                    }
+                }
+                b"spro" => {
+                    let mut col = DaapCollaborator {
+                        is_pending,
+                        ..Default::default()
+                    };
+                    parse_social_profile_atoms(val, &mut col);
+                    if !col.social_profile_id.is_empty()
+                        || !col.name.is_empty()
+                        || !col.handle.is_empty()
+                    {
+                        out.push(col);
+                    }
+                }
+                b"mlcl" | b"ajAl" | b"ajPl" | b"spli" => {
+                    walk(val, is_pending, out);
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(buf, is_pending, &mut out);
+    out
 }
 
 fn collect_mudk_cloud_ids(buf: &[u8], out: &mut Vec<String>) {
@@ -1508,7 +1736,7 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.name = s;
                 }
             }
-            b"aeds" | b"aeDN" | b"aepd" => {
+            b"aepd" | b"aeds" => {
                 if let Some(s) = dmap::decode_str(val)
                     && !s.trim().is_empty()
                 {
@@ -1602,11 +1830,6 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.is_subscribed = v != 0;
                 }
             }
-            b"ajCO" => {
-                if let Some(v) = dmap::decode_uint(val) {
-                    c.is_curator_owned = v != 0;
-                }
-            }
             b"ajSH" | b"ajiv" => {
                 if let Some(v) = dmap::decode_uint(val)
                     && v != 0
@@ -1614,19 +1837,58 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
                     c.is_shared = true;
                 }
             }
-            b"ajCL" | b"ajCP" | b"ajCh" | b"ajcM" => {
-                if let Some(v) = dmap::decode_uint(val)
-                    && v != 0
-                {
-                    c.is_collaborative = true;
+            b"ajPO" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_owner = Some(v != 0);
                 }
             }
-            b"ajCi" => {
-                if let Some(s) = dmap::decode_str(val)
-                    && !s.trim().is_empty()
-                {
-                    c.is_collaborative = true;
+            // libmedialibrarycore.so DAAPCodeForImportPropertyKey:
+            // 0x15f -> ajCe (is_collaborative) is the ONLY tag that determines collaborative state.
+            b"ajCe" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.is_collaborative = v != 0;
                 }
+            }
+            // 0x162 -> ajCO (collaboration_invite_type: 0=Undefined, 1=AnyoneWithLink, 2=InviteOnly).
+            b"ajCO" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.collaboration_invite_type = v as u32;
+                }
+            }
+            // 0x160 -> ajCi (collaboration_invite_link).
+            b"ajCi" => {
+                if let Some(s) = dmap::decode_str(val) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        c.collaboration_invite_url = trimmed.to_owned();
+                    }
+                }
+            }
+            // 0x161 -> ajCx (collaboration_invite_expiration, unix seconds).
+            b"ajCx" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.collaboration_invite_expiration = v;
+                }
+            }
+            // 0x163 -> ajRP (collaboration_join_request_pending).
+            b"ajRP" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.collaboration_join_request_pending = v != 0;
+                }
+            }
+            // 0x164 -> ajCs (collaborator_status: 1=NotACollaborator, 2=PendingApproval, 3=ActiveCollaborator, 4=Host).
+            b"ajCs" => {
+                if let Some(v) = dmap::decode_uint(val) {
+                    c.collaborator_status = v as u8;
+                }
+            }
+            b"ajAl" => {
+                let mut active = parse_collaborators_list(val, false);
+                c.collaborators.append(&mut active);
+            }
+            b"ajPl" => {
+                let mut pending = parse_collaborators_list(val, true);
+                c.collaborators.append(&mut pending);
             }
             b"aels" | b"aeLS" => {
                 if let Some(v) = dmap::decode_uint(val) {
@@ -1646,6 +1908,24 @@ fn parse_container_mlit(buf: &[u8]) -> Option<DaapContainer> {
             }
             _ => {}
         }
+    }
+
+    if c.is_collaborative {
+        if c.collaborator_status == 4 {
+            c.is_collaborative_host = Some(true);
+        } else if matches!(c.collaborator_status, 1..=3) {
+            c.is_collaborative_host = Some(false);
+        } else if let Some(me) = c
+            .collaborators
+            .iter()
+            .find(|col| col.is_current_user && !col.is_pending)
+        {
+            c.is_collaborative_host = Some(me.is_host());
+        } else if let Some(is_owner) = c.is_owner {
+            c.is_collaborative_host = Some(is_owner);
+        }
+    } else {
+        c.is_collaborative_host = None;
     }
 
     if c.daap_id == 0
@@ -1817,7 +2097,6 @@ mod tests {
         curated.extend_from_slice(&atom(b"miid", &42u32.to_be_bytes()));
         curated.extend_from_slice(&atom(b"ajPG", b"pl.f4d106fed2bd41149aaacabb233eb5eb"));
         curated.extend_from_slice(&atom(b"ajSU", &[1u8]));
-        curated.extend_from_slice(&atom(b"ajCO", &[1u8]));
 
         let mut ulid_only = Vec::new();
         ulid_only.extend_from_slice(&atom(b"miid", &43u32.to_be_bytes()));
@@ -1830,7 +2109,7 @@ mod tests {
         published_user.extend_from_slice(&atom(b"ajPG", b"pl.u-USERPUBLISHED"));
         published_user.extend_from_slice(&atom(b"ajSH", &[1u8]));
         published_user.extend_from_slice(&atom(b"ajSU", &[0u8]));
-        published_user.extend_from_slice(&atom(b"ajCO", &[0u8]));
+        published_user.extend_from_slice(&atom(b"ajCO", &2u32.to_be_bytes()));
         published_user.extend_from_slice(&atom(b"minm", b"Shared Mix"));
 
         let mut mlcl_body = Vec::new();
@@ -1847,7 +2126,8 @@ mod tests {
         );
         assert!(containers[0].universal_library_id.is_empty());
         assert!(containers[0].is_subscribed);
-        assert!(containers[0].is_curator_owned);
+        assert!(!containers[0].is_curator_owned);
+        assert!(!containers[0].is_collaborative);
         assert!(containers[0].name.is_empty());
 
         assert_eq!(containers[1].universal_library_id, "p.USERPLAYLIST1");
@@ -1860,6 +2140,8 @@ mod tests {
         assert_eq!(containers[2].universal_library_id, "p.USERPUBLISHED");
         assert_eq!(containers[2].global_id, "pl.u-USERPUBLISHED");
         assert!(containers[2].is_shared);
+        assert!(!containers[2].is_collaborative);
+        assert_eq!(containers[2].collaboration_invite_type, 2);
         assert!(!containers[2].is_subscribed);
         assert!(!containers[2].is_curator_owned);
         assert_eq!(containers[2].name, "Shared Mix");
@@ -2061,8 +2343,8 @@ mod tests {
         pl.extend_from_slice(&atom(b"miid", &88u32.to_be_bytes()));
         pl.extend_from_slice(&atom(b"ulid", b"p.NAHJONG"));
         pl.extend_from_slice(&atom(b"minm", b"Nahjong"));
-        pl.extend_from_slice(&atom(b"aeDN", b"nnn"));
-        pl.extend_from_slice(&atom(b"ajCL", &[1u8]));
+        pl.extend_from_slice(&atom(b"aepd", b"nnn"));
+        pl.extend_from_slice(&atom(b"ajCe", &[1u8]));
         pl.extend_from_slice(&atom(
             b"ajAR",
             br#"{"version":1,"colorInfo":{"color1":"1a2b3c"}}"#,
@@ -2086,7 +2368,8 @@ mod tests {
         assert!(containers[0].is_collaborative);
         assert_eq!(containers[0].bg_color, "#1a2b3c");
         assert_eq!(containers[1].description, "collab desc");
-        assert!(containers[1].is_collaborative);
+        assert!(!containers[1].is_collaborative);
+        assert_eq!(containers[1].collaboration_invite_url, "https://example.test/collab/123");
 
         let mut aw_mlit = Vec::new();
         aw_mlit.extend_from_slice(&atom(b"miid", &88u32.to_be_bytes()));
@@ -2123,5 +2406,152 @@ mod tests {
         );
         let (empty_url, _) = extract_artwork_url_and_bg(&video_only);
         assert!(empty_url.is_empty());
+    }
+
+    #[test]
+    fn detects_music_videos_via_aemk_bits_and_aehv() {
+        let mut mv_bit32 = DaapTrack::default();
+        mv_bit32.extended_media_kind = 32;
+        assert!(mv_bit32.is_music_video());
+
+        let mut mv_bit2048 = DaapTrack::default();
+        mv_bit2048.extended_media_kind = 2048;
+        assert!(mv_bit2048.is_music_video());
+
+        let mut mv_aehv = DaapTrack::default();
+        mv_aehv.has_video = true;
+        mv_aehv.extended_media_kind = 1;
+        assert!(mv_aehv.is_music_video());
+
+        let mut movie = DaapTrack::default();
+        movie.has_video = true;
+        movie.extended_media_kind = 2;
+        assert!(!movie.is_music_video());
+
+        let mut tv_show = DaapTrack::default();
+        tv_show.has_video = true;
+        tv_show.extended_media_kind = 64;
+        assert!(!tv_show.is_music_video());
+    }
+
+    #[test]
+    fn parses_android_ajce_ajcs_and_ajpo_collaborative_host_flags() {
+        let mut host_payload = Vec::new();
+        host_payload.extend_from_slice(&atom(b"miid", &42u32.to_be_bytes()));
+        host_payload.extend_from_slice(&atom(b"ajCe", &[1u8]));
+        host_payload.extend_from_slice(&atom(b"ajCs", &[4u8]));
+        let host = parse_container_mlit(&host_payload).expect("host container");
+        assert!(host.is_collaborative);
+        assert_eq!(host.collaborator_status, 4);
+        assert_eq!(host.is_collaborative_host, Some(true));
+
+        let mut guest_payload = Vec::new();
+        guest_payload.extend_from_slice(&atom(b"miid", &43u32.to_be_bytes()));
+        guest_payload.extend_from_slice(&atom(b"ajCe", &[1u8]));
+        guest_payload.extend_from_slice(&atom(b"ajCs", &[3u8]));
+        let guest = parse_container_mlit(&guest_payload).expect("guest container");
+        assert!(guest.is_collaborative);
+        assert_eq!(guest.collaborator_status, 3);
+        assert_eq!(guest.is_collaborative_host, Some(false));
+
+        let mut owner_host_payload = Vec::new();
+        owner_host_payload.extend_from_slice(&atom(b"miid", &44u32.to_be_bytes()));
+        owner_host_payload.extend_from_slice(&atom(b"ajCe", &[1u8]));
+        owner_host_payload.extend_from_slice(&atom(b"ajPO", &[1u8]));
+        let owner_host = parse_container_mlit(&owner_host_payload).expect("owner host container");
+        assert!(owner_host.is_collaborative);
+        assert_eq!(owner_host.is_owner, Some(true));
+        assert_eq!(owner_host.is_collaborative_host, Some(true));
+
+        let mut non_collab_payload = Vec::new();
+        non_collab_payload.extend_from_slice(&atom(b"miid", &45u32.to_be_bytes()));
+        non_collab_payload.extend_from_slice(&atom(b"ajCO", &[1u8]));
+        non_collab_payload.extend_from_slice(&atom(b"ajPO", &[1u8]));
+        let non_collab = parse_container_mlit(&non_collab_payload).expect("non-collab container");
+        assert!(!non_collab.is_collaborative);
+        assert_eq!(non_collab.collaboration_invite_type, 1);
+        assert_eq!(non_collab.is_collaborative_host, None);
+    }
+
+    #[test]
+    fn parses_android_aemk_lowercase_and_native_daap_collaboration() {
+        let mut mv_mlit = Vec::new();
+        mv_mlit.extend_from_slice(&atom(b"miid", &700u32.to_be_bytes()));
+        mv_mlit.extend_from_slice(&atom(b"minm", b"My Music Video"));
+        mv_mlit.extend_from_slice(&atom(b"aeMk", &32u32.to_be_bytes()));
+        let (tracks, _) = parse_items_response(&atom(b"adbs", &atom(b"mlcl", &atom(b"mlit", &mv_mlit))));
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].extended_media_kind, 32);
+        assert!(tracks[0].is_music_video());
+
+        let mut host_spro = Vec::new();
+        host_spro.extend_from_slice(&atom(b"spid", b"@host1"));
+        host_spro.extend_from_slice(&atom(b"spna", b"Host User"));
+        host_spro.extend_from_slice(&atom(b"spha", b"hosthandle"));
+        host_spro.extend_from_slice(&atom(b"sppu", b"https://example.test/host.jpg"));
+        host_spro.extend_from_slice(&atom(b"spil", &[0u8]));
+        let mut host_entry = Vec::new();
+        host_entry.extend_from_slice(&atom(b"spro", &host_spro));
+        host_entry.extend_from_slice(&atom(b"ajRc", &[1u8]));
+
+        let mut guest_spro = Vec::new();
+        guest_spro.extend_from_slice(&atom(b"spid", b"@guest1"));
+        guest_spro.extend_from_slice(&atom(b"spna", b"Guest User"));
+        guest_spro.extend_from_slice(&atom(b"spha", b"guesthandle"));
+        guest_spro.extend_from_slice(&atom(b"spil", &[1u8]));
+        let mut guest_entry = Vec::new();
+        guest_entry.extend_from_slice(&atom(b"spro", &guest_spro));
+        guest_entry.extend_from_slice(&atom(b"ajRc", &[2u8]));
+
+        let mut active_mlcl = Vec::new();
+        active_mlcl.extend_from_slice(&atom(b"mlit", &host_entry));
+        active_mlcl.extend_from_slice(&atom(b"mlit", &guest_entry));
+        let ajal = atom(b"ajAl", &atom(b"mlcl", &active_mlcl));
+
+        let mut pending_spro = Vec::new();
+        pending_spro.extend_from_slice(&atom(b"spid", b"@pending1"));
+        pending_spro.extend_from_slice(&atom(b"spna", b"Pending User"));
+        let ajpl = atom(b"ajPl", &atom(b"mlcl", &atom(b"mlit", &atom(b"spro", &pending_spro))));
+
+        let mut track_mlit = Vec::new();
+        track_mlit.extend_from_slice(&atom(b"miid", &800u32.to_be_bytes()));
+        track_mlit.extend_from_slice(&atom(b"minm", b"Collab Song"));
+        track_mlit.extend_from_slice(&atom(b"spli", &atom(b"mlcl", &atom(b"mlit", &atom(b"spro", &host_spro)))));
+        let mut react_mlit = Vec::new();
+        react_mlit.extend_from_slice(&atom(b"spid", b"@guest1"));
+        react_mlit.extend_from_slice(&atom(b"ajRU", "🔥".as_bytes()));
+        track_mlit.extend_from_slice(&atom(b"ajcR", &atom(b"mlcl", &atom(b"mlit", &react_mlit))));
+        let apso = atom(b"apso", &atom(b"mlcl", &atom(b"mlit", &track_mlit)));
+
+        let mut pl = Vec::new();
+        pl.extend_from_slice(&atom(b"miid", &91u32.to_be_bytes()));
+        pl.extend_from_slice(&atom(b"minm", b"aduh"));
+        pl.extend_from_slice(&atom(b"ajCe", &[1u8]));
+        pl.extend_from_slice(&atom(b"ajCO", &[2u8]));
+        pl.extend_from_slice(&atom(b"ajCi", b"https://example.test/collab/invite"));
+        pl.extend_from_slice(&atom(b"ajCx", &1799999999u64.to_be_bytes()));
+        pl.extend_from_slice(&ajal);
+        pl.extend_from_slice(&ajpl);
+        pl.extend_from_slice(&apso);
+
+        let c = parse_container_mlit(&pl).expect("collab container");
+        assert!(c.is_collaborative);
+        assert_eq!(c.is_collaborative_host, Some(false));
+        assert_eq!(c.collaboration_invite_type, 2);
+        assert_eq!(c.collaboration_invite_url, "https://example.test/collab/invite");
+        assert_eq!(c.collaboration_invite_expiration, 1799999999);
+        assert_eq!(c.collaborators.len(), 3);
+        assert!(c.collaborators[0].is_host());
+        assert_eq!(c.collaborators[0].name, "Host User");
+        assert_eq!(c.collaborators[0].artwork_url, "https://example.test/host.jpg");
+        assert!(!c.collaborators[1].is_host());
+        assert!(c.collaborators[1].is_current_user);
+        assert!(c.collaborators[2].is_pending);
+        assert_eq!(c.collaborators[2].name, "Pending User");
+        assert_eq!(c.item_tracks.len(), 1);
+        assert_eq!(c.item_tracks[0].contributor_id, "@host1");
+        assert_eq!(c.item_tracks[0].contributor_name, "Host User");
+        assert_eq!(c.item_tracks[0].contributor_handle, "hosthandle");
+        assert_eq!(c.item_tracks[0].reactions, vec!["🔥"]);
     }
 }

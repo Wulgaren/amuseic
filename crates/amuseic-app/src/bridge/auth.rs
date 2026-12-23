@@ -893,6 +893,7 @@ impl qobject::AuthBridge {
                 let is_playlist = kind_s.contains("playlist")
                     || id_s.starts_with("p.")
                     || id_s.starts_with("pl.");
+                let is_artist = kind_s.contains("artist") || id_s.starts_with("r.");
                 let daap_res = if is_playlist {
                     let meta = resolve_playlist_collab_meta(&id_s, &lang);
                     let store_bg = Arc::clone(&apple_store);
@@ -909,6 +910,33 @@ impl qobject::AuthBridge {
                                     Err(err)
                                 }
                             })
+                    })
+                    .await
+                } else if is_artist {
+                    let daap_hint = super::state::shared_library_store()
+                        .find_daap_ids_for_ref(&id_s)
+                        .into_iter()
+                        .next();
+                    let store_bg = Arc::clone(&apple_store);
+                    let id_bg = id_s.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(artist_cloud_id) = daap_hint {
+                            store_bg
+                                .daap_set_artist_liked_state(artist_cloud_id, liked_state)
+                                .or_else(|err| {
+                                    if favorited {
+                                        store_bg.daap_add_favorite(&id_bg)
+                                    } else {
+                                        Err(err)
+                                    }
+                                })
+                        } else if favorited {
+                            store_bg.daap_add_favorite(&id_bg)
+                        } else {
+                            Err(amuseic_apple_auth::AppleStoreError::Store(format!(
+                                "DAAP artist cloud id not found for {id_bg}"
+                            )))
+                        }
                     })
                     .await
                 } else {
@@ -1529,11 +1557,16 @@ impl qobject::AuthBridge {
                 } else {
                     matches!(
                         tokio::task::spawn_blocking(move || {
-                            store_bg.daap_update_playlist_metadata(
+                            store_bg.daap_update_playlist_metadata_with_options(
                                 &gid,
                                 &old_name,
                                 Some(&new_name),
                                 Some(&new_desc),
+                                &amuseic_apple_auth::DaapPlaylistMetadataOptions {
+                                    is_public: Some(is_public),
+                                    is_visible: Some(is_public),
+                                    parent_id: None,
+                                },
                             )
                         })
                         .await,
@@ -1768,6 +1801,17 @@ impl qobject::AuthBridge {
             });
             match res {
                 Ok(resp) => {
+                    let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
+                    let itype = if resp.invite_type != 0 {
+                        resp.invite_type as i32
+                    } else {
+                        invite_type.as_u32() as i32
+                    };
+                    super::state::shared_library_store().update_playlist_collaboration_invite(
+                        &pid,
+                        link.as_deref(),
+                        Some(itype as u32),
+                    );
                     refresh_playlists_after_mutation(
                         &client,
                         &lang,
@@ -1777,12 +1821,6 @@ impl qobject::AuthBridge {
                         &qt_thread,
                     )
                     .await;
-                    let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
-                    let itype = if resp.invite_type != 0 {
-                        resp.invite_type as i32
-                    } else {
-                        invite_type.as_u32() as i32
-                    };
                     queue_collab_success(
                         qt_thread,
                         link,
@@ -1936,9 +1974,25 @@ impl qobject::AuthBridge {
                 return;
             }
             let (_, lang) = current_locale();
-            let (global_id, _) = resolve_playlist_global_id_async(&client, &lang, &pid, "").await;
+            let meta = resolve_playlist_collab_meta(&pid, &lang);
+            let is_host = meta.is_collaborative_host;
+            let can_edit = meta.can_edit;
+            let (global_id, resolved_name) =
+                resolve_playlist_global_id_async(&client, &lang, &pid, &meta.playlist_name).await;
             let res = tokio::task::spawn_blocking(move || {
-                store.daap_leave_collaboration(&global_id, &[])
+                if is_host {
+                    store
+                        .daap_end_collaboration(&global_id, &resolved_name)
+                        .map(|_| true)
+                } else {
+                    match store.daap_leave_collaboration(&global_id, &[]) {
+                        Ok(_) => Ok(false),
+                        Err(err) if can_edit && err.to_string().contains("500") => store
+                            .daap_end_collaboration(&global_id, &resolved_name)
+                            .map(|_| true),
+                        Err(err) => Err(err),
+                    }
+                }
             })
             .await
             .unwrap_or_else(|e| {
@@ -1947,7 +2001,7 @@ impl qobject::AuthBridge {
                 )))
             });
             match res {
-                Ok(_) => {
+                Ok(ended_as_host) => {
                     refresh_playlists_after_mutation(
                         &client,
                         &lang,
@@ -1961,7 +2015,11 @@ impl qobject::AuthBridge {
                         qt_thread,
                         Some(String::new()),
                         None,
-                        "Left collaborative playlist".into(),
+                        if ended_as_host {
+                            "Stopped playlist collaboration".into()
+                        } else {
+                            "Left collaborative playlist".into()
+                        },
                     );
                 }
                 Err(e) => {
@@ -2124,6 +2182,11 @@ impl qobject::AuthBridge {
                     } else {
                         invite_type.as_u32() as i32
                     };
+                    super::state::shared_library_store().update_playlist_collaboration_invite(
+                        &pid,
+                        link.as_deref(),
+                        Some(itype as u32),
+                    );
                     queue_collab_success(
                         qt_thread,
                         link,
@@ -2172,6 +2235,11 @@ impl qobject::AuthBridge {
                     invalidate_playlist_caches(&client, &pid).await;
                     let link = (!resp.invite_link.is_empty()).then_some(resp.invite_link);
                     let itype = (resp.invite_type != 0).then_some(resp.invite_type as i32);
+                    super::state::shared_library_store().update_playlist_collaboration_invite(
+                        &pid,
+                        link.as_deref(),
+                        itype.map(|v| v as u32),
+                    );
                     queue_collab_success(
                         qt_thread,
                         link,
@@ -2202,6 +2270,56 @@ impl qobject::AuthBridge {
         let client = Arc::clone(shared_client());
         shared_runtime().spawn(async move {
             let (sf, lang) = current_locale();
+            let apple_store = shared_hls_backend().apple_store();
+            if apple_store.is_signed_in() {
+                let meta = resolve_playlist_collab_meta(&pid, &lang);
+                let (idx, adam_hint) = resolve_collab_remove_targets(
+                    std::slice::from_ref(&tid),
+                    &meta.cached_tracks,
+                )
+                .into_iter()
+                .next()
+                .unwrap_or((None, tid.parse::<i64>().ok()));
+                let store_bg = Arc::clone(&apple_store);
+                let gid = meta.global_id.clone();
+                let name = meta.playlist_name.clone();
+                let emo_bg = emo.clone();
+                match tokio::task::spawn_blocking(move || {
+                    store_bg.daap_react_to_collaborative_track(
+                        &gid,
+                        &name,
+                        idx,
+                        adam_hint,
+                        Some(&emo_bg),
+                        None,
+                    )
+                })
+                .await
+                {
+                    Ok(Ok(_)) => {
+                        invalidate_playlist_caches(&client, &pid).await;
+                        queue_collab_success(
+                            qt_thread,
+                            None,
+                            None,
+                            "Reaction sent (DAAP)".into(),
+                        );
+                        return;
+                    }
+                    Ok(Err(e)) => {
+                        log_error(
+                            "collab",
+                            &format!("DAAP reaction failed, falling back to API: {e}"),
+                        );
+                    }
+                    Err(e) => {
+                        log_error(
+                            "collab",
+                            &format!("DAAP reaction task join failed: {e}"),
+                        );
+                    }
+                }
+            }
             match amuseic_api::extended_endpoints::send_playlist_track_reaction(
                 &client, &sf, &lang, &pid, &tid, &emo,
             )
@@ -2292,11 +2410,16 @@ impl qobject::AuthBridge {
                     } else {
                         matches!(
                             tokio::task::spawn_blocking(move || {
-                                store_bg.daap_update_playlist_metadata(
+                                store_bg.daap_update_playlist_metadata_with_options(
                                     &gid,
                                     &old_name,
                                     Some(&new_name),
                                     Some(&new_desc),
+                                    &amuseic_apple_auth::DaapPlaylistMetadataOptions {
+                                        is_public: Some(is_public),
+                                        is_visible: Some(is_public),
+                                        parent_id: None,
+                                    },
                                 )
                             })
                             .await,
@@ -3802,6 +3925,8 @@ fn playlist_has_artwork(items: &[amuseic_core::models::LockupItem], playlist_id:
 
 struct PlaylistCollabMeta {
     is_collaborative: bool,
+    is_collaborative_host: bool,
+    can_edit: bool,
     playlist_name: String,
     global_id: String,
     cached_tracks: Vec<amuseic_core::models::TrackItem>,
@@ -3828,6 +3953,8 @@ fn resolve_playlist_collab_meta(playlist_id: &str, lang: &str) -> PlaylistCollab
     let lib = super::state::shared_library_store();
     let detail = lib.get_detail(LibraryDetailKind::Playlist, playlist_id, lang);
     let mut is_collaborative = detail.as_ref().is_some_and(|d| d.has_collaboration);
+    let mut is_collaborative_host = detail.as_ref().is_some_and(|d| d.is_collaborative_host);
+    let mut can_edit = detail.as_ref().is_some_and(|d| d.can_edit);
     let mut playlist_name = detail.as_ref().map(|d| d.title.clone()).unwrap_or_default();
     let mut global_id = detail
         .as_ref()
@@ -3842,6 +3969,15 @@ fn resolve_playlist_collab_meta(playlist_id: &str, lang: &str) -> PlaylistCollab
         if item.has_collaboration {
             is_collaborative = true;
         }
+        if item.is_collaborative_host {
+            is_collaborative_host = true;
+        }
+        if item.can_edit {
+            can_edit = true;
+        }
+        if !global_id.starts_with("pl.") && item.catalog_id.starts_with("pl.") {
+            global_id = item.catalog_id.clone();
+        }
         if playlist_name.is_empty() {
             playlist_name = item.title.clone();
         }
@@ -3851,6 +3987,8 @@ fn resolve_playlist_collab_meta(playlist_id: &str, lang: &str) -> PlaylistCollab
     }
     PlaylistCollabMeta {
         is_collaborative,
+        is_collaborative_host,
+        can_edit,
         playlist_name,
         global_id,
         cached_tracks,

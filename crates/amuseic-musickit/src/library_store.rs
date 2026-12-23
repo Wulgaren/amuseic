@@ -10,8 +10,8 @@ use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIBRARY_STORE_VERSION: u32 = 2;
-pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 6;
-pub const DETAIL_STORE_VERSION: u32 = 3;
+pub const DAAP_CONTAINER_SCHEMA_VERSION: u32 = 11;
+pub const DETAIL_STORE_VERSION: u32 = 8;
 pub const FULL_RECONCILE_TTL_SECS: u64 = 24 * 3600;
 pub const RECENTLY_ADDED_PROBE_LIMIT: usize = 15;
 
@@ -971,8 +971,28 @@ impl LibraryStore {
                 if item.bg_color.is_empty() && !p.bg_color.is_empty() {
                     item.bg_color = p.bg_color.clone();
                 }
-                if !item.has_collaboration && p.has_collaboration {
-                    item.has_collaboration = true;
+                if item.has_collaboration {
+                    if !item.is_collaborative_host && p.is_collaborative_host {
+                        item.is_collaborative_host = true;
+                    }
+                    if item.collaboration_invite_url.is_empty()
+                        && !p.collaboration_invite_url.is_empty()
+                    {
+                        item.collaboration_invite_url = p.collaboration_invite_url.clone();
+                    }
+                    if item.collaboration_invite_type == 0 && p.collaboration_invite_type > 0 {
+                        item.collaboration_invite_type = p.collaboration_invite_type;
+                    }
+                    if item.collaboration_invite_expiration == 0
+                        && p.collaboration_invite_expiration > 0
+                    {
+                        item.collaboration_invite_expiration = p.collaboration_invite_expiration;
+                    }
+                } else {
+                    item.is_collaborative_host = false;
+                    item.collaboration_invite_url.clear();
+                    item.collaboration_invite_type = 0;
+                    item.collaboration_invite_expiration = 0;
                 }
                 if !item.is_public && p.is_public {
                     item.is_public = true;
@@ -990,13 +1010,8 @@ impl LibraryStore {
                 }
                 let is_curated_id =
                     item.id.starts_with("pl.") && !item.id.starts_with("pl.u-");
-                if !item.can_edit
-                    && p.can_edit
-                    && !item.is_folder
-                    && !item.is_favorite_songs
-                    && !is_curated_id
-                {
-                    item.can_edit = true;
+                if item.is_folder || item.is_favorite_songs || is_curated_id {
+                    item.can_edit = false;
                 }
                 if item.share_url.is_empty() && !p.share_url.is_empty() {
                     item.share_url = p.share_url.clone();
@@ -1999,8 +2014,164 @@ impl LibraryStore {
             .map(|p| p.can_edit)
     }
 
+    /// Updates collaboration metadata (`has_collaboration`, `is_collaborative_host`,
+    /// `catalog_id`) on a cached playlist (including inside nested folders) and
+    /// persists `playlists.json` when changed.
+    pub fn update_playlist_collaboration_meta(
+        &self,
+        id: &str,
+        has_collaboration: bool,
+        is_collaborative_host: bool,
+        catalog_id: &str,
+    ) {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        fn update_rec(
+            items: &mut [LockupItem],
+            id: &str,
+            has_collaboration: bool,
+            is_collaborative_host: bool,
+            catalog_id: &str,
+        ) -> bool {
+            let mut changed = false;
+            for item in items.iter_mut() {
+                if item.id == id || (!item.catalog_id.is_empty() && item.catalog_id == id) {
+                    if item.has_collaboration != has_collaboration {
+                        item.has_collaboration = has_collaboration;
+                        changed = true;
+                    }
+                    if item.is_collaborative_host != is_collaborative_host {
+                        item.is_collaborative_host = is_collaborative_host;
+                        changed = true;
+                    }
+                    if !has_collaboration {
+                        if !item.collaboration_invite_url.is_empty() {
+                            item.collaboration_invite_url.clear();
+                            changed = true;
+                        }
+                        if item.collaboration_invite_type != 0 {
+                            item.collaboration_invite_type = 0;
+                            changed = true;
+                        }
+                        if item.collaboration_invite_expiration != 0 {
+                            item.collaboration_invite_expiration = 0;
+                            changed = true;
+                        }
+                    }
+                    if !catalog_id.is_empty() && item.catalog_id != catalog_id {
+                        item.catalog_id = catalog_id.to_owned();
+                        changed = true;
+                    }
+                }
+                if !item.children.is_empty()
+                    && update_rec(
+                        &mut item.children,
+                        id,
+                        has_collaboration,
+                        is_collaborative_host,
+                        catalog_id,
+                    )
+                {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        let playlists_to_write = {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            guard.playlists.as_mut().and_then(|pls| {
+                update_rec(
+                    pls,
+                    trimmed,
+                    has_collaboration,
+                    is_collaborative_host,
+                    catalog_id.trim(),
+                )
+                .then(|| pls.clone())
+            })
+        };
+        if let Some(items) = playlists_to_write
+            && let Some(dir) = self.root_dir.as_deref()
+        {
+            let _ = write_json_atomic(
+                &dir.join("playlists.json"),
+                &LockupsFile {
+                    version: LIBRARY_STORE_VERSION,
+                    saved_at_unix: now_unix_secs(),
+                    items,
+                },
+            );
+        }
+    }
+
     pub fn local_playlist_detail(&self, id: &str, fetched_tracks: Vec<TrackItem>) -> PageData {
         self.local_playlist_detail_with_extra(id, fetched_tracks, &HashMap::new())
+    }
+
+    /// Persists updated collaboration invite URL and/or invite type on a cached playlist
+    /// (including inside nested folders) so reopening Manage Collaboration reuses the
+    /// current invite link without regenerating it.
+    pub fn update_playlist_collaboration_invite(
+        &self,
+        id: &str,
+        invite_url: Option<&str>,
+        invite_type: Option<u32>,
+    ) {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        fn update_rec(
+            items: &mut [LockupItem],
+            id: &str,
+            invite_url: Option<&str>,
+            invite_type: Option<u32>,
+        ) -> bool {
+            let mut changed = false;
+            for item in items.iter_mut() {
+                if item.id == id || (!item.catalog_id.is_empty() && item.catalog_id == id) {
+                    if let Some(url) = invite_url {
+                        let u = url.trim();
+                        if item.collaboration_invite_url != u {
+                            item.collaboration_invite_url = u.to_owned();
+                            changed = true;
+                        }
+                    }
+                    if let Some(itype) = invite_type
+                        && item.collaboration_invite_type != itype
+                    {
+                        item.collaboration_invite_type = itype;
+                        changed = true;
+                    }
+                }
+                if !item.children.is_empty()
+                    && update_rec(&mut item.children, id, invite_url, invite_type)
+                {
+                    changed = true;
+                }
+            }
+            changed
+        }
+        let playlists_to_write = {
+            let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+            guard.playlists.as_mut().and_then(|pls| {
+                update_rec(pls, trimmed, invite_url, invite_type).then(|| pls.clone())
+            })
+        };
+        if let Some(items) = playlists_to_write
+            && let Some(dir) = self.root_dir.as_deref()
+        {
+            let _ = write_json_atomic(
+                &dir.join("playlists.json"),
+                &LockupsFile {
+                    version: LIBRARY_STORE_VERSION,
+                    saved_at_unix: now_unix_secs(),
+                    items,
+                },
+            );
+        }
     }
 
     pub fn local_playlist_detail_with_extra(
@@ -2171,11 +2342,21 @@ impl LibraryStore {
         let editorial_notes = cached_pl.map(|p| p.description.clone()).unwrap_or_default();
         let is_favorited = cached_pl.map(|p| p.is_favorited).unwrap_or(false);
         let has_collaboration = cached_pl.map(|p| p.has_collaboration).unwrap_or(false);
+        let is_collaborative_host = cached_pl
+            .map(|p| p.is_collaborative_host)
+            .unwrap_or(false);
+        let collaboration_invite_url = cached_pl
+            .map(|p| p.collaboration_invite_url.clone())
+            .unwrap_or_default();
+        let collaboration_invite_type = cached_pl
+            .map(|p| p.collaboration_invite_type)
+            .unwrap_or(0);
+        let collaboration_invite_expiration = cached_pl
+            .map(|p| p.collaboration_invite_expiration)
+            .unwrap_or(0);
         let is_public = cached_pl.map(|p| p.is_public).unwrap_or(false);
         let share_url = cached_pl.map(|p| p.share_url.clone()).unwrap_or_default();
-        let can_edit = cached_pl
-            .map(|p| p.can_edit)
-            .unwrap_or_else(|| !trimmed.starts_with("pl.") || trimmed.starts_with("pl.u-"));
+        let can_edit = cached_pl.map(|p| p.can_edit).unwrap_or(false);
 
         PageData {
             title,
@@ -2192,6 +2373,10 @@ impl LibraryStore {
             can_edit,
             is_public,
             has_collaboration,
+            is_collaborative_host,
+            collaboration_invite_url,
+            collaboration_invite_type,
+            collaboration_invite_expiration,
             share_url,
             tracks,
             ..Default::default()
@@ -4176,5 +4361,51 @@ mod tests {
         store.save_playlists(vec![broken]);
         assert!(store.playlists_need_heal());
         assert!(store.playlists_items().unwrap().is_empty());
+    }
+
+    #[test]
+    fn daap_containers_propagate_collaborative_host_to_detail() {
+        let store = LibraryStore::new(None);
+        let mut collab = sample_lockup("p.aduh", "library-playlists");
+        collab.title = "aduh".into();
+        collab.catalog_id = "pl.u-ADUH123".into();
+        collab.has_collaboration = true;
+        collab.is_collaborative_host = true;
+        collab.can_edit = true;
+
+        let (merged, cmap) = store.apply_daap_containers_sync(vec![(55, 0, collab)], &[], true);
+        store.record_daap_commit(1, None, Some(cmap), "id-ID", 1, true);
+        assert_eq!(merged.len(), 1);
+        assert!(merged[0].has_collaboration);
+        assert!(merged[0].is_collaborative_host);
+
+        let detail = store.local_playlist_detail("p.aduh", Vec::new());
+        assert!(detail.has_collaboration);
+        assert!(detail.is_collaborative_host);
+        assert_eq!(detail.catalog_id, "pl.u-ADUH123");
+    }
+
+    #[test]
+    fn update_playlist_collaboration_meta_updates_nested_folder_playlist() {
+        let store = LibraryStore::new(None);
+        let mut folder = sample_lockup("daap.pl.10", "library-playlist-folders");
+        folder.title = "Folodeler".into();
+        folder.is_folder = true;
+
+        let mut child = sample_lockup("p.aduh", "library-playlists");
+        child.title = "aduh".into();
+        child.has_collaboration = true;
+        child.is_collaborative_host = false;
+        child.can_edit = true;
+
+        let (_, cmap) = store.apply_daap_containers_sync(vec![(10, 0, folder), (11, 10, child)], &[], true);
+        store.record_daap_commit(1, None, Some(cmap), "id-ID", 1, true);
+
+        store.update_playlist_collaboration_meta("p.aduh", true, true, "pl.u-ADUH999");
+
+        let detail = store.local_playlist_detail("p.aduh", Vec::new());
+        assert!(detail.has_collaboration);
+        assert!(detail.is_collaborative_host);
+        assert_eq!(detail.catalog_id, "pl.u-ADUH999");
     }
 }
