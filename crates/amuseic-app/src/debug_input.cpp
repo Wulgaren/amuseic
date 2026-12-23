@@ -172,6 +172,14 @@ extern "C" int amuseic_debug_grab(const char *path_utf8, int *out_w, int *out_h)
     return 1;
 }
 
+// Hidden-window runs must not raise the app: activating it pulls focus from the
+// user's other apps. Events below go straight to the window, so focus is not needed.
+static void activateForInput(QQuickWindow *window) {
+    if (qEnvironmentVariableIntValue("AMUSEIC_HIDDEN_WINDOW") != 1) {
+        window->requestActivate();
+    }
+}
+
 extern "C" int amuseic_debug_click(double x, double y) {
     QQuickWindow *window = mainWindow();
     if (!window) {
@@ -181,7 +189,7 @@ extern "C" int amuseic_debug_click(double x, double y) {
     if (!QRectF(0, 0, window->width(), window->height()).contains(localPos)) {
         return 0;
     }
-    window->requestActivate();
+    activateForInput(window);
     const QPointF globalPos(window->mapToGlobal(localPos.toPoint()));
     QMouseEvent move(QEvent::MouseMove, localPos, localPos, globalPos,
         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
@@ -233,7 +241,7 @@ extern "C" int amuseic_debug_type(const char *text_utf8) {
     if (!window) {
         return -1;
     }
-    window->requestActivate();
+    activateForInput(window);
     if (!window->activeFocusItem()) {
         return -1;
     }
@@ -273,7 +281,7 @@ extern "C" int amuseic_debug_key(const char *sequence_utf8) {
     if (!window) {
         return -1;
     }
-    window->requestActivate();
+    activateForInput(window);
     if (!window->activeFocusItem()) {
         return -1;
     }

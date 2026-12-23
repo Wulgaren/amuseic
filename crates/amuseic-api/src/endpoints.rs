@@ -30,8 +30,9 @@ pub use catalog::{
 };
 pub use concerts::{fetch_artist_concerts_page, fetch_concert_detail_page, fetch_concerts_page};
 pub use library::{
-    add_to_library, add_to_playlist, create_playlist, create_playlist_with_tracks,
-    delete_from_library, fetch_catalog_song_artworks, fetch_library_album_detail,
+    CatalogPlaylistMeta, add_to_library, add_to_playlist, create_playlist,
+    create_playlist_with_tracks, delete_from_library, fetch_catalog_playlists_metadata,
+    fetch_catalog_song_artworks, fetch_catalog_songs_by_ids, fetch_library_album_detail,
     fetch_library_album_detail_for_storefront,
     fetch_library_albums, fetch_library_albums_page, fetch_library_all_playlists,
     fetch_library_artist_detail, fetch_library_artists, fetch_library_collection_total,
@@ -46,7 +47,9 @@ pub use library::{
 pub use lyrics::{
     LyricsSnippetPayload, SongLyricsPayload, fetch_lyrics_snippet, fetch_song_lyrics,
 };
-pub use mapping::{fetch_track_favorite_state, local_timezone_offset};
+pub use mapping::{
+    fetch_track_favorite_state, hydrate_daap_playlist_collaboration, local_timezone_offset,
+};
 pub use search::{
     SearchSuggestionItem, fetch_search_landing, fetch_search_results,
     fetch_search_suggestion_items, fetch_search_suggestions, fetch_track_artists_and_relations,

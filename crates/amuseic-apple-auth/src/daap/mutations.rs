@@ -27,6 +27,77 @@ pub enum DaapPlaylistTrackRef {
     AdamId(u64),
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaapPlaylistMetadataOptions {
+    pub is_public: Option<bool>,
+    pub is_visible: Option<bool>,
+    pub parent_id: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DaapPinEntity {
+    Playlist(u32),
+    Song(u32),
+    Artist(String),
+    Album(String),
+}
+
+impl DaapPinEntity {
+    fn item_kind(&self) -> u8 {
+        match self {
+            Self::Playlist(_) => 1,
+            Self::Song(_) => 2,
+            Self::Artist(_) => 6,
+            Self::Album(_) => 7,
+        }
+    }
+
+    fn push_id_atom(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Playlist(id) | Self::Song(id) => {
+                dmap::push_atom(out, b"miid", &id.to_be_bytes());
+            }
+            Self::Artist(id) => {
+                dmap::push_atom(out, b"arid", id.trim().as_bytes());
+            }
+            Self::Album(id) => {
+                dmap::push_atom(out, b"ajAi", id.trim().as_bytes());
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum DaapPinPositionType {
+    Start = 1,
+    End = 2,
+    After = 3,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DaapPinEditCommand {
+    Add {
+        entity: DaapPinEntity,
+        pin_id: String,
+        position_type: DaapPinPositionType,
+        after_pin_id: Option<String>,
+        tap_action: u32,
+    },
+    Delete {
+        entity: DaapPinEntity,
+    },
+    Move {
+        entity: DaapPinEntity,
+        position_type: DaapPinPositionType,
+        after_pin_id: Option<String>,
+    },
+    UpdateAction {
+        entity: DaapPinEntity,
+        tap_action: u32,
+    },
+}
+
 fn unix_timestamp_u32() -> u32 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -92,9 +163,12 @@ fn resolve_container_daap_id(
     let target_name = playlist_name.trim();
 
     if !target_gid.is_empty()
-        && let Some(c) = containers
-            .iter()
-            .find(|c| !c.is_base_playlist && c.global_id.eq_ignore_ascii_case(target_gid))
+        && let Some(c) = containers.iter().find(|c| {
+            !c.is_base_playlist
+                && (c.universal_library_id.eq_ignore_ascii_case(target_gid)
+                    || c.global_id.eq_ignore_ascii_case(target_gid)
+                    || format!("daap.pl.{}", c.daap_id).eq_ignore_ascii_case(target_gid))
+        })
         && c.daap_id > 0
     {
         return Ok(c.daap_id);
@@ -221,8 +295,8 @@ pub(crate) fn build_add_favorite_dmap(
     out
 }
 
-pub(crate) fn build_set_liked_state_dmap(
-    is_container: bool,
+pub(crate) fn build_set_liked_state_dmap_for_kind(
+    item_kind: u8,
     revision: u32,
     timestamp: u32,
     daap_id: u32,
@@ -236,7 +310,7 @@ pub(crate) fn build_set_liked_state_dmap(
     dmap::push_atom(&mut mlcl, b"mlit", &mlit);
 
     let mut mebs = Vec::with_capacity(40 + mlcl.len());
-    dmap::push_atom(&mut mebs, b"mikd", &[if is_container { 1u8 } else { 2u8 }]);
+    dmap::push_atom(&mut mebs, b"mikd", &[item_kind]);
     dmap::push_atom(&mut mebs, b"musr", &revision.to_be_bytes());
     dmap::push_atom(&mut mebs, b"mstc", &timestamp.to_be_bytes());
     dmap::push_atom(&mut mebs, b"mlcl", &mlcl);
@@ -246,17 +320,142 @@ pub(crate) fn build_set_liked_state_dmap(
     out
 }
 
-pub(crate) fn build_create_playlist_dmap(
+pub(crate) fn build_set_liked_state_dmap(
+    is_container: bool,
+    revision: u32,
+    timestamp: u32,
+    daap_id: u32,
+    liked_state: u8,
+) -> Vec<u8> {
+    build_set_liked_state_dmap_for_kind(
+        if is_container { 1u8 } else { 2u8 },
+        revision,
+        timestamp,
+        daap_id,
+        liked_state,
+    )
+}
+
+pub(crate) fn build_set_artist_liked_state_dmap(
+    revision: u32,
+    timestamp: u32,
+    artist_daap_id: u32,
+    liked_state: u8,
+) -> Vec<u8> {
+    build_set_liked_state_dmap_for_kind(6u8, revision, timestamp, artist_daap_id, liked_state)
+}
+
+pub(crate) fn build_set_add_to_playlist_behavior_dmap(revision: u32, behavior: u8) -> Vec<u8> {
+    let mut mebs = Vec::with_capacity(32);
+    dmap::push_atom(&mut mebs, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut mebs, b"mikd", &[1u8]);
+    dmap::push_atom(&mut mebs, b"ajFA", &[behavior]);
+    let mut out = Vec::with_capacity(8 + mebs.len());
+    dmap::push_atom(&mut out, b"mebs", &mebs);
+    out
+}
+
+pub(crate) fn build_set_add_to_favorites_behavior_dmap(revision: u32, behavior: u8) -> Vec<u8> {
+    let mut mebs = Vec::with_capacity(32);
+    dmap::push_atom(&mut mebs, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut mebs, b"mikd", &[1u8]);
+    dmap::push_atom(&mut mebs, b"ajFL", &[behavior]);
+    let mut out = Vec::with_capacity(8 + mebs.len());
+    dmap::push_atom(&mut out, b"mebs", &mebs);
+    out
+}
+
+pub(crate) fn build_edit_pins_dmap(
+    timestamp: u32,
+    session_id: u32,
+    revision: u32,
+    commands: &[DaapPinEditCommand],
+) -> Vec<u8> {
+    let mut mbcl = Vec::new();
+    for cmd in commands {
+        match cmd {
+            DaapPinEditCommand::Add {
+                entity,
+                pin_id,
+                position_type,
+                after_pin_id,
+                tap_action,
+            } => {
+                let mut ajna = Vec::with_capacity(64);
+                entity.push_id_atom(&mut ajna);
+                if !pin_id.trim().is_empty() {
+                    dmap::push_atom(&mut ajna, b"ajli", pin_id.trim().as_bytes());
+                }
+                dmap::push_atom(&mut ajna, b"ajpt", &(*position_type as u32).to_be_bytes());
+                if let Some(after) = after_pin_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    dmap::push_atom(&mut ajna, b"ajlp", after.as_bytes());
+                }
+                dmap::push_atom(&mut ajna, b"mikd", &[entity.item_kind()]);
+                dmap::push_atom(&mut ajna, b"ajtp", &tap_action.to_be_bytes());
+                dmap::push_atom(&mut mbcl, b"ajna", &ajna);
+            }
+            DaapPinEditCommand::Delete { entity } => {
+                let mut ajnd = Vec::with_capacity(32);
+                entity.push_id_atom(&mut ajnd);
+                dmap::push_atom(&mut ajnd, b"mikd", &[entity.item_kind()]);
+                dmap::push_atom(&mut mbcl, b"ajnd", &ajnd);
+            }
+            DaapPinEditCommand::Move {
+                entity,
+                position_type,
+                after_pin_id,
+            } => {
+                let mut ajnm = Vec::with_capacity(48);
+                entity.push_id_atom(&mut ajnm);
+                dmap::push_atom(&mut ajnm, b"ajpt", &(*position_type as u32).to_be_bytes());
+                dmap::push_atom(&mut ajnm, b"mikd", &[entity.item_kind()]);
+                if let Some(after) = after_pin_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    dmap::push_atom(&mut ajnm, b"ajlp", after.as_bytes());
+                }
+                dmap::push_atom(&mut mbcl, b"ajnm", &ajnm);
+            }
+            DaapPinEditCommand::UpdateAction { entity, tap_action } => {
+                let mut ajpn = Vec::with_capacity(32);
+                entity.push_id_atom(&mut ajpn);
+                dmap::push_atom(&mut ajpn, b"mikd", &[entity.item_kind()]);
+                dmap::push_atom(&mut ajpn, b"ajtp", &tap_action.to_be_bytes());
+                dmap::push_atom(&mut mbcl, b"ajpn", &ajpn);
+            }
+        }
+    }
+
+    let mut ajne = Vec::with_capacity(48 + mbcl.len());
+    dmap::push_atom(&mut ajne, b"mstc", &timestamp.to_be_bytes());
+    dmap::push_atom(&mut ajne, b"mlid", &session_id.to_be_bytes());
+    dmap::push_atom(&mut ajne, b"musr", &revision.to_be_bytes());
+    dmap::push_atom(&mut ajne, b"mbcl", &mbcl);
+
+    let mut out = Vec::with_capacity(8 + ajne.len());
+    dmap::push_atom(&mut out, b"ajne", &ajne);
+    out
+}
+
+pub(crate) fn build_create_playlist_dmap_with_options(
     revision: u32,
     name: &str,
     description: &str,
     adam_ids: &[u64],
+    options: &DaapPlaylistMetadataOptions,
 ) -> Vec<u8> {
-    let mut mlit = Vec::with_capacity(32 + name.len() + description.len() + adam_ids.len() * 16);
+    let mut mlit = Vec::with_capacity(64 + name.len() + description.len() + adam_ids.len() * 16);
     dmap::push_atom(&mut mlit, b"minm", name.as_bytes());
     dmap::push_atom(&mut mlit, b"aePK", &[0u8]);
     if !description.is_empty() {
-        dmap::push_atom(&mut mlit, b"aeDN", description.as_bytes());
+        dmap::push_atom(&mut mlit, b"aepd", description.as_bytes());
+    }
+    if let Some(is_public) = options.is_public {
+        dmap::push_atom(&mut mlit, b"ajSH", &[u8::from(is_public)]);
+    }
+    if let Some(is_visible) = options.is_visible {
+        dmap::push_atom(&mut mlit, b"ajiv", &[u8::from(is_visible)]);
+    }
+    if let Some(parent_id) = options.parent_id {
+        dmap::push_atom(&mut mlit, b"mpco", &parent_id.to_be_bytes());
     }
     if !adam_ids.is_empty() {
         let mut mida = Vec::with_capacity(adam_ids.len() * 16);
@@ -281,6 +480,22 @@ pub(crate) fn build_create_playlist_dmap(
     let mut out = Vec::with_capacity(8 + meba.len());
     dmap::push_atom(&mut out, b"meba", &meba);
     out
+}
+
+#[cfg(test)]
+pub(crate) fn build_create_playlist_dmap(
+    revision: u32,
+    name: &str,
+    description: &str,
+    adam_ids: &[u64],
+) -> Vec<u8> {
+    build_create_playlist_dmap_with_options(
+        revision,
+        name,
+        description,
+        adam_ids,
+        &DaapPlaylistMetadataOptions::default(),
+    )
 }
 
 pub(crate) fn build_add_store_items_to_playlist_dmap(revision: u32, adam_ids: &[u64]) -> Vec<u8> {
@@ -336,20 +551,30 @@ pub(crate) fn build_bulk_edit_playlist_tracks_dmap(
     out
 }
 
-pub(crate) fn build_update_playlist_metadata_dmap(
+pub(crate) fn build_update_playlist_metadata_dmap_with_options(
     revision: u32,
     timestamp: u32,
     container_id: u32,
     new_name: Option<&str>,
     new_description: Option<&str>,
+    options: &DaapPlaylistMetadataOptions,
 ) -> Vec<u8> {
-    let mut mlit = Vec::with_capacity(64);
+    let mut mlit = Vec::with_capacity(80);
     dmap::push_atom(&mut mlit, b"miid", &container_id.to_be_bytes());
     if let Some(name) = new_name {
         dmap::push_atom(&mut mlit, b"minm", name.as_bytes());
     }
     if let Some(desc) = new_description {
-        dmap::push_atom(&mut mlit, b"aeDN", desc.as_bytes());
+        dmap::push_atom(&mut mlit, b"aepd", desc.as_bytes());
+    }
+    if let Some(is_public) = options.is_public {
+        dmap::push_atom(&mut mlit, b"ajSH", &[u8::from(is_public)]);
+    }
+    if let Some(is_visible) = options.is_visible {
+        dmap::push_atom(&mut mlit, b"ajiv", &[u8::from(is_visible)]);
+    }
+    if let Some(parent_id) = options.parent_id {
+        dmap::push_atom(&mut mlit, b"mpco", &parent_id.to_be_bytes());
     }
 
     let mut mlcl = Vec::with_capacity(8 + mlit.len());
@@ -364,6 +589,24 @@ pub(crate) fn build_update_playlist_metadata_dmap(
     let mut out = Vec::with_capacity(8 + mebs.len());
     dmap::push_atom(&mut out, b"mebs", &mebs);
     out
+}
+
+#[cfg(test)]
+pub(crate) fn build_update_playlist_metadata_dmap(
+    revision: u32,
+    timestamp: u32,
+    container_id: u32,
+    new_name: Option<&str>,
+    new_description: Option<&str>,
+) -> Vec<u8> {
+    build_update_playlist_metadata_dmap_with_options(
+        revision,
+        timestamp,
+        container_id,
+        new_name,
+        new_description,
+        &DaapPlaylistMetadataOptions::default(),
+    )
 }
 
 pub(crate) fn add_to_library(
@@ -497,12 +740,94 @@ pub(crate) fn set_playlist_liked_state(
     parse_mutation_response(status, &body, "DAAP containers/edit")
 }
 
-pub(crate) fn create_playlist(
+pub(crate) fn set_artist_liked_state(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    artist_daap_id: u32,
+    liked_state: u8,
+) -> Result<DaapMutationResult, AppleStoreError> {
+    if artist_daap_id == 0 {
+        return Err(AppleStoreError::Store(
+            "DAAP artist liked state requires a non-zero artist DAAP id".into(),
+        ));
+    }
+    let (daap, db_id, revision) = open_session_and_db(client, session)?;
+    let url = format!(
+        "{}/databases/{db_id}/items/edit?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let payload = build_set_artist_liked_state_dmap(
+        revision,
+        unix_timestamp_u32(),
+        artist_daap_id,
+        liked_state,
+    );
+    let (status, body) = daap.post_dmap_raw(&url, &payload)?;
+    parse_mutation_response(status, &body, "DAAP artist items/edit")
+}
+
+pub(crate) fn set_add_to_playlist_behavior(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    behavior: u8,
+) -> Result<DaapMutationResult, AppleStoreError> {
+    let (daap, db_id, revision) = open_session_and_db(client, session)?;
+    let url = format!(
+        "{}/databases/{db_id}/edit?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let payload = build_set_add_to_playlist_behavior_dmap(revision, behavior);
+    let (status, body) = daap.post_dmap_raw(&url, &payload)?;
+    parse_mutation_response(status, &body, "DAAP set-add-to-playlist-behavior")
+}
+
+pub(crate) fn set_add_to_favorites_behavior(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    behavior: u8,
+) -> Result<DaapMutationResult, AppleStoreError> {
+    let (daap, db_id, revision) = open_session_and_db(client, session)?;
+    let url = format!(
+        "{}/databases/{db_id}/edit?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let payload = build_set_add_to_favorites_behavior_dmap(revision, behavior);
+    let (status, body) = daap.post_dmap_raw(&url, &payload)?;
+    parse_mutation_response(status, &body, "DAAP set-add-to-favorites-behavior")
+}
+
+pub(crate) fn edit_pins(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    commands: &[DaapPinEditCommand],
+) -> Result<DaapMutationResult, AppleStoreError> {
+    if commands.is_empty() {
+        return Err(AppleStoreError::Store(
+            "DAAP edit-pins requires at least one command".into(),
+        ));
+    }
+    let (daap, db_id, revision) = open_session_and_db(client, session)?;
+    let url = format!(
+        "{}/databases/{db_id}/pins?session-id={}",
+        daap.base_url(),
+        daap.session_id()
+    );
+    let payload =
+        build_edit_pins_dmap(unix_timestamp_u32(), daap.session_id(), revision, commands);
+    let (status, body) = daap.post_dmap_raw(&url, &payload)?;
+    parse_mutation_response(status, &body, "DAAP edit-pins")
+}
+
+pub(crate) fn create_playlist_with_options(
     client: *mut aauth_client,
     session: *mut aauth_store_session,
     name: &str,
     description: &str,
     adam_ids: &[u64],
+    options: &DaapPlaylistMetadataOptions,
 ) -> Result<DaapMutationResult, AppleStoreError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -514,9 +839,32 @@ pub(crate) fn create_playlist(
         daap.base_url(),
         daap.session_id()
     );
-    let payload = build_create_playlist_dmap(revision, trimmed, description, adam_ids);
+    let payload = build_create_playlist_dmap_with_options(
+        revision,
+        trimmed,
+        description,
+        adam_ids,
+        options,
+    );
     let (status, body) = daap.post_dmap_raw(&url, &payload)?;
     parse_mutation_response(status, &body, "DAAP bulk-add-playlist")
+}
+
+pub(crate) fn create_playlist(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    name: &str,
+    description: &str,
+    adam_ids: &[u64],
+) -> Result<DaapMutationResult, AppleStoreError> {
+    create_playlist_with_options(
+        client,
+        session,
+        name,
+        description,
+        adam_ids,
+        &DaapPlaylistMetadataOptions::default(),
+    )
 }
 
 pub(crate) fn add_tracks_to_playlist(
@@ -564,13 +912,14 @@ pub(crate) fn edit_playlist_tracks(
     parse_mutation_response(status, &body, "DAAP bulk-edit-playlist")
 }
 
-pub(crate) fn update_playlist_metadata(
+pub(crate) fn update_playlist_metadata_with_options(
     client: *mut aauth_client,
     session: *mut aauth_store_session,
     playlist_global_id: &str,
     old_name: &str,
     new_name: Option<&str>,
     new_description: Option<&str>,
+    options: &DaapPlaylistMetadataOptions,
 ) -> Result<DaapMutationResult, AppleStoreError> {
     let (daap, db_id, revision) = open_session_and_db(client, session)?;
     let container_id =
@@ -580,15 +929,35 @@ pub(crate) fn update_playlist_metadata(
         daap.base_url(),
         daap.session_id()
     );
-    let payload = build_update_playlist_metadata_dmap(
+    let payload = build_update_playlist_metadata_dmap_with_options(
         revision,
         unix_timestamp_u32(),
         container_id,
         new_name,
         new_description,
+        options,
     );
     let (status, body) = daap.post_dmap_raw(&url, &payload)?;
     parse_mutation_response(status, &body, "DAAP containers/edit metadata")
+}
+
+pub(crate) fn update_playlist_metadata(
+    client: *mut aauth_client,
+    session: *mut aauth_store_session,
+    playlist_global_id: &str,
+    old_name: &str,
+    new_name: Option<&str>,
+    new_description: Option<&str>,
+) -> Result<DaapMutationResult, AppleStoreError> {
+    update_playlist_metadata_with_options(
+        client,
+        session,
+        playlist_global_id,
+        old_name,
+        new_name,
+        new_description,
+        &DaapPlaylistMetadataOptions::default(),
+    )
 }
 
 pub(crate) fn delete_playlist(
@@ -680,8 +1049,25 @@ mod tests {
             Some("Late Night")
         );
         assert_eq!(
-            dmap::parse_str_recursive(&created, *b"aeDN").as_deref(),
+            dmap::parse_str_recursive(&created, *b"aepd").as_deref(),
             Some("Chill")
+        );
+
+        let updated = build_update_playlist_metadata_dmap(
+            6,
+            1_700_000_000,
+            99,
+            Some("Late Night 2"),
+            Some("Updated desc"),
+        );
+        assert_eq!(&updated[..4], b"mebs");
+        assert_eq!(
+            dmap::parse_str_recursive(&updated, *b"minm").as_deref(),
+            Some("Late Night 2")
+        );
+        assert_eq!(
+            dmap::parse_str_recursive(&updated, *b"aepd").as_deref(),
+            Some("Updated desc")
         );
 
         let edited = build_bulk_edit_playlist_tracks_dmap(
@@ -710,5 +1096,109 @@ mod tests {
         assert_eq!(parsed.server_revision, 77);
         assert!(parsed.update_required);
         assert_eq!(parsed.added_daap_id, 501);
+    }
+
+    #[test]
+    fn encodes_playlist_visibility_and_parent_folder_options() {
+        let opts = DaapPlaylistMetadataOptions {
+            is_public: Some(true),
+            is_visible: Some(true),
+            parent_id: Some(77),
+        };
+        let created =
+            build_create_playlist_dmap_with_options(12, "Roadtrip", "Summer", &[123], &opts);
+        assert_eq!(&created[..4], b"meba");
+        assert!(created.windows(4).any(|w| w == b"ajSH"));
+        assert!(created.windows(4).any(|w| w == b"ajiv"));
+        assert_eq!(dmap::parse_u32_recursive(&created, *b"mpco"), Some(77));
+
+        let updated = build_update_playlist_metadata_dmap_with_options(
+            13,
+            1_700_000_000,
+            88,
+            Some("Roadtrip 2"),
+            None,
+            &opts,
+        );
+        assert_eq!(&updated[..4], b"mebs");
+        assert!(updated.windows(4).any(|w| w == b"ajSH"));
+        assert!(updated.windows(4).any(|w| w == b"ajiv"));
+        assert_eq!(dmap::parse_u32_recursive(&updated, *b"mpco"), Some(77));
+    }
+
+    #[test]
+    fn encodes_artist_liked_state_and_library_behaviors() {
+        let artist = build_set_artist_liked_state_dmap(20, 1_700_000_000, 999, 2);
+        assert_eq!(&artist[..4], b"mebs");
+        assert_eq!(dmap::parse_u32_recursive(&artist, *b"miid"), Some(999));
+        let mikd_pos = artist.windows(4).position(|w| w == b"mikd").unwrap();
+        assert_eq!(artist[mikd_pos + 8], 6u8);
+        let aels_pos = artist.windows(4).position(|w| w == b"aels").unwrap();
+        assert_eq!(artist[aels_pos + 8], 2u8);
+
+        let pl_beh = build_set_add_to_playlist_behavior_dmap(21, 1);
+        assert_eq!(&pl_beh[..4], b"mebs");
+        assert_eq!(dmap::parse_u32_recursive(&pl_beh, *b"musr"), Some(21));
+        let ajfa_pos = pl_beh.windows(4).position(|w| w == b"ajFA").unwrap();
+        assert_eq!(pl_beh[ajfa_pos + 8], 1u8);
+
+        let fav_beh = build_set_add_to_favorites_behavior_dmap(22, 2);
+        assert_eq!(&fav_beh[..4], b"mebs");
+        assert_eq!(dmap::parse_u32_recursive(&fav_beh, *b"musr"), Some(22));
+        let ajfl_pos = fav_beh.windows(4).position(|w| w == b"ajFL").unwrap();
+        assert_eq!(fav_beh[ajfl_pos + 8], 2u8);
+    }
+
+    #[test]
+    fn encodes_edit_pins_commands_for_all_entity_types() {
+        let cmds = vec![
+            DaapPinEditCommand::Add {
+                entity: DaapPinEntity::Playlist(101),
+                pin_id: "PIN-1".into(),
+                position_type: DaapPinPositionType::End,
+                after_pin_id: None,
+                tap_action: 1,
+            },
+            DaapPinEditCommand::Move {
+                entity: DaapPinEntity::Artist("r.12345".into()),
+                position_type: DaapPinPositionType::After,
+                after_pin_id: Some("PIN-1".into()),
+            },
+            DaapPinEditCommand::UpdateAction {
+                entity: DaapPinEntity::Album("l.67890".into()),
+                tap_action: 2,
+            },
+            DaapPinEditCommand::Delete {
+                entity: DaapPinEntity::Song(202),
+            },
+        ];
+        let payload = build_edit_pins_dmap(1_700_000_000, 7, 30, &cmds);
+        assert_eq!(&payload[..4], b"ajne");
+        assert_eq!(
+            dmap::parse_u32_recursive(&payload, *b"mstc"),
+            Some(1_700_000_000)
+        );
+        assert_eq!(dmap::parse_u32_recursive(&payload, *b"mlid"), Some(7));
+        assert_eq!(dmap::parse_u32_recursive(&payload, *b"musr"), Some(30));
+        assert!(payload.windows(4).any(|w| w == b"ajna"));
+        assert!(payload.windows(4).any(|w| w == b"ajnm"));
+        assert!(payload.windows(4).any(|w| w == b"ajpn"));
+        assert!(payload.windows(4).any(|w| w == b"ajnd"));
+        assert_eq!(
+            dmap::parse_str_recursive(&payload, *b"arid").as_deref(),
+            Some("r.12345")
+        );
+        assert_eq!(
+            dmap::parse_str_recursive(&payload, *b"ajAi").as_deref(),
+            Some("l.67890")
+        );
+        assert_eq!(
+            dmap::parse_str_recursive(&payload, *b"ajli").as_deref(),
+            Some("PIN-1")
+        );
+        assert_eq!(
+            dmap::parse_str_recursive(&payload, *b"ajlp").as_deref(),
+            Some("PIN-1")
+        );
     }
 }

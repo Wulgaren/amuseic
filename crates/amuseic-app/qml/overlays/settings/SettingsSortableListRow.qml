@@ -245,11 +245,15 @@ ColumnLayout {
                         radius: 4
                         opacity: index > 0 ? 1.0 : 0.3
                         color: upM.containsMouse && index > 0 ? Theme.systemQuaternary : "transparent"
-                        Text {
+                        SvgIcon {
                             anchors.centerIn: parent
-                            text: "↑"
-                            font.pixelSize: 12
-                            color: Theme.systemPrimary
+                            width: 11
+                            height: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            rotation: 180
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: Theme.systemPrimary
                         }
                         MouseArea {
                             id: upM
@@ -266,11 +270,14 @@ ColumnLayout {
                         radius: 4
                         opacity: index < sortRow.activeList.length - 1 ? 1.0 : 0.3
                         color: dnM.containsMouse && index < sortRow.activeList.length - 1 ? Theme.systemQuaternary : "transparent"
-                        Text {
+                        SvgIcon {
                             anchors.centerIn: parent
-                            text: "↓"
-                            font.pixelSize: 12
-                            color: Theme.systemPrimary
+                            width: 11
+                            height: 11
+                            iconWidth: 11
+                            iconHeight: 11
+                            source: "qrc:/icons/ui/arrow-down.svg"
+                            iconColor: Theme.systemPrimary
                         }
                         MouseArea {
                             id: dnM
@@ -287,11 +294,14 @@ ColumnLayout {
                         radius: 4
                         opacity: sortRow.activeList.length > 1 ? 1.0 : 0.3
                         color: rmM.containsMouse && sortRow.activeList.length > 1 ? Theme.systemQuaternary : "transparent"
-                        Text {
+                        SvgIcon {
                             anchors.centerIn: parent
-                            text: "×"
-                            font.pixelSize: 13
-                            color: Theme.systemSecondary
+                            width: 10
+                            height: 10
+                            iconWidth: 10
+                            iconHeight: 10
+                            source: "qrc:/icons/ui/close.svg"
+                            iconColor: Theme.systemSecondary
                         }
                         MouseArea {
                             id: rmM

@@ -21,6 +21,7 @@ Item {
     readonly property bool isWide: (itemData.aspect_ratio || "") === "wide"
     readonly property int artHeight: isWide ? Math.round(cardWidth * 9 / 16) : cardWidth
     readonly property bool isArtist: itemKind === "artists" || itemKind === "library-artists" || itemKind === "social-profiles"
+    readonly property bool isFolder: !!itemData.is_folder || itemKind === "library-playlist-folders"
     readonly property bool isSong: itemKind === "songs" || itemKind === "library-songs"
     readonly property bool playOnLeftPress: itemKind === "stations" || itemKind === "music-videos" || itemKind === "songs" || itemKind === "library-songs" || itemKind === "uploaded-audios"
     readonly property var socialBadges: (isArtist || !itemData.id) ? [] : Theme.socialBadgesFor(itemData.id, itemData.catalog_id || "", 3)
@@ -99,24 +100,26 @@ Item {
             width: root.cardWidth
             height: root.artHeight
 
-            Rectangle {
-                visible: !Theme.increasedContrast
-                anchors.fill: parent
-                anchors.topMargin: 3
-                anchors.bottomMargin: -3
+            RectShadow {
                 radius: root.isArtist ? root.cardWidth * 0.5 : Theme.artworkRadius
-                color: Theme.isDark ? "#26000000" : "#14000000"
+                offsetY: 6
+                blur: 14
+                spread: -2
+                color: Theme.isDark ? "#33000000" : "#1a000000"
             }
 
             ArtworkImage {
                 id: cardArt
                 anchors.fill: parent
-                sourceUrl: root.itemData.artwork_url || root.itemData.hero_artwork_url || ""
+                sourceUrl: root.isFolder ? "" : (root.itemData.artwork_url || root.itemData.hero_artwork_url || "")
                 bgColor: root.itemData.bg_color || ""
                 circular: root.isArtist
                 artistPictures: root.itemKind === "artists" || root.itemKind === "library-artists"
                 cornerRadius: Theme.artworkRadius
                 lazyLoad: root.lazyArtwork
+                placeholderIconSource: root.isFolder ? "qrc:/icons/library/folder.svg" : "qrc:/icons/brand/app-icon.svg"
+                placeholderIconScale: root.isFolder ? 0.44 : 0.35
+                placeholderIconMaxSize: root.isFolder ? 74 : 40
             }
 
             readonly property bool artHovered: cardMouse.containsMouse || (hoverOverlayLoader.item !== null && hoverOverlayLoader.item.childHovered)
@@ -210,7 +213,7 @@ Item {
                         anchors.margins: 8
                         width: 32
                         height: 32
-                        visible: !root.isArtist
+                        visible: !root.isArtist && !root.isFolder
                         scale: playBtnMouse.pressed ? 0.88 : (playBtnMouse.containsMouse ? 1.06 : 1.0)
                         Behavior on scale {
                             enabled: !Theme.reducedMotion
@@ -233,7 +236,7 @@ Item {
                             height: 15
                             iconWidth: 15
                             iconHeight: 15
-                            source: "qrc:/icons/play.svg"
+                            source: "qrc:/icons/player/play.svg"
                             iconColor: "#ffffff"
                         }
 
@@ -268,7 +271,7 @@ Item {
                             height: 16
                             iconWidth: 16
                             iconHeight: 16
-                            source: "qrc:/icons/more.svg"
+                            source: "qrc:/icons/actions/more.svg"
                             iconColor: "#ffffff"
                         }
 

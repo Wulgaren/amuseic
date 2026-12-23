@@ -296,7 +296,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 12; height: 12; iconWidth: 12; iconHeight: 12
-                                    source: "qrc:/icons/close.svg"
+                                    source: "qrc:/icons/ui/close.svg"
                                     iconColor: miniCloseM.containsMouse ? "#ffffff" : card.fgPrimary
                                 }
                                 MouseArea {
@@ -316,7 +316,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 12; height: 12; iconWidth: 12; iconHeight: 12
-                                    source: "qrc:/icons/expand.svg"
+                                    source: "qrc:/icons/player/expand.svg"
                                     iconColor: card.fgPrimary
                                 }
                                 MouseArea {
@@ -336,7 +336,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 12; height: 12; iconWidth: 12; iconHeight: 12
-                                    source: "qrc:/icons/pin.svg"
+                                    source: "qrc:/icons/actions/pin.svg"
                                     iconColor: Theme.miniPlayerOnTop ? "#ffffff" : card.fgPrimary
                                 }
                                 MouseArea {
@@ -361,7 +361,7 @@ Window {
                         SvgIcon {
                             anchors.centerIn: parent
                             width: 14; height: 14; iconWidth: 14; iconHeight: 14
-                            source: "qrc:/icons/more.svg"
+                            source: "qrc:/icons/actions/more.svg"
                             iconColor: card.fgPrimary
                         }
 
@@ -406,7 +406,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
-                                    source: miniWin.paneMode === "lyrics" ? "qrc:/icons/lyrics-filled.svg" : "qrc:/icons/lyrics.svg"
+                                    source: miniWin.paneMode === "lyrics" ? "qrc:/icons/player/lyrics-filled.svg" : "qrc:/icons/player/lyrics.svg"
                                     iconColor: miniWin.paneMode === "lyrics" ? "#ffffff" : card.fgPrimary
                                 }
                                 MouseArea {
@@ -423,7 +423,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
-                                    source: "qrc:/icons/queue.svg"
+                                    source: miniWin.paneMode === "queue" ? "qrc:/icons/player/queue-filled.svg" : "qrc:/icons/player/queue.svg"
                                     iconColor: miniWin.paneMode === "queue" ? "#ffffff" : card.fgPrimary
                                 }
                                 MouseArea {
@@ -440,7 +440,7 @@ Window {
                                 SvgIcon {
                                     anchors.centerIn: parent
                                     width: 14; height: 14; iconWidth: 14; iconHeight: 14
-                                    source: (miniWin.playerBridge && miniWin.playerBridge.is_muted) ? "qrc:/icons/volume-mute.svg" : "qrc:/icons/volume.svg"
+                                    source: (miniWin.playerBridge && miniWin.playerBridge.is_muted) ? "qrc:/icons/player/volume-mute.svg" : "qrc:/icons/player/volume.svg"
                                     iconColor: miniWin.showVolumeBar ? "#ffffff" : card.fgPrimary
                                 }
                                 MouseArea {
@@ -583,7 +583,7 @@ Window {
                 Layout.topMargin: 2
 
                 MiniTransportBtn {
-                    iconSource: "qrc:/icons/shuffle.svg"
+                    iconSource: "qrc:/icons/player/shuffle.svg"
                     iconSize: 17
                     enabled: !miniWin.isRadioEpisode && !miniWin.isLiveStream
                     opacity: enabled ? 1.0 : 0.3
@@ -594,7 +594,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/player/seek-back-30.svg" : "qrc:/icons/player/previous.svg"
                     iconSize: miniWin.isRadioEpisode ? 24 : 22
                     enabled: !miniWin.isLiveStream
                     opacity: enabled ? 1.0 : 0.3
@@ -612,7 +612,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: miniWin.isPlaying ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                    iconSource: miniWin.isPlaying ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                     iconSize: 28
                     btnSize: 38
                     triggerOnPress: true
@@ -623,7 +623,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                    iconSource: miniWin.isRadioEpisode ? "qrc:/icons/player/seek-forward-30.svg" : "qrc:/icons/player/next.svg"
                     iconSize: miniWin.isRadioEpisode ? 24 : 22
                     enabled: !miniWin.isLiveStream
                     opacity: enabled ? 1.0 : 0.3
@@ -641,7 +641,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 MiniTransportBtn {
-                    iconSource: miniWin.repeatMode === 1 ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
+                    iconSource: miniWin.repeatMode === 1 ? "qrc:/icons/player/repeat-one.svg" : "qrc:/icons/player/repeat.svg"
                     iconSize: 17
                     enabled: !miniWin.isRadioEpisode && !miniWin.isLiveStream
                     opacity: enabled ? 1.0 : 0.3

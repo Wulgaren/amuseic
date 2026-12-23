@@ -278,7 +278,7 @@ Item {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: root.showTranslation ? "qrc:/icons/translate-on.svg" : "qrc:/icons/translate.svg"
+                        source: root.showTranslation ? "qrc:/icons/status/hide-translation.svg" : "qrc:/icons/status/translation.svg"
                         iconColor: root.showTranslation ? Theme.accentColor : root.effFg
                     }
 
@@ -319,12 +319,13 @@ Item {
                     anchors.rightMargin: 10
                     spacing: 8
 
-                    Text {
-                        text: "Aa"
-                        font.family: Typography.fontFamily
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        color: root.showTransliteration ? Theme.accentColor : root.effFg
+                    SvgIcon {
+                        width: 16
+                        height: 16
+                        iconWidth: 16
+                        iconHeight: 16
+                        source: root.showTransliteration ? "qrc:/icons/status/hide-pronunciation.svg" : "qrc:/icons/status/pronunciation.svg"
+                        iconColor: root.showTransliteration ? Theme.accentColor : root.effFg
                     }
 
                     Text {
@@ -643,13 +644,14 @@ Item {
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
-            Text {
+            SvgIcon {
                 anchors.centerIn: parent
-                text: "±"
-                font.family: Typography.fontFamily
-                font.pixelSize: 16
-                font.weight: Font.Bold
-                color: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
+                width: 18
+                height: 18
+                iconWidth: 18
+                iconHeight: 18
+                source: "qrc:/icons/ui/plus-minus.svg"
+                iconColor: (root.optionsMenuOpen || drawerYouLyView.userOffsetMs !== 0)
                     ? (root.effDark ? "#1c1c1e" : "#ffffff")
                     : (root.effDark ? "#ffffff" : root.effFg)
             }
@@ -709,7 +711,7 @@ Item {
                 height: 24
                 iconWidth: 24
                 iconHeight: 24
-                source: "qrc:/icons/translate.svg"
+                source: "qrc:/icons/player/translate.svg"
                 iconColor: (root.langMenuOpen || root.showTranslation || root.showTransliteration)
                     ? (root.effDark ? "#1c1c1e" : "#ffffff")
                     : (root.effDark ? "#ffffff" : root.effFg)
@@ -871,7 +873,7 @@ Item {
                         iconWidth: 32
                         iconHeight: 32
                         scale: drawerSingContent.iconScale
-                        source: "qrc:/icons/sing.svg"
+                        source: "qrc:/icons/player/sing.svg"
                         iconColor: root.effDark ? "#ffffff" : root.effFg
                     }
 
@@ -893,7 +895,7 @@ Item {
                             iconWidth: 32
                             iconHeight: 32
                             scale: drawerSingContent.iconScale
-                            source: "qrc:/icons/sing.svg"
+                            source: "qrc:/icons/player/sing.svg"
                             iconColor: root.effDark ? "#1c1c1e" : "#ffffff"
                         }
                     }

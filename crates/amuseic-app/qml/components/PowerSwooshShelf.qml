@@ -69,7 +69,7 @@ ColumnLayout {
                 iconWidth: 12
                 iconHeight: 7
                 rotation: -90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: swooshHeaderMouse.containsMouse ? Theme.systemPrimary : Theme.systemSecondary
             }
         }
@@ -497,7 +497,7 @@ ColumnLayout {
                             height: 14
                             iconWidth: 14
                             iconHeight: 14
-                            source: "qrc:/icons/play.svg"
+                            source: "qrc:/icons/player/play.svg"
                             iconColor: "#ffffff"
                         }
 
@@ -535,7 +535,7 @@ ColumnLayout {
                             height: 16
                             iconWidth: 16
                             iconHeight: 16
-                            source: "qrc:/icons/more.svg"
+                            source: "qrc:/icons/actions/more.svg"
                             iconColor: "#ffffff"
                         }
 
@@ -588,7 +588,7 @@ ColumnLayout {
                 iconWidth: 14
                 iconHeight: 8
                 rotation: 90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: Theme.systemPrimary
             }
 
@@ -627,7 +627,7 @@ ColumnLayout {
                 iconWidth: 14
                 iconHeight: 8
                 rotation: -90
-                source: "qrc:/icons/chevron.svg"
+                source: "qrc:/icons/ui/chevron-down.svg"
                 iconColor: Theme.systemPrimary
             }
 

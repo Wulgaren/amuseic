@@ -86,6 +86,9 @@ pub mod qobject {
         fn set_keep_awake(self: &AppBridge, enabled: bool);
 
         #[qinvokable]
+        fn hidden_window_mode(self: &AppBridge) -> bool;
+
+        #[qinvokable]
         fn window_chrome_mode(self: &AppBridge) -> QString;
 
         #[qinvokable]
@@ -585,6 +588,8 @@ pub mod qobject {
         #[qproperty(bool, is_public)]
         #[qproperty(bool, has_collaboration)]
         #[qproperty(bool, is_collaborative_host)]
+        #[qproperty(QString, collaboration_invite_url)]
+        #[qproperty(i32, collaboration_invite_type)]
         #[qproperty(QString, collaborators_json)]
         #[qproperty(QString, follow_state)]
         #[qproperty(bool, is_own_profile)]

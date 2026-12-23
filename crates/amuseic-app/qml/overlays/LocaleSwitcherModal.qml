@@ -230,7 +230,7 @@ Item {
                     height: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/close.svg"
+                    source: "qrc:/icons/ui/close.svg"
                     iconColor: Theme.systemSecondary
                 }
 
@@ -365,7 +365,7 @@ Item {
                                                     height: 12
                                                     iconWidth: 12
                                                     iconHeight: 12
-                                                    source: "qrc:/icons/checkmark.svg"
+                                                    source: "qrc:/icons/status/checkmark.svg"
                                                     iconColor: Theme.systemRed
                                                 }
                                             }

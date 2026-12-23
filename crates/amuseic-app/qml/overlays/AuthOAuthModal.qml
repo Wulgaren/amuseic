@@ -141,7 +141,7 @@ Item {
                     height: 12
                     iconWidth: 12
                     iconHeight: 12
-                    source: "qrc:/icons/close.svg"
+                    source: "qrc:/icons/ui/close.svg"
                     iconColor: Theme.systemSecondary
                 }
 
@@ -169,7 +169,7 @@ Item {
                     height: 36
                     iconWidth: 36
                     iconHeight: 36
-                    source: "qrc:/icons/apple-mark.svg"
+                    source: "qrc:/icons/brand/apple-mark.svg"
                     iconColor: Theme.systemRed
                 }
 

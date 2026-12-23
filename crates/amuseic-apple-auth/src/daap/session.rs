@@ -4,13 +4,61 @@ use crate::ffi::{aauth_client, aauth_store_session};
 
 pub(crate) const DAAP_SUPPORTED_FEATURES: &str = "1643";
 
-pub(crate) const DAAP_HEADERS: [(&str, &str); 5] = [
+pub(crate) const DAAP_HEADERS: [(&str, &str); 8] = [
     ("Client-DAAP-Version", "3.9"),
     ("Client-Cloud-DAAP-Version", "1.6/UnknownAndroid"),
+    ("Client-Cloud-DAAP-Request-Reason", "1"),
     ("X-DAAP-Supported-Features", DAAP_SUPPORTED_FEATURES),
     ("X-Apple-Private-Listening", "false"),
+    ("Accept-Language", "en-us"),
+    ("Connection", "keep-alive"),
     ("Accept-Encoding", "identity"),
 ];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DaapUpdateInfo {
+    pub(crate) server_revision: u32,
+    pub(crate) reset_sync_required: bool,
+    pub(crate) reconnect_interval: u32,
+}
+
+pub(crate) fn parse_update_response(body: &[u8]) -> Result<DaapUpdateInfo, AppleStoreError> {
+    let mut info = DaapUpdateInfo::default();
+    let mut found_rev = false;
+
+    fn walk(buf: &[u8], info: &mut DaapUpdateInfo, found_rev: &mut bool) {
+        for (tag, payload) in dmap::iter_atoms(buf) {
+            match &tag {
+                b"musr" => {
+                    if let Some(v) = dmap::decode_uint(payload) {
+                        info.server_revision = v as u32;
+                        *found_rev = true;
+                    }
+                }
+                b"ajRS" => {
+                    if let Some(v) = dmap::decode_uint(payload) {
+                        info.reset_sync_required = v != 0;
+                    }
+                }
+                b"aeRC" => {
+                    if let Some(v) = dmap::decode_uint(payload) {
+                        info.reconnect_interval = v as u32;
+                    }
+                }
+                _ if dmap::is_container(tag) => walk(payload, info, found_rev),
+                _ => {}
+            }
+        }
+    }
+
+    walk(body, &mut info, &mut found_rev);
+    if !found_rev {
+        return Err(AppleStoreError::Store(
+            "DAAP update response missing revision (musr)".into(),
+        ));
+    }
+    Ok(info)
+}
 
 pub(crate) struct DaapSession {
     client: *mut aauth_client,
@@ -54,19 +102,34 @@ impl DaapSession {
     }
 
     pub(crate) fn update_revision(&self) -> Result<u32, AppleStoreError> {
+        self.update_revision_since(1)
+            .map(|info| info.server_revision)
+    }
+
+    pub(crate) fn update_revision_since(
+        &self,
+        since_revision: u32,
+    ) -> Result<DaapUpdateInfo, AppleStoreError> {
+        let rev = since_revision.max(1);
         let url = format!(
-            "{}/update?session-id={}&revision-number=1",
+            "{}/update?session-id={}&revision-number={rev}",
             self.base_url, self.session_id
         );
         let body = self.request("GET", &url, None, "DAAP update")?;
-        dmap::parse_u32_recursive(&body, *b"musr").ok_or_else(|| {
-            AppleStoreError::Store("DAAP update response missing revision (musr)".into())
-        })
+        parse_update_response(&body)
     }
 
     pub(crate) fn database_id(&self, revision: u32) -> Result<u32, AppleStoreError> {
+        self.database_id_for_delta(revision, 0)
+    }
+
+    pub(crate) fn database_id_for_delta(
+        &self,
+        revision: u32,
+        delta: u32,
+    ) -> Result<u32, AppleStoreError> {
         let url = format!(
-            "{}/databases?session-id={}&revision-number={revision}&delta=0",
+            "{}/databases?session-id={}&revision-number={revision}&delta={delta}",
             self.base_url, self.session_id
         );
         let body = self.request("GET", &url, None, "DAAP databases")?;
@@ -77,6 +140,10 @@ impl DaapSession {
 
     pub(crate) fn get(&self, url: &str, label: &str) -> Result<Vec<u8>, AppleStoreError> {
         self.request("GET", url, None, label)
+    }
+
+    pub(crate) fn post_empty(&self, url: &str, label: &str) -> Result<Vec<u8>, AppleStoreError> {
+        self.request("POST", url, None, label)
     }
 
     pub(crate) fn post_dmap(
@@ -131,5 +198,43 @@ impl Drop for DaapSession {
     fn drop(&mut self) {
         let url = format!("{}/logout?session-id={}", self.base_url, self.session_id);
         let _ = store_request_raw(self.client, self.session, &url, "GET", &DAAP_HEADERS, &[]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn atom(code: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + payload.len());
+        dmap::push_atom(&mut out, code, payload);
+        out
+    }
+
+    #[test]
+    fn parses_daap_update_response_with_reset_sync_and_reconnect_interval() {
+        let mut inner = Vec::new();
+        inner.extend_from_slice(&atom(b"mstt", &200u32.to_be_bytes()));
+        inner.extend_from_slice(&atom(b"musr", &4242u32.to_be_bytes()));
+        inner.extend_from_slice(&atom(b"ajRS", &[1u8]));
+        inner.extend_from_slice(&atom(b"aeRC", &300u32.to_be_bytes()));
+        let mupd = atom(b"mupd", &inner);
+
+        let info = parse_update_response(&mupd).expect("parsed mupd");
+        assert_eq!(info.server_revision, 4242);
+        assert!(info.reset_sync_required);
+        assert_eq!(info.reconnect_interval, 300);
+    }
+
+    #[test]
+    fn daap_headers_match_android_mlcore_defaults() {
+        let has = |k: &str, v: &str| DAAP_HEADERS.iter().any(|&(hk, hv)| hk == k && hv == v);
+        assert!(has("Client-DAAP-Version", "3.9"));
+        assert!(has("Client-Cloud-DAAP-Version", "1.6/UnknownAndroid"));
+        assert!(has("Client-Cloud-DAAP-Request-Reason", "1"));
+        assert!(has("X-DAAP-Supported-Features", "1643"));
+        assert!(has("X-Apple-Private-Listening", "false"));
+        assert!(has("Accept-Language", "en-us"));
+        assert!(has("Connection", "keep-alive"));
     }
 }

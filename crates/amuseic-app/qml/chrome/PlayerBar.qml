@@ -266,7 +266,7 @@ Item {
                     opacity: root.activeTrack ? 1.0 : 0.35
 
                     PlayerIconButton {
-                        iconSource: "qrc:/icons/shuffle.svg"
+                        iconSource: "qrc:/icons/player/shuffle.svg"
                         iconSize: 17
                         enabled: root.activeTrack && !root.isRadioEpisode && !root.isLiveStream
                         opacity: (root.isRadioEpisode || root.isLiveStream) ? 0.3 : 1.0
@@ -276,7 +276,7 @@ Item {
                     }
 
                     PlayerIconButton {
-                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-back-30.svg" : "qrc:/icons/previous.svg"
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/player/seek-back-30.svg" : "qrc:/icons/player/previous.svg"
                         iconSize: root.isRadioEpisode ? 21 : 20
                         enabled: root.activeTrack && !root.isLiveStream
                         opacity: root.isLiveStream ? 0.3 : 1.0
@@ -292,7 +292,7 @@ Item {
 
                     PlayerIconButton {
                         objectName: "playPauseButton"
-                        iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.is_playing) ? "qrc:/icons/player/pause.svg" : "qrc:/icons/player/play.svg"
                         iconSize: 22
                         buttonSize: 38
                         isHero: true
@@ -303,7 +303,7 @@ Item {
                     }
 
                     PlayerIconButton {
-                        iconSource: root.isRadioEpisode ? "qrc:/icons/seek-forward-30.svg" : "qrc:/icons/next.svg"
+                        iconSource: root.isRadioEpisode ? "qrc:/icons/player/seek-forward-30.svg" : "qrc:/icons/player/next.svg"
                         iconSize: root.isRadioEpisode ? 21 : 20
                         enabled: root.activeTrack && !root.isLiveStream
                         opacity: root.isLiveStream ? 0.3 : 1.0
@@ -318,7 +318,7 @@ Item {
                     }
 
                     PlayerIconButton {
-                        iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/repeat-one.svg" : "qrc:/icons/repeat.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.repeat_mode === 1) ? "qrc:/icons/player/repeat-one.svg" : "qrc:/icons/player/repeat.svg"
                         iconSize: 17
                         enabled: root.activeTrack && !root.isRadioEpisode && !root.isLiveStream
                         opacity: (root.isRadioEpisode || root.isLiveStream) ? 0.3 : 1.0
@@ -385,7 +385,7 @@ Item {
 
                     PlayerIconButton {
                         id: lyricsBtn
-                        iconSource: (root.playerBridge && root.playerBridge.lyrics_open) ? "qrc:/icons/lyrics-filled.svg" : "qrc:/icons/lyrics.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.lyrics_open) ? "qrc:/icons/player/lyrics-filled.svg" : "qrc:/icons/player/lyrics.svg"
                         iconSize: 19
                         active: root.playerBridge ? root.playerBridge.lyrics_open : false
                         enabled: root.activeTrack
@@ -399,7 +399,7 @@ Item {
                     }
 
                     PlayerIconButton {
-                        iconSource: (root.playerBridge && root.playerBridge.queue_open) ? "qrc:/icons/queue-filled.svg" : "qrc:/icons/queue.svg"
+                        iconSource: (root.playerBridge && root.playerBridge.queue_open) ? "qrc:/icons/player/queue-filled.svg" : "qrc:/icons/player/queue.svg"
                         iconSize: 19
                         active: root.playerBridge ? root.playerBridge.queue_open : false
                         onClicked: {
@@ -511,7 +511,7 @@ Item {
                             height: 12
                             iconWidth: 12
                             iconHeight: 12
-                            source: "qrc:/icons/close.svg"
+                            source: "qrc:/icons/ui/close.svg"
                             iconColor: closeTimerMouse.containsMouse ? root.barFgPrimary : root.barFgSecondary
                         }
 

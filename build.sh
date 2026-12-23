@@ -281,6 +281,8 @@ cmd_doctor() {
 
 cmd_test() {
     require_rust
+    # Test binaries are unsigned, so Keychain would ask for the login password.
+    export AMUSEIC_NO_KEYCHAIN=1
     info "Running workspace unit tests..."
     cargo test -p amuseic-core -p amuseic-api -p amuseic-lyrics -p amuseic-musickit -p amuseic-playback -p amuseic-auth-helper ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ok "All workspace unit tests passed."

@@ -55,7 +55,7 @@ ColumnLayout {
                     height: 26
                     iconWidth: 120
                     iconHeight: 26
-                    source: "qrc:/icons/apple-music-logo.svg"
+                    source: "qrc:/icons/brand/apple-music-logo.svg"
                     iconColor: Theme.systemPrimary
                 }
 

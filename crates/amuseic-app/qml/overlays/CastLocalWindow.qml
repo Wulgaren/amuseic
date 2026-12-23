@@ -334,7 +334,7 @@ Window {
                                     Layout.preferredHeight: win.isDolby ? 10 : 9
                                     iconWidth: 14
                                     iconHeight: win.isDolby ? 10 : 9
-                                    source: win.isDolby ? "qrc:/icons/dolby.svg" : "qrc:/icons/lossless.svg"
+                                    source: win.isDolby ? "qrc:/icons/badges/dolby.svg" : "qrc:/icons/badges/lossless.svg"
                                     iconColor: "#ccffffff"
                                 }
 

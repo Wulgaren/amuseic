@@ -25,6 +25,7 @@ pub struct Lockup<'a> {
 #[repr(C)]
 struct Row {
     date_added_unix: u64,
+    collaboration_invite_expiration: u64,
     id: u32,
     kind: u32,
     title: u32,
@@ -45,6 +46,8 @@ struct Row {
     follow_state: u32,
     classical_url: u32,
     lyrics_snippet: u32,
+    collaboration_invite_url: u32,
+    collaboration_invite_type: u32,
     children: u32,
     is_explicit: bool,
     hide_title: bool,
@@ -55,9 +58,12 @@ struct Row {
     can_edit: bool,
     is_public: bool,
     has_collaboration: bool,
+    is_collaborative_host: bool,
     is_favorite_songs: bool,
     is_verified: bool,
     is_compilation: bool,
+    // `NoUninit` rejects implicit padding.
+    _padding: [u8; 7],
 }
 
 impl LockupList {
@@ -134,6 +140,10 @@ impl<'a> Lockup<'a> {
             can_edit: row.can_edit,
             is_public: row.is_public,
             has_collaboration: row.has_collaboration,
+            is_collaborative_host: row.is_collaborative_host,
+            collaboration_invite_url: text(row.collaboration_invite_url),
+            collaboration_invite_type: row.collaboration_invite_type,
+            collaboration_invite_expiration: row.collaboration_invite_expiration,
             is_favorite_songs: row.is_favorite_songs,
             follow_state: text(row.follow_state),
             is_verified: row.is_verified,
@@ -192,6 +202,10 @@ impl From<&[LockupItem]> for LockupList {
                     can_edit,
                     is_public,
                     has_collaboration,
+                    is_collaborative_host,
+                    collaboration_invite_url,
+                    collaboration_invite_type,
+                    collaboration_invite_expiration,
                     is_favorite_songs,
                     follow_state,
                     is_verified,
@@ -204,6 +218,7 @@ impl From<&[LockupItem]> for LockupList {
                 let mut text = |text: &str| texts.add(text.as_bytes());
                 Row {
                     date_added_unix: *date_added_unix,
+                    collaboration_invite_expiration: *collaboration_invite_expiration,
                     id: text(id),
                     kind: text(kind),
                     title: text(title),
@@ -224,6 +239,8 @@ impl From<&[LockupItem]> for LockupList {
                     follow_state: text(follow_state),
                     classical_url: text(classical_url),
                     lyrics_snippet: text(lyrics_snippet),
+                    collaboration_invite_url: text(collaboration_invite_url),
+                    collaboration_invite_type: *collaboration_invite_type,
                     children: if children.is_empty() {
                         text("")
                     } else {
@@ -238,9 +255,11 @@ impl From<&[LockupItem]> for LockupList {
                     can_edit: *can_edit,
                     is_public: *is_public,
                     has_collaboration: *has_collaboration,
+                    is_collaborative_host: *is_collaborative_host,
                     is_favorite_songs: *is_favorite_songs,
                     is_verified: *is_verified,
                     is_compilation: *is_compilation,
+                    _padding: [0; 7],
                 }
             })
             .collect();
@@ -285,6 +304,10 @@ mod tests {
             can_edit: n.is_multiple_of(8),
             is_public: n.is_multiple_of(9),
             has_collaboration: n.is_multiple_of(10),
+            is_collaborative_host: n.is_multiple_of(14),
+            collaboration_invite_url: text("collaboration_invite_url"),
+            collaboration_invite_type: n as u32 + 1,
+            collaboration_invite_expiration: n as u64 + 5,
             is_favorite_songs: n.is_multiple_of(11),
             follow_state: text("follow_state"),
             is_verified: n.is_multiple_of(12),

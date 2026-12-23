@@ -143,7 +143,7 @@ Rectangle {
                         height: 11
                         iconWidth: 11
                         iconHeight: 11
-                        source: "qrc:/icons/close.svg"
+                        source: "qrc:/icons/ui/close.svg"
                         iconColor: Theme.systemPrimary
                     }
 

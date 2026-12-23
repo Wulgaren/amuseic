@@ -108,43 +108,43 @@ Item {
             const fs = String(it.follow_state || "")
             const isOwn = !!it.is_own_profile || fs === "self"
             if (isOwn) {
-                list.push({ id: "edit_profile", label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.ProfileSettings"), icon: "qrc:/icons/settings.svg" })
+                list.push({ id: "edit_profile", label: Strings.t("ASE.Web.Platform.Shared.AccountMenu.ProfileSettings"), icon: "qrc:/icons/actions/edit.svg" })
             } else {
-                list.push({ id: "view_profile", label: Strings.t("Amuseic.Routes.Profile"), icon: "qrc:/icons/account.svg" })
+                list.push({ id: "view_profile", label: Strings.t("Amuseic.Routes.Profile"), icon: "qrc:/icons/nav/account.svg" })
                 if (fs === "following") {
-                    list.push({ id: "unfollow_profile", label: Strings.t("ASE.Web.Music.Following"), icon: "qrc:/icons/close.svg" })
+                    list.push({ id: "unfollow_profile", label: Strings.t("ASE.Web.Music.Following"), icon: "qrc:/icons/ui/close.svg" })
                 } else if (fs === "requested") {
-                    list.push({ id: "cancel_follow_request", label: Strings.t("Amuseic.Social.CancelRequest"), icon: "qrc:/icons/close.svg" })
+                    list.push({ id: "cancel_follow_request", label: Strings.t("Amuseic.Social.CancelRequest"), icon: "qrc:/icons/ui/close.svg" })
                 } else if (fs === "blocked") {
-                    list.push({ id: "unblock_profile", label: Strings.t("Amuseic.Social.UnblockProfile"), icon: "qrc:/icons/account.svg" })
+                    list.push({ id: "unblock_profile", label: Strings.t("Amuseic.Social.UnblockProfile"), icon: "qrc:/icons/nav/account.svg" })
                 } else if (fs !== "blockedBy") {
-                    list.push({ id: "follow_profile", label: Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow"), icon: "qrc:/icons/add-to-library.svg" })
+                    list.push({ id: "follow_profile", label: Strings.t("ASE.Web.Music.Library.PlaylistCollaborators.Follow"), icon: "qrc:/icons/actions/add.svg" })
                 }
                 if (fs !== "blocked" && fs !== "blockedBy") {
-                    list.push({ id: "block_profile", label: Strings.t("Amuseic.Detail.Block"), icon: "qrc:/icons/suggest-less.svg" })
+                    list.push({ id: "block_profile", label: Strings.t("Amuseic.Detail.Block"), icon: "qrc:/icons/actions/suggest-less.svg" })
                 }
             }
             list.push({ id: "sep_social", separator: true })
-            list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/share.svg" })
-            list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/link.svg" })
+            list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/actions/share.svg" })
+            list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/actions/copy-link.svg" })
             return list
         }
 
         if (isContainer || isArtist || isStation) {
-            list.push({ id: "play_item", label: Strings.t("ASE.Web.Music.Play"), icon: "qrc:/icons/play.svg" })
+            list.push({ id: "play_item", label: Strings.t("ASE.Web.Music.Play"), icon: "qrc:/icons/player/play.svg" })
             if (!isStation) {
-                list.push({ id: "shuffle_item", label: Strings.t("FUSE.Shuffle"), icon: "qrc:/icons/shuffle.svg" })
+                list.push({ id: "shuffle_item", label: Strings.t("FUSE.Shuffle"), icon: "qrc:/icons/player/shuffle.svg" })
             }
         }
         if (!isArtist && !isUnavailable) {
-            list.push({ id: "play_next", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayNext"), icon: "qrc:/icons/play-next.svg" })
-            list.push({ id: "play_later", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayLast"), icon: "qrc:/icons/play-later.svg" })
+            list.push({ id: "play_next", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayNext"), icon: "qrc:/icons/actions/play-next.svg" })
+            list.push({ id: "play_later", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayLast"), icon: "qrc:/icons/actions/play-later.svg" })
             if (!isStation && typeof it.queue_index === "number" && it.queue_index >= 0) {
-                list.push({ id: "remove_from_queue", label: Strings.t("ASE.Web.Music.UpNext.RemoveItem"), icon: "qrc:/icons/trash.svg" })
+                list.push({ id: "remove_from_queue", label: Strings.t("ASE.Web.Music.UpNext.RemoveItem"), icon: "qrc:/icons/actions/trash.svg" })
             }
         }
         if ((isTrack && !isUnavailable) || isArtist) {
-            list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/radio.svg" })
+            list.push({ id: "create_station", label: Strings.t("ASE.Web.Music.ContextualMenu.CreateStation"), icon: "qrc:/icons/actions/create-station.svg" })
         }
         if (list.length > 0) {
             list.push({ id: "sep1", separator: true })
@@ -152,31 +152,31 @@ Item {
 
         if (!isArtist && !isStation) {
             if (kind === "library-playlists" && !!it.can_edit) {
-                list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/settings.svg" })
+                list.push({ id: "edit_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.Edit"), icon: "qrc:/icons/actions/edit.svg" })
             }
             if (kind === "library-playlists" && root.userPlaylists.some(p => !!p.is_folder)) {
-                list.push({ id: "move_to_folder_menu", label: Strings.t("Amuseic.Playlist.MoveToFolder"), icon: "qrc:/icons/folder.svg", hasSubMenu: true, subMenuMode: "folder" })
+                list.push({ id: "move_to_folder_menu", label: Strings.t("Amuseic.Playlist.MoveToFolder"), icon: "qrc:/icons/library/folder.svg", hasSubMenu: true, subMenuMode: "folder" })
             }
             if (inLib) {
-                list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
+                list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/actions/trash.svg" })
             } else if (!isUnavailable) {
-                list.push({ id: "add_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.AddToLibrary"), icon: "qrc:/icons/add-to-library.svg" })
+                list.push({ id: "add_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.AddToLibrary"), icon: "qrc:/icons/actions/add.svg" })
             }
 
             if (isTrack && (it.playlist_id || "").startsWith("p.")) {
                 if (!!it.can_edit && typeof it.track_index === "number" && it.track_index > 0) {
-                    list.push({ id: "move_track_up", label: Strings.t("Amuseic.Playlist.MoveUp"), icon: "qrc:/icons/chevron.svg" })
+                    list.push({ id: "move_track_up", label: Strings.t("Amuseic.Playlist.MoveUp"), icon: "qrc:/icons/ui/chevron-up.svg" })
                 }
                 if (!!it.can_edit && typeof it.track_index === "number" && typeof it.track_count === "number" && it.track_index + 1 < it.track_count) {
-                    list.push({ id: "move_track_down", label: Strings.t("Amuseic.Playlist.MoveDown"), icon: "qrc:/icons/chevron.svg" })
+                    list.push({ id: "move_track_down", label: Strings.t("Amuseic.Playlist.MoveDown"), icon: "qrc:/icons/ui/chevron-down.svg" })
                 }
-                list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
+                list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/actions/remove-from-playlist.svg" })
             }
             if (!isUnavailable) {
                 list.push({
                     id: "add_playlist",
                     label: Strings.t("ASE.Web.Music.ContextualMenu.AddToPlaylist"),
-                    icon: "qrc:/icons/add-to-playlist.svg",
+                    icon: "qrc:/icons/actions/add-to-playlist.svg",
                     hasSubMenu: true
                 })
             }
@@ -186,19 +186,19 @@ Item {
                     list.push({
                         id: "downloading_offline_noop",
                         label: Strings.t("Amuseic.Offline.Downloading"),
-                        icon: "qrc:/icons/download.svg"
+                        icon: "qrc:/icons/status/downloading.svg"
                     })
                 } else if (root.isDownloaded) {
                     list.push({
                         id: "remove_download",
                         label: Strings.t("Amuseic.Offline.RemoveDownload"),
-                        icon: "qrc:/icons/trash.svg"
+                        icon: "qrc:/icons/actions/trash.svg"
                     })
                 } else if (!isUnavailable) {
                     list.push({
                         id: "download_offline",
                         label: Strings.t("Amuseic.Offline.DownloadForOffline"),
-                        icon: "qrc:/icons/download.svg"
+                        icon: "qrc:/icons/actions/download.svg"
                     })
                 }
             }
@@ -206,13 +206,13 @@ Item {
                 list.push({
                     id: "remove_album_download",
                     label: Strings.t("Amuseic.Offline.RemoveDownload"),
-                    icon: "qrc:/icons/trash.svg"
+                    icon: "qrc:/icons/actions/trash.svg"
                 })
             } else if (kind === "albums" || kind === "library-albums" || kind === "playlists" || kind === "library-playlists") {
                 list.push({
                     id: "download_container",
                     label: Strings.t("Amuseic.Offline.DownloadForOffline"),
-                    icon: "qrc:/icons/download.svg"
+                    icon: "qrc:/icons/actions/download.svg"
                 })
             }
         }
@@ -221,12 +221,12 @@ Item {
             list.push({
                 id: "cast_to_device",
                 label: Strings.t("Amuseic.Player.CastToDevice"),
-                icon: "qrc:/icons/cast.svg"
+                icon: "qrc:/icons/player/cast.svg"
             })
             list.push({
                 id: "sleep_timer",
                 label: Strings.t("Amuseic.Player.SleepTimer"),
-                icon: "qrc:/icons/sleep-timer.svg"
+                icon: "qrc:/icons/player/sleep-timer.svg"
             })
         }
 
@@ -237,18 +237,18 @@ Item {
         list.push({
             id: isFav ? "unfavorite" : "favorite",
             label: isFav ? Strings.t("ASE.Web.Music.Shared.ContextualMenu.Unfavorite") : Strings.t("ASE.Web.Music.Shared.ContextualMenu.Favorite"),
-            icon: isFav ? "qrc:/icons/unfavorite.svg" : "qrc:/icons/favorite.svg"
+            icon: isFav ? "qrc:/icons/actions/unfavorite.svg" : "qrc:/icons/actions/favorite.svg"
         })
         if (!isStation) {
             list.push({
                 id: "suggest_less",
                 label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.SuggestLess"),
-                icon: "qrc:/icons/suggest-less.svg"
+                icon: "qrc:/icons/actions/suggest-less.svg"
             })
             list.push({
                 id: "undo_suggest_less",
                 label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.UndoSuggestLess"),
-                icon: "qrc:/icons/suggest-less.svg"
+                icon: "qrc:/icons/actions/suggest-less-filled.svg"
             })
         }
 
@@ -256,34 +256,34 @@ Item {
             list.push({
                 id: root.isPinned ? "unpin" : "pin",
                 label: pinLabelForKind(kind, root.isPinned),
-                icon: "qrc:/icons/pin.svg"
+                icon: root.isPinned ? "qrc:/icons/actions/unpin.svg" : "qrc:/icons/actions/pin.svg"
             })
         }
         if (isPinContext) {
             const defAct = (it.default_action || "play").toLowerCase()
-            list.push({ id: "pin_action_play", label: Strings.t("Amuseic.Pins.DefaultPlay"), icon: defAct !== "shuffle" ? "qrc:/icons/checkmark.svg" : "qrc:/icons/play.svg" })
-            list.push({ id: "pin_action_shuffle", label: Strings.t("Amuseic.Pins.DefaultShuffle"), icon: defAct === "shuffle" ? "qrc:/icons/checkmark.svg" : "qrc:/icons/shuffle.svg" })
-            list.push({ id: "move_pin_top", label: Strings.t("Amuseic.ContextMenu.MoveToTop"), icon: "qrc:/icons/chevron.svg" })
+            list.push({ id: "pin_action_play", label: Strings.t("Amuseic.Pins.DefaultPlay"), icon: defAct !== "shuffle" ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/player/play.svg" })
+            list.push({ id: "pin_action_shuffle", label: Strings.t("Amuseic.Pins.DefaultShuffle"), icon: defAct === "shuffle" ? "qrc:/icons/status/checkmark.svg" : "qrc:/icons/player/shuffle.svg" })
+            list.push({ id: "move_pin_top", label: Strings.t("Amuseic.ContextMenu.MoveToTop"), icon: "qrc:/icons/ui/arrow-up.svg" })
         }
 
         list.push({ id: "sep3", separator: true })
 
         if ((kind === "library-playlists" || kind === "library-albums") && (it.catalog_id || "").length > 0) {
-            list.push({ id: "show_in_apple_music", label: "Show in Apple Music", icon: "qrc:/icons/external-arrow.svg" })
+            list.push({ id: "show_in_apple_music", label: "Show in Apple Music", icon: "qrc:/icons/actions/external-arrow.svg" })
         }
         if (isTrack) {
-            list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/more.svg" })
+            list.push({ id: "view_credits", label: Strings.t("ASE.Web.Music.ContextualMenu.ViewCredits"), icon: "qrc:/icons/actions/info.svg" })
         }
         if (!isArtist && (it.album_id || "").length > 0) {
-            list.push({ id: "go_album", label: Strings.t("ASE.Web.Music.ContextualMenu.ShowAlbum"), icon: "qrc:/icons/library-albums.svg" })
+            list.push({ id: "go_album", label: Strings.t("ASE.Web.Music.ContextualMenu.ShowAlbum"), icon: "qrc:/icons/library/albums.svg" })
         }
         if (!isArtist && (it.artist_id || "").length > 0) {
-            list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/library-artists.svg" })
+            list.push({ id: "go_artist", label: Strings.t("Amuseic.ContextMenu.GoToArtist"), icon: "qrc:/icons/actions/show-artist.svg" })
         }
 
-        list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/share.svg" })
-        list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/link.svg" })
-        list.push({ id: "copy_embed", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyEmbedCode.Label"), icon: "qrc:/icons/link.svg" })
+        list.push({ id: "share", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.Share"), icon: "qrc:/icons/actions/share.svg" })
+        list.push({ id: "copy_link", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyLink.Label"), icon: "qrc:/icons/actions/copy-link.svg" })
+        list.push({ id: "copy_embed", label: Strings.t("ASE.Web.Music.Shared.ContextualSharing.CopyEmbedCode.Label"), icon: "qrc:/icons/actions/copy-link.svg" })
         return list
     }
 
@@ -305,37 +305,37 @@ Item {
         const allFavorited = tracks.every(t => !!(t && t.is_favorited))
         const list = []
         if (anyPlayable) {
-            list.push({ id: "play_next", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayNext"), icon: "qrc:/icons/play-next.svg" })
-            list.push({ id: "play_later", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayLast"), icon: "qrc:/icons/play-later.svg" })
+            list.push({ id: "play_next", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayNext"), icon: "qrc:/icons/actions/play-next.svg" })
+            list.push({ id: "play_later", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.PlayLast"), icon: "qrc:/icons/actions/play-later.svg" })
             list.push({ id: "sep1", separator: true })
         }
         if (anyNotInLib) {
-            list.push({ id: "add_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.AddToLibrary"), icon: "qrc:/icons/add-to-library.svg" })
+            list.push({ id: "add_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.AddToLibrary"), icon: "qrc:/icons/actions/add.svg" })
         }
         if (anyInLib) {
-            list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/trash.svg" })
+            list.push({ id: "delete_library", label: Strings.t("ASE.Web.Music.Shared.ContextualMenu.DeleteFromLibrary"), icon: "qrc:/icons/actions/trash.svg" })
         }
         if (inPlaylist) {
-            list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/trash.svg" })
+            list.push({ id: "remove_from_playlist", label: Strings.t("ASE.Web.Music.ContextualMenu.RemoveFromPlaylist"), icon: "qrc:/icons/actions/remove-from-playlist.svg" })
         }
         list.push({
             id: "add_playlist",
             label: Strings.t("ASE.Web.Music.ContextualMenu.AddToPlaylist"),
-            icon: "qrc:/icons/add-to-playlist.svg",
+            icon: "qrc:/icons/actions/add-to-playlist.svg",
             hasSubMenu: true
         })
         if (anyDownloadable) {
             list.push({
                 id: "download_offline",
                 label: Strings.t("Amuseic.Offline.DownloadForOffline"),
-                icon: "qrc:/icons/download.svg"
+                icon: "qrc:/icons/actions/download.svg"
             })
         }
         list.push({ id: "sep2", separator: true })
         list.push({
             id: allFavorited ? "unfavorite" : "favorite",
             label: allFavorited ? Strings.t("ASE.Web.Music.Shared.ContextualMenu.Unfavorite") : Strings.t("ASE.Web.Music.Shared.ContextualMenu.Favorite"),
-            icon: allFavorited ? "qrc:/icons/unfavorite.svg" : "qrc:/icons/favorite.svg"
+            icon: allFavorited ? "qrc:/icons/actions/unfavorite.svg" : "qrc:/icons/actions/favorite.svg"
         })
         return list
     }
@@ -566,7 +566,7 @@ Item {
                                         iconWidth: 9
                                         iconHeight: 6
                                         rotation: -90
-                                        source: "qrc:/icons/chevron.svg"
+                                        source: "qrc:/icons/ui/chevron-down.svg"
                                         iconColor: Theme.systemSecondary
                                     }
                                 }
@@ -708,7 +708,7 @@ Item {
                                 height: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: "qrc:/icons/add-to-playlist.svg"
+                                source: "qrc:/icons/actions/add-to-playlist.svg"
                                 iconColor: Theme.systemRed
                             }
 
@@ -760,7 +760,7 @@ Item {
                                 height: 14
                                 iconWidth: 14
                                 iconHeight: 14
-                                source: "qrc:/icons/library-all-playlists.svg"
+                                source: "qrc:/icons/library/playlists.svg"
                                 iconColor: Theme.systemPrimary
                             }
 
@@ -805,7 +805,7 @@ Item {
                                     height: 14
                                     iconWidth: 14
                                     iconHeight: 14
-                                    source: "qrc:/icons/folder.svg"
+                                    source: "qrc:/icons/library/folder.svg"
                                     iconColor: Theme.systemSecondary
                                 }
 
@@ -864,7 +864,7 @@ Item {
                                     height: 14
                                     iconWidth: 14
                                     iconHeight: 14
-                                    source: "qrc:/icons/library-all-playlists.svg"
+                                    source: "qrc:/icons/library/playlists.svg"
                                     iconColor: Theme.systemBlue
                                 }
 

@@ -641,7 +641,7 @@ Item {
                     height: 14
                     iconWidth: 14
                     iconHeight: 14
-                    source: "qrc:/icons/more.svg"
+                    source: "qrc:/icons/actions/more.svg"
                     iconColor: moreMouse.containsMouse ? root.fgPrimary : root.fgSecondary
                 }
 
@@ -728,7 +728,7 @@ Item {
                         height: 16
                         iconWidth: 16
                         iconHeight: 16
-                        source: "qrc:/icons/autoplay.svg"
+                        source: "qrc:/icons/player/autoplay.svg"
                         iconColor: root.isAutoplayEnabled ? root.activePillFg : root.fgPrimary
                     }
 
@@ -937,7 +937,7 @@ Item {
                             height: root.compact ? 16 : 18
                             iconWidth: root.compact ? 16 : 18
                             iconHeight: root.compact ? 16 : 18
-                            source: "qrc:/icons/autoplay.svg"
+                            source: "qrc:/icons/player/autoplay.svg"
                             iconColor: root.fgPrimary
                         }
 
@@ -1195,7 +1195,7 @@ Item {
                                         height: root.compact ? 16 : 18
                                         iconWidth: root.compact ? 16 : 18
                                         iconHeight: root.compact ? 16 : 18
-                                        source: "qrc:/icons/autoplay.svg"
+                                        source: "qrc:/icons/player/autoplay.svg"
                                         iconColor: root.fgPrimary
                                     }
 
